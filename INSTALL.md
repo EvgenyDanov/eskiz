@@ -602,45 +602,44 @@ sudo systemctl start eskiz
 
 ```bash
 cd /opt/eskiz
-# Все базы данных, а не только одна. /var/lib/eskiz/eskiz.db — подключение
-# по умолчанию для режима одной мастерской. При PSC_AUTH=1 мастерские находятся
-# в control.db и tenants/<slug>/eskiz.db. Снимок только eskiz.db не содержит
-# клиентов и учётных записей, позволяющих войти. Это единственный снимок перед
-# миграциями рабочих данных, поэтому он должен содержать все базы.
-# bin/snapshot.mjs использует встроенную операцию SQLite VACUUM INTO, не требует
-# отдельной программы sqlite3 и проверяет каждый файл.
-# Снимок размещается ВНУТРИ каталога данных, а не в /var/backups: в стандартной
-# Ubuntu /var/backups принадлежит root и имеет права 0755, поэтому пользователь службы
-# не смог бы туда записать.
-# && между шагами установлен намеренно: если резервное копирование не удалось,
-# обновление не должно выполняться.
-sudo -u eskiz npm run snapshot -- /var/lib/eskiz \
-  /var/lib/eskiz/backups/pre-upgrade-$(date +%Y%m%d%H%M%S) \
-  && git pull \
-  && npm ci --omit=dev \
+# Снимок всех баз SQLite, включая control.db и базы отдельных мастерских,
+# и архив макетов. VACUUM INTO проверяет целостность каждого файла.
+# Используйте новый каталог внутри backups, а не каталог рабочих данных,
+# его родителя, текущие uploads или символическую ссылку на такие каталоги.
+BACKUP_DIR="/var/lib/eskiz/backups/pre-upgrade-$(date -u +%Y%m%dT%H%M%SZ)"
+# Каждый шаг зависит от успешного завершения предыдущего.
+test -d /var/lib/eskiz/uploads \
+  && sudo -u eskiz npm run snapshot -- /var/lib/eskiz "$BACKUP_DIR" \
+  && sudo -u eskiz tar czhf "$BACKUP_DIR/uploads.tar.gz" -C /var/lib/eskiz uploads \
+  && sudo -u eskiz tar tzf "$BACKUP_DIR/uploads.tar.gz" >/dev/null \
+  && printf 'Резервная копия: %s\n' "$BACKUP_DIR" \
+  && printf 'Предыдущая версия кода: ' \
+  && sudo -u eskiz git rev-parse HEAD \
+  && sudo -u eskiz git pull --ff-only \
+  && sudo -u eskiz npm ci --omit=dev \
   && sudo systemctl restart eskiz
 journalctl -u eskiz -n 30
 ```
 
-Миграции схемы автоматически выполняются при запуске и являются аддитивными:
-добавляют столбцы и таблицы, но не удаляют их. Снимок всё равно нужен — именно его
-можно вернуть с помощью `bin/restore.mjs`.
+Миграции схемы выполняются при запуске. Сохраните путь к резервной копии и предыдущую
+ревизию кода: восстановление данных не откатывает код. В архив входят макеты, в том числе
+если uploads указывает на внешний том. При ошибке любой команды устраните её перед повторным
+запуском службы. Храните отдельную проверенную копию данных вне машины.
 
-Для отката укажите фактическое имя каталога, созданного командой `snapshot` выше.
-Например, замените слово `STAMP` в следующем пути на отметку времени в формате
-YYYYMMDDHHMMSS из имени созданного снимка:
+Для восстановления укажите фактический суффикс STAMP из напечатанного пути, сначала проверьте
+план и решите, как сохранить работу, выполненную после резервного копирования:
 
 ```bash
-SNAPSHOT='/var/lib/eskiz/backups/pre-upgrade-STAMP'  # замените STAMP на дату успешного снимка
-sudo -u eskiz npm run restore -- "$SNAPSHOT" --data-root /var/lib/eskiz \
-  && sudo systemctl stop eskiz \
-  && sudo -u eskiz npm run restore -- "$SNAPSHOT" --data-root /var/lib/eskiz --yes \
+BACKUP_DIR='/var/lib/eskiz/backups/pre-upgrade-STAMP'
+sudo -u eskiz npm run restore -- "$BACKUP_DIR" --data-root /var/lib/eskiz
+# После проверки плана:
+sudo systemctl stop eskiz \
+  && sudo -u eskiz npm run restore -- "$BACKUP_DIR" \
+       --data-root /var/lib/eskiz --yes \
   && sudo systemctl start eskiz
 ```
 
-Первая команда только показывает план восстановления. Если просмотр плана, остановка службы или восстановление завершатся ошибкой, цепочка прерывается. Устраните проблему до запуска службы.
-
-Для проверки нового кода перед перезапуском запустите тесты:
+Перед рабочим обновлением проверяйте код в отдельной копии проекта на вымышленных данных:
 
 ```bash
 node bin/gate.mjs
