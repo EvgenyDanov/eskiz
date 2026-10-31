@@ -1,6 +1,7 @@
 import { t as tr, th as trh, tp as trp, tph as trph } from '../i18n.js'
 import { api, store, $, $$, el, esc, icon, money, fmtDate, relTime, pill, setPage, empty, toast, undoable, go, on, modal, closeModal, confirmModal, formData, dueClass, dueLabel, daysOut, initials, onceClick, routeToken, routeIsCurrent } from '../core.js'
 import { SIZES, sizeSummary, sizeKeys } from '../shared/pricing.js'
+import { changedJobFields } from '../shared/job-edit-delta.js'
 import { contactForm } from './contacts.js'
 import { mountArtProduction } from '../art-production.js'
 import { statusOptions, statusChip, statusValue, stageOfChoice, saveJobStatus } from '../shared/job-status.js'
@@ -317,9 +318,15 @@ export async function jobForm(job, after) {
         const d = formData(bg)
         if (!d.title?.trim()) return toast(tr("board.titleNeeded","Job title is required"), true)
         if (!job && !d.contact_id) return toast(contacts.length ? tr("board.chooseCustomer","Choose a customer for this job first") : tr("board.addCustomer","Add a customer first"), true)
-        if (job) d.contact_id = job.contact_id
+        const payload = job ? changedJobFields(job, d) : d
+        if (job && !Object.keys(payload).length) {
+          closeModal()
+          toast(tr('board.noChanges','No changes to save'))
+          after?.()
+          return
+        }
         try {
-          const saved = job ? await api.put(`/api/jobs/${job.id}`, d) : await api.post('/api/jobs', d)
+          const saved = job ? await api.put(`/api/jobs/${job.id}`, payload) : await api.post('/api/jobs', payload)
           closeModal()
           toast(job ? tr("board.jobSaved","Job saved") : tr("board.jobCreated","Job {v0} created",{v0:saved.job_number}))
           after?.(saved)
@@ -329,7 +336,7 @@ export async function jobForm(job, after) {
           // возвращает разбивку по моделям. Совет редактировать предложение не работает после
           // выставления счёта, а это обычная ситуация. Поэтому этот экран действительно позволяет
           // исправить данные, а не отправляет пользователя в недоступную форму.
-          if (e.data?.code === 'multi_garment_quantities') return splitForm(job, e.data.lines || [], d, after)
+          if (e.data?.code === 'multi_garment_quantities') return splitForm(job, e.data.lines || [], payload, after)
           toast(e.message, true)
         }
       })
