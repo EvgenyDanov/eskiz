@@ -5,6 +5,7 @@ import { lineQty, lineAmount, lineUpcharge, sizeTotal, sizeSummary } from '../sh
 import { recipientsPanel, bindRecipientEditor } from '../shared/billing-recipients.js'
 import { mountCollections } from '../shared/payment-collections.js'
 import { PAGE, listState, applyList, sortTh, toggleSort, listFoot } from '../shared/list-tools.js'
+import { invoiceTermsChanges, invoiceTermsExpected } from '../shared/invoice-terms.js'
 
 let filter = 'all'
 
@@ -254,14 +255,46 @@ export async function invoiceDetailView(id) {
         <div class="field"><label for="invoice-shipping-address">${htr("invoices.terms.shipping", "Shipping address")}</label><textarea class="input" id="invoice-shipping-address" name="shipping_address" rows="4" maxlength="600">${esc(i.shipping_address || '')}</textarea></div>
       </div>
       <div class="dim" style="font-size:12px">${htr("invoices.terms.address-help", "Up to 8 lines each. These addresses belong to this invoice. Update the job separately if its shipping destination changes.")}</div>
-      <div class="dim" style="font-size:11.5px;margin-top:8px;line-height:1.6">${htr("invoices.terms.po-help", "The PO shows on the invoice your customer sees. Changing the due date also re-checks whether this invoice counts as overdue.")}</div>`,
+      <div class="dim" style="font-size:11.5px;margin-top:8px;line-height:1.6">${htr("invoices.terms.po-help", "The PO shows on the invoice your customer sees. Changing the due date also re-checks whether this invoice counts as overdue.")}</div>
+      <div id="terms-conflict" role="alert" hidden></div>`,
     footer: `<button class="btn ghost" data-close>${htr("invoices.cancel", "Cancel")}</button><button class="btn" id="tgo">${htr("invoices.terms.save", "Save terms")}</button>`,
     onMount: (bg) => {
-      $('#tgo', bg).onclick = async () => {
-        const btn = $('#tgo', bg); btn.disabled = true; btn.textContent = tr("invoices.saving", "Saving…")
-        try { await api.put(`/api/invoices/${i.id}`, formData(bg)); closeModal(); toast(tr("invoices.terms.updated", "Terms updated")); invoiceDetailView(i.id) }
-        catch (ex) { toast(ex.message, true); btn.disabled = false; btn.textContent = tr("invoices.terms.save", "Save terms") }
+      const opening = { ...i }
+      let saving = false
+      const save = async () => {
+        if (saving) return
+        const changes = invoiceTermsChanges(opening, formData(bg))
+        if (!Object.keys(changes).length) { closeModal(); toast(tr('invoices.terms.no-changes','No changes to save')); invoiceDetailView(i.id); return }
+        if (Object.hasOwn(changes, 'due_date') && !changes.due_date) { toast(tr('invoices.terms.due-required','Payment due date is required'), true); return }
+        saving = true
+        const btn = $('#tgo', bg); btn.disabled = true; btn.textContent = tr('invoices.saving','Saving…')
+        try {
+          await api.put(`/api/invoices/${i.id}`, { ...changes, expected: invoiceTermsExpected(opening, changes) })
+          closeModal(); toast(tr('invoices.terms.updated','Terms updated')); invoiceDetailView(i.id)
+        } catch (ex) {
+          if (ex.data?.code === 'invoice_terms_conflict' && Array.isArray(ex.data.conflicts)) {
+            const labels = { due_date: tr('invoices.terms.field.due','Payment due'), po_number: tr('invoices.terms.field.po','Customer PO number'), billing_address: tr('invoices.terms.field.billing','Billing address'), shipping_address: tr('invoices.terms.field.shipping','Shipping address') }
+            const conflicts = ex.data.conflicts.filter(c => Object.hasOwn(labels, c.field))
+            const notice = $('#terms-conflict', bg)
+            notice.hidden = false
+            notice.innerHTML = `<p>${htr('invoices.terms.conflict','Another teammate changed {fields} while this form was open.',{fields:conflicts.map(c => labels[c.field]).join(', ')})}</p>
+              ${conflicts.map(c => `<p><strong>${htr('invoices.terms.current','{field} now:',{field:labels[c.field]})}</strong> <span style="white-space:pre-wrap">${esc(c.current || tr('invoices.terms.blank','(blank)'))}</span></p>`).join('')}
+              <div class="row" style="gap:8px"><button class="btn ghost sm" type="button" id="terms-use-latest">${htr('invoices.terms.use-latest','Use latest values')}</button>
+              <button class="btn sm" type="button" id="terms-keep-mine">${htr('invoices.terms.keep-mine','Save my values')}</button></div>`
+            $('#terms-use-latest', bg).onclick = () => {
+              for (const c of conflicts) { opening[c.field] = c.current; $(`[name="${c.field}"]`, bg).value = c.current }
+              notice.hidden = true
+              toast(tr('invoices.terms.latest-loaded','Latest values loaded; your other edits are still here'))
+            }
+            $('#terms-keep-mine', bg).onclick = () => {
+              for (const c of conflicts) opening[c.field] = c.current
+              notice.hidden = true
+              save()
+            }
+          } else toast(ex.message, true)
+        } finally { saving = false; btn.disabled = false; btn.textContent = tr('invoices.terms.save','Save terms') }
       }
+      $('#tgo', bg).onclick = save
     },
   }))
   // Optional now: the button is not rendered on a voided invoice. And it reports what the server
