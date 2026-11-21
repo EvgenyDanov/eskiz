@@ -136,7 +136,7 @@ export function insightsCard(i) {
         <a class="ins-fig" href="#/pipeline"><span class="ins-v">${i.win_rate_90d == null ? '—' : i.win_rate_90d + '%'}</span><span class="ins-l">${th("today.won90", "Quotes won, 90 days")}</span>
           <span class="ins-d">${th("today.open","{count} still open",{count:i.open_quotes_90d})}</span></a>
         <a class="ins-fig" href="#/roi"><span class="ins-v ${margin == null ? '' : margin >= i.margin_target ? 'good' : margin >= 25 ? 'warn' : 'bad'}">${margin == null ? '—' : margin + '%'}</span><span class="ins-l">${th("today.margin", "Margin kept on finished jobs")}</span>
-          <span class="ins-d">${tph("today.target",i.jobs_measured,{one:"target {pct}% · {count} job",other:"target {pct}% · {count} jobs"},{pct:i.margin_target})}</span></a>
+          <span class="ins-d">${th("today.coverage","target {target}% · {measured} of {total} finished jobs with net sales",{target:i.margin_target, measured:i.jobs_measured, total:i.jobs_completed_total})}${i.jobs_without_sale_value ? th("today.excluded"," · {count} excluded",{count:i.jobs_without_sale_value}) : ''}</span></a>
       </div>
       <svg class="ins-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${th("today.chart","Collected and won per week, last {count} weeks",{count:n})}">${bars}</svg>
     </div>
