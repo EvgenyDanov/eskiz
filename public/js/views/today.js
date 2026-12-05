@@ -63,7 +63,7 @@ export async function todayView() {
   const pulse = lite ? litePulse(p, counts) : `<div class="tdy-pulse">
       <a class="tdy-stat ${p.money_at_risk > 0 ? 'bad' : ''}" href="#/invoices"><div class="tdy-stat-v">${money0(p.money_at_risk)}</div><div class="tdy-stat-l">${th("today.overdue-to-you","Overdue to you")}</div></a>
       <a class="tdy-stat ${p.jobs_at_risk ? 'warn' : ''}" href="#/capacity"><div class="tdy-stat-v">${p.jobs_at_risk}</div><div class="tdy-stat-l">${th("today.late-jobs","Jobs that will be late")}</div></a>
-      <a class="tdy-stat ${p.approvals ? 'warn' : ''}" href="#/art"><div class="tdy-stat-v">${p.approvals}</div><div class="tdy-stat-l">${th("today.proofs", "Proofs waiting")}</div></a>
+      <a class="tdy-stat ${p.approvals ? 'warn' : ''}" href="#/art"><div class="tdy-stat-v">${p.approvals}</div><div class="tdy-stat-l">${th("today.artAttention", "Art needs attention")}</div></a>
       <a class="tdy-stat" href="#/board"><div class="tdy-stat-v">${p.due_week}</div><div class="tdy-stat-l">${th("today.due","Due in 7 days")}${p.overdue_jobs ? ` · ${th("today.overdue","{count} overdue",{count:p.overdue_jobs})}` : ''}</div></a>
     </div>`
 

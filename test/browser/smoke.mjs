@@ -201,6 +201,20 @@ async function exercise(viewport, cookies) {
       }
       await screenshot(page, scenario, 'profit-coverage')
     })
+
+    await check(scenario, 'Art queue separates active changes from finished-job proof history', async () => {
+      await page.goto(server.base + '/#/art', { waitUntil: 'domcontentloaded' })
+      const active = page.getByRole('heading', { name: 'Changes requested', exact: true }).locator('xpath=../..')
+      const past = page.getByRole('heading', { name: 'Shipping & completed', exact: true }).locator('xpath=../..')
+      await active.waitFor()
+      assert.match(await active.innerText(), /Active revision fixture/)
+      assert.doesNotMatch(await active.innerText(), /Finished revision fixture/)
+      assert.match(await past.innerText(), /Finished revision fixture/)
+      assert.doesNotMatch(await past.innerText(), /Active revision fixture/)
+      const dimensions = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth }))
+      assert(dimensions.content <= dimensions.viewport + 1, 'Art queue must not cause horizontal overflow')
+      await screenshot(page, scenario, 'art-attention')
+    })
   } catch (error) {
     if (new URL(page.url()).pathname === '/') await screenshot(page, scenario, 'failure').catch(() => {})
     throw error
@@ -208,7 +222,7 @@ async function exercise(viewport, cookies) {
     await isolation.close()
   }
   // Assert only after every route callback has settled, including teardown failures.
-  await check(scenario, 'The planner makes no writes, external requests or browser errors', async () => {
+  await check(scenario, 'The checked views make no writes, external requests or browser errors', async () => {
     assert.deepEqual(scenario.unexpectedWrites, [])
     assert.deepEqual(scenario.blockedRequests, [])
     assert.deepEqual(scenario.networkErrors, [])
@@ -233,6 +247,15 @@ try {
   db.prepare("INSERT INTO jobs(contact_id,job_number,title,status,stage) VALUES(?,'COVERAGE-UNPRICED','Unpriced fixture','complete','complete')").run(contact.id)
   db.close()
   const env = JSON.parse(readFileSync(join(destination, 'demo-env.json'), 'utf8'))
+  const shopDb = new DatabaseSync(join(destination, 'data/tenants', readdirSync(join(destination, 'data/tenants'))[0], 'printshop.db'))
+  try {
+    const insertJob = shopDb.prepare('INSERT INTO jobs(job_number,title,stage,status) VALUES(?,?,?,?)')
+    const insertProof = shopDb.prepare("INSERT INTO art_versions(job_id,version,status,filename,mime) VALUES(?,1,'rejected',?,'application/pdf')")
+    const active = Number(insertJob.run('BROWSER-ART-ACTIVE', 'Active revision fixture', 'art_approval', 'active').lastInsertRowid)
+    const finished = Number(insertJob.run('BROWSER-ART-DONE', 'Finished revision fixture', 'complete', 'complete').lastInsertRowid)
+    insertProof.run(active, 'browser-active.pdf')
+    insertProof.run(finished, 'browser-finished.pdf')
+  } finally { shopDb.close() }
   const password = readFileSync(join(destination, 'LOGIN.txt'), 'utf8').match(/^Password: (.+)$/m)?.[1]
   assert(password, 'Demo credentials were not generated')
   secrets.push(password, env.PSC_SECRET)
