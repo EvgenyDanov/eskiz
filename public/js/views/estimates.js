@@ -12,6 +12,7 @@ import { PAGE, listState, applyList, sortTh, toggleSort, listFoot } from '../sha
 import { intakeModal } from './intake.js'
 import { matrixPickerModal } from './matrices.js'
 import { takeEstimatePrefill } from './assistant.js'
+import { feeLineSnapshot } from '../shared/fee-presets.js'
 
 let listFilter = 'all'
 
@@ -100,6 +101,7 @@ export async function estimateEditor(id) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '')
   const { contacts } = await api.get('/api/contacts')
   const settings = (await api.get('/api/settings')).settings
+  const feePresets = (await api.get('/api/fee-presets')).items.filter((p) => !p.archived)
   let est = isNew
     ? { contact_id: +params.get('contact') || 0, items: [blankItem()], notes: '' } // Ничего не выбираем заранее, чтобы не рассчитать заказ для другого клиента.
     : await api.get(`/api/estimates/${id}`)
@@ -710,7 +712,23 @@ export async function estimateEditor(id) {
 
   const addLine = (mk) => { items.push(mk()); markEditorDirty(); draw(); $$('#rows .ir').pop().querySelector('input').focus() }
   $('#add').onclick = () => addLine(blankItem)
-  $('#add-fee').onclick = () => addLine(blankFee)
+  $('#add-fee').onclick = () => {
+    if (!feePresets.length) return addLine(blankFee)
+    modal({
+      title: 'Add a fee',
+      body: `<p class="dim">Choose a saved fee or add a custom amount. You can edit this line before saving.</p>
+        <div class="stack" style="margin-top:12px">${feePresets.map((p) => `<button class="btn ghost" type="button" data-pick-fee="${p.id}" style="display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%;line-height:1.45"><strong>${esc(p.name)}</strong> · ${money(p.amount)}${p.taxable ? ' · taxable' : ''}${p.description ? `<span class="dim" style="display:block;margin-top:3px">${esc(p.description)}</span>` : ''}</button>`).join('')}</div>`,
+      footer: '<button class="btn ghost" data-close>Cancel</button><button class="btn" id="fee-custom" type="button">Custom fee</button>',
+      onMount: (bg) => {
+        on(bg, '[data-pick-fee]', (_e, button) => {
+          const preset = feePresets.find((p) => p.id === Number(button.dataset.pickFee))
+          if (!preset) return
+          closeModal(); addLine(() => feeLineSnapshot(preset))
+        })
+        $('#fee-custom', bg).onclick = () => { closeModal(); addLine(blankFee) }
+      },
+    })
+  }
   $('#add-disc').onclick = () => addLine(blankDiscount)
   $('#add-matrix').onclick = () => priceFromMatrix()
   // Ступень срочности относится к документу целиком: это обещание производству,
