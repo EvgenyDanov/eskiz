@@ -3352,10 +3352,10 @@ try {
     // second shop — or a load balancer — actually gets served while the first one imports.
     const lat = [], failedProbes = []
     const startLog = serverLog.length
-    let polling = true, healthFailures = 0
+    let polling = true, healthFailures = 0, slowest = { start: 0, elapsed: -1 }
     const probe = (async () => {
       while (polling) {
-        const t = performance.now()
+        const t = Date.now()
         let problem
         try {
           const r = await fetch(`${BASE}/health`)
@@ -3364,20 +3364,51 @@ try {
         } catch (error) {
           problem = { name: error.name, message: error.message, cause: error.cause?.code || error.cause?.message }
         }
-        const ms = performance.now() - t
+        const ms = Date.now() - t
         if (problem) {
           healthFailures++
           if (failedProbes.length < 5) failedProbes.push({ ms: Math.round(ms), ...problem })
         }
         lat.push(ms)
+        if (ms > slowest.elapsed) slowest = { start: t, elapsed: ms }
       }
     })()
 
     const form = new FormData()
     form.append('file', new Blob([big], { type: 'text/csv' }), 'history.csv')
-    const t0 = performance.now()
-    const up = await longUpload('/api/import/orders', form)
-    const wall = Math.round(performance.now() - t0)
+    const printImportDiagnostics = () => {
+      // The harness and child share the machine clock. Report overlap, not
+      // causality: a max commit elsewhere need not explain the worst request.
+      const end = slowest.start + slowest.elapsed
+      const overlap = (from, to) => Math.max(0, Math.min(end, to) - Math.max(slowest.start, from))
+      let commitAt, commitMs = 0, slowWriteMs = 0
+      for (const line of serverLog.split('\n')) {
+        if (!/^\[import-(progress|diagnostics)\] /.test(line)) continue
+        let event
+        try { event = JSON.parse(line.slice(line.indexOf(' ') + 1)) } catch { continue }
+        if (event.stage === 'commit-start') commitAt = event.at
+        if (event.stage === 'commit-end' && commitAt != null) {
+          commitMs += overlap(commitAt, event.at)
+          commitAt = null
+        }
+        if (event.health_write_ms) slowWriteMs += overlap(event.ended_at - event.health_write_ms, event.ended_at)
+      }
+      console.log('  [slowest-probe]', JSON.stringify({ elapsed: slowest.elapsed, commitMs, slowWriteMs }))
+      const checkpointLines = serverLog.split('\n').filter(l => l.startsWith('[import-checkpoints]'))
+      const fallbacks = checkpointLines.filter(l => l.includes('"event":"fallback"'))
+      const slowCheckpoints = checkpointLines.filter(l => {
+        try { const event = JSON.parse(l.slice('[import-checkpoints] '.length)); return event.event === 'checkpoint' && event.durationMs >= 500 }
+        catch { return false }
+      })
+      for (const line of [...fallbacks, ...slowCheckpoints.slice(-8), ...checkpointLines.slice(-3)]) console.log('  '+line)
+      for (const line of serverLog.split('\n').filter(l=>l.startsWith('[import-progress]')).slice(-16)) console.log('  '+line)
+      for (const line of serverLog.split('\n').filter(l=>l.startsWith('[import-diagnostics]')).slice(-8)) console.log('  '+line)
+    }
+    const t0 = Date.now()
+    let up
+    try { up = await longUpload('/api/import/orders', form) }
+    catch (error) { polling = false; await probe; printImportDiagnostics(); throw error }
+    const wall = Date.now() - t0
     polling = false
     await probe
     const body = await up.json().catch(() => ({}))
@@ -3391,6 +3422,7 @@ try {
     })
     const checkpoints = checkpointEvents.filter(e => e.event === 'checkpoint')
     const noteworthy = checkpointEvents.filter(e => e.event !== 'checkpoint' || e.durationMs >= 500)
+    printImportDiagnostics()
     console.log('  [import-checkpoint-summary]', JSON.stringify({ completed: checkpoints.length, max_ms: Math.round(Math.max(0, ...checkpoints.map(e => e.durationMs || 0))), events: noteworthy.slice(-12) }))
     if (failedProbes.length) console.log('  [import-health-failures]', JSON.stringify(failedProbes))
     for (const line of importLog.filter(l => l.startsWith('[import-diagnostics]')).slice(-8)) console.log('  '+line)
