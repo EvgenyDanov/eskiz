@@ -78,7 +78,7 @@ const FOOT_NAV = [
   { href: '/move-in', ico: 'orders', name: "Bring your data in", labelKey: 'nav.move_in', manage: true },
   { href: '/setup', ico: 'settings', name: "Setup & connections", labelKey: 'nav.setup', manage: true },
   { href: '/settings', ico: 'settings', name: "Settings", labelKey: 'nav.settings' },
-  { href: '/team', ico: 'customers', name: "Employees and access", labelKey: 'profile.team.title', manage: true },
+  { href: '/team', ico: 'customers', name: "Team", labelKey: 'profile.team.pageTitle', manage: true },
 ]
 
 

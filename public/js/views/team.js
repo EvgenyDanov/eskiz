@@ -18,12 +18,12 @@ function formError(bg,text=''){const e=bg.querySelector('[data-team-error]');if(
 function memberRow(m,me){
  const own=m.email===me.member?.email,editable=canEditMember(me,m),personnel=canEditPersonnel(me,m)
  const last=m.last_login?E(fmtDate(m.last_login)+' · '+fmtTime(m.last_login)):H('never')
- return '<article class="team-member"><div class="team-identity"><strong>'+E(m.name||m.email)+(own?' <small>'+H('you')+'</small>':'')+'</strong><span>'+E(m.email)+'</span><small>'+H('lastLogin')+': '+last+'</small></div><div class="team-states"><span class="team-badge '+(TEAM_ROLES.includes(m.role)?m.role:'unknown')+'">'+E(roleText(m.role))+'</span><span class="team-status '+(m.status==='active'?'active':'blocked')+'">'+E(statusText(m.status))+'</span></div><div class="team-actions">'+(own&&me.can_edit_profile===true?'<a class="btn ghost sm" href="#/profile">'+H('personal')+'</a>':'')+(editable?'<button class="btn sm" type="button" data-edit="'+m.id+'">'+H('editAccess')+'</button>':'')+(personnel?'<button class="btn ghost sm" type="button" data-member-profile="'+m.id+'">'+H('profile')+'</button>':'')+(editable?'<button class="btn ghost sm" type="button" data-remove="'+m.id+'">'+H('remove')+'</button>':'')+(!editable&&!own&&m.role==='owner'?'<small class="dim">'+H('restricted')+'</small>':'')+(own?'<small class="dim">'+H('ownAccess')+'</small>':'')+'</div></article>'
+ return '<article class="team-member"><div class="team-identity"><strong>'+E(m.name||m.email)+(own?' <small>'+H('you')+'</small>':'')+'</strong><span>'+E(m.email)+'</span><small>'+H('lastLogin')+': '+last+'</small></div><div class="team-states"><span class="team-badge '+(TEAM_ROLES.includes(m.role)?m.role:'unknown')+'">'+E(roleText(m.role))+'</span><span class="team-status '+(m.status==='active'?'active':'blocked')+'">'+E(statusText(m.status))+'</span></div><div class="team-actions">'+(own&&me.can_edit_profile===true?'<a class="btn ghost sm" href="#/profile">'+H('personal')+'</a>':'')+(editable?'<button class="btn sm" type="button" data-edit="'+m.id+'">'+H('editAccess')+'</button>':'')+(personnel?'<button class="btn ghost sm" type="button" data-member-profile="'+m.id+'">'+H('profile')+'</button>':'')+(!editable&&!own&&m.role==='owner'?'<small class="dim">'+H('restricted')+'</small>':'')+(own?'<small class="dim">'+H('ownAccess')+'</small>':'')+'</div></article>'
 }
 let visit=0
 export async function teamView(){
  const token=routeToken(),ticket=++visit,current=()=>routeIsCurrent(token)&&ticket===visit
- style();setPage(T('title'))
+ style();setPage(T('pageTitle'))
  const view=$('#view')
  function denied(text){view.innerHTML='<section class="card card-b team-denied"><h2>'+H('title')+'</h2><p>'+E(text)+'</p>'+(window.__me?.can_edit_profile===true?'<a class="btn ghost" href="#/profile">'+H('personal')+'</a>':'')+'</section>'}
  if(window.__me?.single_tenant){denied(T('single'));return}
@@ -52,11 +52,10 @@ export async function teamView(){
   const rows=$('#team-members')
   rows.onclick=e=>{
    const b=e.target.closest('button');if(!b)return
-   const id=Number(b.dataset.edit||b.dataset.memberProfile||b.dataset.remove),m=members.find(x=>x.id===id)
+   const id=Number(b.dataset.edit||b.dataset.memberProfile),m=members.find(x=>x.id===id)
    if(!m)return
    if(b.dataset.edit&&canEditMember(me,m))editAccess(m)
    if(b.dataset.memberProfile&&canEditPersonnel(me,m))personnel(m)
-   if(b.dataset.remove&&canEditMember(me,m))remove(m)
   }
   drawRows()
  }
@@ -65,6 +64,14 @@ export async function teamView(){
   $('#team-members').innerHTML=rows.length?rows.map(m=>memberRow(m,me)).join(''):'<p class="team-empty">'+H(members.length?'empty':'emptyTeam')+'</p>'
  }
  const updated=message=>{closeModal();toast(message);load()}
+ async function stillCurrent(m,bg){
+  // Existing API has no compare-and-swap revision. Check the current visible account again
+  // before making a consequential write; the server remains the final authorization guard.
+  const data=await api.get('/api/members'),latest=data.members?.find(x=>x.id===m.id)
+  if(!current()||!bg.isConnected)return false
+  if(!latest||latest.role!==m.role||latest.status!==m.status||latest.email!==m.email||latest.name!==m.name){formError(bg,T('memberChanged'));return false}
+  return true
+ }
  function invite(){
   modal({title:T('add'),body:'<div class="team-dialog"><p class="dim">'+H('roleHelp')+'</p><label class="field">'+H('name')+'<input class="input" name="name" maxlength="80" autocomplete="off"></label><label class="field">'+H('email')+'<input class="input" name="email" type="email" required autocomplete="off"></label>'+rolePicker(me,'staff')+'<label class="field">'+H('password')+'<input class="input" name="password" minlength="8" type="password" autocomplete="new-password" required></label><p class="dim">'+H('passwordHint')+'</p><p class="dim">'+H('inviteHint')+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button type="button" class="btn primary" id="team-invite-save">'+H('create')+'</button>',onMount:bg=>{
    mountRole(bg);onceClick($('#team-invite-save',bg),T('create'),async()=>{
@@ -77,14 +84,14 @@ export async function teamView(){
   }})
  }
  function editAccess(m){
-  modal({title:T('editAccess'),body:'<div class="team-dialog"><strong>'+E(m.name||m.email)+'</strong><p class="dim">'+E(m.email)+'</p><p class="team-current">'+H('current',{role:roleText(m.role),status:statusText(m.status)})+'</p>'+rolePicker(me,m.role)+'<label class="field">'+H('access')+'<select class="input" name="status"><option value="active" '+(m.status==='active'?'selected':'')+'>'+H('activeLabel')+'</option><option value="disabled" '+(m.status==='active'?'':'selected')+'>'+H('blockedLabel')+'</option></select></label><p class="dim">'+H('blockHint')+'</p><p class="dim">'+H('review')+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button type="button" class="btn primary" id="team-access-save">'+H('save')+'</button>',onMount:bg=>{
-   mountRole(bg);onceClick($('#team-access-save',bg),T('save'),async()=>{
+  modal({title:T('editAccess'),body:'<div class="team-dialog"><strong>'+E(m.name||m.email)+'</strong><p class="dim">'+E(m.email)+'</p><p class="team-current">'+H('current',{role:roleText(m.role),status:statusText(m.status)})+'</p>'+rolePicker(me,m.role)+'<label class="field">'+H('access')+'<select class="input" name="status"><option value="active" '+(m.status==='active'?'selected':'')+'>'+H('activeLabel')+'</option><option value="disabled" '+(m.status==='active'?'':'selected')+'>'+H('blockedLabel')+'</option></select></label><p class="dim">'+H('blockHint')+'</p><p class="dim">'+H('review')+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button type="button" class="btn ghost team-remove-action" id="team-remove-open">'+H('remove')+'</button><button class="btn ghost" data-close>'+H('cancel')+'</button><button type="button" class="btn primary" id="team-access-save">'+H('save')+'</button>',onMount:bg=>{
+   mountRole(bg);$('#team-remove-open',bg).onclick=()=>remove(m);onceClick($('#team-access-save',bg),T('save'),async()=>{
     if(!current()||!bg.isConnected||!canEditMember(me,m))return
     const selected=formData(bg),body={}
     if(selected.role!==m.role){if(!TEAM_ROLES.includes(selected.role)||selected.role==='owner'&&!me.is_owner)return;body.role=selected.role}
     if((selected.status==='active')!==(m.status==='active'))body.status=selected.status==='active'?'active':'disabled'
     if(!Object.keys(body).length){formError(bg,T('noChanges'));return}
-    try{await api.patch('/api/members/'+m.id,body);if(current()&&bg.isConnected)updated(T('saved'))}catch(e){if(bg.isConnected)formError(bg,errors(e))}
+    try{if(!await stillCurrent(m,bg))return;await api.patch('/api/members/'+m.id,body);if(current()&&bg.isConnected)updated(T('saved'))}catch(e){if(bg.isConnected)formError(bg,errors(e))}
    })
   }})
  }
@@ -101,7 +108,7 @@ export async function teamView(){
  function remove(m){
   modal({title:T('removeTitle',{name:m.name||m.email}),body:'<div class="team-dialog"><p>'+H('removeHint')+'</p><p class="dim">'+E(m.email)+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button class="btn danger" id="team-remove-save">'+H('remove')+'</button>',onMount:bg=>onceClick($('#team-remove-save',bg),T('remove'),async()=>{
    if(!current()||!bg.isConnected||!canEditMember(me,m))return
-   try{await api.del('/api/members/'+m.id);if(current()&&bg.isConnected)updated(T('saved'))}catch(e){if(bg.isConnected)formError(bg,errors(e))}
+   try{if(!await stillCurrent(m,bg))return;await api.del('/api/members/'+m.id);if(current()&&bg.isConnected)updated(T('saved'))}catch(e){if(bg.isConnected)formError(bg,errors(e))}
   })})
  }
  await load()

@@ -33,3 +33,4 @@
 .team-dialog .input{width:100%;min-width:0}
 @media(max-width:850px){.team-member{grid-template-columns:minmax(0,1fr) auto}.team-member .team-actions{grid-column:1/-1}.team-role-list{grid-template-columns:1fr}}
 @media(max-width:520px){.team-header,.team-roster,.team-guide{padding:14px}.team-filters,.team-member{grid-template-columns:1fr}.team-member .team-actions{grid-column:auto}.team-actions .btn{min-height:42px}.team-header .team-actions{width:100%}.team-header .team-actions .btn{flex:1 1 auto}}
+.team-remove-action{margin-right:auto;color:var(--red)}
