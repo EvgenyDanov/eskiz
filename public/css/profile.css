@@ -20,3 +20,10 @@
 .profile-actions .profile-error { color:var(--red); }
 .profile-denied { padding:var(--sp-6); max-width:620px; }
 @media (max-width:560px) { .profile-readonly { grid-template-columns:1fr; gap:0; }.profile-actions { align-items:flex-start; flex-direction:column; }.profile-actions button { min-height:42px; } }
+
+.profile-avatar,.shopcard .av {position:relative;overflow:hidden}
+.profile-avatar img,.shopcard .av img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.profile-file {position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.profile-avatar-actions:focus-within label {outline:2px solid var(--accent);outline-offset:3px}
+.profile-avatar-actions [hidden] {display:none}
+.profile-card textarea {resize:vertical;min-height:100px}

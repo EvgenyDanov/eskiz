@@ -9,7 +9,7 @@ import { NEW_DB_NAME, resolveDatabasePath } from '../lib/db-paths.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
-export const RUNTIME_DEPENDENCIES = Object.freeze(['express', 'fast-xml-parser', 'multer', 'nodemailer', 'qrcode', 'ws'])
+export const RUNTIME_DEPENDENCIES = Object.freeze(['express', 'fast-xml-parser', 'multer', 'nodemailer', 'pngjs', 'qrcode', 'ws'])
 const DEFAULT_SECRET = 'preview-secret-change-in-prod'
 
 export function supportsNode(version) {

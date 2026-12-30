@@ -1,6 +1,7 @@
 import { customerLanguage, customerText as pt, customerStage, customerTemplate } from './lib/customer-language.mjs'
 import { usageEligible, USAGE_KINDS } from './lib/usage.mjs'
-import { ownProfileAllowed, profileWriteAllowed, validateProfileName, profilePublic } from './lib/profile.mjs'
+import { ownProfileAllowed, profileWriteAllowed, validateProfileFields, profilePublic, profilePreferences } from './lib/profile.mjs'
+import { canonicalAvatar } from './lib/profile-avatar.mjs'
 import { contactSearchFilter } from './lib/contact-filters.mjs'
 import { normalizeLocationItem } from './public/js/shared/location-pricing.js'
 import { INVOICE_TERM_FIELDS, invoiceTermsConflicts } from './public/js/shared/invoice-terms.js'
@@ -65,7 +66,7 @@ import {
   openTenantDb, withTenant, getTenantByEmbedKey, getTenantBySlug, tenantOpen, saveOnboarding, tenantPublic,
   billingState, setSubscription, getTenantById, getTenantByStripeCustomer,
   getPlatformConfig, setPlatformConfig, isAdminEmail,
-  listMembers, addMember, updateMember, deleteMember, getMemberById, ROLES, ROLE_RANK,
+  listMembers, addMember, updateMember, deleteMember, getMemberById, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
   activeTenantSlugs, automationTenantSlugs, purgeExpiredSessions, enrollNurture, stopNurtureByToken,
   listTenantsAdmin, setTenantStatus, deleteTenantWithHostingCheck,
   verifyMemberPassword, setMemberPassword, setPassword, MIN_PASSWORD,
@@ -1732,17 +1733,38 @@ function profileGuard(req, res, write = false) {
 app.get('/api/auth/profile', wrap((req, res) => {
   if (!profileGuard(req,res)) return
   res.setHeader('Cache-Control','no-store')
-  res.json({ profile: profilePublic(req.member,req.tenant), min_password: MIN_PASSWORD })
+  res.json({ profile: profilePublic(req.member,req.tenant,readMemberProfile(req.tenant.id,req.member.id)), min_password: MIN_PASSWORD })
 }))
 app.patch('/api/auth/profile', rateLimit({ max: 30 }), wrap((req, res) => {
   if (!profileGuard(req,res,true)) return
-  const name = validateProfileName(req.body)
-  if (name === null) return res.status(400).json({ error:'Enter a name between 1 and 80 characters. Only the name may be changed here.',code:'profile_invalid_name' })
-  const member = updateMember(req.tenant.id,req.member.id,{name})
+  const fields = validateProfileFields(req.body)
+  if (!fields) return res.status(400).json({error:'Invalid profile fields.',code:Object.keys(req.body||{}).length===1 && Object.hasOwn(req.body,'name')?'profile_invalid_name':'profile_invalid_fields'})
+  const {name,...details}=fields
+  const member=name===undefined?req.member:updateMember(req.tenant.id,req.member.id,{name})
+  const saved=writeMemberProfile(req.tenant.id,req.member.id,details)
   res.setHeader('Cache-Control','no-store')
-  res.json({ profile:profilePublic(member,req.tenant),min_password:MIN_PASSWORD })
+  res.json({profile:profilePublic(member,req.tenant,saved),min_password:MIN_PASSWORD})
 }))
 
+app.get('/api/auth/profile/avatar',wrap((req,res)=>{
+  if(!profileGuard(req,res))return
+  res.setHeader('Cache-Control','private, no-store')
+  const bytes=readMemberAvatar(req.tenant.id,req.member.id)
+  if(!bytes)return res.status(404).end()
+  res.setHeader('Content-Type','image/png')
+  res.setHeader('X-Content-Type-Options','nosniff')
+  res.setHeader('Content-Security-Policy',"sandbox; default-src 'none'")
+  res.send(Buffer.from(bytes))
+}))
+app.put('/api/auth/profile/avatar',rateLimit({max:15}),wrap((req,res)=>{
+  if(!profileGuard(req,res,true))return
+  const avatar=req.body?.remove===true&&Object.keys(req.body).length===1?null:canonicalAvatar(req.body)
+  if(!avatar&&req.body?.remove!==true)return res.status(400).json({error:'Invalid avatar image.',code:'profile_invalid_avatar'})
+  if(!avatar&&Object.keys(req.body).length!==1)return res.status(400).json({error:'Invalid avatar image.',code:'profile_invalid_avatar'})
+  const details=writeMemberProfile(req.tenant.id,req.member.id,{avatar})
+  res.setHeader('Cache-Control','no-store')
+  res.json({profile:profilePublic(req.member,req.tenant,details)})
+}))
 app.post('/api/auth/password', rateLimit({ max: 10 }), wrap(async (req, res) => {
   if (!profileGuard(req,res,true)) return
   const cur = req.body?.current_password
@@ -2054,6 +2076,7 @@ app.get('/api/auth/me', wrap((req, res) => {
     member: req.member ? { name: req.member.name, email: req.member.email, role: req.member.role } : null,
     role: req.role, is_owner: req.role === 'owner', can_manage: hasRole(req, 'manager'),
     can_edit_profile: genuineProfile(req),
+    ...(genuineProfile(req)?{profile_preferences:profilePreferences(readMemberProfile(req.tenant.id,req.member.id))}:{}),
     // The department queue this member opens to. Boot used to fetch the whole /api/production
     // queue on every cold load only to read this one field.
     preferred_department: req.member ? (get('SELECT department FROM production_preferences WHERE member_id=?', req.member.id)?.department || '') : '',
@@ -9630,6 +9653,30 @@ app.patch('/api/members/:id', wrap((req, res) => {
   } catch (e) { res.status(e.code === 'last_owner' ? 409 : 400).json({ error: e.message }) }
 }))
 
+// Кадровые поля не меняют права, производственный маршрут или персональные контакты.
+const staffProfileTarget=(req,res)=>{
+  if(!staffGuard(req,res))return null
+  if(!genuineProfile(req)){res.status(403).json({error:'Personal member session required.',code:'profile_forbidden'});return null}
+  const target=getMemberById(+req.params.id)
+  if(!target||target.tenant_id!==req.tenant.id){res.status(404).json({error:'No such member'});return null}
+  if(touchesOwner(req,null,target)){res.status(403).json({error:'Only an owner can change an owner account.'});return null}
+  return target
+}
+app.get('/api/members/:id/profile',wrap((req,res)=>{
+  const target=staffProfileTarget(req,res);if(!target)return
+  const details=readMemberProfile(req.tenant.id,target.id)
+  res.setHeader('Cache-Control','no-store')
+  res.json({position:details.position||'',department:details.department||''})
+}))
+app.patch('/api/members/:id/profile',wrap((req,res)=>{
+  const target=staffProfileTarget(req,res);if(!target)return
+  if(!profileWriteAllowed(req))return res.status(403).json({error:'Profile request refused.',code:'profile_cross_site'})
+  const fields=validateProfileFields(req.body,true)
+  if(!fields)return res.status(400).json({error:'Invalid profile fields.',code:'profile_invalid_fields'})
+  const details=writeMemberProfile(req.tenant.id,target.id,fields)
+  res.setHeader('Cache-Control','no-store')
+  res.json({position:details.position||'',department:details.department||''})
+}))
 app.delete('/api/members/:id', wrap((req, res) => {
   if (!staffGuard(req, res)) return
   const existing = getMemberById(+req.params.id)

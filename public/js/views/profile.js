@@ -1,4 +1,5 @@
-import { t, th } from '../i18n.js'
+import { t, th, getLanguage, fetchDictionary } from '../i18n.js'
+import { applyPersonalTheme } from '../shop-branding.js'
 import { api, $, esc, setPage, toast, routeToken, routeIsCurrent, initials } from '../core.js'
 
 const roles = { owner: ['shell.role.owner','Owner'], manager: ['shell.role.manager','Manager'], staff: ['shell.role.staff','Team member'] }
@@ -7,6 +8,8 @@ const messages = {
   profile_sign_in: ['profile.sign_in','Sign in to your account first.'],
   profile_forbidden: ['profile.forbidden','The profile is available only in your personal employee session.'],
   profile_cross_site: ['profile.refused','The request was refused. Open the app and try again.'],
+  profile_invalid_fields: ['profile.invalid_fields','Check the contact details and try again.'],
+  profile_invalid_avatar: ['profile.invalid_avatar','Select a valid image under 5 MB.'],
   profile_invalid_name: ['profile.invalid_name','Enter a name between 1 and 80 characters.'],
   profile_password_missing: ['profile.password_missing','Enter your current and new passwords.'],
   profile_password_wrong: ['profile.password_wrong','The current password is incorrect.'],
@@ -38,11 +41,24 @@ export async function profileView() {
   $('#view').innerHTML = `<div class="profile-page">
     <section class="card profile-card" aria-labelledby="profile-info-title">
       <header class="profile-head"><div class="profile-avatar" id="profile-avatar" aria-hidden="true">${esc(initials(profile.name || profile.email))}</div><div><h2 id="profile-info-title">${th('profile.details','Personal details')}</h2><p class="dim">${th('profile.intro','Manage your own account. Your role and organization are set by your administrator.')}</p></div></header>
+      <div class="profile-actions profile-avatar-actions"><label class="btn ghost" for="profile-avatar-file">${th('profile.avatar_upload','Choose photo')}</label><input id="profile-avatar-file" type="file" accept="image/png,image/jpeg,image/webp" class="profile-file"><button class="btn ghost" type="button" id="profile-avatar-remove" ${profile.has_avatar?'':'hidden'}>${th('profile.avatar_remove','Remove photo')}</button><span id="profile-avatar-status" role="status" aria-live="polite"></span></div>
+      <p class="dim small">${th('profile.avatar_hint','PNG, JPEG or WebP, up to 5 MB. Only shown in your own account.')}</p>
       <form id="profile-info-form" novalidate>
         <label class="field" for="profile-name">${th('profile.name','Name')}<input class="input" id="profile-name" name="name" maxlength="80" autocomplete="name" required value="${esc(profile.name || '')}"></label>
+        <div class="profile-readonly"><label class="field" for="profile-phone">${th('profile.phone','Work phone')}<input class="input" type="tel" id="profile-phone" maxlength="40" autocomplete="tel" value="${esc(profile.phone)}"></label><label class="field" for="profile-contact-email">${th('profile.contact_email','Contact email')}<input class="input" type="email" id="profile-contact-email" maxlength="254" value="${esc(profile.contact_email)}"></label></div>
+        <label class="field" for="profile-about">${th('profile.about','About me')}<textarea class="input" rows="4" id="profile-about" maxlength="1000">${esc(profile.about)}</textarea></label>
+        <div class="profile-readonly"><label class="field" for="profile-position">${th('profile.position','Job title')}<input class="input" id="profile-position" readonly value="${esc(profile.position)}"></label><label class="field" for="profile-department">${th('profile.department','Department')}<input class="input" id="profile-department" readonly value="${esc(profile.department)}"></label></div>
         <label class="field" for="profile-email">${th('profile.email','Sign-in email')}<input class="input" id="profile-email" type="email" readonly value="${esc(profile.email)}"><small class="dim">${th('profile.email_hint','Your email is also your sign-in. Contact your administrator if it needs to change.')}</small></label>
         <div class="profile-readonly"><label class="field" for="profile-role">${th('profile.role','Role')}<input class="input" id="profile-role" readonly value="${esc(roleText(profile.role))}"></label><label class="field" for="profile-organization">${th('profile.organization','Organization')}<input class="input" id="profile-organization" readonly value="${esc(profile.organization)}"></label></div>
         <div class="profile-actions"><button class="btn primary" id="profile-save-name" type="submit">${th('profile.save','Save changes')}</button><span id="profile-info-status" role="status" aria-live="polite"></span></div>
+      </form>
+    </section>
+    <section class="card profile-card" aria-labelledby="profile-preferences-title">
+      <h2 id="profile-preferences-title">${th('profile.preferences','Interface preferences')}</h2>
+      <p class="dim">${th('profile.preferences_hint','Your choices apply to your account, not to the organization.')}</p>
+      <form id="profile-preferences-form">
+        <div class="profile-readonly"><label class="field" for="profile-language">${th('profile.language','Language')}<select id="profile-language" class="input"><option value="ru">Русский</option><option value="en">English</option></select></label><label class="field" for="profile-theme">${th('profile.theme','Theme')}<select id="profile-theme" class="input"><option value="light">${th('profile.light','Light')}</option><option value="dark">${th('profile.dark','Dark')}</option><option value="system">${th('profile.system','Follow device')}</option></select></label></div>
+        <div class="profile-actions"><button class="btn primary" id="profile-save-preferences" type="submit">${th('profile.save','Save changes')}</button><span id="profile-preferences-status" role="status" aria-live="polite"></span></div>
       </form>
     </section>
     <section class="card profile-card" aria-labelledby="profile-password-title">
@@ -65,15 +81,74 @@ export async function profileView() {
     if(!next || next.length>80 || /[\u0000-\u001f\u007f\u2028\u2029]/.test(next)){show(info,t('profile.invalid_name','Enter a name between 1 and 80 characters.'),true);name.focus();return}
     savingName=true;nameBtn.disabled=true;show(info,t('profile.saving','Saving…'))
     try{
-      const changed=await api.patch('/api/auth/profile',{name:next})
+      const changed=await api.patch('/api/auth/profile',{name:next,phone:$('#profile-phone').value,contact_email:$('#profile-contact-email').value,about:$('#profile-about').value})
       if(!current07() || changed.profile?.email!==memberEmail)return
       name.value=changed.profile.name
       window.__me.member.name=changed.profile.name
-      $('#profile-avatar').textContent=initials(changed.profile.name || memberEmail)
+      updateAvatar()
       window.dispatchEvent(new Event('psc:profile'))
       show(info,t('profile.saved','Profile saved.'));toast(t('profile.saved','Profile saved.'))
     }catch(error){if(current07())show(info,errorText(error,minimum),true)}
     finally{savingName=false;if(current07())nameBtn.disabled=false}
+  }
+  const updateAvatar=()=>{
+    const el=$('#profile-avatar');el.textContent=initials(window.__me.member.name||memberEmail)
+    if(window.__me.profile_preferences?.has_avatar){
+      const img=document.createElement('img');img.alt='';img.src='/api/auth/profile/avatar?v='+(window.__me.profile_avatar_version||0)
+      img.onerror=()=>img.remove();el.append(img)
+    }
+    $('#profile-avatar-remove').hidden=!window.__me.profile_preferences?.has_avatar
+    window.dispatchEvent(new Event('psc:profile'))
+  }
+  updateAvatar()
+  const file=$('#profile-avatar-file'), remove=$('#profile-avatar-remove'), avatarStatus=$('#profile-avatar-status')
+  let avatarBusy=false
+  const avatarSave=async data=>{
+    if(avatarBusy||!current07())return
+    avatarBusy=true;file.disabled=true;remove.disabled=true
+    show(avatarStatus,t('profile.saving','Saving:'))
+    try{
+      const changed=await api.put('/api/auth/profile/avatar',data)
+      if(!current07())return
+      window.__me.profile_preferences={...window.__me.profile_preferences,has_avatar:changed.profile.has_avatar}
+      window.__me.profile_avatar_version=Date.now();updateAvatar();show(avatarStatus,t('profile.saved','Profile saved.'))
+    }catch(error){if(current07())show(avatarStatus,errorText(error,minimum),true)}
+    finally{avatarBusy=false;if(current07()){file.disabled=false;remove.disabled=false;file.value=''}}
+  }
+  file.onchange=async()=>{
+    const selected=file.files[0];if(!selected||avatarBusy)return
+    try{
+      if(!['image/png','image/jpeg','image/webp'].includes(selected.type)||selected.size>5*1024*1024)throw Error('invalid')
+      const bitmap=await createImageBitmap(selected)
+      try{
+        if(bitmap.width*bitmap.height>16000000)throw Error('invalid')
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=256
+        const ctx=canvas.getContext('2d'),side=Math.min(bitmap.width,bitmap.height)
+        ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,256,256)
+        if(current07())await avatarSave({png:canvas.toDataURL('image/png').split(',')[1]})
+      }finally{bitmap.close()}
+    }catch{if(current07()){show(avatarStatus,t('profile.invalid_avatar','Select a valid image under 5 MB.'),true);file.value=''}}
+  }
+  remove.onclick=()=>avatarSave({remove:true})
+  const lang=$('#profile-language'),theme=$('#profile-theme'),prefsForm=$('#profile-preferences-form'),prefBtn=$('#profile-save-preferences'),prefStatus=$('#profile-preferences-status')
+  lang.value=profile.language||getLanguage()
+  theme.value=profile.theme||document.documentElement.dataset.theme||'light'
+  const refreshTheme=()=>{if(current07())theme.value=window.__me.profile_preferences?.theme||document.documentElement.dataset.theme||'light'}
+  window.addEventListener('psc:preferences',refreshTheme,{once:true})
+  prefsForm.onsubmit=async e=>{
+    e.preventDefault();if(!current07()||prefBtn.disabled)return
+    prefBtn.disabled=true;show(prefStatus,t('profile.saving','Saving:'))
+    const language=lang.value
+    try{
+      if(language!==getLanguage())await fetchDictionary(language)
+      const changed=await api.patch('/api/auth/profile',{language,theme:theme.value})
+      if(!current07())return
+      window.__me.profile_preferences={...window.__me.profile_preferences,language:changed.profile.language,theme:changed.profile.theme}
+      applyPersonalTheme(changed.profile.theme)
+      if(language!==getLanguage()){location.reload();return}
+      show(prefStatus,t('profile.saved','Profile saved.'));toast(t('profile.saved','Profile saved.'))
+    }catch(error){if(current07())show(prefStatus,errorText(error,minimum),true)}
+    finally{if(current07())prefBtn.disabled=false}
   }
   const passForm=$('#profile-password-form'), current=$('#profile-current-password'), next=$('#profile-new-password'), repeat=$('#profile-confirm-password'), passBtn=$('#profile-save-password'), passStatus=$('#profile-password-status')
   passForm.onsubmit=async e=>{

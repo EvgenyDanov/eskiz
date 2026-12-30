@@ -144,7 +144,7 @@ export async function requestLanguageChange(next, {
   if (!validLanguage(next) || next === language) return 'unchanged'
   if (!confirm()) return 'cancelled'
   try { await prepare(next) } catch { return 'unavailable' }
-  try { if (persist(next) !== true) return 'storage-denied' } catch { return 'storage-denied' }
+  try { if (await persist(next) !== true) return 'storage-denied' } catch { return 'storage-denied' }
   reload()
   return 'reloading'
 }
