@@ -121,7 +121,7 @@ function errorMessage(e){
   return T('error-generic','Could not preview the manifest. Check the connection and try again.')
 }
 
-export function mountConstructorPreview(root){
+export function mountConstructorPreview(root,{onSaved=()=>{},onConflict=()=>{}}={}){
   if(!root)return
   const form=$('#cmp-form',root),source=$('#cmp-source',root),file=$('#cmp-file',root),run=$('#cmp-preview',root),clear=$('#cmp-clear',root)
   const meta=$('#cmp-file-meta',root),message=$('#cmp-message',root),result=$('#cmp-result',root)
@@ -152,8 +152,45 @@ export function mountConstructorPreview(root){
     try{
       const payload=await api.req('POST','/api/integrations/constructor/'+encodeURIComponent(label)+'/manifest-preview',data)
       if(!current())return
-      result.innerHTML=renderConstructorPreview(payload,label);result.hidden=false
+      result.innerHTML=renderConstructorPreview(payload,label)
+      result.insertAdjacentHTML('beforeend',`<section class="cmp-save"><p class="cmp-muted">${H('intake-save-help','Save the reviewed file in the incoming queue for later processing. This creates neither an order nor an approval.')}</p><button class="btn primary" type="button" id="cmp-queue-save">${H('intake-save','Save request for processing')}</button><p class="cmp-message" role="status" id="cmp-save-message" aria-live="polite"></p></section>`)
+      result.hidden=false
       setMessage(T('ready','Preview ready. Nothing has been imported.'))
+      const saveButton=$('#cmp-queue-save',root),saveMessage=$('#cmp-save-message',root)
+      saveButton.onclick=async()=>{
+        if(busy||!current()||!validSource()||!validFile())return
+        const expected=payload.source?.sha256
+        if(typeof expected!=='string'||!/^[a-f0-9]{64}$/.test(expected))return
+        busy=true;run.disabled=true;source.disabled=true;file.disabled=true;clear.disabled=true;saveButton.disabled=true
+        saveMessage.textContent=T('intake-saving-request','Saving incoming request…');saveMessage.classList.remove('bad')
+        let saved=false
+        try{
+          const body=new FormData();body.append('file',f);body.append('expected_sha256',expected);body.append('confirm','true')
+          const response=await api.req('POST','/api/integrations/constructor/'+encodeURIComponent(label)+'/intake',body)
+          if(!current())return
+          const record=response?.request
+          if(response?.actual_order_created!==false||record?.eskiz_order_id!==null||record?.source_label!==label||
+            record?.source_order_id!==payload.source.order_id||record?.source_sha256!==expected||
+            typeof record?.uid!=='string'||!/^[a-f0-9-]{36}$/i.test(record.uid))throw new Error('invalid_intake_response')
+          saved=true
+          saveMessage.textContent=response.replayed===true?T('intake-already','This exact file is already saved. No duplicate or order was created.'):T('intake-saved','Saved as an incoming request. No order has been created.')
+          onSaved(record.uid)
+        }catch(error){
+          if(!current())return
+          const code=error?.data?.code
+          const existing=error?.data?.details?.existing_uid
+          saveMessage.classList.add('bad')
+          if(code==='constructor_intake_conflict'){
+            saveMessage.textContent=T('intake-conflict','A different file is already recorded for this source and request number. The original is unchanged; review it before continuing.')
+            if(typeof existing==='string'&&/^[a-f0-9-]{36}$/i.test(existing))onConflict(existing)
+          }else if(code==='constructor_intake_source_changed')saveMessage.textContent=T('intake-source-changed','The file no longer matches the preview. Preview it again before saving.')
+          else if(code==='constructor_intake_capacity')saveMessage.textContent=T('intake-capacity','The incoming queue is full. Existing originals have not been deleted.')
+          else saveMessage.textContent=errorMessage(error)
+        }finally{
+          busy=false
+          if(root.isConnected){source.disabled=file.disabled=clear.disabled=false;run.disabled=!validSource()||!validFile();if(saveButton.isConnected)saveButton.disabled=saved}
+        }
+      }
     }catch(error){if(current())setMessage(errorMessage(error),true)}
     finally{
       busy=false

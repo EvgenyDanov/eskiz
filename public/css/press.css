@@ -191,3 +191,13 @@ table.tbl th { text-transform: none; letter-spacing: 0; font-size: var(--fs-2xs)
 .cmp-price{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px;font-size:13px}.cmp-price strong{display:block;color:var(--txt)}
 .cmp-details{border:1px solid var(--line);padding:9px 11px;border-radius:8px;font-size:12px;color:var(--txt-2);min-width:0}.cmp-details summary{cursor:pointer;font-weight:600}.cmp-details[open]>*:not(summary){margin-top:10px}
 @media(max-width:600px){.constructor-preview{padding:14px}.cmp-fields,.cmp-meta{grid-template-columns:minmax(0,1fr)}.cmp-summary,.cmp-item{padding:12px}.cmp-summary .mi-facts{gap:12px}.cmp-summary .mi-facts b{font-size:16px}}
+/* Constructor intake: an independent review queue, not the production order board. */
+.cmp-save,.cqi-review{display:grid;gap:10px;border:1px solid var(--line);border-radius:11px;padding:12px;min-width:0;background:var(--panel)}
+.cmp-save>.btn{justify-self:start;white-space:normal;text-align:left}.cqi-list{display:grid;gap:8px;min-width:0}
+.cqi-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;text-align:left;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--txt);font:inherit;cursor:pointer;min-width:0}
+.cqi-row:hover,.cqi-row:focus-visible{border-color:var(--accent);background:var(--panel-2)}
+.cqi-row>span{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}.cqi-row small,.cqi-history small{color:var(--txt-2);font-size:12px}.cqi-row-summary{justify-items:end}
+.cqi-detail{display:grid;gap:12px;min-width:0;padding:14px;border:1px solid var(--line-2);border-radius:12px;background:var(--panel-2)}.cqi-detail[hidden],#cqi-more[hidden]{display:none}
+.cqi-review h4,.cqi-detail h3{margin:0;font-size:15px}.cqi-review label{font-size:12px;color:var(--txt-2)}.cqi-review .input{min-width:0;width:100%}.cqi-history{margin:0;padding-left:17px;display:grid;gap:8px}.cqi-history li{overflow-wrap:anywhere}.cqi-history strong,.cqi-history small{display:block}.cqi-history p{margin:4px 0 0;font-size:13px;white-space:pre-wrap}
+.cqi-snapshot{background:var(--panel);display:grid;gap:8px}.cqi-snapshot[open]>*:not(summary){margin-top:8px}
+@media(max-width:600px){.cqi-row-summary{justify-items:start}.cqi-detail{padding:10px}}

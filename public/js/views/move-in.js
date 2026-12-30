@@ -3,6 +3,7 @@ import { t as i18nText, th as i18nHtml } from '../i18n.js'
 import { api, $, esc, money0, setPage, toast, go } from '../core.js'
 import { importContacts, importOrders } from './contacts.js'
 import { canPreviewConstructor,constructorPreviewMarkup,mountConstructorPreview } from './constructor-preview.js'
+import { constructorIntakeMarkup,mountConstructorIntake } from './constructor-intake.js'
 
 /**
  * Move in. Drop every file the old system gave you, all at once. Each is recognised from its own
@@ -34,7 +35,7 @@ export async function moveInView() {
   const constructorAllowed=canPreviewConstructor(window.__me)
   $('#view').innerHTML = `<div class="mi">
     <div class="tdy-head"><h1>${i18nHtml("release210.move-in.label0","Bring your shop with you")}</h1><p class="tdy-date">${i18nHtml("release210.move-in.intro","Drop in the files from Printavo or any other system. We work out what each one is.")}</p></div>
-    ${constructorAllowed?constructorPreviewMarkup():''}
+    ${constructorAllowed?constructorPreviewMarkup()+constructorIntakeMarkup():''}
     <label class="st-drop" id="mi-drop" style="display:block;width:100%"><input type="file" id="mi-in" class="sr-only" accept=".csv,text/csv,text/plain" multiple>
       <strong>${i18nHtml("release210.move-in.drop","Drop your CSV files here")}</strong><p>${i18nHtml("release210.move-in.overview","Customers and invoices, together or one at a time. You see everything before it is saved, and your original files are never changed.")}</p><span class="btn">${i18nHtml("release210.move-in.choose","Choose files")}</span></label>
     <div class="mi-files" id="mi-files" aria-live="polite"></div>
@@ -44,7 +45,7 @@ export async function moveInView() {
       <li>${settingH("tools-extra.move-in.k3664895579f0","Export")} <b>${i18nHtml("release210.move-in.customers",i18nText("release210.move-in.customers","Customers"))}</b>${settingH("tools-extra.move-in.k49fd9a72f123",", then export")} <b>Quotes/Invoices</b> ${settingH("tools-extra.move-in.k2162e0c14b09","for as far back as you want.")}</li>
       <li>${i18nHtml("release210.move-in.drop-both","Drop both files above. Paid, part-paid and unpaid invoices keep their real balances.")}</li></ol>
       <p class="st-note">${settingH("tools-extra.move-in.kfafcbc75aaf1","Artwork, PDFs and message history are not in those files, so download any you want to keep. YoPrint, InkSoft, DecoNetwork, Square and plain spreadsheets work too. If a column is named something unusual, match it by hand:")} <button class="btn ghost sm" id="mi-c">${i18nHtml("release210.move-in.customers",i18nText("release210.move-in.customers","Customers"))}</button> <button class="btn ghost sm" id="mi-o">${i18nHtml("release210.move-in.orders","Orders")}</button></p></section></div>`
-  if(constructorAllowed)mountConstructorPreview($('#constructor-preview'))
+  if(constructorAllowed){const queue=mountConstructorIntake($('#constructor-intake'));mountConstructorPreview($('#constructor-preview'),{onSaved:queue.open,onConflict:queue.open})}
   $('#mi-c').onclick = () => importContacts(); $('#mi-o').onclick = () => importOrders()
   const drop = $('#mi-drop'), input = $('#mi-in')
   for (const e of ['dragover', 'dragenter']) drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over') })

@@ -34,7 +34,7 @@ try{
   await server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs']})
   const custom=process.env.PSC_CHROMIUM_PATH||process.env.PSC_CHROMIUM_EXECUTABLE
   browser=await chromium.launch(custom?{executablePath:custom,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']}:{channel:'chrome',headless:true,chromiumSandbox:true})
-  const state=()=>Object.fromEntries(['jobs','contacts','estimates','invoices','activities','inventory_items','inventory_variants','inventory_documents','inventory_movements','production_jobs','production_tasks'].map(t=>[t,createHash('sha256').update(JSON.stringify(db.prepare('SELECT * FROM '+t+' ORDER BY rowid').all())).digest('hex')]))
+  const state=()=>Object.fromEntries(['jobs','contacts','estimates','invoices','activities','inventory_items','inventory_variants','inventory_documents','inventory_movements','production_jobs','production_tasks','constructor_intake_requests','constructor_intake_events'].map(t=>[t,createHash('sha256').update(JSON.stringify(db.prepare('SELECT * FROM '+t+' ORDER BY rowid').all())).digest('hex')]))
   const before=state(),beforeFiles=readdirSync(join(dest,'public/uploads'),{recursive:true}).sort()
   async function flow(token,lang,mobile,isManager){
     const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
