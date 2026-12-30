@@ -44,7 +44,7 @@ test('every sprite icon the client references exists in the shell sprite', () =>
   assert.ok(used.size > 20, 'sanity: the scan should find the nav and empty-state icons')
   for (const [name, file] of used) assert.ok(defined.has(name), `${file} uses #i-${name}, which index.html does not define`)
   // Duplicated nav icons were the point of item 17: these four now have their own.
-  const app = read('public/js/app.js')
+  const app = read('public/js/shared/workspace-navigation.js')
   assert.match(app, /href: '\/scan', ico: 'scan'/); assert.match(app, /href: '\/purchasing', ico: 'cart'/)
   assert.match(app, /href: '\/books', ico: 'ledger'/); assert.match(app, /href: '\/developers', ico: 'code'/)
   assert.match(app, /\{ href: '\/tv', ico: 'tv', name: ["']Shop TV["'], labelKey: 'nav.tv' \}/, 'Shop TV stays in the nav')

@@ -73,7 +73,8 @@ import { runNextView } from './views/run-next.js'
 import { moveInView } from './views/move-in.js'
 import { jobStatusesView } from './views/job-statuses.js'
 import { toOrderView } from './views/to-order.js'
-import { taskTiles } from './shared/tasks.js'
+import { actionMenuTiles } from './shared/tasks.js'
+import { navigationModel, destinationsFor, workspaceFor, workspaceLinks, setWorkspace, WORKSPACES } from './shared/workspace-navigation.js'
 
 // Навигация ориентирована на задачи. Раньше в шести разделах было 39
 // пересекающихся пунктов. Теперь видны только повседневные экраны
@@ -81,93 +82,6 @@ import { taskTiles } from './shared/tasks.js'
 // клик доступны через «Все инструменты». Действия вроде
 // «Создать макет» вынесены на главную и в кнопку создания
 // верхней панели (shared/tasks.js).
-const NAV = [
-  { href: '/cml-dispatch', ico: 'board', name: "Dispatch center", labelKey: 'nav.dispatch' },
-  { href: '/', ico: 'home', name: "Home", labelKey: 'nav.home' },
-  { href: '/conversations', ico: 'conversations', name: "Messages", labelKey: 'nav.messages', badge: 'unread' },
-  { href: '/contacts', ico: 'customers', name: "Customers", labelKey: 'nav.customers' },
-  { href: '/estimates', ico: 'estimates', name: "Estimates", labelKey: 'nav.estimates' },
-  { href: '/board', ico: 'board', name: "Jobs", labelKey: 'nav.jobs', badge: 'active_jobs' },
-  { href: '/calendar', ico: 'today', name: "Calendar", labelKey: 'nav.calendar' },
-  { href: '/studio', ico: 'studio', name: "Studio", labelKey: 'nav.studio' },
-  { href: '/run', ico: 'run', name: "Run Next", labelKey: 'nav.run' },
-  { href: '/invoices', ico: 'invoices', name: "Invoices", labelKey: 'nav.invoices', badge: 'open_invoices' },
-  { label: 'Admin', labelKey: 'nav.admin', section: true, admin: true },
-  { href: '/admin', ico: 'admin', name: "Control Room", labelKey: 'nav.control_room', admin: true },
-  { href: '/admin/updates', ico: 'settings', name: "System updates", labelKey: 'updates.title', admin: true, operator: true },
-]
-
-// Остальные инструменты свёрнуты. Все маршруты по-прежнему
-// доступны в один клик, через ⌘K или по адресу.
-const TOOLS = [
-  { label: 'Sales', labelKey: 'nav.sales', section: true },
-  { href: '/orders', ico: 'orders', name: "Orders", labelKey: 'nav.orders' },
-  { href: '/stores', ico: 'products', name: "Merch stores", labelKey: 'nav.stores' },
-  { href: '/followups', ico: 'followups', name: "Who owes you", labelKey: 'nav.followups', badge: 'followups' },
-  { href: '/pipeline', ico: 'pipeline', name: "Deals pipeline", labelKey: 'nav.pipeline' },
-  { href: '/reorders', ico: 'reorders', name: "Repeat customers", labelKey: 'nav.reorders' },
-  { href: '/autopilot', ico: 'autopilot', name: "Email to estimate", labelKey: 'nav.autopilot' },
-  { label: 'Production', labelKey: 'nav.production', section: true },
-  { href: '/art', ico: 'art', name: "Art & proofs", labelKey: 'nav.art', badge: 'art_pending' },
-  { href: '/production', ico: 'board', name: "Department queue", labelKey: 'nav.department_queue' },
-  { href: '/to-order', ico: 'cart', name: "Blanks to order", labelKey: 'nav.to_order' },
-  { href: '/purchasing', ico: 'cart', name: "Purchase orders", labelKey: 'nav.purchasing' },
-  { href: '/catalog', ico: 'products', name: 'Catalog', labelKey: 'catalog.title' },
-  { href: '/storage', ico: 'products', name: 'Storage locations', labelKey:'storage.title' },
-  { href: '/inventory', ico: 'products', name: 'Inventory', labelKey: 'inventory.title' },
-  { href: '/production-rules', ico: 'settings', name: 'Production rules', labelKey: 'production-rules.title', manage: true },
-  { href: '/capacity', ico: 'capacity', name: "Capacity", labelKey: 'nav.capacity' },
-  { href: '/scan', ico: 'scan', name: "Floor Mode", labelKey: 'nav.scan' },
-  { href: '/dtf', ico: 'dtf', name: "DTF Resize", labelKey: 'nav.dtf' },
-  { href: '/gangsheet', ico: 'gangsheet', name: "Gang Sheet Builder", labelKey: 'nav.gangsheet' },
-  { href: '/job-statuses', ico: 'board', name: "Job statuses", labelKey: 'nav.job_statuses' },
-  { href: '/costing', ico: 'roi', name: "Machine & job costs", labelKey: 'nav.costing', manage: true },
-  { label: 'Money', labelKey: 'nav.money', section: true },
-  { href: '/reports', ico: 'roi', name: "Reports", labelKey: 'nav.reports', manage: true },
-  { href: '/pricing', ico: 'pricing', name: "Pricing", labelKey: 'nav.pricing' },
-  { href: '/profit-planner', ico: 'roi', name: "Profit planner", labelKey: 'nav.profit_planner', manage: true },
-  { href: '/roi', ico: 'roi', name: "Profitability", labelKey: 'nav.roi' },
-  { href: '/books', ico: 'ledger', name: "Books & A/R", labelKey: 'nav.books' },
-  { label: 'Automate', labelKey: 'nav.automate', section: true },
-  { href: '/auto-follow-ups', ico: 'followups', name: "Auto follow-ups", labelKey: 'nav.auto_followups', manage: true },
-  { href: '/automations', ico: 'automations', name: "Custom rules", labelKey: 'nav.automations', badge: 'automations' },
-  { href: '/receptionist', ico: 'receptionist', name: "AI Receptionist", labelKey: 'nav.receptionist' },
-  { label: 'Shop', labelKey: 'nav.shop', section: true },
-  { href: '/tv', ico: 'tv', name: "Shop TV", labelKey: 'nav.tv' },
-  { href: '/products', ico: 'products', name: "Products", labelKey: 'nav.products' },
-  { href: '/activity', ico: 'activity', name: "Activity", labelKey: 'nav.activity' },
-  { href: '/outbox', ico: 'outbox', name: "Sent mail", labelKey: 'nav.outbox' },
-  { href: '/developers', ico: 'code', name: "Developers", labelKey: 'nav.developers', manage: true },
-  { href: '/billing', ico: 'billing', name: "Hosting", labelKey: 'nav.billing', owner: true },
-  { href: '/support', ico: 'customers', name: "Support the project", labelKey: 'nav.support' },
-]
-
-// Закреплённый внизу боковой панели раздел настроек работы мастерской.
-const FOOT_NAV = [
-  { href: '/move-in', ico: 'orders', name: "Bring your data in", labelKey: 'nav.move_in', manage: true },
-  { href: '/setup', ico: 'settings', name: "Setup & connections", labelKey: 'nav.setup', manage: true },
-  { href: '/settings', ico: 'settings', name: "Settings", labelKey: 'nav.settings' },
-]
-
-/**
- * Скрываем пункты, недоступные роли (оплата — владельцу, панель управления — администратору платформы), и пустые заголовки разделов. Ограничений по тарифу нет: все мастерские получают один продукт (2026-08-21, lib/billing.mjs).
- */
-function visibleNav(list = NAV) {
-  const me = window.__me || {}
-  const owner = me.single_tenant || me.is_owner
-  const items = list.filter((n) =>
-    !(n.owner && !owner) &&
-    // Третья проверка manage прежде отсутствовала. Сотрудники видели пункт
-    // Developers без флага роли, но запрос /api/developers в developers.js
-    // требовал requireRole('manager'). Необработанный 403 попадал в
-    // обработчик маршрута, превращался в ошибку продукта и
-    // бесконечно повторялся кнопкой повторной попытки.
-    !(n.manage && me.can_manage === false) &&
-    !(n.admin && !me.is_admin) &&
-    !(n.operator && !isUpdateOperator(me)))
-  return items.filter((n, i) => !n.section || items.slice(i + 1).some((x) => !x.section) && !items[i + 1]?.section)
-}
-
 /* Маршруты: порядок важен, побеждает первое совпадение. */
 route(/^\/$/, todayView)
 route(/^\/cml-dispatch$/, cmlDispatchView)
@@ -273,24 +187,10 @@ let badges = {}
  * расширенной доски и входящих показывались в lite, хотя там не было
  * соответствующих экранов, а боковая панель на узком экране скрыта.
  */
-const TABBAR_PREF = {
-  pro: [
-    { href: '/', ico: 'home', name: "Home", labelKey: 'nav.home' },
-    { href: '/estimates', ico: 'estimates', name: "Estimates", labelKey: 'nav.estimates' },
-    { href: '/board', ico: 'board', name: "Jobs", labelKey: 'nav.jobs', badge: 'active_jobs' },
-    { href: '/conversations', ico: 'conversations', name: "Messages", labelKey: 'nav.messages', badge: 'unread' },
-  ],
-  lite: [
-    { href: '/', ico: 'home', name: "Home", labelKey: 'nav.home' },
-    { href: '/orders', ico: 'orders', name: "Orders", labelKey: 'nav.orders' },
-    { href: '/estimates', ico: 'estimates', name: "Estimates", labelKey: 'nav.estimates' },
-    { href: '/invoices', ico: 'invoices', name: "Invoices", labelKey: 'nav.invoices', badge: 'open_invoices' },
-  ],
-}
 function tabbarItems() {
-  const allowed = new Set([...visibleNav(NAV), ...visibleNav(TOOLS)].filter((n) => !n.section).map((n) => n.href))
-  const pref = TABBAR_PREF[window.__EDITION === 'lite' ? 'lite' : 'pro']
-  return [...pref.filter((t) => allowed.has(t.href)).slice(0, 4), { more: true, ico: 'menu', name: 'More', labelKey: 'nav.more' }]
+ const me=window.__me||{},allowed=destinationsFor(me,isUpdateOperator(me))
+ const home=allowed.find(n=>n.href==='/')
+ return [home,...workspaceLinks(me,isUpdateOperator(me)).slice(0,3)].filter(Boolean).concat({more:true,ico:'menu',name:'More',labelKey:'nav.more'})
 }
 
 /**
@@ -301,8 +201,14 @@ function tabbarItems() {
  */
 const icon = (name, cls) => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`
 
-function isActive(href, path) {
-  return href === '/' || href === '/admin' ? path === href : path.startsWith(href) || (href === '/board' && (path.startsWith('/jobs') || path.startsWith('/work-order/job/'))) || (path.startsWith('/work-order/estimate/') && href === (window.__EDITION === 'lite' ? '/orders' : '/estimates'))
+function isActive(href,path) {
+ if(href==='/'||href==='/admin'||href==='/production')return path===href||(href==='/production'&&path.startsWith('/production/jobs/'))
+ if(href==='/board')return path===href||path.startsWith('/jobs/')||path.startsWith('/work-order/job/')||path.startsWith('/production-demands/job/')
+ if(href==='/estimates')return path===href||path.startsWith(href+'/')||path.startsWith('/work-order/estimate/')
+ if(href==='/production-execution/mine')return path===href||/^\/production-execution\/[a-f0-9-]{36}$/.test(path)
+ if(href==='/production-demands/stock')return path===href||path==='/production-demands/detached'
+ if(href==='/handling-transfers/mine')return path===href||/^\/handling-transfers\/\d+$/.test(path)
+ return path===href||path.startsWith(href+'/')
 }
 
 /**
@@ -314,23 +220,18 @@ function isActive(href, path) {
  * начинается с ежедневных экранов.
  */
 // Every destination has one owner group. The route and permission metadata above remain canonical.
-const NAV_GROUPS = [
-  { id: 'orders', ico: 'orders', labelKey:'nav.group.orders', name:'Orders', hrefs:['/orders','/estimates','/calendar','/pipeline','/stores','/reorders'] },
-  { id: 'customers', ico: 'customers', labelKey:'nav.group.customers', name:'Customers', hrefs:['/contacts','/conversations','/followups','/auto-follow-ups','/autopilot','/outbox'] },
-  { id: 'production', ico: 'board', labelKey:'nav.group.production', name:'Production', hrefs:['/board','/cml-dispatch','/production','/art','/studio','/run','/to-order','/purchasing','/catalog','/inventory','/storage','/production-rules','/capacity','/scan','/dtf','/gangsheet','/tv','/job-statuses'] },
-  { id: 'finance', ico: 'invoices', labelKey:'nav.group.finance', name:'Finance', hrefs:['/invoices','/books','/pricing','/reports','/roi','/profit-planner','/costing'] },
-  { id: 'settings', ico: 'settings', labelKey:'nav.group.settings', name:'Settings', hrefs:['/settings','/products','/setup','/move-in','/automations','/receptionist','/activity','/developers','/billing','/admin','/admin/updates','/support'] },
-]
 let lastNavPath = null, openGroup = null
 
 function drawNav() {
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
-  const allowed = [...visibleNav(NAV), ...visibleNav(TOOLS), ...visibleNav(FOOT_NAV)].filter(n=>!n.section)
-  const byHref = new Map(allowed.map(n=>[n.href,n]))
-  const groups = NAV_GROUPS.map(g=>({...g,items:g.hrefs.map(h=>byHref.get(h)).filter(Boolean)})).filter(g=>g.items.length)
+  const me=window.__me||{}
+  const {home,pinned,groups,secondary}=navigationModel(me,isUpdateOperator(me))
+  const workspace=workspaceFor(me)
+  const extra={id:'extra',ico:'menu',labelKey:'nav.workspace.extra',name:'More tools',items:secondary.flatMap(g=>g.items)}
+  const allGroups=[...groups,...(extra.items.length?[extra]:[])]
   // Route changes reveal its parent, but a manual collapse is not undone by a badge refresh.
   if (lastNavPath !== path) {
-    openGroup = groups.find(g=>g.items.some(n=>isActive(n.href,path)))?.id || null
+    openGroup = allGroups.find(g=>g.items.some(n=>isActive(n.href,path)))?.id || null
     lastNavPath = path
   }
   const profileLink = $('#profile-link')
@@ -339,25 +240,37 @@ function drawNav() {
     else profileLink.removeAttribute('aria-current')
   }
   const nav = $('#nav')
-  const focused = nav.contains(document.activeElement) ? document.activeElement.getAttribute('data-nav-group') || document.activeElement.getAttribute('href') : null
+  const focused = nav.contains(document.activeElement) ? document.activeElement.getAttribute('data-nav-group') || document.activeElement.getAttribute('href') || document.activeElement.id : null
   const scroll = nav.scrollTop
   const link = (n) => {
     const on = isActive(n.href, path)
     const c = badges[n.badge]
     return `<a href="#${n.href}" class="${on ? 'on' : ''} ${n.hot ? 'hot' : ''}"${on ? ' aria-current="page"' : ''}>${icon(n.ico, 'ico')}<span class="nav-title">${th(n.labelKey, n.name)}</span>${n.hot ? '<span class="hotdot"></span>' : ''}${c ? `<span class="count">${esc(c)}</span>` : ''}</a>`
   }
-  const home=byHref.get('/')
-  const assigned=new Set(['/',...NAV_GROUPS.flatMap(g=>g.hrefs)])
-  const remainder=allowed.filter(n=>!assigned.has(n.href))
-  nav.innerHTML = (home?`<div class="nav-primary-home">${link(home)}</div>`:'') + groups.map(g=>{
+  nav.innerHTML = (home?`<div class="nav-primary-home">${link(home)}</div>`:'') +
+    `<div class="nav-workspace"><label for="nav-workspace-select">${th('nav.workspace.label','Workspace')}</label><select id="nav-workspace-select" aria-label="${th('nav.workspace.label','Workspace')}">${WORKSPACES.map(w=>`<option value="${w.id}"${w.id===workspace.id?' selected':''}>${th(w.labelKey,w.label)}</option>`).join('')}</select><small>${th('nav.workspace.hint','Changes shortcuts only')}</small></div>
+    <div class="nav-pinned" aria-label="${th('nav.workspace.daily','Daily work')}">${pinned.map(link).join('')}</div>
+    <div class="nav-all-label">${th('nav.workspace.sections','All sections')}</div>`+allGroups.map(g=>{
     const expanded=openGroup===g.id, active=g.items.some(n=>isActive(n.href,path));const count=g.items.reduce((sum,n)=>sum+(Number(badges[n.badge])||0),0)
-    return `<div class="nav-group${active?' current':''}"><button type="button" class="nav-group-trigger" data-nav-group="${g.id}" aria-expanded="${expanded}" aria-controls="nav-group-${g.id}">${icon(g.ico,'ico')}<span class="nav-title">${th(g.labelKey,g.name)}</span>${count&&!expanded?`<span class="count">${esc(count)}</span>`:''}<svg class="nav-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="nav-group-items" id="nav-group-${g.id}"${expanded?'':' hidden'}>${g.items.map(link).join('')}</div></div>`
-  }).join('') + remainder.map(link).join('')
+    const items=g.id==='extra'?secondary.map(cat=>`<div class="nav-extra-label">${th(cat.labelKey,cat.name)}</div>${cat.items.map(link).join('')}`).join(''):g.items.map(link).join('')
+    return `<div class="nav-group${active?' current':''}"><button type="button" class="nav-group-trigger" data-nav-group="${g.id}" aria-expanded="${expanded}" aria-controls="nav-group-${g.id}">${icon(g.ico,'ico')}<span class="nav-title">${th(g.labelKey,g.name)}</span>${count&&!expanded?`<span class="count">${esc(count)}</span>`:''}<svg class="nav-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="nav-group-items" id="nav-group-${g.id}"${expanded?'':' hidden'}>${items}</div></div>`
+  }).join('')
+  nav.querySelector('#nav-workspace-select').onchange=e=>{lastNavPath=null;setWorkspace(me,e.currentTarget.value)}
   nav.querySelectorAll('[data-nav-group]').forEach(button=>button.onclick=()=>{openGroup=openGroup===button.dataset.navGroup?null:button.dataset.navGroup;drawNav()})
   nav.scrollTop=scroll
-  if(focused) [...nav.querySelectorAll('[data-nav-group],a')].find(el=>(el.getAttribute('data-nav-group')||el.getAttribute('href'))===focused&&!el.closest('[hidden]'))?.focus({preventScroll:true})
+  if(focused) [...nav.querySelectorAll('[data-nav-group],a,#nav-workspace-select')].find(el=>(el.getAttribute('data-nav-group')||el.getAttribute('href')||el.id)===focused&&!el.closest('[hidden]'))?.focus({preventScroll:true})
   drawTabbar(path)
+  updateActionLabel()
 }
+
+function updateActionLabel(){
+ const label=$('#new-trigger .lbl'),button=$('#new-trigger')
+ if(!label||!button)return
+ const operational=['floor','warehouse'].includes(workspaceFor(window.__me||{}).id)
+ label.textContent=operational?t('nav.workspace.actions','Actions'):t('shell.new','New')
+ button.title=operational?t('nav.workspace.actionsTitle','Daily actions and creation'):t('shell.new_title','Make an estimate, a mockup, a follow-up…')
+}
+window.addEventListener('psc:workspace',drawNav)
 
 function drawTabbar(path) {
   const el = $('#tabbar'); if (!el) return
@@ -634,7 +547,7 @@ $('#asst-trigger').onclick = () => openAssistant()
 function openTaskMenu() {
   modal({
     title: t('shell.task_menu','What do you want to do?'), wide: true,
-    body: taskTiles(window.__me || {}, window.__EDITION === 'lite' ? 'lite' : 'pro'),
+    body: actionMenuTiles(window.__me || {}, window.__EDITION === 'lite' ? 'lite' : 'pro'),
     // Плитка — обычная ссылка; изменение hash закрывает диалог через navigate().
   })
 }

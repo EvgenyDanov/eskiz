@@ -32,33 +32,42 @@ test('the task list says what a shop can do, and only what this edition and role
   for (const href of tasksFor({}, 'pro').map((t) => t.href)) assert.match(href, /^#\//)
 })
 
-test('every guided screen is routed, and Home and the New button both use the task list', () => {
+test('every guided screen is routed, and Home and actions use centralized task helpers', () => {
   const app = read('public/js/app.js')
   for (const [re, view] of [['do\\/estimate', 'doEstimateView'], ['do\\/mockup', 'doMockupView'], ['auto-follow-ups', 'autoFollowupsView'], ['do\\/invoice', 'doInvoiceView'], ['do\\/job', 'doJobView']]) {
     assert.ok(app.includes(re) && app.includes(view), `${view} is routed`)
   }
-  assert.match(app, /taskTiles\(/, 'the New menu draws the same tiles as Home')
+  assert.match(app, /actionMenuTiles\(/, 'the action menu uses shared workspace-aware task helpers')
   assert.match(read('public/index.html'), /id="new-trigger"/, 'the top bar carries a New button on every screen')
-  assert.match(read('public/js/views/today.js'), /What do you want to do\?/)
+  assert.match(read('public/js/views/today.js'), /dailyTiles\(me\)/)
   assert.match(read('public/index.html'), /\/css\/guided\.css\?v=__ASSET_V__/, 'the stylesheet is version-stamped like the rest')
 })
 
-test('the sidebar organizes every existing destination into five task groups', () => {
-  const app = read('public/js/app.js')
-  const definitions = app.slice(app.indexOf('const NAV = ['), app.indexOf('function visibleNav'))
-  const routes = [...definitions.matchAll(/{ href: '([^']+)'/g)].map(m=>m[1]).filter(h=>h!=='/')
-  const groupSource = app.slice(app.indexOf('const NAV_GROUPS = ['), app.indexOf('let lastNavPath'))
-  const groups = groupSource.split('hrefs:[').slice(1).map(v=>v.split(']')[0])
-  assert.equal(groups.length,5,'short primary navigation')
-  const grouped = groups.flatMap(m=>[...m.matchAll(/'([^']+)'/g)].map(v=>v[1]))
-  assert.deepEqual(grouped.slice().sort(),routes.slice().sort(),'every existing destination is reachable exactly once')
-  assert.ok(app.includes('...visibleNav(NAV), ...visibleNav(TOOLS), ...visibleNav(FOOT_NAV)'),'same permission-aware route metadata')
-  assert.ok(app.includes('aria-expanded="${expanded}" aria-controls='),'accessible disclosure control')
-  assertLabel('nav.group.orders','Orders','Заказы')
-  assertLabel('nav.group.customers','Customers','Клиенты')
-  assertLabel('nav.group.production','Production','Производство')
-  assertLabel('nav.group.finance','Finance','Финансы')
-  assertLabel('nav.group.settings','Settings','Настройки')
+test('workspace menus include every previous destination exactly once and keep existing permission guards', async () => {
+ const {DESTINATIONS,destinationsFor,navigationModel,defaultWorkspace,setWorkspace,WORKSPACES}=await import('../public/js/shared/workspace-navigation.js')
+ const old=['/','/cml-dispatch','/conversations','/contacts','/estimates','/board','/calendar','/studio','/run','/invoices','/admin','/admin/updates','/orders','/stores','/followups','/pipeline','/reorders','/autopilot','/art','/production','/to-order','/purchasing','/catalog','/storage','/inventory','/production-rules','/capacity','/scan','/dtf','/gangsheet','/job-statuses','/costing','/reports','/pricing','/profit-planner','/roi','/books','/auto-follow-ups','/automations','/receptionist','/tv','/products','/activity','/outbox','/developers','/billing','/support','/move-in','/setup','/settings']
+ assert.ok(old.every(h=>DESTINATIONS.some(n=>n.href===h)))
+ const roles=[{role:'owner',is_owner:true,is_admin:true,can_manage:true,slug:'nav-owner'},{role:'manager',is_admin:true,can_manage:true,slug:'nav-manager'},{role:'staff',is_admin:true,can_manage:false,slug:'nav-staff'}]
+ assert.deepEqual(roles.map(defaultWorkspace),['lead','orders','floor'])
+ for(const me of roles)for(const w of WORKSPACES){
+  setWorkspace(me,w.id)
+  const m=navigationModel(me,true),all=[m.home,...m.pinned,...m.groups.flatMap(g=>g.items),...m.secondary.flatMap(g=>g.items)].map(n=>n.href)
+  assert.equal(new Set(all).size,all.length)
+  assert.deepEqual([...all].sort(),destinationsFor(me,true).map(n=>n.href).sort())
+  assert.ok(m.pinned.length<=4)
+  assert.ok(!m.pinned.some(x=>x.href==='/support'||x.href==='/billing'))
+  assert.ok(!m.groups.find(g=>g.id==='production')?.items.some(x=>['/inventory','/catalog','/storage'].includes(x.href)))
+  if(me.role!=='owner')assert.ok(!all.includes('/billing')&&!all.includes('/admin')&&!all.includes('/admin/updates'))
+  if(me.role==='staff')assert.ok(!all.includes('/production-rules')&&!all.includes('/production-stats')&&!all.includes('/handling-units'))
+ }
+ assert.ok(read('public/js/app.js').includes('aria-expanded="${expanded}" aria-controls='),'accessible disclosure control')
+ assertLabel('nav.group.orders','Orders','Заказы')
+ assertLabel('nav.group.customers','Customers','Клиенты')
+ assertLabel('nav.group.production','Production','Производство')
+ assertLabel('nav.group.warehouse','Inventory & purchasing','Склад и закупки')
+ assertLabel('nav.group.finance','Finance','Финансы')
+ assertLabel('nav.group.settings','Settings','Настройки')
+ assertLabel('nav.workspace.extra','More tools','Другие инструменты')
 })
 
 test('"ready to bill" leaves out estimates that already carry a live invoice', () => {
@@ -135,4 +144,12 @@ test('quick-price prices plain choices with the shop engine, and starters come b
     await server.close()
     rmSync(temp, { recursive: true, force: true })
   }
+})
+
+test('workspace search reaches the address map, assigned route tasks and secondary tools without offering manager-only paths to staff',async()=>{
+ const {matchCommands}=await import('../public/js/views/search.js')
+ const me={role:'manager',can_manage:true,is_owner:false}
+ for(const [query,href] of [['storage','/storage'],['my tasks','/production-execution/mine'],['gang sheet','/gangsheet'],['production statistics','/production-stats']])
+  assert.ok(matchCommands(query,true,me).some(x=>x.href===href),query)
+ assert.ok(!matchCommands('production statistics',false,{role:'staff',can_manage:false}).some(x=>x.href==='/production-stats'))
 })
