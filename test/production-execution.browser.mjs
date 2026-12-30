@@ -1,6 +1,6 @@
 /** Synthetic actual Chromium flow. No external traffic or production database. */
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -13,6 +13,8 @@ import {isolateBrowser,redact} from './browser/isolation.mjs'
 const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE||join(tmpdir(),'eskiz-browser-tools','node_modules','playwright','index.mjs')).href)
 const temp=mkdtempSync(join(tmpdir(),'eskiz-exec-browser-')),dest=join(temp,'instance'),server=await createHttpTestServer()
 let browser,db,control;const secrets=[]
+const shotDir=process.env.PSC_EXECUTION_SCREENSHOTS;if(shotDir)mkdirSync(shotDir,{recursive:true})
+const shot=async(p,name)=>{if(shotDir)await p.screenshot({path:join(shotDir,name+'.png'),fullPage:true,animations:'disabled'})}
 try{
  const built=spawnSync(process.execPath,['bin/demo.mjs',dest,String(server.port)],{cwd:resolve(new URL('..',import.meta.url).pathname),encoding:'utf8',timeout:120000})
  assert.equal(built.status,0,'Isolated demo preparation failed')
@@ -85,6 +87,17 @@ try{
  assert.equal(await p.locator('.ex-queue-task .ex-status-candidate').count(),1)
  assert.equal(await p.locator('.ex-queue-task .ex-status-blocked').count(),1)
  assert(await p.locator('.ex-queue').evaluate(e=>e.scrollWidth<=e.clientWidth+2))
+ await shot(p,'tasks-mobile')
+ const desktopStaff=await context(staffToken,false)
+ await desktopStaff.p.addInitScript(()=>localStorage.setItem('eskiz-interface-language','en'))
+ await desktopStaff.p.goto(server.base+'/#/production-execution/mine')
+ await desktopStaff.p.getByRole('heading',{name:'Your assignments'}).waitFor()
+ assert.equal(await desktopStaff.p.locator('.ex-queue-task').count(),2)
+ assert.equal(await desktopStaff.p.locator('.ex-queue-cta').filter({hasText:'Open to start'}).count(),1)
+ await shot(desktopStaff.p,'tasks-desktop')
+ await desktopStaff.p.locator('[data-ex-filter=running]').click()
+ await desktopStaff.p.getByText('No tasks in this view',{exact:true}).waitFor()
+ await desktopStaff.end()
  await p.locator('[data-ex-filter=blocked]').click()
  assert.equal(await p.locator('.ex-queue-task').count(),1)
  assert.match(await p.locator('.ex-queue-task').innerText(),/Пошив/)
@@ -96,6 +109,7 @@ try{
  assert.equal(await p.locator('[data-ex-assign]').count(),0)
  assert.equal(await p.locator('[data-ex-action=start]').count(),1)
  await p.locator('[data-ex-action=start]').click()
+ await p.locator('[data-ex-finish] input').waitFor()
  await p.goto(server.base+'/#/production-execution/mine')
  await p.locator('.ex-queue-task .ex-status-running').waitFor()
  await p.locator('[data-ex-filter=running]').click()
@@ -112,6 +126,13 @@ try{
  await write('jobs/'+job,{line_sizes:[{...hoodie,sizes:{L:7}},shirt]},200,'PUT')
  await approveCurrent()
  await p.locator('#ex-refresh').click()
+ await p.locator('.ex-hold').waitFor()
+ await p.goto(server.base+'/#/production-execution/mine')
+ await p.locator('.ex-queue-task .ex-status-held').first().waitFor()
+ assert.equal(await p.locator('.ex-queue-task .ex-status-held').count(),2)
+ await p.locator('[data-ex-filter=held]').click()
+ await shot(p,'tasks-held-mobile')
+ await p.locator('.ex-queue-task').first().click()
  await p.locator('.ex-hold').waitFor()
  assert.equal(await p.locator('#ex-rebind-check,[data-ex-action=start]').count(),0)
  const manager2=await context(owner,false),m=manager2.p

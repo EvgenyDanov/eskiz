@@ -118,6 +118,9 @@ test('explicit reviewed route release and employee execution do not rewrite lega
   assert.equal(business(),before,'Execution does not modify existing order, inventory or legacy production records')
   db.prepare('UPDATE jobs SET title=? WHERE id=?').run('Changed specification',job)
   let held=await expect(200,base(demand),undefined,worker.cookie);assert(held.held_reason)
+  const heldQueue=(await expect(200,'/production/executions/mine',undefined,worker.cookie)).rows[0].tasks
+  assert.deepEqual(heldQueue.map(t=>t.state),['held','held'])
+  assert.deepEqual(heldQueue.map(t=>t.available_minor),[0,0]);assert.equal(heldQueue[0].running,true)
   await change('cut',{action:'finish',quantity_minor:2,revision:cutRev},worker.cookie,409)
   a=await change('cut',{action:'pause',revision:cutRev},manager.cookie)
   assert.equal(a.execution.tasks.find(t=>t.operation_id==='cut').running,false)
@@ -138,6 +141,8 @@ test('explicit reviewed route release and employee execution do not rewrite lega
     const started=await stockAction(op,{action:'start',revision:stockRevs[op]},worker.cookie)
     const done=await stockAction(op,{action:'finish',quantity_minor:5,revision:revision(started,op)},worker.cookie)
     assert.equal(done.execution.tasks.find(t=>t.operation_id===op).readiness.status,'complete')
+    const myStock=(await expect(200,'/production/executions/mine',undefined,worker.cookie)).rows.find(d=>d.uid===stock.uid)
+    assert.equal(myStock.tasks.find(t=>t.task_id===done.execution.tasks.find(t=>t.operation_id===op).task_id).state,'complete')
     stockRevs[op]=revision(done,op)
   }
   await stockAction('pack',{action:'start',revision:stockRevs.pack},worker.cookie,409)
