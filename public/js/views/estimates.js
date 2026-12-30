@@ -21,8 +21,8 @@ export async function estimatesView() {
   let rows = []
   const cols = { number: (e) => e.estimate_number, customer: (e) => e.contact_name || '', status: (e) => e.status, total: (e) => Number(e.total) || 0, created: (e) => e.created_at || '' }
   const text = (e) => `${e.estimate_number} ${e.contact_name || ''} ${e.company || ''} ${e.items[0]?.description || ''}`
-  // Painting is separate from fetching: a keystroke in the search box, a heading click and "Show
-  // more" all redraw from the rows already here.
+  // Отделяем отрисовку от загрузки данных: ввод в поиск, клик по заголовку и показ
+  // дополнительных строк перерисовывают уже полученные записи.
   const paint = () => {
     const r = applyList(rows, ls, cols, text)
     $('#list').innerHTML = !rows.length
@@ -39,24 +39,24 @@ export async function estimatesView() {
         <td class="num dim" data-label="Created" style="font-size:12px">${fmtDate(e.created_at)}</td>
       </tr>`).join('')}</tbody></table>${listFoot(r, 'estimate')}`
   }
-  // Two guards on one fetch: the newest tab click wins (a slow "Sent" must not paint under
-  // "Approved"), and a response that lands after the user left never touches the next screen's #list.
+  // Две защиты одного запроса: побеждает последний выбор вкладки, медленный ответ Sent не рисуется
+  // под Approved; ответ после ухода пользователя не меняет #list следующего экрана.
   const nav = routeToken(); let seq = 0
   const render = async () => { const mine = ++seq; const got = await api.get(`/api/estimates?status=${listFilter}`); if (mine !== seq || !routeIsCurrent(nav)) return; rows = got; ls.shown = PAGE; paint() }
 
   $('#view').innerHTML = `<div class="searchbar"><div class="tabs" id="tabs" role="group" aria-label="Filter estimates by status">
       ${['all', 'draft', 'sent', 'approved'].map((s) => `<button type="button" data-s="${s}" class="${listFilter === s ? 'on' : ''}" aria-pressed="${listFilter === s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}
     </div><div class="sp"></div><input class="input" id="list-q" type="search" placeholder="Search estimates or customers" aria-label="Search estimates" autocomplete="off"></div><div class="card" id="list"></div>`
-  // Bound once. #list only has its innerHTML replaced by paint(), so binding this inside it
-  // stacked a new listener per tab switch — the same doubling bug as the customer list.
+  // Привязываем один раз. paint() заменяет лишь innerHTML #list; привязка внутри него
+  // добавляла слушателя при каждом переключении вкладок, как и в списке клиентов.
   on($('#list'), '[data-id]', (_e, t) => go(`/estimates/${t.dataset.id}`))
   on($('#list'), '[data-sort]', (e, t) => { e.stopPropagation(); toggleSort(ls, t.dataset.sort, ['total', 'created'].includes(t.dataset.sort) ? 'desc' : 'asc'); paint() })
   on($('#list'), '[data-more-rows]', () => { ls.shown += PAGE; paint() })
   $('#list-q').oninput = (e) => { ls.q = e.target.value; ls.shown = PAGE; paint() }
   on($('#tabs'), '[data-s]', (_e, t) => {
     listFilter = t.dataset.s
-    // The class stays — it is the style AND, in six of these groups, the state store. The ARIA
-    // attribute is ADDED beside it, never instead of it.
+    // Класс сохраняется: это оформление и, в шести группах, хранилище
+    // состояния. Атрибут ARIA добавляем рядом, а не вместо него.
     $$('#tabs button').forEach((b) => { const on = b.dataset.s === listFilter; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)) })
     render()
   })
@@ -64,32 +64,32 @@ export async function estimatesView() {
   await render()
 }
 
-/* ---------- editor ---------- */
+/* ---------- Редактор ---------- */
 
 const displayLineAmount = (it, up) => { try { return money(lineAmount(it, up)) } catch { return '—' } }
 
 const blankItem = () => ({ description: '', detail: '', decoration: 'Screen Print', sizes: { S: 0, M: 0, L: 0, XL: 0 }, unit_price: 0, taxable: true })
 const blankFee = () => ({ description: '', detail: '', qty: 1, unit_price: 0, taxable: false })
-// A discount rides in unit_price as a negative credit (see posQty's note in shared/pricing.js).
-// taxable:true so it reduces the taxable base, since discounting taxable goods should reduce the tax.
+// Скидка — отрицательная unit_price (см. пояснение posQty в shared/pricing.js). taxable:true
+// уменьшает налоговую базу: скидка на облагаемые товары снижает налог.
 const blankDiscount = () => ({ description: 'Discount', detail: '', qty: 1, unit_price: 0, taxable: true })
 
-/* -------------------------------------------------------------------------------------------------
- * Unsaved-work state for the estimate editor.
- *
- * This is the other screen — with the price-matrix grid — where a shop types for ten minutes
- * before saving once: a customer, a tax rate, any number of garment lines with a size grid each,
- * a parsed email, a calculated quote line, and a notes block the customer reads. None of it
- * exists on the server until Save. Cancel, a sidebar click, the `g e` shortcut, the browser's
- * Back button and a tab close all threw the whole quote away in silence.
- *
- * Module-level rather than a closure so the once-bound beforeunload listener below reads the
- * CURRENT editor's state and not the first one ever opened. matrices.js does the same, for the
- * same reason.
- * ---------------------------------------------------------------------------------------------- */
+/*
+ * Состояние несохранённого редактора предложения. Как в
+ * матрице цен, пользователь может десять минут вводить
+ * клиента, ставку налога, произвольное число строк одежды
+ * с размерной сеткой, письмо, расчёт и заметки для
+ * клиента. До сохранения на сервере ничего нет. Отмена,
+ * боковое меню, g e, кнопка «Назад» и закрытие вкладки
+ * прежде молча теряли всё предложение. Состояние
+ * модуля, а не замыкания: однократно привязанный
+ * beforeunload должен читать текущий редактор, не
+ * первый открытый. matrices.js действует так
+ * же по той же причине.
+ */
 let editorDirty = false
 const markEditorDirty = () => { editorDirty = true }
-/** The gate and app.js both need to be able to ask. */
+/** Проверять это должны и gate, и app.js. */
 if (typeof window !== 'undefined') window.__pscEstimateDirty = () => editorDirty
 
 export async function estimateEditor(id) {
@@ -99,9 +99,9 @@ export async function estimateEditor(id) {
   const { contacts } = await api.get('/api/contacts')
   const settings = (await api.get('/api/settings')).settings
   let est = isNew
-    ? { contact_id: +params.get('contact') || 0, items: [blankItem()], notes: '' } // never preselect, avoids quoting the wrong customer
+    ? { contact_id: +params.get('contact') || 0, items: [blankItem()], notes: '' } // Ничего не выбираем заранее, чтобы не рассчитать заказ для другого клиента.
     : await api.get(`/api/estimates/${id}`)
-  if (isNew) Object.assign(est, takeEstimatePrefill(est)) // the assistant's "prefilled with this" draft, if any
+  if (isNew) Object.assign(est, takeEstimatePrefill(est)) // Черновик, предварительно заполненный помощником, если он имеется.
   let items = est.items.length ? est.items : [blankItem()]
   const selectedCustomer = contacts.find(c => c.id === est.contact_id)
   const initialBilling = isNew ? selectedCustomer?.billing_address || '' : est.billing_address || ''
@@ -168,7 +168,7 @@ export async function estimateEditor(id) {
 
   const up = upcharges()
 
-  /** Which sizes to show for a line: the common run, plus any the line already uses. */
+  /** Размеры строки: обычный ряд плюс уже используемые этой строкой. */
   const sizesFor = (it) => [...new Set([...COMMON_SIZES, ...Object.keys(it.sizes || {}).filter((s) => Number(it.sizes[s]) > 0)])]
     .sort((a, b) => SIZES.indexOf(a) - SIZES.indexOf(b))
 
@@ -200,10 +200,10 @@ export async function estimateEditor(id) {
   }
 
   /**
-   * A garment line with pieces on it and a $0.00 rate is a line nobody has priced. The guided
-   * screen prices from the shop's price book as you type; here the only ways in were "Price
-   * calculator", "From a price matrix" and an unlabelled ▦. Offer the same engine by name, on the
-   * line, and only while the rate is still empty — a rate somebody typed is never replaced.
+   * Строка одежды с количеством и нулевой ставкой ещё никем не оценена. Пошаговый экран
+   * подбирает цены из прайса по мере ввода; здесь раньше были лишь калькулятор, матрица и
+   * неподписанная пиктограмма. Предлагаем тот же механизм под понятным названием в самой
+   * строке и только пока ставка пуста; введённую человеком цену не заменяем.
    */
   const needsPrice = (it) => !!it.sizes && lineQty(it) > 0 && !(Number(it.unit_price) > 0) && !it.decoration_pricing && !it.matrix
   const szSum = (it, i) => {
@@ -227,7 +227,7 @@ export async function estimateEditor(id) {
       const priced = r.priced?.items || []
       const main = priced.find((p) => p.sizes) || priced[0]
       if (!main || !(Number(main.unit_price) > 0)) throw new Error('Your price book has no price for this yet. Type a rate, or use the Price calculator.')
-      if (!needsPrice(items[i])) return // a rate was typed while this was in flight; theirs wins
+      if (!needsPrice(items[i])) return // Пока запрос выполнялся, пользователь ввёл ставку: его значение имеет приоритет.
       items[i] = { ...items[i], unit_price: main.unit_price, decoration: items[i].decoration || main.decoration || '', detail: items[i].detail || main.detail || '' }
       const extras = priced.filter((p) => p !== main)
       items.splice(i + 1, 0, ...extras)
@@ -280,9 +280,9 @@ export async function estimateEditor(id) {
     marginGuard(t.subtotal)
   }
 
-  /* Live distributor stock under each size box (shared/stock.js). Advisory only: it never blocks a
-   * keystroke or a save, and it is asked for after the row is on screen. A line's stock is keyed on
-   * what the line SAYS, so an answer that arrives after the description changed is dropped. */
+  /*
+   * Актуальные остатки поставщика под каждым полем размера (shared/stock.js), только справочно. Не блокируют ввод или сохранение, запрашиваются после показа строки. Запрос связан с текущим описанием строки; поздний ответ после изменения описания игнорируем.
+   */
   const stockText = stockLineText
   const showStock = (i) => {
     const it = items[i], grid = $(`.sizegrid[data-sg="${i}"]`)
@@ -304,17 +304,17 @@ export async function estimateEditor(id) {
   const refreshStockSoon = (i) => { clearTimeout(stockTimers.get(i)); stockTimers.set(i, setTimeout(() => refreshStock(i), 700)) }
 
   /**
-   * Live profit meter: the profit-floor check while you build the quote (Print Life's core idea).
-   * Estimates the real cost of the run from the shop's costing settings and shows, on a gauge that
-   * stays in view while the line items scroll, whether the quote is Strong / Tight / Losing money
-   * against the shop's own target margin — plus the walk-away price that would hit that target.
-   * Uses fast client-side estimates; the ROI page and Job costing are authoritative.
-   *
-   * Three honest non-answers come before any number:
-   *   - a method this preview cannot cost (DTF, embroidery, per-location lines) → "Use Job costing";
-   *   - a garment line whose blank cost is unknown → name the line, never a margin built on a free
-   *     blank (it would read high, which is the dangerous direction);
-   *   - nothing priced yet → the meter stays hidden.
+   * Индикатор прибыли: проверка минимальной маржи при создании предложения,
+   * основная идея Print Life. По настройкам себестоимости оцениваем
+   * реальную стоимость тиража; индикатор остаётся видимым при прокрутке
+   * строк и показывает достаточную, низкую или отрицательную маржу
+   * относительно цели мастерской, а также минимальную цену для цели. Это
+   * быстрая клиентская оценка; рентабельность и калькуляция заказа
+   * авторитетны. Три случая, когда числа не показываем:
+   * неподдерживаемая технология (DTF, вышивка, цены по зонам) требует
+   * калькуляции заказа; при неизвестной цене заготовки называем
+   * строку, не рассчитывая завышенную маржу на бесплатном
+   * материале; пока ничего не оценено, индикатор скрыт.
    */
   const marginGuard = (revenue) => {
     const g = $('#margin-guard'); if (!g) return
@@ -331,39 +331,39 @@ export async function estimateEditor(id) {
     const unknown = []
     for (let n = 0; n < items.length; n++) {
       const it = items[n]
-      /* A production line has a size grid. A fee, a flat charge and a DISCOUNT do not.
-       *
-       * The skip used to be `it.taxable === false`, which catches fee lines because blankFee()
-       * sets it — but blankDiscount() sets taxable TRUE, deliberately, so that a discount reduces
-       * the tax base. So the shop's own "− Discount" button produced { qty: 1, taxable: true },
-       * which fell straight into jobCost({ qty: 1, colors: 1, garmentCost: 0 }) and booked press
-       * labour and a screen against it: about $58.63 of cost for a line that is a credit.
-       *
-       * Measured on 24 tees at $12.00 with a $10 discount: the guard went from "Healthy 47.5%" to
-       * "⚠ Too thin 24.5% · under your 45% floor". The truthful figure is 45.6% — Healthy, above
-       * the floor. 21 points and two thresholds, on the product's headline guardrail, triggered by
-       * using the discount button at all.
-       *
-       * lib/roi.mjs:182 — the authoritative costing this guard's own docstring defers to — tests
-       * exactly `if (it.sizes)`, which is why the ROI page always had this right and the editor
-       * did not. Two screens must not disagree about the same estimate. */
-      // 1.39: lib/roi.mjs also costs a decorated line with a plain piece count ("48 pcs — sizes to
-      // come"), so this does too, by the same test. A line with neither a grid nor a decoration —
-      // the fee and the discount above — is still skipped.
+      /*
+       * Производственная строка имеет размерную сетку, сборы,
+       * фиксированные платежи и скидки — нет. Прежнее условие пропуска
+       * it.taxable === false подходило для blankFee(), но blankDiscount()
+       * намеренно задаёт taxable:true, уменьшая налоговую базу. Кнопка
+       * скидки создавала {qty:1,taxable:true}, что передавалось в
+       * jobCost({qty:1,colors:1,garmentCost:0}) и начисляло печатный
+       * труд и форму примерно на $58,63 за отрицательную строку. На
+       * 24 футболках по $12 со скидкой $10 индикатор падал с 47,5%
+       * до 24,5% ниже порога 45%, при действительных 45,6% выше
+       * порога. Разница 21 процентный пункт и два порога от
+       * самой кнопки скидки. Авторитетная lib/roi.mjs:182
+       * использует if(it.sizes); рентабельность всегда была
+       * правильной, редактор нет. Два экрана одного
+       * предложения не должны расходиться.
+       */
+      // С версии 1.39 lib/roi.mjs рассчитывает также строку с технологией нанесения и обычным
+      // количеством (48 шт., размеры позже), поэтому здесь используется та же проверка.
+      // Строка без сетки и технологии — сбор или скидка — исключается.
       const flatProduction = !it.sizes && lineQty(it) > 0 && !!(it.decoration || it.matrix?.name) && !/screen|setup|gang sheet/i.test(it.description || '')
       if (!it.sizes && !flatProduction) continue
       const qty = it.sizes ? sizeTotal(it.sizes) : lineQty(it)
-      if (qty <= 0) continue // Sales-tax treatment does not remove production costs.
+      if (qty <= 0) continue // Особенности начисления налога не устраняют производственные расходы.
       priced = true
       pieces += qty
       if (!lineBlankCostKnown(it)) unknown.push(`line ${n + 1}${String(it.description || '').trim() ? ` (“${String(it.description).trim()}”)` : ''}`)
       const colors = guessColors(`${it.description} ${it.detail || ''}`)
-      // The line usually KNOWS what its blank costs, and guessing from the description throws that
-      // away. The Price Calculator — this editor's own primary door — stamps garment_cost on every
-      // line it hands over (quote.js), and quickquote stamps blank_cost, often a live distributor
-      // price. Both were being re-derived from text like "Garment — 2/0 Front", which matches
-      // nothing in GARMENT_COSTS, so guessGarmentCost returned 0 and the whole blank was free.
-      // lib/roi.mjs:184 already prefers the field; this was the one costing screen that did not.
+      // Строка обычно уже знает цену заготовки. Калькулятор цен (основной путь в
+      // редактор) записывает garment_cost (quote.js), quickquote — blank_cost, часто
+      // актуальную цену поставщика. Повторный расчёт по тексту Garment — 2/0 Front
+      // не совпадал с GARMENT_COSTS, guessGarmentCost возвращал ноль и заготовка
+      // получалась бесплатной. lib/roi.mjs:184 уже предпочитает поле; только
+      // этот экран себестоимости прежде не делал этого.
       const run = jobCost({
         qty,
         colors,
@@ -378,7 +378,7 @@ export async function estimateEditor(id) {
     if (!priced || revenue <= 0) { g.hidden = true; return }
     const m = margin(revenue, cost)
     if (unknown.length) {
-      // Labor and screens are real; the blank is not known. Report what IS known as a ceiling.
+      // Труд и формы известны, цена заготовки нет. Показываем известное значение как верхнюю границу маржи.
       paintMeter(g, 'unknown', floor, null,
         '<span class="pm-pct">—</span><span class="pm-verdict">No garment cost</span>',
         `<div class="pm-label">Est. margin unavailable</div>
@@ -388,7 +388,7 @@ export async function estimateEditor(id) {
     }
     const v = marginVerdict(m.margin)
     const below = m.margin < floor
-    // Below the shop's own target is never shown in the healthy colour, whatever the generic scale says.
+    // Маржу ниже собственной цели мастерской не показываем положительным цветом, независимо от общей шкалы.
     const tone = below && v.level === 'good' ? 'warn' : v.label === 'Strong' ? 'strong' : v.level
     const walk = priceForMargin(m.cost, floor)
     meterState = { cost: m.cost, floor, walk }
@@ -414,14 +414,14 @@ export async function estimateEditor(id) {
       ${raised ? '<button type="button" class="btn ghost sm pm-revert" data-pm-revert>Undo price raise</button>' : ''}
       <div class="mg-sub">Estimated ${money(m.profit)} profit on ${money(m.cost)} cost${below ? ` · under your ${esc(floor)}% floor` : ''}. Review actual costs in Job costing.</div>`)
   }
-  // What the Apply button acts on: the cost and walk-away price the meter is SHOWING right now.
+  // К чему применяется кнопка: себестоимость и минимальная цена, отображаемые индикатором прямо сейчас.
   let meterState = null
-  // The last Apply, kept so it can be put back exactly (and only while nobody has edited since).
+  // Сохраняем последнюю операцию применения цены для точной отмены, только пока после неё ничего не редактировали.
   let lastRaise = null
 
-  /* The gauge. -20%…80% across the half circle, which keeps every realistic quote on the dial and
-   * a loss visibly left of zero. Colours come from CSS custom properties only (both themes). The
-   * SVG is painted once and then only its needle and value arc move, so the change animates. */
+  /*
+   * Индикатор: полукруг от -20% до 80%, чтобы реалистичные предложения помещались на шкале, а убыток был виден слева от нуля. Цвета только из CSS-переменных обеих тем. SVG рисуется один раз, затем движутся лишь стрелка и дуга значения с анимацией.
+   */
   const GAUGE_MIN = -20, GAUGE_MAX = 80
   const gaugeFrac = (pct) => Math.min(1, Math.max(0, (Number(pct) - GAUGE_MIN) / (GAUGE_MAX - GAUGE_MIN)))
   const gaugeXY = (f, r) => [+(100 - r * Math.cos(Math.PI * f)).toFixed(2), +(104 - r * Math.sin(Math.PI * f)).toFixed(2)]
@@ -448,7 +448,7 @@ export async function estimateEditor(id) {
     if (!needle || !arc) return
     const f = pct === null ? 0 : gaugeFrac(pct)
     const move = () => { needle.style.transform = `rotate(${(-90 + 180 * f).toFixed(1)}deg)`; arc.style.strokeDashoffset = String(+(100 - 100 * f).toFixed(2)) }
-    // A freshly painted gauge sweeps up from zero; two frames so the start position is committed.
+    // Свежий индикатор движется от нуля; два кадра, чтобы исходная позиция успела зафиксироваться.
     if (fresh && typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(move))
     else move()
   }
@@ -458,10 +458,10 @@ export async function estimateEditor(id) {
     items.forEach((it, i) => { if (it.sizes) { showStock(i); refreshStock(i) } })
   }
 
-  /* Walk-away Apply: one click, never silent. The raise goes through the same draw() → totals() →
-   * computeTotals path as a typed price, so subtotal, tax and total stay consistent; the toast says
-   * what changed and offers Undo, and the meter keeps an "Undo price raise" button until the shop
-   * edits one of those prices by hand. */
+  /*
+   * Применение минимальной цены одним кликом, с явным уведомлением. Изменение идёт через тот же путь draw() → totals() → computeTotals, что и ручная цена: итог, налог и
+   * промежуточный итог согласованы. Уведомление сообщает об изменении и предлагает отмену; кнопка отмены повышения остаётся до ручного редактирования цены.
+   */
   const rowsRoot = $('#rows')
   const revertRaise = () => {
     const plan = lastRaise
@@ -489,12 +489,12 @@ export async function estimateEditor(id) {
   })
   on($('#margin-guard'), '[data-pm-revert]', revertRaise)
 
-  // Wholesale accounts are tax exempt. Picking one zeroes the rate and says why, so nobody has to
-  // remember; it stays editable in case a particular order really is taxable.
-  // `userPicked` only: opening a NEW estimate from a wholesale customer's own page preselects the
-  // contact without a pick, so the note said "Sales tax off" above a field still holding the
-  // shop's 7.75% — and the save always sends that field. Zero it whenever the buyer is exempt and
-  // the estimate carries no deliberately-stored rate of its own.
+  // Освобождённые от налога оптовые клиенты обнуляют ставку с пояснением при выборе; поле
+  // можно изменить для облагаемого заказа. Привязка только к userPicked раньше была
+  // недостаточной: новое предложение со страницы такого клиента заранее выбирало контакт
+  // без события выбора. Пояснение обещало отсутствие налога, поле оставалось 7,75% и
+  // сохранялось. Обнуляем ставку всякий раз, когда клиент освобождён, а
+  // предложение не содержит намеренно сохранённой собственной ставки.
   const syncTaxExempt = (userPicked) => {
     const c = contacts.find((x) => x.id === +$('#contact').value)
     const exempt = !!(c && c.tax_exempt)
@@ -503,7 +503,7 @@ export async function estimateEditor(id) {
     else if (!exempt && userPicked) $('#tax').value = settings.tax_rate
     totals()
   }
-  /** Is the buyer on screen tax exempt right now? Used to mark a deliberate override on save. */
+  /** Освобождён ли текущий покупатель от налога? Используется для отметки намеренного переопределения при сохранении. */
   const buyerIsExempt = () => !!contacts.find((x) => x.id === +$('#contact').value)?.tax_exempt
   const loadCustomerAddresses = () => {
     const c = contacts.find(x => x.id === +$('#contact').value)
@@ -512,11 +512,11 @@ export async function estimateEditor(id) {
     markEditorDirty()
   }
   $('#load-customer-addresses').onclick = loadCustomerAddresses
-  // Quote-first onboarding: a brand-new shop's first move is often a quote, before any customer
-  // exists. Rather than bounce them to Customers and lose the estimate, add one inline right here.
+  // Новая мастерская часто начинает с предложения до создания первого клиента. Создаём клиента
+  // непосредственно здесь, не отправляя на экран клиентов с потерей предложения.
   const addCustomerInline = () => {
     const prev = est.contact_id ? String(est.contact_id) : ''
-    $('#contact').value = prev // don't leave the "+ Add…" row selected while the dialog is open
+    $('#contact').value = prev // Не оставляем строку добавления выбранной, пока открыт диалог.
     syncTaxExempt(false)
     modal({
       title: 'New customer',
@@ -526,15 +526,15 @@ export async function estimateEditor(id) {
         <div class="dim" id="nc-err" role="alert" style="color:var(--red);font-size:12px;display:none;margin-top:6px"></div>`,
       footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="nc-save">Create &amp; use</button>`,
       onMount: (bg) => {
-        // role="alert" on the div gets it read out; aria-invalid + aria-describedby tie it to the
-        // field, so a screen reader that lands on the input hears WHY it was refused. There was no
-        // aria-invalid or aria-describedby anywhere in public/ before this.
+        // role="alert" у div озвучивает ошибку, а aria-invalid и aria-describedby связывают
+        // её с полем, чтобы пользователь экранного диктора слышал причину отказа при
+        // переходе к вводу. В public/ раньше этих атрибутов не было.
         const err = (m, field = '#nc-name') => {
           const e = $('#nc-err', bg); e.textContent = m; e.style.display = ''
           const f = $(field, bg)
           if (f) { f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', 'nc-err'); f.focus() }
         }
-        // A second click while the request is pending otherwise creates a second customer.
+        // Иначе повторный клик при ожидающем запросе создаёт второго клиента.
         onceClick($('#nc-save', bg), 'Creating…', async () => {
           $('#nc-name', bg).removeAttribute('aria-invalid')
           const name = $('#nc-name', bg).value.trim()
@@ -546,7 +546,7 @@ export async function estimateEditor(id) {
             opt.value = String(c.id); opt.textContent = c.name + (c.company ? `, ${c.company}` : '')
             const sel = $('#contact'); sel.insertBefore(opt, sel.querySelector('option[value="__new"]'))
             sel.value = String(c.id); est.contact_id = c.id
-            markEditorDirty() // the new customer is saved; choosing them on this quote is not
+            markEditorDirty() // Новый клиент сохранён; его выбор в этом предложении ещё не сохранён.
             closeModal(); syncTaxExempt(true); loadCustomerAddresses(); toast(`Added ${c.name}`)
           } catch (e) { err(e.message || 'Could not create the customer. Try again.') }
         })
@@ -556,7 +556,7 @@ export async function estimateEditor(id) {
   $('#contact').addEventListener('change', () => { if ($('#contact').value === '__new') addCustomerInline(); else { syncTaxExempt(true); loadCustomerAddresses() } })
   syncTaxExempt(false)
 
-  // Text/price edits patch in place, since redrawing would blur the field mid-type.
+  // Текст и цены обновляем на месте: перерисовка прервала бы ввод, потеряв фокус.
   on($('#rows'), '[data-f]', (e, t) => {
     const i = +t.closest('[data-i]').dataset.i
     const f = t.dataset.f
@@ -572,7 +572,7 @@ export async function estimateEditor(id) {
 
   on($('#rows'), '[data-size]', (_e, t) => {
     const i = +t.dataset.i
-    const n = Math.max(0, Math.trunc(+t.value) || 0) // whole pieces, as the server stores them
+    const n = Math.max(0, Math.trunc(+t.value) || 0) // Целое количество изделий, как хранит сервер.
     items[i].sizes = { ...items[i].sizes, [t.dataset.size]: n }
     refreshLocation(i)
     t.closest('.sz').classList.toggle('on', n > 0)
@@ -581,8 +581,8 @@ export async function estimateEditor(id) {
     row.querySelector('.amt').textContent = displayLineAmount(items[i], up)
     const extra = lineUpcharge(items[i], up)
     t.closest('.sizegrid').querySelector('.sz-sum').innerHTML = szSum(items[i], i)
-    { const known = knownStock(stockText(items[i])); if (known) stampSkus(items[i], known) } // a new size gets its SKU from the answer already in hand
-    showStock(i) // re-flag sizes that now exceed stock
+    { const known = knownStock(stockText(items[i])); if (known) stampSkus(items[i], known) } // Новый размер получает SKU из уже полученного ответа.
+    showStock(i) // Повторно отмечаем размеры, теперь превышающие остатки.
     totals()
   }, 'input')
 
@@ -654,13 +654,13 @@ export async function estimateEditor(id) {
   },'input')
 
   /**
-   * Price a line from one of the shop's own matrices. Every line can use a DIFFERENT matrix, which
-   * is what makes a mixed quote work: screen printing on the tees, embroidery on the caps, and the
-   * shop's mug sheet for the giveaway mugs, all on one estimate.
-   *
-   * `i` names an existing line to fill in; omit it to add a new line. The matrix, row and column
-   * are stored on the item so the quote can say where the number came from — and so a shop can
-   * find every quote priced off a sheet it later changed.
+   * Расчёт строки по собственной матрице мастерской. Каждая строка
+   * может использовать отдельную матрицу, поэтому одно предложение
+   * объединяет шелкографию на футболках, вышивку кепок и прайс
+   * кружек. i указывает существующую строку; без него добавляется
+   * новая. Матрица, строка и столбец сохраняются в позиции, чтобы
+   * объяснять источник цены и находить все предложения,
+   * рассчитанные по изменённому позже прайсу.
    */
   const priceFromMatrix = (i) => {
     const target = i === undefined ? null : items[i]
@@ -672,21 +672,21 @@ export async function estimateEditor(id) {
           if (!target.description.trim()) target.description = pick.description
           target.detail = pick.detail
           target.matrix = pick.matrix
-          // The decoration field is a screen-printing-era default. A line priced off the shop's own
-          // sheet says what it is in the matrix headings; leaving "Screen Print" on a mug line lies.
+          // Поле технологии — значение по умолчанию из эпохи шелкографии. При расчёте по собственной матрице
+          // назначение указано в её заголовках; Screen Print для кружки вводит в заблуждение.
           target.decoration = pick.matrix.decoration || ''
-          // A flat charge is a fee line by definition: it must not multiply by a size grid.
+          // Фиксированная плата всегда строка сбора: её нельзя умножать на размерную сетку.
           if (pick.unit === 'flat' && target.sizes) { delete target.sizes; target.qty = 1; target.taxable = false }
         } else {
-          /* The picker asks for a quantity, prices on it, and prints "48 pcs = $624.00" — and
-           * this branch then dropped it, because blankItem()'s grid is all zeroes. The new line
-           * landed at 0 pcs, its Amount cell read $0.00, Pieces / Subtotal / Total did not move,
-           * and the 48 the shop had just typed was gone with no message. Two screens disagreeing
-           * about the same order by the whole value of the line — and a shop that saves without
-           * noticing sends the customer a quote with a $0.00 line on it.
-           *
-           * quote.js solves the identical problem the identical way (seed the grid, then say
-           * so), and a flat charge really is one unit, so only the per-piece branch needs it. */
+          /*
+           * Подборщик запрашивает количество и показывает расчёт 48 шт. = $624. Но эта ветка
+           * прежде теряла его: сетка blankItem() заполнена нулями. Новая строка становилась
+           * 0 шт. и $0, количество и итоги не менялись, введённые 48 исчезали без
+           * сообщения. Два экрана расходились на всю сумму строки, и сохранение могло
+           * отправить клиенту предложение с нулевой ценой. quote.js решает это
+           * заполнением сетки и пояснением; фиксированная плата действительно одна
+           * единица, поэтому исправление нужно только поштучной ветке.
+           */
           const picked = Math.max(0, Math.floor(Number(pick.qty) || 0))
           items.push(pick.unit === 'flat'
             ? { ...blankFee(), description: pick.description, detail: pick.detail, qty: 1, unit_price: pick.price, matrix: pick.matrix }
@@ -711,9 +711,9 @@ export async function estimateEditor(id) {
   $('#add-fee').onclick = () => addLine(blankFee)
   $('#add-disc').onclick = () => addLine(blankDiscount)
   $('#add-matrix').onclick = () => priceFromMatrix()
-  // The rush tier belongs to the DOCUMENT, not to a line: it is what the floor is promised, and
-  // estimates.rush_days is what jobScheduleFromEstimate reads at convert. The calculator charges
-  // for it per piece; this is where the days it charged for stop being thrown away.
+  // Ступень срочности относится к документу целиком: это обещание производству,
+  // jobScheduleFromEstimate при преобразовании читает estimates.rush_days. Калькулятор
+  // начисляет её за изделие; здесь перестаём терять оплаченные дни.
   let rushDays = Math.max(0, Number(est.rush_days) || 0)
   $('#quote-calc').onclick = () => quoteModal(settings, (line) => {
     if (line.rush_days) rushDays = Math.max(rushDays, Number(line.rush_days) || 0)
@@ -721,7 +721,7 @@ export async function estimateEditor(id) {
     items.push(line); markEditorDirty(); draw()
   })
   $('#read-email').onclick = () => intakeModal((line, parsed) => {
-    // First read replaces the empty starter row rather than sitting under it.
+    // Первое чтение заменяет пустую начальную строку, а не добавляет под ней.
     if (items.length === 1 && !items[0].description && !items[0].unit_price) items = []
     items.push(line)
     if (parsed?.notes && !$('#notes').value) $('#notes').value = parsed.notes
@@ -740,26 +740,26 @@ export async function estimateEditor(id) {
       billing_address: $('#estimate-billing-address').value,
       shipping_address: $('#estimate-shipping-address').value,
       tax_rate: +$('#tax').value,
-      // The server refuses to tax an exempt buyer unless told the shop meant it. Typing a rate
-      // ON an exempt customer is the shop saying so; carrying the default is not.
+      // Сервер не начисляет налог освобождённому клиенту без явного намерения. Ввод ставки
+      // на таком клиенте означает намерение, стандартная ставка — нет.
       tax_exempt_override: buyerIsExempt() && +$('#tax').value > 0,
       rush_days: rushDays,
     }
-    if (!isNew) payload.edit_revision = est.edit_revision || 0 // refuse to overwrite a teammate's newer save
+    if (!isNew) payload.edit_revision = est.edit_revision || 0 // Не перезаписываем более позднее сохранение коллеги.
     if (!payload.contact_id) return toast('Choose a customer for this estimate first', true)
     if (!payload.items.length) return toast('Add at least one line item', true)
-    // Saving a NEW estimate is a create: two clicks made two estimates, with two estimate numbers,
-    // and the shop then has to work out which one the customer was sent.
+    // Сохранение нового предложения — создание. Двойной клик создавал два предложения с разными
+    // номерами, после чего мастерская выясняла, какое отправлено клиенту.
     const btn = $('#save'); btn.disabled = true; btn.textContent = 'Saving…'
     try {
       const saved = isNew ? await api.post('/api/estimates', payload) : await api.put(`/api/estimates/${id}`, payload)
-      editorDirty = false // it is on the server now; leaving must not ask
+      editorDirty = false // Данные уже на сервере, при уходе спрашивать не нужно.
       toast(isNew ? `Estimate ${saved.estimate_number} created` : saved.quote_revised ? 'Saved as draft. Send the new link for approval.' : 'Estimate saved')
       go(`/estimates/${saved.id}`)
     } catch (e) {
       btn.disabled = false; btn.textContent = isNew ? 'Create estimate' : 'Save'
-      // A teammate saved this quote first. Nothing of theirs was overwritten; offer the reload
-      // rather than leaving a sentence and a Save button that can only fail again.
+      // Коллега первым сохранил предложение. Его данные не перезаписаны; предлагаем загрузить
+      // актуальную версию вместо сообщения и кнопки, которая снова приведёт к отказу.
       if (e.data?.code === 'estimate_edited_elsewhere')
         return confirmModal('Someone else saved this quote', 'A teammate saved changes while you had it open, so yours were not saved. Reload to see theirs, then make your changes again. Tip: copy anything long you typed before reloading.',
           () => { editorDirty = false; location.reload() }, 'Reload the quote')
@@ -767,14 +767,14 @@ export async function estimateEditor(id) {
     }
   }
 
-  // Every typed character in the editor — customer, tax rate, description, detail, qty, rate,
-  // every size box, the notes block. Delegated on #view so a redraw of #rows cannot lose it, and
-  // through onOnce because #view is repainted and never replaced.
+  // Следим за каждым введённым символом: клиент, налог, описание, детали, количество, ставка,
+  // все размеры и заметки. Делегирование на #view сохраняет обработку при перерисовке #rows;
+  // onOnce нужен, потому что #view переотрисовывается, но не заменяется.
   onOnce($('#view'), 'input, select, textarea', markEditorDirty, 'input')
   onOnce($('#view'), 'input, select, textarea', markEditorDirty, 'change')
 
-  // The paths the app DOES control: Cancel, a sidebar click, `g e`, the browser's Back button.
-  // All of them are a hash change, and app.js routes every hash change through this.
+  // Управляемые приложением пути: отмена, боковая панель, g e, кнопка «Назад». Все
+  // меняют hash, а app.js направляет каждое изменение через эту проверку.
   guardLeave((to) => {
     if (!editorDirty) return true
     confirmModal('Leave without saving?',
@@ -788,8 +788,8 @@ export async function estimateEditor(id) {
   draw()
 }
 
-// The paths the app does NOT control: tab close, reload, navigating off the origin entirely.
-// Bound once, and it only speaks while the estimate editor is actually the screen on show.
+// Неуправляемые пути: закрытие вкладки, перезагрузка, уход с сайта. Привязываем один раз;
+// проверка говорит только когда редактор предложения действительно открыт.
 if (typeof window !== 'undefined' && !window.__pscEstimateGuard) {
   window.__pscEstimateGuard = true
   window.addEventListener('beforeunload', (e) => {
@@ -798,18 +798,18 @@ if (typeof window !== 'undefined' && !window.__pscEstimateGuard) {
   })
 }
 
-/* ---------- detail ---------- */
+/* ---------- Подробности ---------- */
 
-/** Status → how the mockup row reads to the shop. */
+/** Соответствие статуса строке макета, видимой мастерской. */
 const MOCKUP_PILL = {
   draft: ['gray', 'not sent'], sent: ['amber', 'waiting on customer'],
   approved: ['green', 'approved'], rejected: ['red', 'changes requested'],
 }
 
 /**
- * Artwork / mockup approval on the quote. Lite has no job board, so this is where a shop attaches
- * what the customer is going to see printed, sends it for a written approval, and gets the answer
- * on the record before burning a screen.
+ * Согласование макета непосредственно в предложении. В lite нет производственной доски,
+ * поэтому здесь мастерская прикладывает ожидаемый печатный вид, отправляет его на
+ * письменное согласование и фиксирует ответ до изготовления формы.
  */
 function mockupCard(mockups) {
   const row = (m) => {
@@ -847,22 +847,22 @@ export async function estimateDetailView(id) {
   const nav = routeToken()
   const [e, cfg] = await Promise.all([api.get(`/api/estimates/${id}`), api.get('/api/settings')])
   if (!routeIsCurrent(nav)) return
-  // 402 = the shop's plan doesn't include artwork approval; treat as "no card" rather than an error.
+  // 402 означает, что тариф не включает согласование макета. Считаем отсутствием карточки, а не ошибкой.
   const mockups = await api.get(`/api/estimates/${id}/mockups`).catch(() => null)
   const up = (() => { try { return JSON.parse(cfg.settings.size_upcharges) } catch { return {} } })()
   const canConvert = e.status === 'approved' && !e.invoice
   const pieces = e.items.reduce((s, i) => s + (i.sizes ? sizeTotal(i.sizes) : 0), 0)
 
-  // The server's rule for both PUT and DELETE is "has this become an invoice?", and neither route
-  // reads e.status at all. Gating these two on `approved` meant that a CUSTOMER clicking the public
-  // approval link — which the shop does not control, and which lands on the wrong one of two quotes
-  // emailed the same afternoon — removed the only Edit and the only Delete in the product, on a
-  // quote with no invoice and no job. Nothing writes an estimate back to 'draft', and Resend
-  // deliberately refuses to un-settle one, so the correction the server would have accepted had no
-  // button anywhere. `e.invoice` is on the payload already, selected with the same status != 'void'
-  // filter both routes use.
-  // One filled button per state — the next thing this quote needs — and the occasional actions
-  // stay quiet beside it. Five ghost buttons of equal weight said nothing about what to do next.
+  // Для PUT и DELETE сервер проверяет превращение предложения в счёт, а e.status
+  // не читает. Прежняя блокировка по approved означала, что клик клиента по
+  // публичной ссылке (иногда ошибочному из двух предложений) убирал
+  // единственное редактирование и удаление предложения без счёта и заказа.
+  // Ничто не возвращает статус draft, повторная отправка намеренно не
+  // сбрасывает согласованный статус; допустимое сервером исправление не имело
+  // кнопки. e.invoice уже предоставляется с тем же status != void, что
+  // проверяют маршруты. Оставляем выделенной одну следующую операцию для
+  // текущего состояния, редкие действия рядом; пять равноправных
+  // кнопок раньше не давали понять, что делать дальше.
   const next = e.status === 'draft' ? 'send' : e.status === 'sent' ? 'approve' : canConvert ? 'convert' : ''
   const cls = (id) => (next === id ? 'btn' : 'btn ghost')
   setPage(e.estimate_number, `
@@ -891,8 +891,8 @@ export async function estimateDetailView(id) {
             <div class="dim" style="font-size:12px">${esc([i.detail, i.decoration].filter(Boolean).join(' · '))}</div>
             ${i.sizes ? `<div class="sizetags">${sizeSummary(i.sizes).split(' / ').map((s) => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}</td>
           <td class="num" data-label="Qty">${lineQty(i)}</td><td class="num" data-label="Rate">${money(i.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} sizes</div>` : ''}${
-            // Where the number came from — internal provenance, so a shop can trace a price back
-            // to the sheet that produced it. Not part of what the customer receives.
+            // Внутреннее происхождение цены: мастерская может отследить сумму до
+            // исходной таблицы. В документах клиента этого нет.
             i.matrix ? `<div class="dim" style="font-size:10.5px" title="Priced from your ${esc(i.matrix.name)} matrix">▦ ${esc(i.matrix.name)}</div>` : ''}</td>
           <td class="num" data-label="Amount"><strong>${money(lineAmount(i, up))}</strong></td>
         </tr>`}).join('')}</tbody>
@@ -937,7 +937,7 @@ export async function estimateDetailView(id) {
 
   $('#share').onclick = () => copyText(location.origin + e.share_url, 'Link copied')
 
-  // Mockups. Bound to the card this render created, not #view, so revisiting can't stack handlers.
+  // Макеты: привязываемся к созданной текущим рендером карточке, а не к #view; посещения не накапливают обработчики.
   if (mockups) {
     $('#mk-add').onclick = () => $('#mk-file').click()
     $('#mk-file').onchange = async () => {
@@ -975,7 +975,7 @@ export async function estimateDetailView(id) {
   bindRecipientEditor(e,'estimate',()=>estimateDetailView(id))
   onceClick($('#send'), 'Sending…', async () => {
     const r = await api.post(`/api/estimates/${id}/send`,{recipient_revision:e.recipient_revision})
-    // Tell the truth: with no email connected, nothing was sent, so the shop hands over the link.
+    // Сообщаем точно: без подключения почты ничего не отправлено, мастерская передаёт ссылку сама.
     toast(r.email_live && r.emailed_to ? `Emailed to ${r.emailed_to}` : 'Marked sent. No email connected yet, copy the customer link to send it')
     estimateDetailView(id)
   })
@@ -988,9 +988,9 @@ export async function estimateDetailView(id) {
   })
   $('#convert')?.addEventListener('click', () => convertModal(e))
   $('#dup')?.addEventListener('click', () => duplicateEstimateModal(e, $('#dup')))
-  // Duplicate has always handled failures; Delete needs the same protection. Now that Delete is offered
-  // on a quote that may carry a job, the active-job 409 is a message the shop has to READ — without
-  // a catch it throws uncaught inside confirmModal and the dialog just sits there.
+  // Дублирование всегда учитывало отказы; удалению нужна та же защита. Теперь предложение
+  // может содержать заказ, и 409 активного заказа — важное сообщение. Без catch
+  // исключение выходило из confirmModal и диалог оставался неподвижным.
   $('#del')?.addEventListener('click', () => confirmModal('Delete estimate?', `${e.estimate_number} will be permanently removed.`, async () => {
     try {
       await api.del(`/api/estimates/${id}`)
@@ -1001,10 +1001,10 @@ export async function estimateDetailView(id) {
 }
 
 function convertModal(e) {
-  // Invoice payment terms are separate from the production promise.
-  // Lite has no production floor. The server still opens a job row (it links the records together),
-  // but the shop must never be told about it or — worse — navigated onto the Job Board, which is not
-  // in this edition's nav at all. That dead end was the single most jarring thing in the lite flow.
+  // Условия оплаты счёта отдельны от срока производства. В lite нет производственного
+  // участка. Сервер всё равно создаёт строку заказа для связи записей, но мастерская не
+  // должна получать уведомление о ней и переходить на доску заказов, которой в меню
+  // этой редакции нет. Это был самый неудобный тупик сценария lite.
   const lite = window.__EDITION === 'lite'
   modal({
     title: lite ? 'Convert to invoice' : 'Convert to invoice + job',
@@ -1026,8 +1026,8 @@ function convertModal(e) {
         try {
           const r = await api.post(`/api/estimates/${e.id}/convert`, { ...formData(bg), commercial_revision: e.commercial_revision })
           closeModal()
-          // Autopilot and the Slack quick-quote open the job when they write the quote, so convert
-          // adopts it rather than opening a second card for one order. Say which happened.
+          // Autopilot и быстрый расчёт Slack создают заказ одновременно с предложением, поэтому преобразование
+          // использует его, не создавая вторую карточку для одного заказа. Сообщаем, что произошло.
           toast(lite ? `Created ${r.invoice_number}`
             : r.job_reused ? `Created ${r.invoice_number} — linked to ${r.job_number}, already on the board`
               : `Created ${r.invoice_number} and ${r.job_number}`)

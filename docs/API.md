@@ -1,126 +1,223 @@
-# PrintShopCRM API
+# API ЭСКИЗ
 
-A stable REST API under `/api/v1`, plus signed outbound webhooks.
+Стабильный REST API по адресу `/api/v1`, а также подписанные исходящие вебхуки.
 
-There is also a live, copy-pasteable version of this at **`/docs-api.html`** on any running install. Agent operations have an OpenAPI description at **`/openapi.json`**. Setup downloads a version filtered to a connection’s scopes with this installation’s absolute API URL; configure its bearer key separately. GET `/api/v1/production/team` lists active IDs/names under `production:read`.
+> Документ представляет собой русскоязычную адаптацию руководства API исходной версии
+> PrintShopCRM v1.40.2. Технические идентификаторы не локализованы. Фактический набор
+> доступных методов, их ограничения, права и состояние интеграций необходимо проверять
+> для развёрнутого коммита ЭСКИЗ.
 
-> The API requires multi-tenant mode (`PSC_AUTH=1`), because an API key belongs to a shop. On a
-> single-shop install the internal `/api/*` routes are open to whoever can reach the port.
+На каждой запущенной установке доступна также документация с примерами для копирования:
+**`/docs-api.html`**. Для операций агента предусмотрено описание OpenAPI по адресу
+**`/openapi.json`**. В настройках можно скачать версию спецификации, отфильтрованную
+по разрешениям подключения (scopes) и содержащую абсолютный URL API этой установки.
+Ключ Bearer настраивается отдельно. Запрос GET `/api/v1/production/team` возвращает
+идентификаторы и имена активных сотрудников при наличии разрешения `production:read`.
+
+> API требует многопользовательского режима (`PSC_AUTH=1`), поскольку API-ключ
+> привязан к мастерской. В режиме одной мастерской внутренние маршруты `/api/*`
+> открыты любому, кто может подключиться к порту. Не выставляйте такой порт в интернет.
 
 ---
 
-## Authentication
+<a id="authentication"></a>
 
-For a new agent, use **Setup & connections → Connect your own agent** to create a separate named key with selected scopes and expiry. See [Agent connections](AGENT-CONNECTIONS.md) for production tools, pricing reads and permission boundaries. The legacy shared key below remains supported.
+## Аутентификация
 
-Every request carries a Bearer key:
+Для нового агента используйте **Setup & connections → Connect your own agent**
+(Настройка и подключения → Подключить собственного агента), чтобы создать отдельный
+именованный ключ с выбранными областями доступа и сроком действия. См.
+[Подключения агентов](AGENT-CONNECTIONS.md) — описание производственных инструментов,
+чтения цен и границ разрешений. Также поддерживается прежний общий ключ, описанный ниже.
+
+Каждый запрос передаёт ключ Bearer:
 
 ```bash
 curl https://shop.example.com/api/v1/me \
   -H "Authorization: Bearer psc_live_xxxxxxxxxxxxxxxxxxxx"
 ```
 
-Get a key in the app under **Developers → API key**. The key is shown **once** on creation —
-store it immediately. Rotating issues a new key and invalidates the old one at once.
+Ключ можно получить в приложении через **Developers → API key** (Разработчики → API-ключ).
+Ключ отображается **только один раз** при создании — сразу сохраните его в безопасном месте.
+При ротации выдаётся новый ключ и немедленно аннулируется старый.
 
-Keys are scoped to one shop. A key can only ever read or write that shop's data.
+Каждый ключ ограничен одной мастерской. Он может читать или записывать только данные этой мастерской
+в пределах предоставленных разрешений.
 
-Missing or invalid key → `401`:
+Отсутствующий или недействительный ключ приводит к HTTP `401`:
 
 ```json
 { "error": "Provide your API key: Authorization: Bearer psc_live_…  (Settings → Developers)",
   "code": "invalid_api_key" }
 ```
 
-## Rate limit
+Значение поля `error` в примере приведено на языке исходного API.
 
-**120 requests per minute per shop**, sliding window. Over the limit you get a `429` carrying
-`X-RateLimit-Limit` (the header is sent on the rejection, not on every successful response):
+<a id="rate-limit"></a>
+
+## Ограничение частоты запросов
+
+**120 запросов в минуту на одну мастерскую**, скользящее окно. При превышении лимита
+возвращается HTTP `429` с заголовком `X-RateLimit-Limit`.
+Этот заголовок передаётся при отклонении запроса, а не при каждом успешном ответе:
 
 ```json
 { "error": "Rate limit exceeded (120 requests/min). Retry in 34s.", "code": "rate_limited" }
 ```
 
-## Conventions
+<a id="conventions"></a>
 
-- All requests and responses are JSON. Send `Content-Type: application/json` on writes.
-- **Money is a number in dollars** (`684`, `737.01`) — not cents.
-- Timestamps are UTC, `YYYY-MM-DD HH:MM:SS`. Dates are `YYYY-MM-DD`.
-- List endpoints take `?limit=` (default 25, max 100) and `?offset=`, and return:
+## Соглашения
+
+- Все запросы и ответы используют JSON. При операциях записи передавайте `Content-Type: application/json`.
+- **Денежные суммы — числа в основных денежных единицах** (`684`, `737.01`), не в центах или копейках. Примеры исходной документации используют доллары США (USD); для текущей установки учитывайте валюту мастерской. Не умножайте и не делите сумму на 100 без необходимости.
+- Временные отметки хранятся в UTC в формате `YYYY-MM-DD HH:MM:SS`. Даты — `YYYY-MM-DD`.
+- Методы получения списка принимают `?limit=` (по умолчанию 25, максимум 100) и `?offset=` и возвращают:
 
   ```json
   { "data": [ ... ], "has_more": true }
   ```
 
-- Errors return an appropriate status and `{ "error": "...", "code": "..." }`. `code` is stable;
-  `error` is human-readable and may be reworded.
+- Ошибки возвращают соответствующий HTTP-статус; стандартная форма — `{ "error": "...", "code": "..." }`. Если возвращается `code`, это стабильный машиночитаемый идентификатор; `error` — текст для человека, формулировку которого могут изменить.
+- В примерах сокращённых ответов `...` или `…` обозначает пропущенное содержимое; это не буквальные элементы синтаксиса JSON.
 
-### Safe retries for creation
+<a id="safe-retries-for-creation"></a>
 
-For `POST /api/v1/customers` and `POST /api/v1/estimates`, send `Idempotency-Key` with a unique value per intended creation (8–128 letters, digits, dots, colons, underscores or hyphens; a UUID works). Persist that value before sending. After a timeout, retry the same body with the same key and credential. A successful retry returns the original 201 response with `Idempotency-Replayed: true`; the first response uses `false`.
+### Безопасные повторные запросы при создании
 
-Reusing a key with a different body returns 409 `idempotency_conflict`. Object field order is ignored; array order and value types are significant. Validation failures are rolled back and do not consume the key. Customer creation, estimate creation, pipeline records and the successful response receipt commit together. Rejected estimates leave no newly created inline customer, even without this header.
+Для `POST /api/v1/customers` и `POST /api/v1/estimates` передавайте
+`Idempotency-Key` с уникальным значением для каждой предполагаемой операции создания
+(8–128 букв, цифр, точек, двоеточий, знаков подчёркивания или дефисов;
+подходит UUID). Сохраняйте это значение до отправки запроса. После тайм-аута повторяйте
+то же тело запроса с тем же ключом и теми же учётными данными. Успешный повтор возвращает
+исходный ответ 201 с заголовком `Idempotency-Replayed: true`; первый ответ использует
+`false`.
 
-Receipts are scoped to the shop, authenticated credential (or signed-in member), and endpoint. They persist across restarts with no automatic expiry. Rotating credentials starts a new namespace: reconcile existing records before retrying with a replacement key. Replays return the original response snapshot, even if the record has since changed or been deleted; GET the record for current state. Requests without the header retain ordinary creation behavior and have no retry protection. A database restore restores only the receipts and records contained in that backup.
+Повторное использование ключа с другим телом возвращает 409 `idempotency_conflict`.
+Порядок полей объекта не учитывается; порядок элементов массива и типы значений имеют
+значение. Не прошедшие валидацию действия откатываются и не расходуют ключ.
+Создание клиента, создание предложения, записи воронки продаж и фиксация успешного ответа
+выполняются одной транзакцией. Отклонённое предложение не оставляет созданного «на лету»
+клиента даже без этого заголовка.
 
-Replays do not repeat customer-created hooks. Those hooks run after commit and are not an exactly-once delivery guarantee: a process crash between commit and dispatch can omit an automation. The header does not add retry protection to other endpoints. Workflow writes continue to use revision conflicts.
+Записи успешных ответов ограничены мастерской, авторизованным ключом (или вошедшим
+сотрудником) и конечной точкой API. Они сохраняются между перезапусками без автоматического
+истечения срока. Ротация учётных данных создаёт новый набор таких записей: до повторного
+запроса с заменённым ключом сверьте уже существующие записи. Повтор возвращает исходный
+снимок ответа, даже если соответствующая запись с тех пор изменилась или была удалена.
+Чтобы получить актуальное состояние, прочитайте запись запросом GET. Запросы без заголовка
+создают записи обычным способом и не защищены от повторов. Восстановление базы возвращает
+только те записи успешных ответов и данные, которые вошли в резервную копию.
 
-### Errors are refusals, not guesses
+Повторы не запускают обработчики создания клиента заново. Эти обработчики выполняются
+после фиксации транзакции и не гарантируют доставку ровно один раз: аварийное завершение
+процесса между фиксацией и отправкой может пропустить автоматизацию. Заголовок не защищает
+от повторов другие конечные точки. Операции записи рабочего процесса по-прежнему используют
+контроль конфликтов редакций.
 
-Writes **reject** bad input rather than coercing it. An integration cannot see a silently-defaulted
-value — it would just get a `201` and a wrong dollar figure on a document a customer signs. So an
-unknown size, a fractional quantity, or a missing `unit_price` is a `400`, every time.
+<a id="errors-are-refusals-not-guesses"></a>
+
+### Ошибки означают отказ, а не догадку
+
+При записи **неправильные данные отклоняются**, а не приводятся молча к значению
+по умолчанию. Иначе интеграция не увидела бы подменённого значения: она получила бы
+`201` и неправильную денежную сумму в документе, который подписывает клиент.
+Поэтому неизвестный размер, дробное количество или отсутствие `unit_price` всегда
+приводят к HTTP `400`.
 
 ---
 
-## Endpoints
+<a id="endpoints"></a>
 
-### Browser quote approval and conversion
+## Конечные точки API
 
-The signed-in browser routes `POST /api/estimates/:id/approve` and `POST /api/estimates/:id/convert` require the current `commercial_revision` after a quote has been revised. Read it from the estimate detail and include it in the request body. A missing or stale revision returns `409 estimate_changed`; reload and review the current quote before trying again. For older clients, omission remains supported only for a quote still at revision zero. These internal routes do not expand the permissions of an external agent key.
+<a id="browser-quote-approval-and-conversion"></a>
 
-Conversion accepts separate `payment_due_date` and `production_due_date` values in real `YYYY-MM-DD` calendar-date format. An empty production date uses the quote's rush turnaround or the standard production turnaround. The older `due_date` field retains its combined payment/production meaning for compatibility. An explicit production date does not change the payment due date. Changing accepted commercial content supersedes its approval and rotates its public link; it does not silently authorize the revised quote. Customer reorders use accepted history rather than an unsent draft.
+### Согласование и преобразование предложения из браузера
+
+Внутренние маршруты браузера с авторизацией `POST /api/estimates/:id/approve` и
+`POST /api/estimates/:id/convert` требуют актуальную `commercial_revision` после
+редактирования коммерческого предложения. Прочитайте её из подробностей предложения и
+передайте в теле запроса. Отсутствующая или устаревшая редакция приводит к
+`409 estimate_changed`: обновите данные и проверьте текущее предложение перед повтором.
+Для прежних клиентов API отсутствие редакции поддерживается только для предложения,
+которое всё ещё имеет редакцию 0. Эти внутренние маршруты не расширяют разрешения
+внешнего ключа агента.
+
+При преобразовании принимаются отдельные значения `payment_due_date` и
+`production_due_date` с действительными календарными датами в формате `YYYY-MM-DD`.
+Если дата производства пуста, используется срок срочного производства по предложению
+или обычный срок производства. Прежнее поле `due_date` в целях совместимости
+сохраняет объединённое значение сроков оплаты и производства. Явно заданная дата
+производства не изменяет срок оплаты. Изменение согласованных коммерческих условий
+аннулирует их согласование и меняет публичную ссылку, а не разрешает изменённое
+предложение автоматически. Повторные заказы используют историю согласованных
+предложений, а не неотправленный черновик.
+
+<a id="get-apiv1me"></a>
 
 ### `GET /api/v1/me`
 
-Confirms the key and identifies the shop. Good for a connection test.
+Подтверждает действительность ключа и идентифицирует мастерскую.
+Подходит для проверки подключения.
 
 ```json
 { "shop": "Rebel Ink Press", "plan": "trial", "rate_limit": "120/min", "docs": "/docs-api.html" }
 ```
 
-`plan` reflects this shop's billing state and has no effect on what the API can do — there is one
-product and every shop has all of it.
+Поле `plan` отражает состояние оплаты услуг этой мастерской и не влияет на доступные
+функции API. В исходной модели обслуживания существует один продукт,
+и все мастерские получают его полный функционал.
 
-### Customers
+<a id="customers"></a>
 
-| | |
+### Клиенты
+
+| Метод | Описание |
 |---|---|
-| `GET /api/v1/customers` | List. `?query=` searches name, email, and company. |
-| `GET /api/v1/customers/:id` | One customer, plus `recent_jobs` and `recent_invoices` (20 each). |
-| `POST /api/v1/customers` | Create. |
+| `GET /api/v1/customers` | Список. Параметр `?query=` ищет по имени, электронной почте и компании. |
+| `GET /api/v1/customers/:id` | Один клиент, а также `recent_jobs` и `recent_invoices` (по 20 записей). |
+| `POST /api/v1/customers` | Создание. |
 
 ```json
 { "id": 7, "name": "Jamie Rivera", "email": "jamie@example.edu", "phone": "(555) 555-0142",
   "company": "Lakeside High School", "tags": "school,repeat", "created_at": "2026-08-23 16:42:05" }
 ```
 
-### Estimates
+<a id="estimates"></a>
 
-Customers accept `billing_address` and `shipping_address` as multiline text (up to 8 nonempty lines and 600 characters). Customer reads return both fields. A blank customer shipping address defaults to billing on new documents. Existing documents retain their own addresses when customer defaults change.
+### Коммерческие предложения
 
-Estimate creation accepts optional `billing_address` and `shipping_address` overrides, including an explicit blank. Omitted fields use customer defaults; `customer{…}` also accepts these fields when creating a new customer. Quote, invoice and job screens let staff maintain the saved addresses for that document. These are postal text, not carrier validation or a tax-jurisdiction lookup.
+В данных клиента принимаются `billing_address` и `shipping_address` — многострочный текст
+(до 8 непустых строк и 600 символов). При чтении клиента возвращаются оба поля.
+Если адрес доставки клиента пуст, в новых документах используется адрес для счетов.
+Существующие документы сохраняют собственные адреса при изменении параметров
+клиента по умолчанию.
 
-Documents also save separate buyer and billing email recipients. Customer default changes do not redirect existing documents. The manager-only browser API uses recipient revisions for explicit edits and subsequent sending; see [billing recipients](BILLING-RECIPIENTS.md) for the exact routes, migration behavior and stale-message recovery. These browser routes are separate from the scoped `/api/v1` external-agent API.
+При создании предложения можно отдельно переопределить `billing_address` и
+`shipping_address`, в том числе явно задать пустое значение. Отсутствующие поля
+заполняются значениями клиента по умолчанию. При создании нового клиента `customer{…}`
+также принимает эти поля. На экранах предложения, счета и задания сотрудники могут
+изменять адреса, сохранённые в каждом документе. Это текст почтовых адресов,
+а не проверка у перевозчика или определение налоговой юрисдикции.
 
-| | |
+В документах также сохраняются отдельные адресаты электронной почты: покупатель и
+получатель счетов. Изменение контактов клиента по умолчанию не перенаправляет
+существующие документы. Внутренний API браузера, доступный менеджерам, использует
+редакции получателей при явном редактировании и последующей отправке; точные маршруты,
+поведение миграций и восстановление после сообщений с устаревшими адресатами описаны
+в [Получателях счетов](BILLING-RECIPIENTS.md). Эти маршруты браузера отделены от
+внешнего API агента с ограниченными правами `/api/v1`.
+
+| Метод | Описание |
 |---|---|
-| `GET /api/v1/estimates` | List. `?status=draft\|sent\|approved\|declined`. |
-| `GET /api/v1/estimates/:id` | One estimate with its line items. |
-| `POST /api/v1/estimates` | Create. |
+| `GET /api/v1/estimates` | Список. `?status=draft\|sent\|approved\|declined`. |
+| `GET /api/v1/estimates/:id` | Одно коммерческое предложение вместе с его позициями. |
+| `POST /api/v1/estimates` | Создание. |
 
-**Create** resolves the customer by `customer_id`, or by `customer{}` — which matches an existing
-contact on email and creates one if there is no match.
+При **создании** клиент определяется по `customer_id` либо по `customer{}` — во втором
+случае выполняется поиск существующего контакта по электронной почте, а при отсутствии
+совпадения создаётся новый. Если явно задан `customer_id`, используется именно он.
 
 ```bash
 curl -X POST https://shop.example.com/api/v1/estimates \
@@ -142,30 +239,33 @@ curl -X POST https://shop.example.com/api/v1/estimates \
   "sent_at": null, "approved_at": null, "created_at": "2026-08-23 16:42:05" }
 ```
 
-**Line item rules**
+**Правила для позиции**
 
-| Field | |
+| Поле | Описание |
 |---|---|
-| `description` | Optional, truncated to 200 characters. |
-| `sizes` | Object of size → whole count, e.g. `{"M":24,"2XL":6}`. At least one must be > 0. Unknown size keys are rejected — allowed: `YXS YS YM YL YXL XS S M L XL 2XL 3XL 4XL 5XL 6XL LT XLT 2XLT 3XLT 4XLT OSFA`. |
-| `quantity` / `qty` | Use *instead of* `sizes` when sizes don't matter. Must be > 0. Recorded as an `M` count. |
-| `unit_price` | **Required.** Price per piece, in dollars. Pass `0` explicitly for a no-charge line — omitting the field is a `400`, not a free line. |
-| `decoration` | Optional label, e.g. `"Screen print"`, `"Embroidery"`. |
-| `taxable` | Optional, defaults `true`. Set `false` for setup fees or labor where your state exempts them. |
+| `description` | Необязательное поле, обрезается до 200 символов. |
+| `sizes` | Объект «размер → целое количество», например `{"M":24,"2XL":6}`. Хотя бы одно значение должно быть > 0. Неизвестные размеры отклоняются. Допустимые ключи: `YXS YS YM YL YXL XS S M L XL 2XL 3XL 4XL 5XL 6XL LT XLT 2XLT 3XLT 4XLT OSFA`. |
+| `quantity` / `qty` | Используйте *вместо* `sizes`, если размеры не имеют значения. Значение должно быть > 0. Сохраняется как количество размера `M`. |
+| `unit_price` | **Обязательное поле.** Цена за единицу в основных единицах валюты мастерской (в примерах исходника — доллары США). Для бесплатной позиции явно передавайте `0`; отсутствие поля означает HTTP `400`, а не бесплатную позицию. |
+| `decoration` | Необязательное название способа нанесения, например `"Screen print"`, `"Embroidery"`. |
+| `taxable` | Необязательное поле, по умолчанию `true`. Задайте `false` для платы за подготовку или трудозатрат, если по условиям применимого налогообложения они освобождены от налога. |
 
-Extended sizes (2XL and up) add your configured per-size upcharge on top of `unit_price`
-automatically, so `subtotal` is usually more than `quantity × unit_price`. Tax comes from the shop's
-rate, or is zero when the customer is flagged tax-exempt.
+Для больших размеров (2XL и выше) к `unit_price` автоматически добавляется настроенная
+доплата за размер. Поэтому `subtotal` обычно больше, чем `quantity × unit_price`.
+Налог определяется ставкой мастерской; если у клиента установлен признак освобождения
+от налога, он равен нулю.
 
-Limit of 50 line items per estimate.
+В одном коммерческом предложении допускается не более 50 позиций.
 
-### Jobs
+<a id="jobs"></a>
 
-| | |
+### Производственные задания
+
+| Метод | Описание |
 |---|---|
-| `GET /api/v1/jobs` | List. `?stage=` filters to a production stage. |
-| `GET /api/v1/jobs/:id` | One job. |
-| `POST /api/v1/jobs/:id/stage` | Move a job. Body: `{"stage":"production"}`. |
+| `GET /api/v1/jobs` | Список. Параметр `?stage=` фильтрует по стадии производства. |
+| `GET /api/v1/jobs/:id` | Одно задание. |
+| `POST /api/v1/jobs/:id/stage` | Перемещение задания на другую стадию. Тело запроса: `{"stage":"production"}`. |
 
 ```json
 { "id": 12, "number": "JOB-1012", "customer_id": 7, "estimate_id": 41, "invoice_id": 33,
@@ -174,15 +274,18 @@ Limit of 50 line items per estimate.
   "due_date": "2026-09-04", "rush": false, "created_at": "2026-08-23 16:42:05" }
 ```
 
-Stages, in order: `new`, `art_approval`, `prepress`, `production`, `qc`, `shipping`, `complete`.
+Стадии по порядку: `new`, `art_approval`, `prepress`, `production`, `qc`,
+`shipping`, `complete`.
 
-### Invoices and payments
+<a id="invoices-and-payments"></a>
 
-| | |
+### Счета и платежи
+
+| Метод | Описание |
 |---|---|
-| `GET /api/v1/invoices` | List. `?status=unpaid\|partial\|paid\|overdue\|void`. |
-| `GET /api/v1/invoices/:id` | One invoice. |
-| `GET /api/v1/payments` | Payments across invoices. `?invoice_id=` narrows it. |
+| `GET /api/v1/invoices` | Список. `?status=unpaid\|partial\|paid\|overdue\|void`. |
+| `GET /api/v1/invoices/:id` | Один счёт. |
+| `GET /api/v1/payments` | Платежи по всем счетам. Параметр `?invoice_id=` ограничивает выборку конкретным счётом. |
 
 ```json
 { "id": 33, "number": "INV-1033", "customer_id": 7, "estimate_id": 41, "status": "partial",
@@ -190,52 +293,64 @@ Stages, in order: `new`, `art_approval`, `prepress`, `production`, `qc`, `shippi
   "due_date": "2026-09-14", "paid_at": null, "created_at": "2026-08-23 16:42:05" }
 ```
 
-Invoice `status` is derived — you cannot set it directly, and it corrects itself if a payment is
-removed. It is a function of the recorded payments **and the calendar**, and it has five values:
+Статус счёта `status` вычисляется автоматически; задать его напрямую нельзя.
+После удаления платежа состояние корректируется. Статус определяется учтёнными
+платежами **и календарём** и имеет пять значений:
 
-| | |
+| Значение | Описание |
 |---|---|
-| `unpaid` | Nothing recorded against it yet. |
-| `partial` | Part paid, and not yet past `due_date`. |
-| `overdue` | Unpaid or part paid, and past `due_date`. Outranks `partial`. |
-| `paid` | Settled. Outranks everything. |
-| `void` | Cancelled. Not a demand for money, whatever its dates say. |
+| `unpaid` | По счёту пока не зарегистрировано платежей. |
+| `partial` | Частично оплачен, срок `due_date` ещё не прошёл. |
+| `overdue` | Не оплачен или оплачен частично, срок `due_date` прошёл. Имеет приоритет над `partial`. |
+| `paid` | Полностью оплачен. Имеет приоритет над всеми остальными статусами оплаты. |
+| `void` | Аннулирован. Не является требованием оплаты независимо от сроков. |
 
-**`overdue` is the one that catches integrations out.** An invoice with money outstanding reports
-`overdue` the day after `due_date`, so it appears under *none* of `unpaid`, `partial` or `paid` —
-poll those three and you will not see the shop's late money. To sweep everything owed, ask for
-`unpaid`, `partial` and `overdue`, or list without a `?status=` and filter on `balance > 0`.
+**`overdue` часто становится причиной ошибки в интеграциях.** Счёт с остатком задолженности
+переходит в `overdue` на следующий день после `due_date`.
+Он отсутствует в выборках по всем трём статусам `unpaid`, `partial` и `paid`.
+Если опрашивать только эти три статуса, просроченные платежи мастерской не будут видны.
+
+Чтобы получить все задолженности, запросите `unpaid`, `partial` и `overdue` либо
+получите список без `?status=` и отфильтруйте `balance > 0`.
 
 ---
 
-## Webhooks
+<a id="webhooks"></a>
 
-Register endpoints under **Developers → Webhooks**, or through the API:
+## Вебхуки
 
-| | |
+Регистрируйте конечные точки через **Developers → Webhooks** (Разработчики → Вебхуки)
+или через API:
+
+| Метод | Описание |
 |---|---|
-| `GET /api/v1/webhooks` | List your subscriptions. |
-| `POST /api/v1/webhooks` | Create: `{"url":"https://…","events":["invoice.paid"],"secret":"whsec_…"}`. `secret` is what deliveries are signed with — send your own (24 characters or more) or omit it and one is generated. Either way it is returned **once**, in this response. |
-| `DELETE /api/v1/webhooks/:id` | Remove one. |
+| `GET /api/v1/webhooks` | Список подписок. |
+| `POST /api/v1/webhooks` | Создание: `{"url":"https://…","events":["invoice.paid"],"secret":"whsec_…"}`. Поле `secret` используется для подписи доставляемых событий; передайте собственный секрет (не менее 24 символов) или не указывайте его, чтобы он был сгенерирован. В обоих случаях он возвращается **только один раз**, в этом ответе. |
+| `DELETE /api/v1/webhooks/:id` | Удаление конкретной подписки. |
 
-Webhook management requires a key belonging to an **owner or manager**.
+Для управления вебхуками требуется ключ, принадлежащий **владельцу или менеджеру**.
 
-### Events
+<a id="events"></a>
+
+### События
 
 `contact.created` · `estimate.sent` · `estimate.approved` · `invoice.paid` · `job.stage` ·
 `art.sent` · `art.approved` · `art.rejected` · `opportunity.won` · `opportunity.lost` ·
 `conversation.received`
 
-### Verifying the signature
+<a id="verifying-the-signature"></a>
 
-Every delivery carries `X-PSC-Signature`:
+### Проверка подписи
+
+Каждое доставляемое событие содержит заголовок `X-PSC-Signature`:
 
 ```
 X-PSC-Signature: t=1756049325,v1=5f2c…64-hex-chars
 ```
 
-The signature is `HMAC-SHA256(secret, "{t}.{raw_request_body}")`. Verify against the **raw** body
-before parsing it, and reject anything older than five minutes:
+Подпись вычисляется как `HMAC-SHA256(secret, "{t}.{raw_request_body}")`.
+Проверяйте **исходное необработанное** тело запроса до разбора и отклоняйте всё, что
+старше пяти минут:
 
 ```js
 import crypto from 'node:crypto'
@@ -250,28 +365,32 @@ function verify(secret, rawBody, header, toleranceSec = 300) {
 }
 ```
 
-Use a constant-time comparison, as above — a plain `===` leaks the signature a byte at a time.
+Используйте сравнение за постоянное время, как в примере. Обычное сравнение через
+`===` раскрывает сведения о подписи побайтово через различия во времени выполнения.
 
-### Delivery behaviour
+<a id="delivery-behaviour"></a>
 
-- Respond `2xx` within 10 seconds. Anything else counts as a failure.
-- Failures are retried with backoff; the last 25 attempts and their errors are visible under
-  Developers.
-- **Redirects are never followed**, and the target must resolve to a public address — private,
-  loopback, link-local, carrier-NAT, and cloud-metadata ranges are refused, which also blocks DNS
-  rebinding. A webhook pointed at `localhost` or `169.254.169.254` is rejected at registration.
-- Delivery is at-least-once. Make your handler idempotent — key on the event id.
+### Поведение доставки
+
+- Возвращайте `2xx` в течение 10 секунд. Любой другой результат считается ошибкой доставки.
+- При ошибке выполняются повторные попытки с увеличивающейся задержкой. Последние 25 попыток и их ошибки доступны в разделе Developers (Разработчики).
+- **Перенаправления никогда не обрабатываются.** Адрес назначения должен разрешаться в публичный IP. Частные адреса, loopback, link-local, carrier-NAT и диапазоны облачных метаданных отклоняются. Это также препятствует DNS rebinding. Вебхук с адресом `localhost` или `169.254.169.254` отклоняется при регистрации.
+- Доставка осуществляется как минимум один раз (at-least-once). Сделайте обработчик идемпотентным, используя идентификатор события как уникальный ключ.
 
 ---
 
-## Price matrices
+<a id="price-matrices"></a>
 
-Not part of `/api/v1` — these are session-authenticated app routes under `/api/matrices`, used by
-the Pricing screen and the quote editor. They are documented because the shape is the whole point of
-the feature and integrators ask for it.
+## Матрицы цен
 
-A matrix is a named grid with free-text headings and no built-in meaning. See
-[Price matrices](../README.md#price-matrices) for the concept.
+Эти маршруты не являются частью `/api/v1`. Это маршруты приложения с аутентификацией
+через сеанс, размещённые по адресу `/api/matrices` и используемые экраном Pricing
+(Цены) и редактором коммерческих предложений. Они описаны здесь, поскольку структура
+матрицы — ключевая часть этой возможности, интересующая разработчиков интеграций.
+
+Матрица — именованная сетка с произвольными текстовыми заголовками, не имеющими
+заложенного заранее смысла. Принцип использования описан в разделе
+[Матрицы цен](../README.md#price-matrices).
 
 ```json
 {
@@ -288,35 +407,41 @@ A matrix is a named grid with free-text headings and no built-in meaning. See
 }
 ```
 
-`cells` is dense and positional: `cells[rowIndex][colIndex]`, `null` for "no price set". It is
-always exactly `rows.length × cols.length` — send a grid the wrong size and the server squares it up
-rather than rejecting it, keeping every value that still has a home.
+Поле `cells` — плотная позиционная матрица: `cells[rowIndex][colIndex]`.
+Значение `null` означает «цена не задана». Размер матрицы всегда точно равен
+`rows.length × cols.length`. При передаче сетки неправильного размера сервер приводит
+её к нужным размерам, а не отклоняет, сохраняя все значения, которые остаются
+в допустимых ячейках.
 
-`unit` is `"piece"` (multiply by quantity) or `"flat"` (the whole line charge, quantity ignored).
+Поле `unit` принимает `"piece"` (умножение на количество) или `"flat"`
+(единая стоимость всей позиции, количество игнорируется).
 
-| | |
+| Метод | Описание |
 |---|---|
-| `GET /api/matrices` | Every matrix as a summary, plus the starter templates and the field limits. |
-| `GET /api/matrices/:id` | One matrix, with every cell. |
-| `POST /api/matrices` | Create. Send a full matrix, or `{"template": "dtf"}` to seed from a starter. Manager+. |
-| `PUT /api/matrices/:id` | Save. Omitted fields keep their current value. Manager+. |
-| `POST /api/matrices/:id/duplicate` | Copy, named `"<name> (copy)"` unless you pass `name`. Manager+. |
-| `POST /api/matrices/:id/default` | Pre-select it on new quotes. Exactly one matrix is the default. Manager+. |
-| `DELETE /api/matrices/:id` | Delete. If it was the default, the oldest remaining matrix takes over. Manager+. |
-| `POST /api/matrices/import` | Read a CSV upload or a pasted grid (`text`). Pass `replace: <id>` to overwrite an existing matrix, or `name` to create a new one. Manager+. |
-| `GET /api/matrices/:id/price` | Look one price up. |
+| `GET /api/matrices` | Сводка по всем матрицам, начальные шаблоны и ограничения полей. |
+| `GET /api/matrices/:id` | Одна матрица со всеми ячейками. |
+| `POST /api/matrices` | Создание. Передайте полную матрицу или `{"template": "dtf"}` для создания по начальному шаблону. Требуются права менеджера или владельца. |
+| `PUT /api/matrices/:id` | Сохранение. Отсутствующие поля сохраняют текущие значения. Требуются права менеджера или владельца. |
+| `POST /api/matrices/:id/duplicate` | Копирование. По умолчанию используется название `"<name> (copy)"`, если не передать `name`. Требуются права менеджера или владельца. |
+| `POST /api/matrices/:id/default` | Предварительный выбор этой матрицы в новых предложениях. Матрица по умолчанию может быть только одна. Требуются права менеджера или владельца. |
+| `DELETE /api/matrices/:id` | Удаление. Если удалена матрица по умолчанию, её место займёт самая старая из оставшихся. Требуются права менеджера или владельца. |
+| `POST /api/matrices/import` | Чтение загруженного CSV или вставленной сетки (`text`). Для перезаписи имеющейся матрицы передайте `replace: <id>`, для создания новой — `name`. Требуются права менеджера или владельца. |
+| `GET /api/matrices/:id/price` | Получение одной цены по матрице. |
 
-Template keys: `screen-print`, `dtf`, `embroidery`, `heat-press`, `drinkware`, `patches`, `laser`,
-`blank`.
+Ключи шаблонов: `screen-print`, `dtf`, `embroidery`, `heat-press`, `drinkware`,
+`patches`, `laser`, `blank`.
 
-### Looking a price up
+<a id="looking-a-price-up"></a>
+
+### Поиск цены
 
 ```bash
 curl "https://shop.example.com/api/matrices/3/price?col=11%20oz&qty=30" -b cookies.txt
 ```
 
-`row` and `col` each accept **an index or the heading text** (case-insensitive). Omit `row` and pass
-`qty`, and a matrix whose row headings read as quantity bands picks its own row:
+И `row`, и `col` принимают **индекс или текст заголовка** (без учёта регистра).
+Если не указать `row`, но передать `qty`, то матрица, заголовки строк которой
+представляют диапазоны количества, самостоятельно выберет строку:
 
 ```json
 {
@@ -330,44 +455,68 @@ curl "https://shop.example.com/api/matrices/3/price?col=11%20oz&qty=30" -b cooki
 }
 ```
 
-An empty cell returns `200` with `"price": null`. That is a real answer — *we don't price that
-combination* — not an error, and callers must not treat it as zero.
+Пустая ячейка возвращает HTTP `200` с `"price": null`. Это содержательный ответ —
+*для такой комбинации цена не определена*, а не ошибка. Интеграции не должны считать
+его нулевой ценой.
 
-### Provenance on an estimate
+<a id="provenance-on-an-estimate"></a>
 
-A line priced from a matrix carries an optional `matrix` object alongside the usual fields:
+### Источник цены в коммерческом предложении
+
+Позиция с ценой из матрицы дополнительно к обычным полям содержит необязательный объект
+`matrix`:
 
 ```json
 { "description": "Team mugs", "qty": 30, "unit_price": 11.5,
   "matrix": { "id": 3, "name": "Mug Printing", "row": "24+", "col": "11 oz" } }
 ```
 
-It records where the number came from, nothing more — the money is computed from `unit_price`
-exactly as it is for every other line, and the field never appears on a customer-facing document.
-Different lines on one estimate may cite different matrices.
+В нём фиксируется лишь источник числового значения. Денежная сумма рассчитывается
+по `unit_price` так же, как для любой другой позиции. Поле не отображается в клиентских
+документах. Разные позиции одного предложения могут ссылаться на разные матрицы.
 
 ---
 
-## Embed API
+<a id="embed-api"></a>
 
-Two unauthenticated endpoints back the embeddable gang-sheet builder. They resolve the shop by its
-public `embed_key`, never by an API key, so the snippet is safe to paste into a public web page:
+## API встраивания
 
-| | |
+Две конечные точки без аутентификации обеспечивают работу встраиваемого редактора
+раскладки для печати (gang-sheet builder). Мастерская определяется по публичному
+`embed_key`, а не по API-ключу, поэтому фрагмент кода можно размещать на открытой
+веб-странице без раскрытия приватного ключа:
+
+| Метод | Описание |
 |---|---|
-| `GET /api/embed/config?shop=<embed_key>` | Branding, pricing, and checkout mode. Never returns a secret key. |
-| `POST /api/embed/gangsheet/order` | Re-nests server-side, creates the contact and estimate, and starts checkout. |
+| `GET /api/embed/config?shop=<embed_key>` | Оформление, цены и режим оплаты. Никогда не возвращает секретный ключ. |
+| `POST /api/embed/gangsheet/order` | Повторно формирует раскладку на сервере, создаёт контакт и коммерческое предложение, запускает оплату. |
 
-The order endpoint re-computes the layout and price on the server, so a tampered client cannot
-change what a customer is charged.
+Метод заказа заново рассчитывает раскладку и цену на сервере. Поэтому изменённый
+на клиенте код не может изменить сумму, выставляемую покупателю.
 
 ---
 
-## Exports
+<a id="exports"></a>
 
-Not part of `/api/v1`, but worth knowing: `GET /api/export/<table>.csv` covers `contacts`,
-`estimates`, `invoices`, `payments`, `jobs`, `activities`, `art_versions` and `line_items` — the
-last being every line of every document flattened, with size breakdowns, which nobody else gives
-you. The whole database, every table, exports as one JSON file from Settings. There is no export
-fee and no support ticket. Each shop's database is a plain SQLite file you can copy (a
-multi-tenant install has one per shop, plus the registry — see INSTALL.md).
+## Экспорт
+
+Эти маршруты не являются частью `/api/v1`. Метод `GET /api/export/<table>.csv`
+поддерживает `contacts`, `estimates`, `invoices`, `payments`, `jobs`, `activities`,
+`art_versions` и `line_items`. В последнем случае выгружаются отдельные строки
+коммерческих предложений в плоском табличном представлении, с разбивкой по размерам.
+В проверенном коде также поддерживаются `shipments` (отгрузки) и `shipment_events`
+(события отгрузки).
+
+В настройках доступна JSON-выгрузка данных мастерской (`GET /api/export/all.json`).
+В отличие от полного резервного архива она явно исключает некоторые таблицы
+(сеансы входа, одноразовые токены восстановления пароля и повторно получаемые кэши),
+а чувствительные поля, такие как действующие секреты вебхуков и интеграций,
+скрывает. Поля `excluded` и `redacted` описывают такие исключения и скрытые данные;
+проверяйте `complete` (значение `false` означает неполную выгрузку).
+Экспорт не требует отдельной платы или обращения в поддержку.
+
+База каждой мастерской представляет собой обычный файл SQLite. В многопользовательской
+установке предусмотрена отдельная база на мастерскую и общий реестр.
+Не копируйте работающую базу простым копированием файла: для надёжной резервной копии
+вместе с макетами и восстановления используйте описанную в INSTALL.md процедуру
+[резервного копирования и восстановления](../INSTALL.md#backups).

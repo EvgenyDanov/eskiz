@@ -3,25 +3,25 @@ import { SIZES, sizeSummary, sizeKeys } from '../shared/pricing.js'
 import { contactForm } from './contacts.js'
 import { mountArtProduction } from '../art-production.js'
 
-// Theme tokens, not dark-palette hex: the light theme redefines every one of these.
+// Переменные темы, а не шестнадцатеричные цвета тёмной палитры: светлая тема переопределяет каждую из них.
 const STAGE_COLOR = { new: 'var(--txt-3)', art_approval: 'var(--amber)', prepress: 'var(--violet)', production: 'var(--blue)', qc: 'var(--accent)', shipping: 'var(--accent)', complete: 'var(--line-2)' }
 const DECORATIONS = ['Screen Print', 'DTF Transfer', 'Embroidery', 'UV DTF', 'Vinyl', 'Patch', 'Laser', 'Promo']
 
 /**
- * The decoration options for a job, INCLUDING whatever this job already says.
- *
- * jobs.decoration is not limited to the eight above. Convert writes the matrix NAME when a line
- * was priced off one of the shop's own sheets — estimates.js deliberately blanks the line's
- * decoration there, because "a line priced off the shop's own sheet says what it is in the matrix
- * headings" — so a mug job carries "Mug Printing". The select listed only the eight, so the
- * browser fell back to the first option and the field silently read "Screen Print"; formData()
- * always sends it, and PUT /api/jobs/:id takes it. Changing only the due date rewrote the
- * decoration, and the work ticket, the pick ticket, the packing slip and Floor Mode then all told
- * the floor to screen print a job that is not screen printed. No warning, no undo, and the true
- * value was left on no screen anywhere.
- *
- * misc.js already ships this shape for a custom AI model: carry the stored value as its own
- * selected option rather than pretending the list is exhaustive.
+ * Варианты технологии нанесения с обязательным включением текущего
+ * сохранённого значения заказа. jobs.decoration не ограничивается восемью
+ * вариантами: при преобразовании предложения с собственной матрицей
+ * записывается её название, а estimates.js намеренно очищает поле
+ * технологии строки, поскольку назначение указано в заголовках матрицы.
+ * Заказ кружек содержит Mug Printing. Прежний список из восьми вариантов
+ * заставлял браузер выбрать первый, Screen Print; formData() отправлял
+ * его, PUT /api/jobs/:id принимал. Даже изменение только срока
+ * переписывало технологию, а производственный лист, лист комплектации,
+ * накладная и Floor Mode предписывали шелкографию там, где её нет, без
+ * предупреждения и отмены, с потерей исходного значения. misc.js
+ * уже использует этот подход для произвольной модели ИИ:
+ * добавляем сохранённое значение как самостоятельный выбранный
+ * вариант, не считая список исчерпывающим.
  */
 const decoOptions = (cur) => {
   const list = cur && !DECORATIONS.includes(cur) ? [cur, ...DECORATIONS] : DECORATIONS
@@ -32,22 +32,22 @@ const boardState = { filter: 'all', assignee: 'all' }
 
 export async function boardView() {
   setPage('Job Board', `<a class="btn ghost" href="#/calendar">Calendar</a><button class="btn primary" id="new-job">+ New job</button>`)
-  // The Job Board is the shared screen. A realtime 'board' event re-runs this whole function
-  // (app.js handleRealtime), and so does every filter chip and the assignee select — and the
-  // render below is `#view`.innerHTML, which destroys whatever had focus. A keyboard user tabbing
-  // across job cards, or sitting on the assignee select they just used, was thrown back to the top
-  // of the document every time anyone anywhere in the shop moved a card.
-  // The identifiers to come back to are already in the markup: an id, a job's data-id, or a
-  // filter chip's data-f.
+  // Производственная доска — общий экран. Событие board в реальном времени
+  // (handleRealtime в app.js), изменение фильтра или исполнителя повторно
+  // запускают функцию. Рендер заменяет innerHTML у #view, уничтожая элемент
+  // с фокусом. Пользователь клавиатуры возвращался в начало документа при
+  // каждом перемещении карточки коллегой, даже после выбора
+  // исполнителя. Идентификаторы для восстановления фокуса уже есть: id
+  // элемента, data-id заказа или data-f фильтра.
   const a = document.activeElement
   const keep = a && $('#view')?.contains(a)
     ? (a.id ? `#${a.id}` : a.dataset?.id ? `.jcard[data-id="${a.dataset.id}"]` : a.dataset?.f ? `[data-f="${a.dataset.f}"]` : null)
     : null
-  // runRouter() paints the loading skeleton on entry; a realtime re-run keeps #board on screen.
+  // runRouter() рисует загрузочный каркас при входе; обновление в реальном времени оставляет #board на экране.
   const nav = routeToken()
   const d = await api.get(`/api/board?filter=${boardState.filter}&assignee=${encodeURIComponent(boardState.assignee)}`)
-  // The user left while this was in flight (a realtime repaint, then a sidebar click): painting
-  // now would put the board over the screen they went to and throw on #new-job.
+  // Пользователь покинул доску во время запроса (обновление и клик по меню). Перерисовка
+  // теперь перекрыла бы следующий экран и дала ошибку на #new-job.
   if (!routeIsCurrent(nav)) return
 
   const chip = (k, label, n) => `<button type="button" data-f="${k}" class="${boardState.filter === k ? 'on' : ''}" aria-pressed="${boardState.filter === k}">${label}${n != null ? ` <span>${n}</span>` : ''}</button>`
@@ -80,7 +80,7 @@ export async function boardView() {
 
   wireDnd()
   on($('#board'), '.jcard', (e, t) => {
-    if (dragEndedAt && Date.now() - dragEndedAt < 250) return // a drag, not a click
+    if (dragEndedAt && Date.now() - dragEndedAt < 250) return // Перетаскивание, а не клик.
     if (!e.target.closest('[data-nodrag]')) go(`/jobs/${t.dataset.id}`)
   })
   $('#new-job').onclick = () => jobForm(null, boardView)
@@ -112,15 +112,15 @@ function card(j) {
 let dragEndedAt = 0
 
 /**
- * Columns tile horizontally, so the drop target is whichever column's x-range holds
- * the pointer — no elementFromPoint (the floating ghost sits under the cursor) and no
- * requirement to be inside the column's height, so a drop below a short column still lands.
+ * Столбцы идут горизонтально; цель сброса — столбец, в горизонтальном диапазоне которого находится
+ * указатель. elementFromPoint не нужен, поскольку под курсором плавающая копия карточки. Высота
+ * столбца тоже не ограничивает сброс: ниже короткого столбца он всё равно сработает.
  */
 function columnAt(x) {
   const cols = $$('.col')
   const hit = cols.find((c) => { const r = c.getBoundingClientRect(); return x >= r.left && x <= r.right })
   if (hit) return hit
-  // Past the ends of the board: clamp to the nearest column.
+  // За пределами доски выбираем ближайший столбец.
   return cols.reduce((best, c) => {
     const r = c.getBoundingClientRect()
     const d = Math.min(Math.abs(x - r.left), Math.abs(x - r.right))
@@ -129,9 +129,9 @@ function columnAt(x) {
 }
 
 /**
- * Pointer-event drag, not HTML5 dragstart/drop: this one also works on touch
- * (the native DnD API does not fire on phones at all) and degrades to a plain
- * click when the pointer barely moves.
+ * Перетаскивание через pointer-события, не HTML5 dragstart/drop: этот механизм
+ * поддерживает сенсорный ввод, при котором нативный DnD не срабатывает. При
+ * минимальном движении указателя остаётся обычный клик.
  */
 let st = null
 
@@ -139,24 +139,24 @@ function wireDnd() {
   $('#board').addEventListener('pointerdown', (e) => {
     const card = e.target.closest('.jcard')
     if (!card || e.button !== 0) return
-    // A finger scrolls; it does not drag. columnAt() picks the target column purely from clientX,
-    // so a sideways swipe to scroll a 7-column board used to commit a stage change — the job moved
-    // because somebody looked at it. Tapping the card opens the job, where the stage select is.
+    // Палец прокручивает, а не перемещает карточку. columnAt() выбирает столбец только по clientX, поэтому
+    // горизонтальный свайп по доске из семи столбцов прежде переводил заказ на другую стадию просто
+    // при просмотре. Касание карточки открывает заказ, где доступен выбор стадии.
     if (e.pointerType === 'touch') return
     const r = card.getBoundingClientRect()
     st = { card, id: card.dataset.id, from: card.closest('.col'), x0: e.clientX, y0: e.clientY,
       ox: e.clientX - r.left, oy: e.clientY - r.top, w: r.width, moved: false, ghost: null, col: null }
   })
 
-  // #board is replaced on every render, but window is not — bind the move/up pair once
-  // or each revisit stacks another copy of these listeners.
+  // #board заменяется при каждом рендере, window — нет. Обработчики move/up
+  // привязываем один раз, иначе каждый повторный вход добавляет копию.
   if (wireDnd.bound) return
   wireDnd.bound = true
 
   window.addEventListener('pointermove', (e) => {
     if (!st) return
     if (!st.moved) {
-      if (Math.hypot(e.clientX - st.x0, e.clientY - st.y0) < 5) return // tolerate a shaky click
+      if (Math.hypot(e.clientX - st.x0, e.clientY - st.y0) < 5) return // Допускаем небольшое дрожание при клике.
       st.moved = true
       const g = st.card.cloneNode(true)
       g.className = 'jcard ghost'
@@ -185,10 +185,10 @@ function wireDnd() {
     if (!s.moved) return
     dragEndedAt = Date.now()
     const col = s.col
-    // A realtime repaint while the card was held replaced every column and card, so the nodes this
-    // drag started with are detached. Comparing nodes then called a same-column drop a move (a
-    // no-op PATCH) and appended a second copy of the card. The board on screen is already the
-    // server's; abandon the drag. And compare stages, not elements.
+    // При обновлении в реальном времени во время удержания карточки заменяются все её исходные
+    // узлы. Сравнение узлов считало сброс в тот же столбец перемещением, посылало пустой
+    // PATCH и добавляло копию карточки. На экране уже актуальная серверная доска,
+    // поэтому прерываем перетаскивание. Сравниваем стадии, а не элементы.
     if (!s.card.isConnected || !s.from.isConnected) return
     if (!col || col.dataset.stage === s.from.dataset.stage) return
     const stage = col.dataset.stage
@@ -196,11 +196,11 @@ function wireDnd() {
     const fromStage = fromCol.dataset.stage
     col.querySelector('.col-b').appendChild(s.card)
     recount()
-    // Commit the move to the server NOW, not on a 6-second timer. The old code deferred the write
-    // behind the undo window, and that write was lost entirely if the tab closed, the laptop shut,
-    // or an emailed link was clicked inside those six seconds — the board said "Moved to
-    // Production" and the job was back in Prepress on the next load. Undo issues the reverse move
-    // instead, so the server always holds what the operator last saw.
+    // Отправляем перемещение на сервер сразу, не через шестисекундный таймер. Раньше запись
+    // откладывалась на окно отмены и полностью терялась, если за эти секунды закрыть вкладку, ноутбук
+    // или открыть ссылку из письма. Доска сообщала о переходе в производство, после повторной
+    // загрузки заказ возвращался в допечатную подготовку. Отмена теперь отправляет обратное
+    // перемещение, сервер всегда хранит последнее показанное оператору состояние.
     api.patch(`/api/jobs/${s.id}/stage`, { stage })
       .then(() => { if (stage === 'complete') boardView() })
       .catch((err) => { toast(err.message, true); boardView() })
@@ -214,9 +214,9 @@ function wireDnd() {
   })
 }
 
-/* After a drag (or its undo) the columns are edited in place, so the count AND the empty-column
- * placeholder have to follow the cards: a column that just lost its last job showed a bare dashed
- * nothing, and the column a job landed in kept "Drop a job here" above the card. */
+/*
+ * После перетаскивания или отмены столбцы редактируются на месте, поэтому вместе с карточками нужно пересчитать количество и обновить заглушку пустой колонки. Прежде столбец без последнего заказа становился пустым, а получивший заказ сохранял приглашение сбросить сюда карточку.
+ */
 export const recount = () => $$('.col').forEach((c) => {
   const n = c.querySelectorAll('.jcard').length
   c.querySelector('.ct').textContent = n
@@ -225,14 +225,14 @@ export const recount = () => $$('.col').forEach((c) => {
   else if (!n && body && !hint) body.insertAdjacentHTML('beforeend', '<div class="col-empty">Drop a job here</div>')
 })
 
-/* ---------- job form ---------- */
+/* ---------- Форма заказа ---------- */
 
 export async function jobForm(job, after) {
   const { contacts } = await api.get('/api/contacts')
-  // The garment is what the purchase order buys. A job typed onto the board had no field for it
-  // anywhere in the product, so its PO came back with no SKU and no cost and could never be
-  // submitted. The datalist is the shop's own catalogue, and the style number has to stay ahead
-  // of the first em-dash because that is what costFor() reads.
+  // В заказе поставщику закупается конкретная модель одежды. У созданного прямо на доске заказа
+  // не было поля модели, поэтому закупочный заказ не получал SKU и себестоимость и не мог
+  // быть отправлен. datalist использует собственный каталог мастерской. Артикул модели
+  // должен оставаться до первого длинного тире: его читает costFor().
   const { garments = [] } = await api.get('/api/products').catch(() => ({ garments: [] }))
   modal({
     title: job ? `Edit ${job.job_number}` : 'New job',
@@ -267,8 +267,8 @@ export async function jobForm(job, after) {
         const contact = contacts.find(c => c.id === +event.target.value)
         $('#job-shipping-address', bg).value = contact?.shipping_address || contact?.billing_address || ''
       })
-      // Opening the customer form closes this modal, so reopen the job form once it saves —
-      // it refetches contacts, which now includes the one just created.
+      // Форма клиента закрывает этот диалог; после её сохранения повторно открываем форму
+      // заказа, которая загрузит контакты, включая только что созданного клиента.
       $('#add-contact', bg)?.addEventListener('click', () => contactForm(null, () => jobForm(job, after)))
       onceClick($('#save', bg), job ? 'Saving…' : 'Creating…', async () => {
         const d = formData(bg)
@@ -281,11 +281,11 @@ export async function jobForm(job, after) {
           toast(job ? 'Job saved' : `Job ${saved.job_number} created`)
           after?.(saved)
         } catch (e) {
-          // "24 S / 60 M" cannot be re-split across two styles, and guessing would put the wrong
-          // count against the wrong garment on a real purchase order — so the server refuses, and
-          // hands back the per-garment split instead. Its advice ("edit it on the estimate") does
-          // not work once the estimate is invoiced, which is the ordinary case, so this is the
-          // screen that actually does it rather than a sentence that sends the shop nowhere.
+          // Общие 24 S / 60 M невозможно восстановить по двум моделям, а предположение отнесло бы
+          // количество не к той одежде в реальном заказе поставщику. Сервер отклоняет такую запись и
+          // возвращает разбивку по моделям. Совет редактировать предложение не работает после
+          // выставления счёта, а это обычная ситуация. Поэтому этот экран действительно позволяет
+          // исправить данные, а не отправляет пользователя в недоступную форму.
           if (e.data?.code === 'multi_garment_quantities') return splitForm(job, e.data.lines || [], d, after)
           toast(e.message, true)
         }
@@ -295,24 +295,24 @@ export async function jobForm(job, after) {
 }
 
 /**
- * Correct the size split per garment, on the job.
- *
- * The only route into an order that is already invoiced and part-paid: the estimate refuses
- * (invoiced), the invoice edits nothing but a due date, and voiding refuses to walk over recorded
- * cash. This edits what actually gets printed and bought.
+ * Исправление размерной разбивки каждой модели непосредственно в заказе. Это
+ * единственный путь для уже выставленного и частично оплаченного заказа:
+ * предложение недоступно после выставления, счёт позволяет менять только
+ * срок, отмена не может затронуть зарегистрированные оплаты. Здесь
+ * меняются фактические данные для печати и закупки.
  */
 function splitForm(job, lines, rest, after) {
-  // Every size any garment on the job uses, so a shop can move pieces BETWEEN sizes, plus the
-  // standard run of sizes so it can add one that was not quoted.
-  // Union of every size actually on a line (sizeKeys keeps ones SIZES has never heard of) plus
-  // the everyday columns, so a 6XL or a tall never vanishes from the grid it is counted in.
+  // Все размеры, используемые любой моделью заказа, чтобы можно было переносить изделия между
+  // размерами, плюс стандартный ряд для добавления ещё не рассчитанного размера. Объединяем
+  // размеры каждой строки через sizeKeys (сохраняет неизвестные SIZES) с обычными
+  // столбцами, чтобы 6XL и удлинённые размеры оставались в сетке и итогах.
   const onLines = [...new Set(lines.flatMap((l) => sizeKeys(l.sizes)))]
   const cols = [...SIZES.filter((s) => onLines.includes(s) || ['S', 'M', 'L', 'XL', '2XL'].includes(s)),
     ...onLines.filter((s) => !SIZES.includes(s))]
-  // The garment is an INPUT, not a caption. This is the only screen that can post a corrected
-  // line, and on a two-garment job it is the only place the exact style can be named — which is
-  // what the purchase order spends money on. A quote line says "Tee" because it was written for a
-  // customer to read; the distributor needs "Gildan 5000".
+  // Модель одежды — поле ввода, не подпись. Это единственный экран отправки
+  // исправленной строки и единственное место указания точной модели в заказе
+  // из двух видов одежды, которую оплатит закупка. Клиенту в
+  // предложении достаточно Tee, поставщику нужен Gildan 5000.
   const rowOf = (l, i) => `<tr><td style="padding:4px 8px"><input class="input" data-garment="${i}"
         value="${esc(l.garment || l.description || '')}" placeholder="Gildan 5000 Heavy Cotton"
         style="width:190px;padding:5px;font-size:12.5px"></td>
@@ -348,8 +348,8 @@ function splitForm(job, lines, rest, after) {
         const line_sizes = read()
         if (!total()) return toast('Every garment came to zero pieces — a job has to make something', true)
         try {
-          // `rest` carries the rest of the job form (title, due date, notes) so the edit that
-          // provoked this is not lost; `quantities` is dropped because the split replaces it.
+          // rest несёт остальные поля формы (название, срок, заметки), чтобы исходное изменение не
+          // потерялось. quantities исключаем, потому что его заменяет разбивка.
           const { quantities, ...keep } = rest || {}
           const saved = await api.put(`/api/jobs/${job.id}`, { ...keep, line_sizes })
           closeModal()
@@ -361,7 +361,7 @@ function splitForm(job, lines, rest, after) {
   })
 }
 
-/* ---------- job detail ---------- */
+/* ---------- Подробности заказа ---------- */
 
 export async function jobDetailView(id) {
   const nav = routeToken()
@@ -371,12 +371,12 @@ export async function jobDetailView(id) {
   const grid = (() => { try { return JSON.parse(j.sizes || '{}') } catch { return {} } })()
   const sizes = sizeKeys(grid).map((s) => [s, grid[s]])
   const total = sizes.reduce((s, [, n]) => s + n, 0)
-  // Screens/inks recorded on jobs that were separated before that tool was removed. Read-only:
-  // the data still feeds capacity and costing, so it stays visible rather than silently vanishing.
+  // Формы и краски сохранены у заказов, поделённых до удаления прежнего инструмента. Только чтение: данные
+  // по-прежнему участвуют в планировании загрузки и себестоимости, поэтому оставляем их видимыми.
   const sep = (() => { try { return j.separation ? JSON.parse(j.separation) : null } catch { return null } })()
 
-  // Explain the due date rather than just showing it. A projected date that's later than
-  // what the customer was promised is the single most useful thing on this page.
+  // Объясняем срок, а не просто отображаем дату. Расчётная дата позже
+  // обещанной клиенту — самая полезная информация на странице.
   const sc = j.schedule || {}
   const slip = sc.slip || 0
   const sched = !sc.gated ? `<div class="schednote"><span class="dim">Fixed due date — not gated on art approval.</span></div>`
@@ -386,8 +386,8 @@ export async function jobDetailView(id) {
           ? ` — <span style="color:var(--red)">${slip} working day${slip === 1 ? '' : 's'} past the promised ${fmtDate(j.due_date)}</span>` : ''}.</div>
       </div>`
     : !sc.approvedOn
-      // A job moved past art approval with no proof on it: there is no approval and no date, and
-      // this used to read "Art approved —" beside "0 versions".
+      // Заказ перешёл дальше согласования макета без единой версии. Отсутствуют согласование и его
+      // дата; прежде это отображалось как Art approved — рядом с 0 versions.
       ? `<div class="schednote"><div><strong>No approved proof on this job</strong></div>
         <div class="dim">${j.art?.length ? 'The proof has not been approved yet.' : 'No proof has been uploaded.'} ${sc.due ? `Due ${fmtDate(sc.due)}.` : ''}</div></div>`
       : `<div class="schednote ok"><div><strong>Art approved ${fmtDate(sc.approvedOn)}</strong></div>
@@ -425,13 +425,13 @@ export async function jobDetailView(id) {
                 <div class="dim" style="font-size:11px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.original_name || '')}</div>
                 ${a.notes ? `<div class="muted" style="font-size:11.5px;margin-top:5px;font-style:italic">"${esc(a.notes)}"</div>` : ''}
                 <div class="wrap-row" style="margin-top:8px">
-                  ${/* A rejected proof was a dead end. The customer clicks "Request changes", and
-                        the action row collapsed to Open + Delete: Send was gated on 'draft' and the
-                        proof link on 'sent'. Uploading a corrected v2 is the normal path and works
-                        — but if the customer rings back to say v1 is fine after all, or the
-                        rejection was a mis-click on their phone, there was nothing on any screen
-                        that could put it back in front of them. The server has always allowed both;
-                        only these two conditions stopped it. */''}
+                  ${/*
+                        * Отклонённый макет раньше становился тупиком. После Request changes оставались лишь
+                        * открытие и удаление: отправка зависела от draft, ссылка — от sent. Обычно загружается
+                        * исправленная v2, но клиент может подтвердить v1 по телефону или ошибиться при
+                        * отклонении на мобильном. Нельзя было повторно показать макет ни на одном экране.
+                        * Сервер всегда разрешал оба действия, мешали только эти условия.
+                        */''}
                   ${a.id===j.art[0]?.id && (a.status === 'draft' || a.status === 'rejected') ? `<button class="btn sm" data-send="${a.id}">${a.status === 'rejected' ? 'Send it again' : 'Send for approval'}</button>` : ''}
                   ${a.status !== 'draft' ? `<a class="btn ghost sm" href="${esc(a.share_url)}" target="_blank">Proof link</a>` : ''}
                   ${a.id===j.art[0]?.id && a.status === 'sent' ? `<button class="btn ghost sm" data-decide="${a.id}" data-v="${a.version}">Approved by phone</button>` : ''}
@@ -524,14 +524,14 @@ export async function jobDetailView(id) {
   </div>`
 
   mountArtProduction($('#art-production'), id, j)
-  // Remembered per browser: a shop that works from these files keeps them open; most never open them.
+  // Запоминаем настройку в браузере: мастерская, работающая с этими файлами, оставляет их открытыми, большинство их не открывает.
   $('#job-advanced')?.addEventListener('toggle', (ev) => store.set('psc-job-advanced', ev.target.open ? '1' : '0'))
   $('#po-order')?.addEventListener('click', () => openPO(id, j.job_number))
   loadReceiving(id)
   $('#print-ticket').onclick = () => window.open(j.ticket_url || `/p/ticket/${id}`, '_blank')
-  // Two moves a shop regrets: onto the press with nothing the customer signed off, and closed out
-  // with money still owed. Both are allowed — a phone approval or a net-30 account is ordinary —
-  // but neither should happen by a slip of the dropdown. Asked once, and "anyway" is one click.
+  // Два действия, о которых мастерская может пожалеть: запуск печати без согласования клиента и закрытие
+  // заказа с задолженностью. Оба допустимы при телефонном согласовании или оплате с отсрочкой, но не
+  // должны происходить при случайном выборе. Одно подтверждение, продолжение в один клик.
   const stageGuard = (stage) => {
     const order = STAGES.map(([k]) => k), was = order.indexOf(j.stage), to = order.indexOf(stage)
     const approved = (j.art || []).some((a) => a.status === 'approved') || !!sc.approvedOn
@@ -544,9 +544,9 @@ export async function jobDetailView(id) {
       return ['This job is not paid yet', `${money(owed)} is still owed on its invoice. Mark the job complete anyway? The invoice stays open either way.`, 'Mark complete']
     return null
   }
-  // The select has ALREADY moved before this runs, so a failure here is worse than a silent
-  // no-op: the screen shows a stage the server never took, for the rest of the session. The
-  // re-render is outside the catch on purpose — it is what puts the select back to the truth.
+  // Выбор уже изменился до запуска обработчика. При отказе это хуже тихого бездействия: до
+  // конца сеанса отображается стадия, которую сервер не принял. Перерисовка намеренно
+  // вынесена за пределы catch, чтобы вернуть фактическое значение.
   $('#stage').onchange = (e) => {
     const stage = e.target.value
     const move = async () => {
@@ -556,7 +556,7 @@ export async function jobDetailView(id) {
     }
     const ask = stageGuard(stage)
     if (!ask) return move()
-    e.target.value = j.stage // nothing has moved until they answer
+    e.target.value = j.stage // Стадия не меняется до ответа пользователя.
     confirmModal(ask[0], ask[1], move, ask[2])
   }
   $('#edit').onclick = () => jobForm(j, () => jobDetailView(id))
@@ -579,8 +579,8 @@ export async function jobDetailView(id) {
   drop.ondragleave = () => drop.classList.remove('over')
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); doUpload(e.dataTransfer.files[0]) }
 
-  // #art-list is rebuilt on every render; #view is not, so binding there stacked one
-  // listener per render and sent the customer a duplicate proof email for each.
+  // #art-list создаётся заново при каждом рендере, #view остаётся. Привязка к нему добавляла
+  // слушателя при каждом рендере и дублировала письмо согласования клиенту.
   on($('#art-list'), '[data-send]', async (_e, t) => {
     t.disabled = true
     try {
@@ -589,10 +589,10 @@ export async function jobDetailView(id) {
       jobDetailView(id)
     } catch (e) { toast(e.message, true); t.disabled = false }
   })
-  /* The other way out of a rejection: the customer approved by phone or by replying to the email
-   * rather than clicking the button on the proof page, which is how a good half of approvals
-   * actually happen. Without it, an approval that came in any other way had nowhere to be
-   * recorded and the job sat in art_approval forever. The route has always existed. */
+  /*
+   * Альтернативный выход из отклонения: клиент согласовал макет по телефону или ответом на письмо, а не кнопкой страницы. Так происходит примерно половина
+   * согласований. Без этой возможности решение, принятое другим способом, не фиксировалось, заказ бесконечно оставался в art_approval. Маршрут уже существовал.
+   */
   on($('#art-list'), '[data-decide]', (_e, t) => confirmModal(`Record approval of v${t.dataset.v}?`,
     'Use this when the customer approved by phone or email instead of clicking Approve on the proof page. The job releases to prepress and the approval is logged against you.',
     async () => {
@@ -602,9 +602,9 @@ export async function jobDetailView(id) {
         jobDetailView(id)
       } catch (e) { toast(e.message, true) }
     }, 'Record approval'))
-  // Taking a proof back off the job. Until this existed there was no way to remove artwork
-  // uploaded to the wrong job — the proof page and the raw file both kept serving it to anyone
-  // holding the emailed link, and the only route that deleted art refused job art by construction.
+  // Удаление макета из заказа. Прежде ошибочно загруженный к другому заказу макет нельзя было
+  // убрать: страница и исходный файл продолжали открываться по отправленной ссылке, а
+  // единственный маршрут удаления намеренно не позволял удалять макеты заказа.
   on($('#art-list'), '[data-delart]', (_e, t) => {
     const approved = t.dataset.st === 'approved'
     confirmModal(`Delete proof v${t.dataset.v}?`, approved
@@ -626,8 +626,8 @@ export async function jobDetailView(id) {
 }
 
 /**
- * Review a PO and record an order already confirmed by the supplier. The current catalog
- * does not provide exact orderable size/color identifiers, so this screen never orders goods.
+ * Проверяем заказ поставщику и регистрируем заказ, уже подтверждённый им. Каталог пока не содержит точных
+ * доступных для заказа идентификаторов размера и цвета; экран сам товары не заказывает.
  */
 async function openPO(id, jobNumber) {
   let po
@@ -672,7 +672,7 @@ async function openPO(id, jobNumber) {
 }
 
 
-/* ---------- blanks receiving ---------- */
+/* ---------- Приёмка заготовок ---------- */
 
 async function loadReceiving(jobId) {
   const card = document.getElementById('po-recv-card'); if (!card) return
@@ -704,23 +704,23 @@ function renderReceiving(jobId, pos) {
       </div>
       ${shortLines.length ? `<div class="dim" style="font-size:11.5px;margin-top:5px">Short: ${shortLines.map((l) => `${l.short} ${esc(l.size)}`).join(', ')}</div>` : ''}
       ${po.status === 'closed'
-        // 'closed' was the one state on this card with no button on it, and Short-close sits nine
-        // pixels from Receive — so the mis-click is routine, and so is the distributor who ships
-        // the "cancelled" balance a week later. Reopening puts the order back in the state it was
-        // in before, which is what /receive would have done on its own; the shop just had nothing
-        // that reached it.
+        // У closed прежде не было ни одной кнопки, а Short-close находится в девяти
+        // пикселях от Receive: случайный клик обычен, как и поставщик, который
+        // через неделю отправляет отменённый остаток. Повторное открытие
+        // возвращает заказ в предыдущее состояние, как сделал бы /receive, но
+        // в интерфейсе до этого не было доступа к нему.
         ? `<div class="dim" style="font-size:11.5px;margin-top:7px">${icon('check', 'ico ico-inline')} Short-closed — ${po.short} never arrived</div>
            <button class="btn ghost sm" data-reopenpo="${po.id}" style="margin-top:7px">Reopen order</button>`
         : po.fully_received
-          // "✓ Fully received" used to be the whole branch, and it was a one-way door. The dialog
-          // pre-fills the full outstanding count, so one click books the lot — and then there was
-          // no button here to reopen it, short-close 409s `po_fully_received`, re-submit answers
-          // already:true, and there is no DELETE. Correcting it is what the server has always
-          // supported; this is the control that reaches it.
+          // Полная приёмка раньше была необратимой веткой. Диалог подставляет весь
+          // ожидаемый остаток, один клик регистрирует его полностью. Затем не было кнопки
+          // повторного открытия, Short-close возвращал 409 po_fully_received,
+          // повторная отправка — already:true, DELETE отсутствует. Сервер всегда
+          // поддерживал исправление; добавляем доступный элемент.
           ? `<div class="dim" style="font-size:11.5px;margin-top:7px">${icon('check', 'ico ico-inline')} Fully received</div>
              <button class="btn ghost sm" data-recv="${po.id}" style="margin-top:7px">Correct receipt</button>`
-          // Short-close is the way out when the distributor cancels the balance. Without it the
-          // only way to clear the job was to record blanks as received that never arrived.
+          // Досрочное закрытие нужно, если поставщик отменил остаток. Раньше для снятия задолженности
+          // приходилось регистрировать заготовки, которые никогда не поступали.
           : `<button class="btn ghost sm" data-recv="${po.id}" style="margin-top:9px">Receive blanks</button>
              <button class="btn ghost sm" data-closepo="${po.id}" style="margin-top:9px">Short-close</button>`}
     </div>`
@@ -752,7 +752,7 @@ function renderReceiving(jobId, pos) {
   })
 }
 
-/** Per-size receiving grid: enter how many of each size actually arrived. */
+/** Сетка приёмки по размеру: вводим фактически прибывшее количество каждого размера. */
 function openReceive(jobId, po) {
   const rows = po.lines.map((l) => `<tr>
     <td>${esc([l.style, l.color].filter(Boolean).join(' ') || l.sku || '—')}</td>
@@ -773,14 +773,14 @@ function openReceive(jobId, po) {
     onMount: (bg) => {
       const save = $('#recv-save', bg)
       save.onclick = async () => {
-        // The PO-submit handler a hundred lines up locks its button for exactly this reason and
-        // this one did not, so a double-click sent the delivery twice — and receiving is additive,
-        // so the second one quietly closed out a real shortage.
+        // Обработчик отправки закупочного заказа выше блокирует кнопку по той же причине, а этот
+        // прежде не блокировал. Двойной клик отправлял доставку дважды; приёмка суммируется,
+        // и повторная операция незаметно закрывала реальную недостачу.
         if (save.disabled) return
         const receipts = [...bg.querySelectorAll('input[data-line]')]
           .map((i) => ({ line_id: Number(i.dataset.line), qty: Number(i.value) || 0 }))
-          // `> 0` dropped every correction on the way out, so a negative typed into the box above
-          // left as an empty receipts array and the shop got "Enter at least one quantity."
+          // Проверка > 0 отбрасывала каждую корректировку при отправке. Отрицательное значение в поле превращалось в
+          // пустой массив receipts, и мастерская получала требование ввести хотя бы одно количество.
           .filter((r) => r.qty !== 0)
         if (!receipts.length) { $('#recv-note', bg).textContent = 'Enter at least one quantity, or a negative number to take back a receipt.'; return }
         const post = async (confirm) => {
@@ -794,9 +794,9 @@ function openReceive(jobId, po) {
         try {
           await post(false)
         } catch (e) {
-          // The server refuses an identical receipt inside two minutes rather than silently
-          // doubling it. That is a question, not a wall — ask it, and record it if the shop means
-          // it. Read the code off the parsed body, the same way the duplicate-payment dialog does.
+          // Сервер отклоняет одинаковую приёмку в течение двух минут вместо тихого удвоения. Это повод
+          // уточнить, а не тупик: спрашиваем и регистрируем при подтверждении. Код читаем из
+          // разобранного тела ответа, как при подтверждении повторного платежа.
           if (e.data?.code === 'duplicate_receipt') {
             save.disabled = false; save.textContent = label
             confirmModal('Record this delivery again?', e.message,
