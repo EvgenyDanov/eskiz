@@ -6498,7 +6498,7 @@ registerPickingRoutes(app,{requireRole,hasRole,listMembers,broadcast:rtBroadcast
 registerQuarantineRoutes(app,{requireRole,hasRole,listMembers,publicOrigin,broadcast:rtBroadcast})
 registerWarehouseTransferRoutes(app,{requireRole,hasRole,listMembers,publicOrigin,broadcast:rtBroadcast})
 registerHandlingCustodyRoutes(app,{requireRole,hasRole,listMembers})
-registerRouteRuleRoutes(app,{requireRole})
+registerRouteRuleRoutes(app,{requireRole,listMembers})
 registerProductionDemandRoutes(app,{requireRole,hasRole})
 registerProcurementRoutes(app,{requireRole,broadcast:rtBroadcast})
 registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,uploads:UPLOADS})
