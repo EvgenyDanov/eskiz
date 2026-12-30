@@ -12,6 +12,7 @@ import { initProductionDemandSchema } from '../lib/production-demand-schema.mjs'
 import { initStorageSchema } from '../lib/storage-schema.mjs'
 import { initHandlingSchema } from '../lib/handling-schema.mjs'
 
+import {qrSvg} from '../lib/qr.mjs'
 import {parseInternalLookup} from '../public/js/shared/internal-lookup-code.js'
 
 test('canonical reference parser rejects unsafe URLs and unscoped numeric labels',()=>{
@@ -74,6 +75,13 @@ test('internal lookup role-aware exact matches, tenant scope and read-only route
   assert.equal((await lookup('#/warehouse-picks/'+task.uid,otherCookie)).matches.length,0)
   assert.equal((await lookup('#/warehouse-picks/'+task.uid,manager)).matches.length,1)
   assert.equal((await lookup(transfer.display_code)).matches[0].href,'#/warehouse-transfers/'+transfer.uid)
+  // Exact generated QR matrix corresponds to the tenant-bound label payload.
+  for(const [path,route,auth] of [[a.qr_url,'storage/'+a.uid,staff],['/api/handling-units/'+hu.id+'/label.svg','handling-units/'+hu.id,owner],['/api/quarantine/reports/'+defect.uid+'/label.svg','quarantine/'+defect.uid,staff],['/api/warehouse-transfers/'+transfer.uid+'/label.svg','warehouse-transfers/'+transfer.uid,staff]]){
+   const image=await fetch(server.base+path,{headers:{Cookie:auth}});assert.equal(image.status,200)
+   const matrix=svg=>svg.match(/<path d="([^"]+)"/)[1]
+   assert.equal(matrix(await image.text()),matrix(qrSvg(server.base+'/#/'+route+'?shop='+shop)))
+  }
+
   assert.equal((await lookup('#/warehouse-transfers/'+transfer.uid,manager)).matches.length,1)
   assert.equal((await lookup(transfer.uid,otherCookie)).matches.length,0)
   assert(!JSON.stringify(await lookup(transfer.display_code)).includes('PRIVATE'))

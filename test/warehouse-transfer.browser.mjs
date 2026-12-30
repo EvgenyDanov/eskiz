@@ -89,7 +89,7 @@ try{
  const staff=await context(staffToken,true),phone=staff.p
  await phone.goto(server.base+'/#/lookup')
  await phone.locator('#il-code').fill(transferCode)
- await phone.locator('#il-form button').click()
+ await phone.locator('#il-form button[type=submit]').click()
  await phone.locator('.il-row a[href="#/warehouse-transfers/'+transferId+'"]').click()
  await phone.waitForURL(transferURL)
  await phone.goto(server.base+'/#/warehouse-transfers')
@@ -148,7 +148,7 @@ try{
  const old=await context(staffToken,true);await old.p.goto(server.base+'/#/warehouse-transfers');await old.p.getByText('Нет подходящих передач.',{exact:true}).waitFor()
  await old.p.goto(server.base+'/#/lookup')
  await old.p.locator('#il-code').fill(transferCode)
- await old.p.locator('#il-form button').click()
+ await old.p.locator('#il-form button[type=submit]').click()
  await old.p.locator('#il-result').getByText(/Нет доступного точного совпадения/).waitFor()
  await old.end()
  const anonContext=await browser.newContext({serviceWorkers:'block'}),guardEvidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]}

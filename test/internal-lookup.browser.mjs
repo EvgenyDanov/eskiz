@@ -44,7 +44,7 @@ try{
   const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(c,server.base,evidence)
   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
-  await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
+  if(token)await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
   return {p,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[]);await c.close()}}
  }
  const shop=control.prepare('SELECT slug FROM tenants WHERE id=?').get(member.tenant_id).slug
@@ -56,13 +56,16 @@ try{
  const bin2=(await write('storage/locations',{kind:'bin',warehouse_id:w2.id,parent_uid:null,code:'01',name:'Ячейка 01'})).location
  await write('storage/commands',{request_id:'fixture-place1',kind:'place',variant_id:variant.id,quantity_minor:3000,to_uid:bin.uid,to_revision:0})
  const demand=(await write('production-demands/job/'+job,{request_id:'fixture-demand-job',variant_id:variant.id,quantity_minor:4000,source:'from_stock',purpose:'PRIVATE JOB NOTES'})).demand
+ await write('inventory/documents',{kind:'opening',request_id:'fixture-opening-target',reason:'Fixture target',lines:[{warehouse_id:w2.id,variant_id:variant.id,quantity_minor:0,revision:0}]})
+ const legacyAlias=Number(db.prepare("INSERT INTO jobs(job_number,title,status,stage) VALUES('JOB-918273645','Legacy fixture','active','new')").run().lastInsertRowid)
+ const transfer=(await write('warehouse-transfers',{request_id:'fixture-scan-transfer',from_warehouse_id:warehouse.id,to_warehouse_id:w2.id,variant_id:variant.id,quantity_minor:100,from_revision:1,to_revision:1,receiver_id:staffId,reason:'Synthetic transfer'})).transfer
  const hu=(await write('handling-commands',{request_id:'fixture-unit',kind:'create',reason:'Fixture',demand_uid:demand.uid,warehouse_id:warehouse.id})).units[0]
  const ownerDefect=(await write('quarantine/reports',{request_id:'fixture-owner-defect',warehouse_id:warehouse.id,variant_id:variant.id,quantity_minor:1000,reason:'OWNER PRIVATE'})).report
  const task=(await write('picking/tasks',{request_id:'fixture-pick',demand_uid:demand.uid,warehouse_id:warehouse.id,assigned_id:staffId,requested_minor:1000,allow_partial:false,reason:'PRIVATE PICK',lines:[{location_uid:bin.uid,quantity_minor:1000,stock_revision:1}]})).task
  const staffReportReq=await fetch(server.base+'/api/quarantine/reports',{method:'POST',headers:{'Content-Type':'application/json',Cookie:'psc_session='+staffToken},body:JSON.stringify({request_id:'fixture-staff-defect',warehouse_id:warehouse.id,variant_id:variant.id,quantity_minor:100,reason:'PRIVATE STAFF'})})
  assert.equal(staffReportReq.status,201);const defect=(await staffReportReq.json()).report
  const manager=await context(owner,false),page=manager.p
- async function find(p,code){await p.locator('#il-code').fill(code);await p.locator('#il-form button').click()}
+ async function find(p,code){await p.locator('#il-code').fill(code);await p.locator('#il-form button[type=submit]').click()}
  await page.goto(server.base+'/#/lookup')
  await find(page,'J-BROWSER')
  await page.locator('#il-result').getByText(/Найдено несколько/).waitFor()
@@ -76,6 +79,12 @@ try{
  assert.equal(await page.getByText('OWNER PRIVATE').count(),0)
  await page.locator('.il-row a').click();await page.locator('.q-status').waitFor()
  assert.equal(await page.locator('[data-q-action=accept]').count(),1)
+ const nativeRequests=[];page.on('request',r=>nativeRequests.push(r.url()))
+ await page.goto(server.base+'/#/storage/'+bin.uid+'?shop=other')
+ await page.waitForURL(/#\/lookup\?code=/)
+ await page.locator('#il-result [role=alert]').getByText(/другой организации/).waitFor()
+ assert(!nativeRequests.some(u=>u.includes('/api/storage/locations/'+bin.uid)))
+ await page.goto(server.base+'/#/storage/'+bin.uid+'?shop='+shop);await page.locator('.sl-bin').waitFor()
  await manager.end()
  const staff=await context(staffToken,true),phone=staff.p
  const lookupRequests=[];phone.on('request',r=>{if(r.url().includes('/api/internal-lookup'))lookupRequests.push(r.url())})
@@ -103,15 +112,23 @@ try{
  assert.equal(lookupRequests.length,before)
  await phone.goto(server.base+'/#/scan')
  await phone.locator('#scan-input').fill(server.base+'/#/production/jobs/'+job+'?shop='+shop)
- await phone.locator('#scan-form button').click()
+ await phone.locator('#scan-form button[type=submit]').click()
  await phone.waitForURL(/#\/lookup\?code=/)
  const expected='#/production/jobs/'+job+'?shop='+shop
  await phone.locator('.il-row a[href="'+expected+'"]').waitFor()
  assert.equal(await phone.locator('.il-row').count(),1)
  await phone.locator('.il-row a').click()
- await phone.waitForURL(server.base+'/'+expected)
+ await phone.waitForURL(server.base+'/'+expected);await phone.locator('.production-page').waitFor()
  assert.equal(db.prepare('SELECT count(*) n FROM job_scans WHERE job_id=?').get(job).n,0)
- assert.equal(db.prepare('SELECT count(*) n FROM inventory_documents').get().n,1)
+ assert.equal(db.prepare('SELECT count(*) n FROM inventory_documents').get().n,2)
+ // Keyboard scanner sends characters plus Enter; no implicit movement.
+ await phone.goto(server.base+'/#/scan');await phone.locator('#scan-input').fill('01');await phone.locator('#scan-input').press('Enter')
+ await phone.waitForURL(/#\/lookup\?code=/);await phone.locator('.il-row').first().waitFor();assert.equal(await phone.locator('.il-row').count(),2)
+ await phone.goto(server.base+'/#/scan');await phone.locator('#scan-legacy').check()
+ await phone.locator('#scan-input').fill('918273645');await phone.locator('#scan-input').press('Enter')
+ await phone.locator('[data-advance]').first().waitFor()
+ assert.equal(db.prepare('SELECT count(*) n FROM job_scans WHERE job_id=?').get(legacyAlias).n,0)
+ assert.equal(await phone.evaluate(()=>document.activeElement?.id),'scan-input')
  await staff.end()
  const other=await context(otherToken,true)
  await other.p.addInitScript(()=>localStorage.setItem('eskiz-interface-language','en'))
@@ -121,6 +138,64 @@ try{
  await find(other.p,'#/warehouse-picks/'+task.uid)
  await other.p.locator('#il-result').getByText(/No authorized exact match found/).waitFor()
  await other.end()
- console.log('Internal lookup browser: manager ambiguous order/HU/DEF, staff mobile bin ambiguity and own task/defect, hidden unauthorized HU/DEF, external/public links never sent, old floor QR routes to explicit read-only choice, no movement.')
+ // Browser camera pipeline with a real synthetic MediaStream track, no
+ // physical camera or BarcodeDetector hardware. All lookup requests remain local.
+ const camera=await context(staffToken,true),cam=camera.p
+ const cameraRequests=[]
+ cam.on('request',r=>cameraRequests.push({method:r.method(),url:r.url()}))
+ await cam.addInitScript(()=>{
+  const f=window.scanFixture={calls:0,stops:0,detects:0,codes:[],pending:false,fail:false,resolve:null,track:null}
+  const createStream=()=>{const canvas=document.createElement('canvas');canvas.width=32;canvas.height=32;const stream=canvas.captureStream(1),track=stream.getVideoTracks()[0];f.track=track;const stop=track.stop.bind(track);track.stop=()=>{f.stops++;stop()};return stream}
+  Object.defineProperty(window,'BarcodeDetector',{configurable:true,value:class{static async getSupportedFormats(){return ['qr_code','code_128']}async detect(){f.detects++;return f.codes.map(rawValue=>({rawValue}))}}})
+  Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{f.calls++;if(f.fail)throw new Error('synthetic denied');if(f.pending)return new Promise(resolve=>{f.resolve=()=>resolve(createStream())});return createStream()}})
+  HTMLMediaElement.prototype.play=()=>Promise.resolve()
+ })
+ await cam.goto(server.base+'/#/scan');await cam.locator('#scan-start').waitFor()
+ assert.equal(await cam.evaluate(()=>scanFixture.calls),0,'explicit camera start required')
+ await cam.evaluate(()=>{scanFixture.fail=true})
+ await cam.locator('#scan-start').click()
+ await cam.locator('#scan-cam-hint').getByText(/Камера недоступна/).waitFor()
+ await cam.evaluate(()=>{scanFixture.fail=false;scanFixture.pending=true})
+ await cam.locator('#scan-start').click()
+ await cam.waitForFunction(()=>!!scanFixture.resolve)
+ // Cancel while permission is unresolved; late stream must be stopped.
+ await cam.locator('#scan-stop').click();await cam.evaluate(()=>scanFixture.resolve());await cam.waitForFunction(()=>scanFixture.stops===1)
+ assert.equal(await cam.locator('#scan-video').isVisible(),false)
+ await cam.evaluate(()=>{scanFixture.pending=false;scanFixture.resolve=null;scanFixture.codes=['01','J-BROWSER']})
+ await cam.locator('#scan-start').click();await cam.locator('#scan-cam-hint').getByText(/несколько кодов/).waitFor()
+ assert.equal(cam.url(),server.base+'/#/scan')
+ await cam.evaluate(()=>{scanFixture.codes=[];scanFixture.track.dispatchEvent(new Event('ended'))})
+ await cam.locator('#scan-cam-hint').getByText(/Камера отключена/).waitFor()
+ // Late permission after actual route change is cleaned up and cannot draw.
+ await cam.evaluate(()=>{scanFixture.pending=true;scanFixture.resolve=null});await cam.locator('#scan-start').click();await cam.waitForFunction(()=>!!scanFixture.resolve)
+ await cam.evaluate(()=>{location.hash='#/lookup'});await cam.waitForURL(server.base+'/#/lookup');await cam.evaluate(()=>scanFixture.resolve());await cam.waitForFunction(()=>scanFixture.stops===3)
+ await cam.evaluate(()=>{location.hash='#/scan';scanFixture.pending=false;scanFixture.codes=['https://external.invalid/#/storage/00000000-0000-4000-8000-000000000001']})
+ await cam.locator('#scan-start').click();await cam.locator('#scan-error').getByText(/другому сайту/).waitFor()
+ assert.equal(cam.url(),server.base+'/#/scan')
+ await cam.evaluate(code=>{scanFixture.codes=[code]},transfer.display_code)
+ await cam.locator('#scan-start').click();await cam.waitForURL(/#\/lookup\?code=/)
+ await cam.locator('.il-row a[href="#/warehouse-transfers/'+transfer.uid+'"]').waitFor()
+ assert.equal(await cam.evaluate(()=>scanFixture.stops),5)
+ assert(!cameraRequests.some(r=>r.method==='POST'&&/\/api\/(scan|storage\/commands|warehouse-transfers)/.test(r.url)))
+ assert(!cameraRequests.some(r=>r.url.includes('external.invalid')))
+ await camera.end()
+ const unsupported=await context(staffToken,true),up=unsupported.p
+ await up.addInitScript(()=>{Object.defineProperty(window,'BarcodeDetector',{configurable:true,value:undefined})})
+ await up.goto(server.base+'/#/scan');await up.locator('#scan-cam-hint').getByText(/не поддерживает/).waitFor()
+ assert.equal(await up.locator('#scan-start').count(),0)
+ await up.locator('#scan-input').fill('01');await up.locator('#scan-input').press('Enter');await up.locator('.il-row').first().waitFor();await unsupported.end()
+ const insecure=await context(staffToken,true),ip=insecure.p
+ await ip.addInitScript(()=>{Object.defineProperty(window,'isSecureContext',{configurable:true,value:false});Object.defineProperty(window,'BarcodeDetector',{configurable:true,value:class{}})})
+ await ip.goto(server.base+'/#/scan');await ip.locator('#scan-cam-hint').getByText(/HTTPS или localhost/).waitFor();assert.equal(await ip.locator('#scan-start').count(),0);await insecure.end()
+ assert.equal(db.prepare('SELECT count(*) n FROM job_scans WHERE job_id=?').get(job).n,0)
+ const guest=await context(null,true),g=guest.p
+ const huHash='#/handling-units/'+hu.id+'?shop='+shop
+ await g.goto(server.base+'/login'+huHash)
+ await g.waitForURL(server.base+'/login'+huHash)
+ await g.locator('#f-email').fill(readDemoEmail(dest));await g.locator('#f-password').fill(password);await g.locator('#submit').click()
+ await g.waitForURL(server.base+'/'+huHash);await g.locator('.pd-row h2').getByText(hu.display_code,{exact:true}).waitFor()
+ await guest.end()
+
+ console.log('Internal lookup browser: manager ambiguous order/HU/DEF, staff mobile bin ambiguity and own task/defect, hidden unauthorized HU/DEF, external/public links never sent, camera permission deny/cancel/late-route cleanup, multiple labels, external rejection, native tenant guard, keyboard Enter, LAN and unsupported fallbacks, no movement.')
 }catch(e){console.error(redact(e.stack||e,secrets));process.exitCode=1}
 finally{await browser?.close();db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true})}
