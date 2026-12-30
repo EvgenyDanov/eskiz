@@ -76,7 +76,7 @@ try{
  await page.locator('a[href="#/quarantine/'+reportId+'"]').click()
  await page.locator('[data-q-action=accept]').click()
  const mf=page.locator('#q-form')
- const sourceOption=mf.locator('[name=source] option').filter({hasText:bin.path});await sourceOption.waitFor({state:'attached'});await mf.locator('[name=source]').selectOption(await sourceOption.getAttribute('value'))
+ await mf.locator('[name=sourceFilter]').fill(bin.path);const sourceOption=mf.locator('[name=source] option').filter({hasText:bin.path});await sourceOption.waitFor({state:'attached'});await mf.locator('[name=source]').selectOption(await sourceOption.getAttribute('value'))
  await mf.locator('[name=reason]').fill('Брак подтверждён кладовщиком')
  await screenshot(page,'accept-desktop')
  await page.locator('button[form=q-form]').click()
