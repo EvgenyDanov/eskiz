@@ -47,7 +47,7 @@ test('saved flat and percentage fees are tenant-owned, manager-edited and copied
     assert.equal(built.status, 0, built.stderr)
     const env = JSON.parse(readFileSync(join(dest, 'demo-env.json'), 'utf8')); env.PSC_TICK_MS = '3600000'
     const slug = readdirSync(join(dest, 'data/tenants'))[0]
-    db = new DatabaseSync(join(dest, 'data/tenants', slug, 'printshop.db'))
+    db = new DatabaseSync(join(dest, 'data/tenants', slug, 'eskiz.db'))
     control = new DatabaseSync(join(dest, 'data/control.db'))
     db.exec('PRAGMA busy_timeout=5000'); control.exec('PRAGMA busy_timeout=5000')
     const owner = control.prepare('SELECT * FROM members LIMIT 1').get()

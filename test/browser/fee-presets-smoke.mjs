@@ -7,17 +7,18 @@ import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
+import { readDemoEmail } from '../helpers/demo-credentials.mjs'
 import { createHttpTestServer } from '../helpers/http-test-server.mjs'
 import { isolateBrowser, redact } from './isolation.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const artifacts = join(root, 'browser-artifacts')
+const artifacts = process.env.PSC_BROWSER_ARTIFACTS || join(tmpdir(), 'eskiz-fee-browser-artifacts')
 const report = { source: 'Disposable synthetic demo', scenarios: [] }
 const secrets = []
 let server, browser, temp
 try {
   mkdirSync(artifacts, { recursive: true })
-  const { chromium } = await import(pathToFileURL(join(root, '.browser-tools/node_modules/playwright/index.mjs')).href)
+  const { chromium } = await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE || join(tmpdir(), 'eskiz-browser-tools', 'node_modules', 'playwright', 'index.mjs')).href)
   temp = mkdtempSync(join(tmpdir(), 'psc-fee-browser-'))
   const dest = join(temp, 'demo')
   server = await createHttpTestServer()
@@ -29,7 +30,7 @@ try {
   secrets.push(password, env.PSC_SECRET)
   await server.start({ cwd: dest, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
   const login = await fetch(server.base + '/api/auth/login', { method: 'POST', redirect: 'manual',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'dylan@example.test', password }) })
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: readDemoEmail(dest), password }) })
   assert.equal(login.status, 200)
   const session = login.headers.getSetCookie().find(c => c.startsWith('psc_session='))?.split(';')[0].slice('psc_session='.length)
   assert(session)
@@ -41,6 +42,8 @@ try {
     const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height },
       isMobile: viewport.mobile, hasTouch: viewport.mobile, serviceWorkers: 'block' })
     const isolation = await isolateBrowser(context, server.base, scenario)
+    const lang = viewport.mobile ? 'en' : 'ru'
+    await context.addInitScript(locale=>localStorage.setItem('eskiz-interface-language',locale),lang)
     await context.addCookies([{ name: 'psc_session', value: session, url: server.base, httpOnly: true, sameSite: 'Lax' }])
     const page = await context.newPage()
     page.setDefaultTimeout(15000)
@@ -51,6 +54,7 @@ try {
       await page.goto(server.base + '/#/pricing', { waitUntil: 'domcontentloaded' })
       await page.locator('#pm-tabs [data-c="book"]').click()
       await page.locator('#fee-presets').waitFor()
+      assert.equal(await page.locator('#fee-presets h3').textContent(), lang==='ru'?'Сохранённые доплаты':'Saved fees')
       await page.locator('#fee-new').click()
       await page.locator('#fee-name').fill(name)
       await page.locator('#fee-amount').fill('25.50')
@@ -96,7 +100,7 @@ try {
       const applied = page.locator('#rows .ir').nth(2).locator('[data-f="unit_price"]')
       assert.equal(await applied.inputValue(), '25')
       assert(await applied.evaluate(el => el.readOnly))
-      assert.match(await page.locator('[data-fee-summary]').innerText(), /minimum applied/)
+      assert.match(await page.locator('[data-fee-summary]').innerText(), lang === 'ru' ? /применён минимум/ : /minimum applied/)
       await qty.fill('20')
       assert.equal(await applied.inputValue(), '30')
       await page.locator('#add-disc').click()
@@ -120,7 +124,7 @@ try {
       assert.equal(await applied.inputValue(), '32')
       if (viewport.name === 'desktop') {
         const slug = readdirSync(join(dest, 'data/tenants'))[0]
-        const db = new DatabaseSync(join(dest, 'data/tenants', slug, 'printshop.db'))
+        const db = new DatabaseSync(join(dest, 'data/tenants', slug, 'eskiz.db'))
         const original = db.prepare("SELECT value FROM settings WHERE key='fee_presets'").get().value
         let fallback
         try {
@@ -128,10 +132,10 @@ try {
           fallback = await context.newPage()
           await fallback.goto(server.base + '/#/pricing', { waitUntil: 'domcontentloaded' })
           await fallback.locator('#pm-tabs [data-c="book"]').click()
-          await fallback.getByText('Saved fees are unavailable right now. Price matrices and custom estimate fees still work.').waitFor()
+          await fallback.getByText('Сохранённые доплаты сейчас недоступны. Матрицы цен и ручные доплаты работают.').waitFor()
           assert(await fallback.locator('.pb-svc').count() > 0, 'Price book remains usable when presets are unavailable')
           await fallback.goto(server.base + '/#/estimates/new', { waitUntil: 'domcontentloaded' })
-          await fallback.getByText('Saved fees are unavailable. You can still add a custom fee line.').waitFor()
+          await fallback.getByText('Сохранённые доплаты недоступны. Можно добавить доплату вручную.').waitFor()
           await fallback.locator('#add-fee').click()
           assert.equal(await fallback.locator('#rows .ir').count(), 2, 'Manual fee entry survives a broken optional preset list')
         } finally {

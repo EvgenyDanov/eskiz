@@ -146,7 +146,7 @@ export async function estimateEditor(id) {
           <button class="btn ghost sm" id="read-email">${trh("estimates.readEmail","Read from email")}</button>
           <button class="btn ghost sm" id="quote-calc">${trh("estimates.priceCalculator","Price calculator")}</button>
         </div>
-        ${feeResult.unavailable ? '<p role="status" style="margin-top:8px;color:var(--red)">Saved fees are unavailable. You can still add a custom fee line.</p>' : ''}
+        ${feeResult.unavailable ? `<p role="status" style="margin-top:8px;color:var(--red)">${trh("estimates.fee-unavailable","Saved fees are unavailable. You can still add a custom fee line.")}</p>` : ''}
         <div class="totbox">
           <div><span>${trh("estimates.pieces","Pieces")}</span><span id="pcs" class="dim">0</span></div>
           <div><span>${trh("estimates.subtotal","Subtotal")}</span><span id="sub">$0.00</span></div>
@@ -261,12 +261,12 @@ export async function estimateEditor(id) {
       <button class="del" data-del="${i}" title="${trh("estimates.removeLine","Remove line")}" aria-label="${trh("estimates.removeLineAria","Remove line {line}",{line:i+1})}">&times;</button>
     </div>
     ${rule ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--line)">
-      <strong>${esc(rule.rate)}% of sized items</strong>
-      <select class="input" style="width:auto" aria-label="Fee base, line ${i+1}" data-fee-base="${i}">
-        <option value="gross">Before discounts</option><option value="net" ${rule.after_discounts ? 'selected' : ''}>After discounts</option>
+      <strong>${trh("estimates.fee-percent","{rate}% of sized items",{rate:rule.rate})}</strong>
+      <select class="input" style="width:auto" aria-label="${trh("estimates.fee-base-line","Fee base, line {line}",{line:i+1})}" data-fee-base="${i}">
+        <option value="gross">${trh("estimates.fee-gross","Before discounts")}</option><option value="net" ${rule.after_discounts ? 'selected' : ''}>${trh("estimates.fee-net","After discounts")}</option>
       </select>
       <span class="dim" data-fee-summary="${i}" aria-live="polite"></span>
-      <button type="button" class="btn ghost sm" data-fee-fixed="${i}">Use fixed amount</button>
+      <button type="button" class="btn ghost sm" data-fee-fixed="${i}">${trh("estimates.fee-fixed","Use fixed amount")}</button>
     </div>` : ''}
     ${gridded ? `<div class="sizegrid" data-sg="${i}">
       ${sizesFor(it).map((s) => `<label class="sz ${Number(it.sizes[s]) > 0 ? 'on' : ''}">
@@ -292,8 +292,8 @@ export async function estimateEditor(id) {
         row.querySelector('.amt').textContent = money(amount)
         const minimum = it.fee_rule.minimum
         $(`[data-fee-summary="${index}"]`).textContent = base
-          ? money(base) + ' base' + (minimum ? ' · ' + money(minimum) + ' minimum' + (minimumApplied ? ' applied' : '') : '')
-          : 'No eligible sized items. No fee charged.'
+          ? tr("estimates.fee-calculation-base","{amount} base",{amount:money(base)}) + (minimum ? ' · ' + tr("estimates.fee-minimum","{amount} minimum",{amount:money(minimum)}) + (minimumApplied ? ' · ' + tr("estimates.fee-minimum-applied","minimum applied") : '') : '')
+          : tr("estimates.fee-no-base","No eligible sized items. No fee charged.")
       }
       t = computeTotals(items, +$('#tax').value || 0, up)
     } catch {
@@ -751,10 +751,10 @@ export async function estimateEditor(id) {
   $('#add-fee').onclick = () => {
     if (!feePresets.length) return addLine(blankFee)
     modal({
-      title: 'Add a fee',
-      body: `<p class="dim">Choose a saved fee or add a custom amount. You can edit this line before saving.</p>
-        <div class="stack" style="margin-top:12px">${feePresets.map((p) => `<button class="btn ghost" type="button" data-pick-fee="${p.id}" style="display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%;line-height:1.45"><strong>${esc(p.name)}</strong> · ${esc(feeLabel(p, money))}${p.taxable ? ' · taxable' : ''}${p.description ? `<span class="dim" style="display:block;margin-top:3px">${esc(p.description)}</span>` : ''}</button>`).join('')}</div>`,
-      footer: '<button class="btn ghost" data-close>Cancel</button><button class="btn" id="fee-custom" type="button">Custom fee</button>',
+      title: tr("estimates.fee-add","Add a fee"),
+      body: `<p class="dim">${trh("estimates.fee-pick","Choose a saved fee or add a custom amount. You can edit this line before saving.")}</p>
+        <div class="stack" style="margin-top:12px">${feePresets.map((p) => `<button class="btn ghost" type="button" data-pick-fee="${p.id}" style="display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%;line-height:1.45"><strong>${esc(p.name)}</strong> · ${esc(feeLabel(p, money))}${p.taxable ? ' · '+trh("estimates.fee-taxable","taxable") : ''}${p.description ? `<span class="dim" style="display:block;margin-top:3px">${esc(p.description)}</span>` : ''}</button>`).join('')}</div>`,
+      footer: `<button class="btn ghost" data-close>${trh('estimates.cancel','Cancel')}</button><button class="btn" id="fee-custom" type="button">${trh("estimates.fee-custom","Custom fee")}</button>`,
       onMount: (bg) => {
         on(bg, '[data-pick-fee]', (_e, button) => {
           const preset = feePresets.find((p) => p.id === Number(button.dataset.pickFee))
@@ -792,7 +792,7 @@ export async function estimateEditor(id) {
       for (const { index, amount } of pricePercentageFees(items, up)) {
         if (items[index].unit_price !== amount) {
           totals()
-          return toast('Review the updated fee before saving.', true)
+          return toast(tr("estimates.fee-review","Review the updated fee before saving."), true)
         }
       }
     } catch (e) { return toast(e.message, true) }

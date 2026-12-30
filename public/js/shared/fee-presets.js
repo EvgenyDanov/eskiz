@@ -1,3 +1,4 @@
+import { t } from '../i18n.js'
 import { computeTotals, lineAmount, moneyDigits, raiseToSubtotal, sizeTotal } from './pricing.js'
 
 export function validPercent(rate) {
@@ -7,8 +8,8 @@ export function validPercent(rate) {
 
 export function feeLabel(p, money) {
   if (p.kind !== 'percent') return money(p.amount)
-  return p.rate + '% of sized items' + (p.after_discounts ? ' after discounts' : ' before discounts') +
-    (p.minimum ? ' · ' + money(p.minimum) + ' minimum' : '')
+  return t("pricing.fee-percent-label","{rate}% of sized items",{rate:p.rate}) + ' · ' + (p.after_discounts ? t("pricing.fee-after-discounts","after discounts") : t("pricing.fee-before-discounts","before discounts")) +
+    (p.minimum ? ' · ' + t("pricing.fee-minimum-label","{amount} minimum",{amount:money(p.minimum)}) : '')
 }
 
 // Calculate once per edit, in minor units. Other charges never compound. A zero base
@@ -25,7 +26,7 @@ export function pricePercentageFees(items, upcharges) {
           !validPercent(rule.rate) || !Number.isFinite(rule.minimum) || rule.minimum < 0 ||
           rule.minimum > 1_000_000 || Math.round(rule.minimum * scale) / scale !== rule.minimum ||
           typeof rule.after_discounts !== 'boolean') {
-        throw new Error('Check the percentage, minimum and quantity on the fee line.')
+        throw new Error(t("pricing.fee-invalid","Check the percentage, minimum and quantity on the fee line."))
       }
       fees.push({ index, rule })
     } else if (it) {
@@ -34,7 +35,7 @@ export function pricePercentageFees(items, upcharges) {
       else if (it.sizes && sizeTotal(it.sizes) > 0) garments += amount
     }
   }
-  if (!Number.isSafeInteger(garments) || !Number.isSafeInteger(credits)) throw new Error('Fee base is too large.')
+  if (!Number.isSafeInteger(garments) || !Number.isSafeInteger(credits)) throw new Error(t("pricing.fee-base-large","Fee base is too large."))
   return fees.map(({ index, rule }) => {
     const base = Math.max(0, garments + (rule.after_discounts ? credits : 0))
     const basisPoints = Math.round(rule.rate * 100)
