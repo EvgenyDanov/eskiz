@@ -3515,6 +3515,11 @@ function insertDraftEstimate({b,contactId,addresses,s,items,rate,t,exemptOverrid
    * docs/API.md promises "writes reject bad input rather than coercing it", and the estimate
    * editor has never sent the field — so refusing it costs the product nothing. */
   const terms = estimateTermsIn(b.terms_snapshot, s.estimate_terms)
+  // Both writers price and sanitize their rows before calling this shared insert.
+  // Never silently freeze a new tariff AFTER prices/totals were computed; a missing
+  // snapshot here is a caller defect, not authority to charge a different amount.
+  const frozen = freezeUpcharges(items)
+  if (frozen.some((item,i)=>item!==items[i])) throw Error('Estimate rows must be frozen before pricing')
   const r = run('INSERT INTO estimates (contact_id, estimate_number, status, items, subtotal, tax, total, tax_rate, notes, rush_days, created_at, billing_address, shipping_address, terms_snapshot, terms_snapshot_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     contactId, num, 'draft', JSON.stringify(items), t.subtotal, t.tax, t.total, rate, str(b.notes), rushDaysIn(b.rush_days), now(), addresses.billing_address, addresses.shipping_address, terms, b.terms_snapshot === undefined ? 'created' : 'edited')
   const id = Number(r.lastInsertRowid)
