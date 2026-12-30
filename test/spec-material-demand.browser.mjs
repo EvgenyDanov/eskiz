@@ -120,8 +120,10 @@ try{
  const first=forms.first()
  assert.match(await first.locator('..').innerText(),/LINE-M/)
  assert.match(await first.locator('..').innerText(),/Количество: 5 шт./)
+ await panel.scrollIntoViewIfNeeded();await shot(page,'material-demands-desktop')
  await page.setViewportSize({width:390,height:844})
  assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1))
+ await shot(page,'material-demands-mobile')
  const counts=()=>JSON.stringify(['invoices','payments','estimates','inventory_documents','inventory_positions','production_execution_plans'].map(name=>db.prepare('SELECT * FROM '+name+' ORDER BY rowid').all()))
  const before=counts(),nBefore=db.prepare('SELECT COUNT(*) n FROM production_demands WHERE job_id=?').get(job.id).n
  await first.locator('[name=source]').selectOption('manufactured')
