@@ -102,6 +102,7 @@ import * as qbo from './lib/quickbooks.mjs'
 import { registerQuickbooksRoutes } from './lib/quickbooks-routes.mjs'
 import * as gdrive from './lib/gdrive.mjs'
 import { liveInventory } from './lib/suppliers.mjs'
+import { registerInventoryRoutes } from './lib/inventory-routes.mjs'
 import { registerStockRoutes } from './lib/stock-routes.mjs'
 import { isStockCatalogSku } from './lib/suppliers.mjs'
 import { sanitizeLineSkus } from './lib/stock.mjs'
@@ -6345,6 +6346,7 @@ app.get('/api/suppliers/lookup', async (req, res) => {
 })
 
 app.get('/api/suppliers/status', wrap((_req, res) => res.json(supplierStatus(getSettings()))))
+registerInventoryRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
 registerStockRoutes(app, { wrap, requireRole }) // live stock per size on a quote line; the shop's own blank catalog
 
 /**
