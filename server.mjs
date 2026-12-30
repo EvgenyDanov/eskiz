@@ -114,6 +114,7 @@ import { internalLookup, legacyFloorJob } from './lib/internal-lookup.mjs'
 import { registerPickingRoutes } from './lib/picking-routes.mjs'
 import { registerStorageRoutes } from './lib/storage-routes.mjs'
 import { registerStorageBatchRoutes } from './lib/storage-batch-routes.mjs'
+import { registerStorageCountRoutes } from './lib/storage-count-routes.mjs'
 import { registerHandlingRoutes } from './lib/handling-routes.mjs'
 import { registerCatalogRoutes } from './lib/catalog-routes.mjs'
 import { registerCatalogExportRoutes } from './lib/catalog-export-routes.mjs'
@@ -6465,6 +6466,7 @@ registerCatalogRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
 registerHandlingRoutes(app,{requireRole,publicOrigin})
 registerStorageRoutes(app,{requireRole,hasRole,publicOrigin,broadcast:rtBroadcast})
 registerStorageBatchRoutes(app,{requireRole,trustedOrigin,broadcast:rtBroadcast})
+registerStorageCountRoutes(app,{requireRole,broadcast:rtBroadcast})
 registerPickingRoutes(app,{requireRole,hasRole,listMembers,broadcast:rtBroadcast})
 registerQuarantineRoutes(app,{requireRole,hasRole,listMembers,publicOrigin,broadcast:rtBroadcast})
 registerWarehouseTransferRoutes(app,{requireRole,hasRole,listMembers,publicOrigin,broadcast:rtBroadcast})
