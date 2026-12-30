@@ -93,9 +93,10 @@ function ruleConditions(rules){return [...A(rules?.choice_groups).flatMap(g=>A(g
 export function requiredPreviewFacts(rules){return [...new Set(ruleConditions(rules).map(c=>c.fact))].filter(validId).sort()}
 const factValues=(rules,key)=>[...new Set(ruleConditions(rules).filter(c=>c.fact===key).flatMap(c=>A(c.values)).map(v=>JSON.stringify(v)))].join(' · ')
 const option=(v,label,selected)=>`<option value="${E(v)}"${String(v)===String(selected)?' selected':''}>${E(label)}</option>`
-const input=(path,val,opts='')=>`<input class="input" type="text" data-rr-path="${E(path)}" value="${E(val)}" ${opts}>`
-const select=(path,val,opts)=>`<select class="input" data-rr-path="${E(path)}">${opts.map(([v,label])=>option(v,label,val)).join('')}</select>`
-const field=(key,html)=>`<label class="rr-field"><span>${H(key)}</span>${html}</label>`
+const controlId=path=>'rr-control-'+path
+const input=(path,val,opts='')=>({id:controlId(path),html:`<input class="input" type="text" id="${E(controlId(path))}" data-rr-path="${E(path)}" value="${E(val)}" ${opts}>`})
+const select=(path,val,opts)=>({id:controlId(path),html:`<select class="input" id="${E(controlId(path))}" data-rr-path="${E(path)}">${opts.map(([v,label])=>option(v,label,val)).join('')}</select>`})
+const field=(key,control)=>`<label class="rr-field" for="${E(control.id)}"><span>${H(key)}</span>${control.html}</label>`
 const action=(kind,path,key,extra='')=>`<button type="button" class="btn ghost rr-action" data-rr-action="${E(kind)}" data-rr-target="${E(path)}" ${extra}>${H(key)}</button>`
 const title=(key,vars)=>`<h3>${H(key,vars)}</h3>`
 const describe=(key,vars)=>`<p class="rr-muted">${H(key,vars)}</p>`
@@ -138,11 +139,11 @@ export function renderProductionRules(data,state){
  ${state.message?`<p class="rr-message ${state.error?'rr-error':''}" role="${state.error?'alert':'status'}">${E(state.message)}</p>`:''}
  <section class="rr-card"><div class="rr-top">${title('edit')}<strong>${cur?H('revision',{n:cur.revision}):H('noRules')}</strong></div><div class="rr-row"><button type="button" class="btn ${state.mode==='guided'?'primary':'ghost'}" data-rr-action="to-guided">${H('guided')}</button><button type="button" class="btn ${state.mode==='advanced'?'primary':'ghost'}" data-rr-action="to-advanced">${H('advanced')}</button>${action('reload','','refresh')}</div>
  ${state.mode==='advanced'?describe('advancedHelp')+`<label class="rr-field"><span>${H('advanced')}</span><textarea rows="15" class="input rr-json" id="rr-json">${E(state.json)}</textarea></label>${action('to-guided','','applyJson')}`:guided(state.draft)}
- <div class="rr-row rr-save">${field('reason',`<input class="input" id="rr-reason" maxlength="500" value="${E(state.reason)}">`)}<button class="btn primary" type="button" data-rr-action="save" ${state.busy?'disabled':''}>${H('save')}</button></div></section>
+ <div class="rr-row rr-save">${field('reason',{id:'rr-reason',html:`<input class="input" id="rr-reason" maxlength="500" value="${E(state.reason)}">`})}<button class="btn primary" type="button" data-rr-action="save" ${state.busy?'disabled':''}>${H('save')}</button></div></section>
  <section class="rr-card">${title('history')}${A(data?.history).length?`<div class="rr-history">${data.history.map(h=>`<div class="rr-history-row"><div><strong>${H('revision',{n:h.revision})}</strong><p>${E(h.reason)} · ${E(h.actor)} · ${E(fmtDate(h.created_at))}</p></div>${action('inspect',String(h.revision),'historical')}</div>`).join('')}</div>`:describe('historyEmpty')}${data.truncated?describe('historyMore'):''}
  ${state.inspected?`<div class="rr-inspected">${title('inspect',{n:state.inspected.revision})}<pre class="rr-json">${E(JSON.stringify(pickRules(state.inspected.ruleset),null,2))}</pre>${action('copy-version','','copyVersion')}</div>`:''}</section>
  <section class="rr-card" id="rr-preview">${title('preview')}${describe('previewIntro')}${state.demand?uuidPattern.test(state.demand)?describe('previewFor',{uid:state.demand}):`<p class="rr-error">${H('invalidDemand')}</p>`:''}
- ${saved?field('chooseVersion',`<select class="input" id="rr-version">${A(data.history).map(h=>option(h.revision,T('revision',{n:h.revision}),saved.revision)).join('')}</select>`):describe('noVersion')}
+ ${saved?field('chooseVersion',{id:'rr-version',html:`<select class="input" id="rr-version">${A(data.history).map(h=>option(h.revision,T('revision',{n:h.revision}),saved.revision)).join('')}</select>`}):describe('noVersion')}
  ${state.demand&&uuidPattern.test(state.demand)&&saved?describe('factIntro')+(sys.length?`<p class="rr-muted">${H('systemFacts')}: ${sys.map(k=>H(reserved[k])).join(' · ')}</p>`:'')+(manual.length?manual.map((k,i)=>`<div class="rr-row rr-fact"><strong>${E(k)}</strong>${describe('factValues',{values:factValues(saved.ruleset,k)})}${valueEditor('facts.'+i,state.facts[i]??{kind:'',value:''})}</div>`).join(''):describe('noFacts'))+describe('useSaved')+`<button data-rr-action="preview" type="button" class="btn primary" ${state.busy?'disabled':''}>${H(state.previewBusy?'calculating':'calculate')}</button>`:''}
  </section>${state.preview?renderRoutePreview(state.preview):''}</section>`
 }
