@@ -124,6 +124,7 @@ import { registerInventoryRoutes } from './lib/inventory-routes.mjs'
 import { registerInventoryOpeningRoutes } from './lib/inventory-opening-routes.mjs'
 import { registerRouteRuleRoutes } from './lib/route-rule-routes.mjs'
 import { registerProductionExecutionRoutes } from './lib/production-execution-routes.mjs'
+import { registerShiftSummaryRoutes } from './lib/shift-summary-routes.mjs'
 import { registerProductionStatsRoutes } from './lib/production-stats-routes.mjs'
 import { registerCatalogImportPreviewRoutes } from './lib/catalog-import-preview-routes.mjs'
 import { registerConstructorManifestPreviewRoutes } from './lib/constructor-manifest-preview-routes.mjs'
@@ -6502,6 +6503,7 @@ registerRouteRuleRoutes(app,{requireRole,listMembers})
 registerProductionDemandRoutes(app,{requireRole,hasRole})
 registerProcurementRoutes(app,{requireRole,broadcast:rtBroadcast})
 registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,uploads:UPLOADS})
+registerShiftSummaryRoutes(app,{hasRole})
 registerProductionStatsRoutes(app,{requireRole,uploads:UPLOADS})
 registerCatalogImportPreviewRoutes(app,{requireRole})
 registerConstructorManifestPreviewRoutes(app,{requireRole,enabled:AUTH_ENABLED,reTenant})

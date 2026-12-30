@@ -1,3 +1,4 @@
+import {shiftSummaryView} from './shift-summary.js'
 import {api,$,esc,setPage,routeToken,routeIsCurrent,fmtDate,fmtTime,shopLocale,confirmModal,toast} from '../core.js'
 import {t} from '../i18n.js'
 import {parseMinor,minorText} from '../shared/inventory-quantity.js'
@@ -71,8 +72,9 @@ function labelTask(t,e){
 const queueStates=['running','candidate','blocked','held','complete']
 const queueState=t=>queueStates.includes(t.state)?t.state:'unavailable'
 export async function assignedExecutionsView(){
+ if(new URLSearchParams(location.hash.split('?')[1]||'').get('view')==='shift')return shiftSummaryView()
  const tok=routeToken(),current=()=>routeIsCurrent(tok);style()
- setPage(T('mine'),`<a class="btn ghost" href="#/production">${H('back')}</a><button type="button" class="btn ghost" id="ex-mine-refresh">${H('refresh')}</button>`)
+ setPage(T('mine'),`<a class="btn ghost" href="#/production">${H('back')}</a><a class="btn" href="#/production-execution/mine?view=shift">${E(t('production-shift-summary.title','Shift reports'))}</a><button type="button" class="btn ghost" id="ex-mine-refresh">${H('refresh')}</button>`)
  const root=$('#view')
  let page=1,filter='open',busy=false,data=null
  const priority=state=>queueStates.indexOf(state)<0?queueStates.length:queueStates.indexOf(state)
