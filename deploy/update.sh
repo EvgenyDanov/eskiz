@@ -20,7 +20,7 @@ if [[ -L $request ]]; then rm -f -- "$request"; exit 1; fi
 if [[ -e $maintenance || -L $maintenance ]]; then rm -f -- "$request"; echo "Предыдущая операция требует восстановления; maintenance не снят." >&2; exit 1; fi
 
 # Читаем запрос с правами приложения, не root: даже подмена файла не раскрывает чужие файлы.
-raw=$(timeout 5 runuser -u eskiz -- head -c 8193 "$request") || { rm -f -- "$request"; exit 1; }
+raw=$(timeout 5 runuser -u eskiz-app -- head -c 8193 "$request") || { rm -f -- "$request"; exit 1; }
 [[ ${#raw} -lt 8193 ]] || { rm -f -- "$request"; exit 1; }
 mapfile -t req < <(printf '%s' "$raw" | "$runtime" --input-type=module -e '
 import fs from "node:fs";

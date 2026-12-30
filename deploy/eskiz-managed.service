@@ -7,8 +7,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=eskiz
-Group=eskiz
+User=eskiz-app
+Group=eskiz-app
 WorkingDirectory=/opt/eskiz/current
 EnvironmentFile=/opt/eskiz/.env
 ExecStart=/opt/eskiz/node/bin/node --no-warnings server.mjs

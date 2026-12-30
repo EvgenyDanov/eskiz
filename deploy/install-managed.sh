@@ -70,7 +70,7 @@ fresh() {
     "$unitdir/$service.d" "$unitdir/$pathunit.d" "$unitdir/eskiz-update.service.d"; do
     [[ ! -e $p && ! -L $p ]] || fail "Уже существует $p. Установка не меняет существующие данные."
   done
-  for account in eskiz eskiz-build; do
+  for account in eskiz-app eskiz-build; do
     if getent passwd "$account" >/dev/null || getent group "$account" >/dev/null; then
       fail "Учётная запись или группа $account уже существует. Нужна чистая установка."
     fi
@@ -112,11 +112,11 @@ trap finish EXIT
 trap 'exit 1' INT TERM
 install -d -o root -g root -m 755 "$root" "$root/releases"
 install -d -o root -g root -m 700 "$backup"
-useradd --system --user-group --no-create-home --home-dir "$data" --shell /usr/sbin/nologin eskiz
+useradd --system --user-group --no-create-home --home-dir "$data" --shell /usr/sbin/nologin eskiz-app
 useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin eskiz-build
-install -d -o eskiz -g eskiz -m 700 "$data" "$data/uploads"
+install -d -o eskiz-app -g eskiz-app -m 700 "$data" "$data/uploads"
 install -d -o root -g root -m 755 "$queue"
-install -d -o root -g eskiz -m 770 "$queue/requests"
+install -d -o root -g eskiz-app -m 770 "$queue/requests"
 install -d -o root -g root -m 755 "$helper"
 runuser -u eskiz-build -- test ! -x "$data" || fail 'Сборщик не должен иметь доступа к данным.'
 
@@ -218,7 +218,7 @@ systemctl daemon-reload
 # --pipe подключает потоки команды к терминалу, а не к журналу.
 echo 'Первичная учётная запись. Сохраните пароль в безопасном месте:'
 systemd-run --unit=eskiz-bootstrap --wait --pipe --collect \
-  --property=Type=exec --property=User=eskiz --property=Group=eskiz \
+  --property=Type=exec --property=User=eskiz-app --property=Group=eskiz-app \
   --property=WorkingDirectory="$root/current" --property=EnvironmentFile="$root/.env" \
   --property=UMask=0077 --property=NoNewPrivileges=yes --property=ProtectSystem=strict \
   --property=ReadWritePaths="$data" --property=PrivateTmp=yes --property=ProtectHome=yes \

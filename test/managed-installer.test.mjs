@@ -13,9 +13,9 @@ test('managed fresh install contract: root-only code, independent accounts and c
   for (const expression of [
     /root=\/opt\/eskiz/, /data=\/var\/lib\/eskiz/, /queue=\/var\/lib\/eskiz-update/,
     /backup=\/var\/backups\/eskiz/, /install -d -o root -g root -m 755 "\$root" "\$root\/releases"/,
-    /install -d -o eskiz -g eskiz -m 700 "\$data" "\$data\/uploads"/,
+    /install -d -o eskiz-app -g eskiz-app -m 700 "\$data" "\$data\/uploads"/,
     /install -d -o root -g root -m 755 "\$queue"/,
-    /install -d -o root -g eskiz -m 770 "\$queue\/requests"/,
+    /install -d -o root -g eskiz-app -m 770 "\$queue\/requests"/,
     /install -d -o root -g root -m 700 "\$backup"/,
     /systemd-run --unit=eskiz-install-build.service --wait --pipe --collect --quiet/,
     /--property=Type=exec --property=User=eskiz-build --property=Group=eskiz-build/,
@@ -45,6 +45,11 @@ test('managed fresh install contract: root-only code, independent accounts and c
     /health\?strict=1/, /if\(x\.ok!==true\|\|x\.degraded===true\|\|x\.release!==process.argv\[1\]\)process.exit\(1\)/,
     /systemctl start "\$service"/, /systemctl enable "\$service"/
   ]) assert.match(installer,expression)
+  assert.match(installer,/for account in eskiz-app eskiz-build; do/)
+  assert.match(installer,/useradd --system --user-group --no-create-home --home-dir "\$data" --shell \/usr\/sbin\/nologin eskiz-app\n/)
+  assert.match(installer,/--property=Type=exec --property=User=eskiz-app --property=Group=eskiz-app/)
+  assert.doesNotMatch(installer,/\b(?:useradd|usermod|userdel|groupadd|groupmod|groupdel)[^\n]*\beskiz(?:\s|$)/m)
+  assert.doesNotMatch(installer,/\b(?:-o|-g|-u|User=|Group=)\s*eskiz(?:\s|$)/m)
   assert.doesNotMatch(installer,/runuser -u eskiz-build -- env -i/)
   assert(installer.indexOf('systemd-run --unit=eskiz-install-build.service') < installer.indexOf('chown -Rh root:root'))
   assert(installer.indexOf('chown -Rh root:root') < installer.indexOf('for locked in'))
@@ -56,8 +61,8 @@ test('managed fresh install contract: root-only code, independent accounts and c
   assert.match(installer,/systemctl disable --now "\$service"/)
   assert.match(installer,/systemctl disable --now "\$pathunit"/)
   assert.doesNotMatch(installer,/PSC_(?:PLATFORM_)?(?:STRIPE|SMTP|TWILIO)_/)
-  assert.match(unit,/^User=eskiz$/m)
-  assert.match(unit,/^Group=eskiz$/m)
+  assert.match(unit,/^User=eskiz-app$/m)
+  assert.match(unit,/^Group=eskiz-app$/m)
   assert.match(unit,/^WorkingDirectory=\/opt\/eskiz\/current$/m)
   assert.match(unit,/^EnvironmentFile=\/opt\/eskiz\/\.env$/m)
   assert.match(unit,/^ExecStart=\/opt\/eskiz\/node\/bin\/node --no-warnings server\.mjs$/m)
@@ -79,6 +84,37 @@ test('managed installer bash syntax and help (never performs installation)', {sk
   assert.equal(help.status,0,help.stderr)
   assert.match(help.stdout,/--admin-email/)
   assert.match(help.stdout,/--repo/)
+})
+
+// Use the installer's actual fresh guard with mock NSS/systemd and temporary paths.
+// No user is created or modified, and no package or service action runs.
+test('managed fresh preflight permits an existing SSH eskiz user but refuses occupied service identities', {skip:!hasBash}, () => {
+  const begin = installer.indexOf('fresh() {')
+  const end = installer.indexOf('\nfresh\n', begin)
+  assert(begin >= 0 && end > begin, 'fresh guard stays executable in isolation')
+  const guard = installer.slice(begin, end)
+  const source = [
+    'set -eu',
+    'existingType=$1; existingName=$2; occupiedPath=$3',
+    'tmp=$(mktemp -d); trap \'rmdir "$tmp/data" 2>/dev/null || true; rmdir "$tmp"\' EXIT',
+    'root="$tmp/root"; data="$tmp/data"; queue="$tmp/queue"; backup="$tmp/backup"; helper="$tmp/helper"; unitdir="$tmp/units"',
+    'service=eskiz.service; pathunit=eskiz-update.path',
+    'fail(){ printf "%s" "$*" >&2; exit 97; }',
+    'getent(){ [[ "$1" == "$existingType" && "$2" == "$existingName" ]]; }',
+    'systemctl(){ return 1; }',
+    'if [[ "$occupiedPath" == yes ]]; then mkdir "$data"; fi',
+    guard, 'fresh', 'printf "%s" allowed'
+  ].join('\n')+'\n'
+  for (const kind of ['passwd','group']) {
+    const ssh = shell(source,[kind,'eskiz','no'])
+    assert.equal(ssh.status,0,ssh.stderr); assert.equal(ssh.stdout,'allowed')
+    for (const serviceAccount of ['eskiz-app','eskiz-build']) {
+      const occupied = shell(source,[kind,serviceAccount,'no'])
+      assert.equal(occupied.status,97,occupied.stderr); assert.match(occupied.stderr,new RegExp(serviceAccount))
+    }
+  }
+  const existing = shell(source,['passwd','eskiz','yes'])
+  assert.equal(existing.status,97,existing.stderr)
 })
 
 // Run only the pure argument parsing + validation fragments, with no EUID,
