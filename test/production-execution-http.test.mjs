@@ -130,8 +130,28 @@ test('explicit reviewed route release and employee execution do not rewrite lega
     stockRevs[op]=revision(done,op)
   }
   await stockAction('pack',{action:'start',revision:stockRevs.pack},worker.cookie,409)
+  // Integrated route -> physically confirmed inventory -> allocation in a QR handling unit.
+  // Reports alone cannot mint a warehouse balance; explicit receipt/count remains independent.
+  const warehouse=(await expect(201,'/inventory/warehouses',{code:'EXEC-HU',name:'Execution staging'})).warehouse
+  const positionPath='/inventory/position?warehouse_id='+warehouse.id+'&variant_id='+variant.id
+  assert.equal((await expect(200,positionPath)).known,false)
+  const huCreate={kind:'create',request_id:randomUUID(),reason:'Physical container',demand_uid:stock.uid,warehouse_id:warehouse.id}
+  await expect(409,'/handling-commands',huCreate)
+  const opening={kind:'opening',request_id:randomUUID(),reason:'Verified physical quantity',lines:[{warehouse_id:warehouse.id,variant_id:variant.id,revision:0,quantity_minor:5}]}
+  await expect(201,'/inventory/documents',opening)
+  const hu=(await expect(201,'/handling-commands',huCreate)).units[0]
+  assert.equal(hu.quantity_minor,0)
+  const packBody={kind:'pack',request_id:randomUUID(),reason:'Put confirmed pieces inside',unit_id:hu.id,revision:1,quantity_minor:5}
+  await expect(201,'/handling-commands',packBody)
+  const packed=await expect(200,positionPath);assert.deepEqual([packed.quantity_minor,packed.allocated_minor,packed.unpacked_minor],[5,5,0])
+  await expect(409,'/inventory/documents',{kind:'issue',request_id:randomUUID(),reason:'Cannot issue packaged stock as loose',lines:[{warehouse_id:warehouse.id,variant_id:variant.id,revision:1,quantity_minor:1}]})
   await expect(201,'/production-demands/'+stock.uid+'/cancel',{request_id:'execution-stock-cancel',revision:1,reason:'Close source demand'})
   const stockHold=await expect(200,base(stock),undefined,worker.cookie);assert(stockHold.held_reason);assert(stockHold.tasks.every(t=>t.completed_minor===5))
+  assert.equal((await expect(200,'/handling-units/'+hu.id)).unit.quantity_minor,5)
+  await expect(201,'/handling-commands',{kind:'unpack',request_id:randomUUID(),reason:'Return cancelled demand to loose stock',unit_id:hu.id,revision:2,quantity_minor:5})
+  const unpacked=await expect(200,positionPath);assert.deepEqual([unpacked.quantity_minor,unpacked.allocated_minor,unpacked.unpacked_minor],[5,0,5])
+  await expect(201,'/handling-commands',{kind:'close',request_id:randomUUID(),reason:'Close empty container',unit_id:hu.id,revision:3})
+
   assert.equal((await expect(200,base(demand),undefined,worker.cookie)).tasks.find(t=>t.operation_id==='cut').completed_minor,3)
   assert.throws(()=>db.prepare('UPDATE production_execution_plans SET release_note=?').run('Tamper'),/immutable/)
   assert.throws(()=>db.prepare('DELETE FROM production_execution_events').run(),/immutable/)
