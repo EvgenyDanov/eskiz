@@ -13,11 +13,11 @@
   const historyList=$('tracking-history-list'),historyEmpty=$('tracking-history-empty'),historyTruncated=$('tracking-history-truncated'),work=$('tracking-work'),workList=$('tracking-work-list'),workEmpty=$('tracking-work-empty')
   // Only an exact canonical route and one explicit tenant parameter are allowed.
   // Never resend an extra query parameter (e.g. a mistakenly pasted bearer).
-  const fragment=/^#k=([A-Za-z0-9_-]{43})$/.exec(location.hash)
-  const tenant=/^\?s=([a-z0-9][a-z0-9-]{0,80})$/.exec(location.search)
-  const route=/^\/p\/order-status\/[a-f0-9]{32}$/.test(location.pathname)
-  const endpoint=route&&tenant?location.pathname+'?s='+tenant[1]:null
-  const capability=fragment?.[1]??null
+  const readCapability=()=>/^#k=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1]??null
+  const readEndpoint=()=>{const tenant=/^\?s=([a-z0-9][a-z0-9-]{0,80})$/.exec(location.search),route=/^\/p\/order-status\/[a-f0-9]{32}$/.test(location.pathname);return route&&tenant?location.pathname+'?s='+tenant[1]:null}
+  // Reissuing keeps the durable public path and changes only the fragment.
+  // Same-tab navigation therefore must invalidate the old read without relying on a page reload.
+  let capability=readCapability(),endpoint=readEndpoint(),readSeq=0
   function localize(){
     document.documentElement.lang=language;document.title=T('title')
     for(const node of document.querySelectorAll('[data-track]'))node.textContent=T(node.dataset.track)
@@ -86,18 +86,24 @@
   }
   function fail(){clear();messageKey='unavailable';message.textContent=T(messageKey)}
   async function load(){
+    const nextKey=readCapability(),nextPath=readEndpoint()
+    if(nextKey!==capability||nextPath!==endpoint){capability=nextKey;endpoint=nextPath;readSeq++;busy=false}
     if(busy)return
     if(!endpoint||!capability){fail();refresh.disabled=true;return}
+    const ticket=++readSeq,key=capability,path=endpoint,current=()=>ticket===readSeq&&key===readCapability()&&path===readEndpoint()
     busy=true;refresh.disabled=true;clear();messageKey='loading';message.textContent=T(messageKey)
     try{
-      const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:capability}),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'})
+      const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:key}),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'})
+      if(!current())return
       if(!response.ok)return fail()
-      data=parse(await response.json());if(!data)return fail()
+      const result=await response.json();if(!current())return
+      data=parse(result);if(!data)return fail()
       render()
-    }catch{fail()}
-    finally{busy=false;refresh.disabled=false}
+    }catch{if(current())fail()}
+    finally{if(current()){busy=false;refresh.disabled=false}}
   }
   for(const button of document.querySelectorAll('[data-tracking-lang]'))button.onclick=()=>{language=button.dataset.trackingLang==='en'?'en':'ru';localize()}
   refresh.onclick=load
+  window.addEventListener('hashchange',load)
   localize();load()
 })()
