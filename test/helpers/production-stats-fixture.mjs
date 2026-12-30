@@ -57,7 +57,7 @@ export async function makeStatsFixture(){
  write(sew,'assign','12:00:00',other);write(sew,'start','12:01:00',other)
  write(kg,'assign','08:00:00',other);write(kg,'start','13:00:00',other);write(kg,'finish','13:10:00',other,3000)
  await expect(201,'/production-demands/'+second.d.uid+'/cancel',{request_id:randomUUID(),revision:1,reason:'Cancelled fixture'},manager.cookie)
- return {db,server,req,expect,owner,worker,other,manager,foreign,day,today,yesterday,variant,kgVariant,release,write,op,close,
+ return {db,server,req,expect,owner,worker,other,manager,foreign,day,today,yesterday,variant,kgVariant,release,write,op,close,restart:async()=>{await server.stop();await start()},
   secrets:[env.PSC_SECRET,password,owner,manager.cookie,worker.cookie]}
  }catch(e){await close();throw e}
 }

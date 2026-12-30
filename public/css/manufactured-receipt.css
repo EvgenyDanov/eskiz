@@ -1,0 +1,12 @@
+.made-stock{display:grid;gap:12px}
+.made-stock fieldset{display:grid;gap:10px;border:0;padding:0;margin:0;min-width:0}
+.made-stock fieldset label{display:grid;gap:5px}
+.made-stock-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.made-stock-stats>div,.made-stock-review{background:var(--surface-2,var(--card));border:1px solid var(--border);border-radius:10px;padding:10px;overflow-wrap:anywhere}
+.made-stock-stats dt{font-size:.85em;color:var(--muted)}
+.made-stock-stats dd{margin:4px 0 0;font-weight:650;font-size:1.05em}
+.made-stock-check{display:flex;align-items:flex-start;gap:8px}
+.made-stock-check input{flex:0 0 auto;margin-top:3px}
+.made-stock details article{padding:10px 0;border-bottom:1px solid var(--border)}
+.made-stock details article small{display:block;color:var(--muted);margin:4px 0}
+@media(max-width:480px){.made-stock-stats{grid-template-columns:1fr}.made-stock-stats>div{display:flex;align-items:center;justify-content:space-between;gap:8px}}
