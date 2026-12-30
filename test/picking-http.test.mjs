@@ -88,6 +88,13 @@ test('assigned picking reserves exact demand, prevents competing allocations, an
   const allFree=await ok('/storage/pick-preview?demand_uid='+d3.uid+'&warehouse_id='+w.id+'&include_all=1');assert.deepEqual(allFree.lines.map(l=>[l.quantity_minor,l.available_minor]),[[3,4],[0,3]])
   await denied(400,'/storage/pick-preview?demand_uid='+d3.uid+'&include_all=1')
   const aDetail=await ok('/storage/locations/'+a.uid);assert.deepEqual([aDetail.stock[0].quantity_minor,aDetail.stock[0].reserved_minor,aDetail.stock[0].available_minor],[10,6,4])
+  const reverse=await ok('/storage/lookup/'+v.id)
+  assert.deepEqual(reverse.bins.rows.filter(x=>x.warehouse_id===w.id).map(x=>[x.quantity_minor,x.reserved_minor,x.available_minor]),[[10,6,4],[5,2,3]])
+  assert.equal(reverse.warehouses.rows.find(r=>r.warehouse_id===w.id).reserved_minor,8)
+  const position=await ok('/inventory/position?warehouse_id='+w.id+'&variant_id='+v.id)
+  assert.equal(position.reserved_minor,8)
+  assert.equal(position.unassigned_minor,3)
+
   await denied(409,'/storage/commands',{request_id:key(),kind:'remove',variant_id:v.id,quantity_minor:5,from_uid:a.uid,from_revision:1})
   await denied(409,'/storage/commands',{request_id:key(),kind:'move',variant_id:v.id,quantity_minor:5,from_uid:a.uid,from_revision:1,to_uid:b.uid,to_revision:1})
   await denied(409,'/handling-commands',pack(baseUnit,1)) // Demand H+R=10, though 3 physically free.
