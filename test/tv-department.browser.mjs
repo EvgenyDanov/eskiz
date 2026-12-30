@@ -51,6 +51,7 @@ try{
  const item=(await post('/inventory/items',{article:'TV-ITEM',name:'Private item',kind:'product',unit:'piece',precision:0})).item
  const variant=(await post('/inventory/items/'+item.id+'/variants',{sku:'TV-SKU',parameters:{}})).variant
  await post('/production/route-rules',{expected_revision:0,request_id:randomUUID(),reason:'Test route',operations:[{id:'sew',title:'Route fixture operation',department_id:'sewing',quantity:'line',requires:[]}]})
+ await post('/production/departments',{code:'sew-center',name:'Швейный цех',legacy_department:'Sewing',route_department_id:'sewing'})
  const demand=(await post('/production-demands/stock',{request_id:randomUUID(),variant_id:variant.id,quantity_minor:5,source:'manufactured',purpose:'Test demand'})).demand
  const executionPath='/production-demands/'+demand.uid+'/execution',inputs={ruleset_revision:1,facts:{}}
  const reviewed=await post(executionPath+'/preview',inputs,200)
@@ -63,6 +64,8 @@ try{
  await page.locator('.tv-card').filter({hasText:'Private General Title'}).waitFor()
  const select=page.locator('[data-department]')
  await select.locator('option[value="legacy:Sewing"]').waitFor({state:'attached'})
+ assert.match(await select.locator('option[value="legacy:Sewing"]').textContent(),/Швейный цех.*Sewing/)
+ assert.match(await select.locator('option[value="route:sewing"]').textContent(),/Швейный цех.*sewing/)
  await page.locator('.tv-stat.money').waitFor()
  assert.equal(await page.locator('.tv-scope-title').textContent(),'Всё производство')
  await page.waitForFunction(()=>document.querySelectorAll('.tv-lane').length===6&&!document.querySelector('.tv')?.classList.contains('loading'))
@@ -115,6 +118,7 @@ try{
  await staff.p.goto(server.base+'/#/tv?department='+encodeURIComponent('route:sewing'))
  await staff.p.locator('.tv-card').filter({hasText:'Route fixture operation'}).waitFor()
  assert.match(await staff.p.locator('.tv-scope-note').textContent(),/назначенные вам/)
+ assert.match(await staff.p.locator('.tv-scope-title').textContent(),/Швейный цех/)
  await staff.p.goto(server.base+'/#/tv?department='+encodeURIComponent('legacy:missing'))
  await staff.p.locator('.tv-status').filter({hasText:'Цех недоступен. Выберите другой цех или всё производство.'}).waitFor()
  assert.equal(await staff.p.locator('.tv-card,.tv-stat.money').count(),0)

@@ -36,6 +36,30 @@ test('organization rules and genuine demand route previews through authorized HT
   const route='/production/route-rules'
   assert.equal((await expect(200,route)).current,null)
   await expect(401,route,undefined,null);await expect(403,route,undefined,staff)
+  const registry='/production/departments'
+  await expect(401,registry,undefined,null);await expect(403,registry,undefined,staff)
+  const legacy=(await expect(200,registry)).identities.find(d=>d.source==='legacy')
+  assert(legacy)
+  await expect(400,registry,{code:'unknown',name:'Unknown',legacy_department:'no such department'})
+  await expect(403,registry,{code:'blocked',name:'Blocked'},staff)
+  const dept=(await expect(201,registry,{code:'shop-center',name:'Configured shop',legacy_department:legacy.label,route_department_id:'workshop'})).department
+  assert.equal(dept.revision,1)
+  await expect(409,registry,{code:'duplicate',name:'Duplicate',route_department_id:'workshop'})
+  await expect(409,registry,{code:'duplicate',name:'Duplicate',legacy_department:legacy.label})
+  assert.equal((await expect(200,registry,undefined,otherCookie)).departments.length,0)
+  const put=async(code,body,cookie=owner)=>{const r=await fetch(server.base+'/api'+registry+'/'+code,{method:'PUT',headers:{'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify(body)});return {status:r.status,body:await r.json()}}
+  assert.equal((await put(dept.code,{revision:1,archived:true})).status,409)
+  assert.equal((await put(dept.code,{revision:1,name:'New display'},staff)).status,403)
+  assert.equal((await put(dept.code,{revision:1,name:'New display'},otherCookie)).status,404)
+  assert.equal((await put(dept.code,{revision:1,name:'New display'})).status,200)
+  assert.equal((await put(dept.code,{revision:1,name:'Stale'})).status,409)
+  assert.equal((await put(dept.code,{revision:2,route_department_id:'changed'})).status,400)
+  const unused=(await expect(201,registry,{code:'unused',name:'Unused',route_department_id:'future'})).department
+  assert.equal((await put(unused.code,{revision:1,archived:true})).status,200)
+  await expect(409,registry,{code:'reuse',name:'Reuse',route_department_id:'future'})
+  const scopes=(await expect(200,'/tv/departments',undefined,staff)).departments
+  assert.equal(scopes.find(d=>d.id===legacy.id).display_name,'New display')
+  assert(!scopes.some(d=>d.id==='route:workshop'))
   const item=(await expect(201,'/inventory/items',{article:'ROUTE-MATERIAL',name:'Composite board',kind:'product',unit:'kg',precision:3,supply_mode:'mixed'})).item
   const variant=(await expect(201,'/inventory/items/'+item.id+'/variants',{sku:'ROUTE-MATERIAL-A',parameters:{finish:'satin'}})).variant
   const job=db.prepare("SELECT id FROM jobs WHERE status='active' ORDER BY id LIMIT 1").get().id
@@ -64,6 +88,10 @@ test('organization rules and genuine demand route previews through authorized HT
   const old=await expect(200,route+'/1');assert.equal(old.sha256,a.body.rules.sha256)
   assert.equal((await expect(200,route,undefined,otherCookie)).current,null)
   await expect(404,route+'/1',undefined,otherCookie)
+  const paired=(await expect(200,'/tv/departments')).departments.filter(d=>d.registry_code===dept.code)
+  assert.deepEqual(paired.map(d=>d.id).sort(),[legacy.id,'route:workshop'].sort())
+  assert(paired.every(d=>d.display_name==='New display'))
+  assert.equal((await expect(200,'/tv?department='+encodeURIComponent('route:workshop'))).department.id,'route:workshop')
   const preview='/production-demands/'+demand.uid+'/route-preview'
   await expect(403,preview,{ruleset_revision:1,facts:{method:'coating'}},staff)
   await expect(400,preview,{ruleset_revision:1,facts:{method:'coating',supply_source:'purchased'}})

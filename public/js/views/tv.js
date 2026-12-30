@@ -21,7 +21,7 @@ const POLL_MS = 20000
 let state = null // One wallboard instance, including its scope and independent request sequence.
 const T=(k,f,p)=>px('prod-extra.tv.'+k,f,p), H=(k,f,p)=>pxh('prod-extra.tv.'+k,f,p)
 const sourceLabel=d=>d.source==='route'?T('route-source','Route operations'):T('legacy-source','Order tasks')
-const scopeName=d=>departmentLabel(d.label)
+const scopeName=d=>typeof d.display_name==='string'?d.display_name+' ('+d.label+')':departmentLabel(d.label)
 const scopeOption=d=>T('scope-option','{name} · {source}',{name:scopeName(d),source:sourceLabel(d)})
 const scopedStageLabels={ready:['ready','Ready to start'],waiting:['waiting','Waiting'],running:['running','In progress']}
 const scopeFromHash=()=>{const p=new URLSearchParams(location.hash.split('?')[1]||''), values=p.getAll('department');return values.length>1||values.length===1&&!values[0]?'!invalid-scope':values[0]||''}
