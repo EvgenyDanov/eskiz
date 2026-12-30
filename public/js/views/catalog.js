@@ -1,3 +1,4 @@
+import {stockLookupDialog} from './storage-locations.js'
 import {api,$,esc,shopLocale,setPage,routeToken,routeIsCurrent,modal,closeModal,toast} from '../core.js'
 import {t} from '../i18n.js'
 import {parseMinor,minorText} from '../shared/inventory-quantity.js'
@@ -70,8 +71,8 @@ function metadataRead(x,manage,withAttrs=false){
  const details=pair('article',x.catalog_article)+pair('external',x.external_code)+pair('description',x.description)+(withAttrs?pair('country',x.country)+(manage?pair('supplier',x.supplier)+pair('vat',x.vat):''):'')
  return '<div class="cat-details-grid"><dl>'+details+'</dl><div>'+(arr(x.barcodes).length?'<h4>'+H('barcodes')+'</h4><div class="cat-tags">'+barcodeText(x.barcodes)+'</div>':'')+(withAttrs&&Object.keys(x.attributes||{}).length?'<h4>'+H('attributes')+'</h4><div class="cat-tags">'+attrs(x.attributes)+'</div>':'')+'</div>'+(manage?'<div class="cat-price"><h4>'+H('prices')+'</h4><dl>'+pair('sale',price(x.prices,'sale_minor'))+pair('purchase',price(x.prices,'purchase_minor'))+pair('minimum',price(x.prices,'minimum_minor'))+'</dl><small>'+H('priceHint')+'</small></div>':'')+'</div>'+(!details&&!arr(x.barcodes).length&&!Object.keys(x.attributes||{}).length&&!manage?'<p class="cat-muted">'+H('noOptional')+'</p>':'')
 }
-function variantRow(v,manage){
- return '<article class="cat-variant"><div class="cat-variant-head"><div><h4 class="cat-code">'+E(v.sku)+'</h4><div class="cat-tags">'+attrs(v.parameters)+'</div></div><div class="cat-actions">'+badge(v)+(manage?btn('edit','edit-variant','data-id="'+id(v.id)+'"'):'')+'</div></div><details><summary>'+H('more')+'</summary>'+metadataRead(v,manage)+'</details></article>'
+function variantRow(v,manage,archived){
+ return '<article class="cat-variant"><div class="cat-variant-head"><div><h4 class="cat-code">'+E(v.sku)+'</h4><div class="cat-tags">'+attrs(v.parameters)+'</div></div><div class="cat-actions">'+badge(v)+(!v.archived&&!archived?'<button type="button" class="btn ghost" data-cat-action="stock-lookup" data-id="'+id(v.id)+'">'+esc(t('storage.lookupChoose','Show locations'))+'</button>':'')+(manage?btn('edit','edit-variant','data-id="'+id(v.id)+'"'):'')+'</div></div><details><summary>'+H('more')+'</summary>'+metadataRead(v,manage)+'</details></article>'
 }
 export async function catalogItemView(raw){
  styles();const tok=routeToken(),visit=++seq,current=()=>routeIsCurrent(tok)&&visit===seq,root=$('#view'),key=id(raw)
@@ -85,10 +86,10 @@ export async function catalogItemView(raw){
   setPage(x.name,'<a class="btn ghost" href="'+C+'">'+H('back')+'</a>')
   root.innerHTML='<section class="catalog catalog-card"><div class="cat-header"><div><p class="cat-eyebrow"><a href="'+C+'">'+H('title')+'</a>'+(x.group_path?' / '+E(x.group_path):'')+'</p><h2>'+E(x.name)+'</h2><div class="cat-actions"><span class="cat-code">'+E(x.article)+'</span>'+badge(x)+'</div></div><div class="cat-actions">'+(manage?btn('edit','edit-item','',true):'')+'</div></div>'+
   '<section class="card cat-list"><div class="cat-panel-head"><h3>'+H('details')+'</h3></div><dl class="cat-info">'+pair('kind',kindLabel(x))+pair('group',x.group_path||T('ungrouped'))+(x.product_type==='service'?'':pair('unit',unitLabel(x.unit))+pair('supply',sourceLabel(x.supply_mode))+pair('precision',x.precision))+pair('article',x.catalog_article)+'</dl><details class="cat-card-details"><summary>'+H('more')+'</summary>'+metadataRead(x,manage,true)+'</details></section>'+
-  (x.product_type==='service'?'<div class="cat-note">'+H('serviceHelp')+'</div>':'<section class="card cat-list"><div class="cat-panel-head"><div><h3>'+H('variants')+'</h3><span class="cat-muted">'+H('variantHelp')+'</span></div>'+(manage&&!x.archived?btn('addVariant','add-variant','',true):'')+'</div><div class="cat-variants">'+(variants.length?variants.map(v=>variantRow(v,manage)).join(''):'<div class="cat-empty"><h3>'+H('noVariants')+'</h3><p>'+H('noVariantsHelp')+'</p>'+(manage&&!x.archived?btn('addVariant','add-variant','',true):'')+'</div>')+'</div>'+(d.variant_pages?pager(d.variant_page??detailPage,d.variant_pages):'')+'</section>')+'</section>'
+  (x.product_type==='service'?'<div class="cat-note">'+H('serviceHelp')+'</div>':'<section class="card cat-list"><div class="cat-panel-head"><div><h3>'+H('variants')+'</h3><span class="cat-muted">'+H('variantHelp')+'</span></div>'+(manage&&!x.archived?btn('addVariant','add-variant','',true):'')+'</div><div class="cat-variants">'+(variants.length?variants.map(v=>variantRow(v,manage,x.archived)).join(''):'<div class="cat-empty"><h3>'+H('noVariants')+'</h3><p>'+H('noVariantsHelp')+'</p>'+(manage&&!x.archived?btn('addVariant','add-variant','',true):'')+'</div>')+'</div>'+(d.variant_pages?pager(d.variant_page??detailPage,d.variant_pages):'')+'</section>')+'</section>'
   const page=root.querySelector('.catalog-card'),refresh=()=>catalogItemView(key)
   page.addEventListener('click',async e=>{const b=e.target.closest('[data-cat-action]');if(!b||!current())return;const a=b.dataset.catAction
-   if(a==='page'){detailPage=n(b.dataset.page);refresh();return}if(!manage)return
+   if(a==='page'){detailPage=n(b.dataset.page);refresh();return}if(a==='stock-lookup'){stockLookupDialog(current,id(b.dataset.id));return}if(!manage)return
    if(a==='add-variant')variantDialog(null,x,current,refresh)
    if(a==='edit-variant')variantDialog(variants.find(v=>v.id===id(b.dataset.id)),x,current,refresh)
    if(a==='edit-item'){b.disabled=true;try{const g=await api.get(P+'/groups');if(current())itemDialog(x,arr(g.groups),current,refresh)}catch{if(current())toast(T('errorLoad'))}finally{b.disabled=false}}
