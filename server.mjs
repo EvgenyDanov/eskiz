@@ -6422,7 +6422,7 @@ registerProductionDemandRoutes(app,{requireRole,hasRole})
 registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,uploads:UPLOADS})
 registerProductionStatsRoutes(app,{requireRole,uploads:UPLOADS})
 registerCatalogImportPreviewRoutes(app,{requireRole})
-registerConstructorManifestPreviewRoutes(app,{requireRole,enabled:AUTH_ENABLED})
+registerConstructorManifestPreviewRoutes(app,{requireRole,enabled:AUTH_ENABLED,reTenant})
 registerStockRoutes(app, { wrap, requireRole }) // live stock per size on a quote line; the shop's own blank catalog
 
 /**
