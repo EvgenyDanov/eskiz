@@ -1,3 +1,4 @@
+import { importCounterpartiesXlsx, counterpartyCard } from './contact-counterparty.js'
 import { t as salesT, th as salesH } from '../i18n.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
 import { api, $, $$, esc, money, money0, fmtDate, relTime, pill, setPage, empty, modal, closeModal, confirmModal, formData, toast, go, initials, on , onOnce, onceClick, copyText, moreMenu } from '../core.js'
@@ -54,7 +55,7 @@ function mappingEditor(bg, prefix, kind) {
 
 
 export async function contactsView() {
-  setPage(tr("contacts.title", "Customers"), `<button class="btn ghost" id="import-c">${htr("contacts.import.csv", "Import CSV")}</button><button class="btn ghost" id="import-o">${htr("contacts.import.history", "Import order history")}</button><button class="btn" id="new-c">${htr("contacts.new.button", "+ New customer")}</button>`)
+  setPage(tr("contacts.title", "Customers"), `${window.__me?.can_manage === false ? '' : `<button class="btn ghost" id="import-cp-xlsx">${htr("contacts.counterparty.button","Import counterparties (XLSX)")}</button>`}<button class="btn ghost" id="import-c">${htr("contacts.import.csv", "Import CSV")}</button><button class="btn ghost" id="import-o">${htr("contacts.import.history", "Import order history")}</button><button class="btn" id="new-c">${htr("contacts.new.button", "+ New customer")}</button>`)
   const included = new Set(), excluded = new Set()
   const account = window.__me, route = location.hash.split('?')[0]
   let sequence = 0, listRoot
@@ -146,6 +147,7 @@ export async function contactsView() {
   $('#q').oninput = (e) => { ++sequence; disableExport(); clearTimeout(t); t = setTimeout(() => render(e.target.value), 180) }
   $('#new-c').onclick = () => contactForm(null, (saved) => { render($('#q').value); offerNext(saved) })
   $('#import-c').onclick = () => importContacts(() => render($('#q').value))
+  const cpButton = $('#import-cp-xlsx'); if (cpButton) cpButton.onclick = () => importCounterpartiesXlsx(() => render($('#q')?.value || ''))
   $('#import-o').onclick = () => importOrders(() => render($('#q').value))
   if (new URLSearchParams(location.hash.split('?')[1] || '').get('new')) { history.replaceState(null, '', location.hash.split('?')[0]); contactForm(null, (saved) => { render($('#q').value); offerNext(saved) }) }
   await render()
@@ -348,6 +350,7 @@ export function contactForm(c, after) {
 export async function contactDetailView(id) {
   const d = await api.get(`/api/contacts/${id}`)
   const c = d.contact
+  const imported = window.__me?.can_manage === false ? null : await api.get(`/api/contacts/${id}/counterparty`).then(x => x.counterparty).catch(() => null)
   // One primary (a new estimate for them), the everyday two beside it, the rest under More — and
   // Delete no longer sits a thumb-width from the button people press all day.
   const item = 'style="justify-content:flex-start;text-align:left"'
@@ -384,6 +387,7 @@ export async function contactDetailView(id) {
           <div class="muted" style="font-size:13px;white-space:pre-wrap">${esc(c.notes)}</div></div>` : ''}
       </div></div>
 
+      ${counterpartyCard(imported)}
       <div class="kpis" style="margin:0">
         <div class="kpi"><div class="lbl">${htr("contacts.list.lifetime", "Lifetime")}</div><div class="val">${money0(d.stats.lifetime)}</div></div>
         <div class="kpi ${d.stats.balance > 0 ? 'warn' : ''}"><div class="lbl">${htr("contacts.list.balance", "Balance")}</div><div class="val">${money0(d.stats.balance)}</div></div>
