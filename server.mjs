@@ -27,6 +27,7 @@ import { registerCostingRoutes } from './lib/costing-routes.mjs'
 import { pricePercentageFees } from './public/js/shared/fee-presets.js'
 import { readFeePresets, createFeePreset, updateFeePreset } from './lib/fee-presets.mjs'
 import { forgetMember } from './lib/member-cleanup.mjs'
+import { orderWorkspace } from './lib/order-workspace.mjs'
 import { registerProductionRoutes } from './lib/production-routes.mjs'
 import { tvSnapshot } from './lib/tv.mjs'
 import { shopInsights } from './lib/insights.mjs'
@@ -4517,6 +4518,15 @@ app.get('/api/board', wrap((req, res) => {
       late: jobs.filter((j) => j.due_date && j.due_date < today).length,
       unpaid: jobs.filter((j) => j.invoice_status && j.invoice_status !== 'paid').length },
   })
+}))
+
+// A single safe read for the unified order workspace; existing operations remain authoritative.
+app.get('/api/order-workspace/:kind/:id', wrap((req,res)=>{
+  try {
+    res.set('Cache-Control','private, no-store');
+    const id=/^[1-9]\d*$/.test(req.params.id)?Number(req.params.id):NaN;
+    res.json(orderWorkspace(req.params.kind,id,{manager:hasRole(req,'manager')}));
+  } catch(e) { if(e.status)return res.status(e.status).json({error:e.message}); throw e; }
 }))
 
 app.get('/api/jobs/:id', wrap((req, res) => {

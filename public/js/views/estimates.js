@@ -931,6 +931,7 @@ export async function estimateDetailView(id) {
   const next = e.status === 'draft' ? 'send' : e.status === 'sent' ? 'approve' : canConvert ? 'convert' : ''
   const cls = (id) => (next === id ? 'btn' : 'btn ghost')
   setPage(e.estimate_number, `
+    ${window.__me?.can_manage!==false?`<a class="btn ghost" href="#/work-order/estimate/${id}">${trh('order-workspace.entry','Order workspace')}</a>`:''}
     ${!e.invoice ? `<button class="btn ghost" id="edit">${trh("estimates.edit","Edit")}</button>` : ''}
     ${e.status === 'draft' || e.status === 'sent' ? `<button class="${cls('send')}" id="send">${e.status === 'sent' ? trh("estimates.resend","Resend") : trh("estimates.sendCustomer","Send to customer")}</button>` : ''}
     ${e.status === 'sent' ? `<button class="${cls('approve')}" id="approve">${trh("estimates.markApproved","Mark approved")}</button>` : ''}

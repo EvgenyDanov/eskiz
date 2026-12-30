@@ -149,6 +149,7 @@ function card(j, stages = [], statuses = []) {
       ${j.invoice_status === 'paid' ? ("<span class=\"pill green\">" + trh("board.paid","paid") + "</span>") : j.invoice_status === 'partial' ? ("<span class=\"pill blue\">" + trh("board.deposit-paid","deposit paid") + "</span>") : j.invoice_status ? ("<span class=\"pill gray\">" + trh("board.unpaidBadge","unpaid") + "</span>") : ''}
       ${j.assigned_to ? `<span class="jassign">${esc(j.assigned_to)}</span>` : ''}
     </div>
+    <a class="btn ghost sm" data-nodrag href="#/work-order/job/${j.id}" aria-label="${trh('order-workspace.entry','Order workspace')} · ${esc(j.job_number)}" style="margin-top:7px;display:inline-flex">${trh('order-workspace.entry','Order workspace')}</a>
     ${stages.length ? `<label class="jmove${statuses.length ? '' : ' touch-only'}" data-nodrag>${j.shop_status ? statusChip(j.shop_status) : `<span class="jmove-none">${statuses.length ? trh("board.set-status","Set status") : trh("board.move-status","Move")}</span>`}
       <select data-move="${j.id}" data-stage="${esc(j.stage)}" aria-label="${trh("board.status-of","Status of {job}",{job:j.job_number})}">${statusOptions(stages, statuses, j)}</select></label>` : ''}
   </div>`
@@ -445,7 +446,7 @@ export async function jobDetailView(id) {
       : `<div class="schednote ok"><div><strong>${trh("board.approvedDate","Art approved {date}",{date:fmtDate(sc.approvedOn)})}</strong></div>
         <div class="dim">${trph("board.approvedTurnaround",j.turnaround_days,{"one":"{count} working day from approval → due {date}.","other":"{count} working days from approval → due {date}."},{date:fmtDate(sc.due)})}</div></div>`
 
-  setPage(j.title, `<a class="btn ghost" href="#/production/jobs/${id}">${trh("board.productionTasks","Production tasks")}</a>${window.__me?.can_manage===false?'':`<a class="btn ghost" href="#/costing/jobs/${id}">${trh("board.jobMargin","Job margin")}</a>`}<button class="btn ghost" id="edit">${trh("board.edit","Edit")}</button><button class="btn" id="upload-btn">${trh("board.uploadArt","+ Upload art")}</button>`,
+  setPage(j.title, `<a class="btn ghost" href="#/work-order/job/${id}">${trh('order-workspace.entry','Order workspace')}</a><a class="btn ghost" href="#/production/jobs/${id}">${trh("board.productionTasks","Production tasks")}</a>${window.__me?.can_manage===false?'':`<a class="btn ghost" href="#/costing/jobs/${id}">${trh("board.jobMargin","Job margin")}</a>`}<button class="btn ghost" id="edit">${trh("board.edit","Edit")}</button><button class="btn" id="upload-btn">${trh("board.uploadArt","+ Upload art")}</button>`,
     `<a href="#/board">${trh("board.board","Board")}</a> /`)
 
   $('#view').innerHTML = `${next ? `<div class="next-step ${next.state}"><span>${trh("prod-extra.board.next","Next")}</span><strong>${esc(gateText(next.label))}</strong>

@@ -174,6 +174,7 @@ function openCard(c, rerender, stages) {
       <p class="dim">${salesH("sales-extra.orders.save-the-stage-separately-shipment-records-below-do-not-move-this-card","Save the stage separately. Shipment records below do not move this card.")}</p>
       <div id="ob-shipments"></div>`,
     footer: `<button class="btn ghost" data-close>${salesH("sales-extra.orders.close","Close")}</button>
+      ${window.__me?.can_manage!==false?`<a class="btn ghost" href="#/work-order/estimate/${c.id}">${salesH('order-workspace.entry','Order workspace')}</a>`:''}
       <a class="btn ghost" href="#/estimates/${c.id}">${salesH("sales-extra.orders.open-estimate","Open estimate")}</a>
       ${c.invoice_id ? `<a class="btn ghost" href="#/invoices/${c.invoice_id}">${salesH("sales-extra.orders.open-invoice","Open invoice")}</a>` : ''}
       <button class="btn" id="ob-save">${salesH("sales-extra.orders.save-stage","Save stage")}</button>`,

@@ -98,7 +98,7 @@ export async function productionJobView(id) {
     j = d.job
   setPage(
     j.job_number,
-    buttons() + `<a class="btn ghost" href="#/jobs/${id}">${trh("production.fullJob", "Full job")}</a>`,
+    buttons() + `<a class="btn ghost" href="#/work-order/job/${id}">${trh('order-workspace.entry','Order workspace')}</a><a class="btn ghost" href="#/jobs/${id}">${trh("production.fullJob", "Full job")}</a>`,
     `<a href="#/production">${trh("production.title", "Production")}</a> /`
   )
   const next = d.tasks.find((t) => t.status === 'pending')

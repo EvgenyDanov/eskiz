@@ -36,6 +36,7 @@ import { roiView } from './views/roi.js'
 import { profitPlannerView } from './views/profit-planner.js'
 import { onboardingView } from './views/onboarding.js'
 import { ordersView } from './views/orders.js'
+import { orderWorkspaceView } from './views/order-workspace.js'
 import { purchasingView } from './views/purchasing.js'
 import { gangSheetView } from './views/gangsheet.js'
 import { billingView } from './views/billing.js'
@@ -166,6 +167,7 @@ route(/^\/dashboard$/, dashboardView)
 route(/^\/autopilot$/, autopilotView)
 route(/^\/receptionist$/, agentView)
 route(/^\/orders$/, ordersView)
+route(/^\/work-order\/(job|estimate)\/(\d+)$/, orderWorkspaceView)
 route(/^\/purchasing(?:\?.*)?$/, purchasingView)
 route(/^\/products$/, productsView)
 route(/^\/pricing$/, pricingView)
@@ -270,7 +272,7 @@ function tabbarItems() {
 const icon = (name, cls) => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`
 
 function isActive(href, path) {
-  return href === '/' || href === '/admin' ? path === href : path.startsWith(href) || (href === '/board' && path.startsWith('/jobs'))
+  return href === '/' || href === '/admin' ? path === href : path.startsWith(href) || (href === '/board' && (path.startsWith('/jobs') || path.startsWith('/work-order/job/'))) || (path.startsWith('/work-order/estimate/') && href === (window.__EDITION === 'lite' ? '/orders' : '/estimates'))
 }
 
 /**
