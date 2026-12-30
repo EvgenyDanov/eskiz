@@ -56,9 +56,14 @@ ${settingH("display-labels.agent.guide-13","On a conflict, reload the workflow b
   $('#agent-key-form').onsubmit=async e=>{
     e.preventDefault();const b=$('#agent-key-create');b.disabled=true
     try{
-      const form=e.currentTarget,created=await api.post('/api/developers/agents',{name:form.elements.name.value,expires_days:Number(form.elements.expires_days.value),scopes:$$('[name=scope]:checked').map(el=>el.value)})
+      const form=e.currentTarget,scopes=$$('[name=scope]:checked').map(el=>el.value)
+      if(scopes.includes('constructor:intake')&&(scopes.length!==1||! /^[a-z0-9][a-z0-9_-]{0,63}$/.test(form.elements.name.value))){
+        $('#agent-key-status').textContent=settingT('settings-extra.agent-keys.constructor-intake-code','Use a lowercase source code of 1–64 letters, digits, hyphens or underscores; no other permissions.')
+        form.elements.name.focus();b.disabled=false;return
+      }
+      const created=await api.post('/api/developers/agents',{name:form.elements.name.value,expires_days:Number(form.elements.expires_days.value),scopes})
       const box=$('#agent-key-secret');box.hidden=false
-      box.innerHTML=`<h3>${settingH("settings-extra.agent-keys.kc7d8fd858908","Copy this key now")}</h3><p>Store it only in your agent’s secret storage. It will not be shown again. Expires ${esc(created.key.expires_at.slice(0,10))}.</p><pre>${esc(created.token)}</pre><button class="btn" id="agent-secret-copy">${settingH("settings-extra.agent-keys.ke47c8bae740d","Copy key")}</button> <button class="btn ghost" id="agent-secret-tools">${settingH("settings-extra.agent-keys.k849fbdb3f851","Download tools")}</button> <button class="btn ghost" id="agent-secret-done">${settingH("settings-extra.agent-keys.k2de000bb539a","Done — hide key")}</button>`
+      box.innerHTML=`<h3>${settingH("settings-extra.agent-keys.kc7d8fd858908","Copy this key now")}</h3><p>${settingH('settings-extra.agent-keys.secret-storage','Store this key only in the connector’s protected secret storage. It will not be shown again. Expires: {date}.',{date:created.key.expires_at.slice(0,10)})}</p><pre>${esc(created.token)}</pre><button class="btn" id="agent-secret-copy">${settingH("settings-extra.agent-keys.ke47c8bae740d","Copy key")}</button> <button class="btn ghost" id="agent-secret-tools">${settingH("settings-extra.agent-keys.k849fbdb3f851","Download tools")}</button> <button class="btn ghost" id="agent-secret-done">${settingH("settings-extra.agent-keys.k2de000bb539a","Done — hide key")}</button>`
       $('#agent-secret-copy').onclick=()=>copyText(created.token,settingT("display-labels.agent.key-copied","Agent key copied"))
       $('#agent-secret-tools').onclick=async()=>{try{await downloadAgentTools(created.key.scopes)}catch(e){toast(e.message,true)}}
       $('#agent-secret-done').onclick=()=>agentKeysView()
