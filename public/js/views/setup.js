@@ -6,7 +6,7 @@ import { mountReadiness } from './setup-readiness.js'
 
 // A map of the existing working setup paths, not another copy of their forms.
 export async function setupView() {
-  setPage(settingT("settings-extra.setup.kb856822f5fc1","Setup & connections"), ("<a class=\"btn ghost\" href=\"#/\">"+settingH("settings-extra.setup.kcc866d481c4a","Go to Today")+"</a>"))
+  setPage(settingT("settings-extra.readiness.pageTitle","Setup"), ("<a class=\"btn ghost\" href=\"#/\">"+settingH("settings-extra.setup.kcc866d481c4a","Go to Today")+"</a>"))
   const view=$('#view'),token=routeToken()
   const denied=()=>{view.innerHTML=("<p class=\"dim\">"+settingH("settings-extra.setup.ke8afc01d8dd9","An owner or manager connects services. Your daily work is available from Today.")+"</p>")}
   if(window.__me?.can_manage!==true){denied();return}

@@ -79,7 +79,7 @@ try{
  await p.locator('.sr-optional>summary').click();await p.locator('#cx .cx-list').waitFor();await p.locator('.setup-all>summary').click()
  await p.locator('.setup-all .setup-section details>summary').first().click();await p.locator('#setup-customers').waitFor();assert.equal(effects(),old)
  await m.end()
- const en=await context(owner,true,'en');await en.p.goto(url);await en.p.locator('#sr-refresh:not([disabled])').waitFor()
+ const en=await context(owner,true,'en');await en.p.goto(url);try{await en.p.locator('#sr-refresh:not([disabled])').waitFor({timeout:15000})}catch(e){throw Error('Owner setup state: '+en.p.url()+' '+(await en.p.locator('body').innerText()).slice(0,600),{cause:e})}
  assert.match(await en.p.locator('.sr-page').innerText(),/Prepare for production/)
  assert(await en.p.locator('.sr-page').evaluate(n=>n.scrollWidth<=n.clientWidth+1))
  assert.equal(await en.p.locator('[data-readiness-step]').count(),6)
