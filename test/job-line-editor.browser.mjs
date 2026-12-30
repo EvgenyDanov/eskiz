@@ -98,7 +98,7 @@ try{
  const endpoint='production-demands/'+demand.uid+'/execution',inputs={ruleset_revision:1,facts:{},spec_revision_id:old.id,position_index:0}
  const preview=await call(endpoint+'/preview',inputs,200);assert.equal(preview.binding.position_index,0)
  await page.getByRole('tab',{name:'Изделия и макеты',exact:true}).click();await page.locator('#ow-edit-lines').click()
- await line(0).locator('[data-jle-field=color]').fill('Бордовый')
+ await line(0).locator('details summary').click();await line(0).locator('[data-jle-field=color]').fill('Бордовый')
  // A no-op save on the second row must retain its exact technical values, not recopy by title.
  await page.setViewportSize({width:390,height:844});assert(await page.locator('.jle').evaluate(e=>e.scrollWidth<=e.clientWidth+2))
  await shot(page,'line-editor-mobile');await page.locator('#jle-save').click();await page.locator('.modal-bg').waitFor({state:'detached'})
@@ -142,6 +142,7 @@ try{
  await call(legacyEndpoint,{line_sizes_base:newLegacyEditor.base,line_sizes:[{source_index:0,description:'Other',garment:'Other',sizes:{L:3}}]},409,'PUT')
  // A mismatched ID/SKU cannot be assigned even with a current token.
  const cur=await call('jobs/'+job.id+'/line-editor')
+ await call('jobs/'+job.id,{line_sizes_base:cur.base,line_sizes:[{source_index:0,description:stored[0].description,garment:stored[0].garment,sizes:{M:5,m:1}}]},400,'PUT')
  await call('jobs/'+job.id,{line_sizes_base:cur.base,line_sizes:[{source_index:0,description:stored[0].description,garment:stored[0].garment,sizes:{M:5},catalog_variant_id:l.id,sku:m.sku}]},400,'PUT')
  console.log('Order line editor browser: real manager creates two exact catalog variants, edits metadata and preserves old approval, actual reapproval and stale proof, no money/stock changes, staff forbidden, converted quote and supplier metadata round-trip, stale edit and mismatched catalog rejected.')
 }catch(e){console.error(redact(e.stack||e,secrets));process.exitCode=1}
