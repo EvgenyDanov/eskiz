@@ -1,3 +1,4 @@
+import {routeStarterState,renderRouteStarter,routeStarterInput,routeStarterAction} from './route-rule-starter.js'
 import {calendarState,renderDepartmentCalendar,calendarInput,calendarAction} from './department-calendar.js'
 import { api, $, esc, setPage, routeToken, routeIsCurrent, fmtDate, shopLocale, confirmModal } from '../core.js'
 import { t } from '../i18n.js'
@@ -162,6 +163,7 @@ export function renderProductionRules(data,state){
  return `<section class="rr-page"><div class="rr-intro">${describe('intro')}<p class="rr-notice">${H('warning')}</p></div>
  ${state.message?`<p class="rr-message ${state.error?'rr-error':''}" role="${state.error?'alert':'status'}">${E(state.message)}</p>`:''}
  <section class="rr-card"><div class="rr-top">${title('edit')}<strong>${cur?H('revision',{n:cur.revision}):H('noRules')}</strong></div><div class="rr-row"><button type="button" class="btn ${state.mode==='guided'?'primary':'ghost'}" data-rr-action="to-guided">${H('guided')}</button><button type="button" class="btn ${state.mode==='advanced'?'primary':'ghost'}" data-rr-action="to-advanced">${H('advanced')}</button>${action('reload','','refresh')}</div>
+ ${renderRouteStarter(state.registry,state.starter)}
  ${registryPanel(state)}
  ${renderDepartmentCalendar(state.registry,state.calendar)}
  ${state.mode==='advanced'?describe('advancedHelp')+`<label class="rr-field"><span>${H('advanced')}</span><textarea rows="15" class="input rr-json" id="rr-json">${E(state.json)}</textarea></label>${action('to-guided','','applyJson')}`:guided(state.draft,state.characteristic)}
@@ -190,12 +192,13 @@ export async function productionRulesView(){
  if(window.__me?.can_manage!==true){view.innerHTML=`<section class="rr-card"><p role="alert">${H('noAccess')}</p></section>`;return}
  view.innerHTML=`<p class="rr-muted" role="status">${H('loading')}</p>`
  const demand=new URLSearchParams(location.hash.split('?')[1]||'').get('demand')||''
- const state={draft:{operations:[],choice_groups:[]},mode:'guided',json:'',reason:'',facts:[],factKeys:[],demand,characteristic:'',selectedRules:null,inspected:null,preview:null,message:'',error:false,busy:false,previewBusy:false,registry:null,registryOpen:false,departmentForm:{},registryMessage:'',calendar:calendarState()}
+ const state={draft:{operations:[],choice_groups:[]},mode:'guided',json:'',reason:'',facts:[],factKeys:[],demand,characteristic:'',selectedRules:null,inspected:null,preview:null,message:'',error:false,busy:false,previewBusy:false,registry:null,registryOpen:false,departmentForm:{},registryMessage:'',calendar:calendarState(),starter:routeStarterState()}
  let data=null,lastRequest=null
  const resetFacts=()=>{state.factKeys=requiredPreviewFacts((state.selectedRules??data.current)?.ruleset).filter(k=>!own(reserved,k));state.facts=state.factKeys.map(()=>({kind:'',value:''}));state.preview=null}
  const message=(k,error=false,vars)=>{state.message=T(k,vars);state.error=error}
  const display=()=>{if(current()){
   const focused=document.activeElement?.dataset?.rrPath
+  const starterDetails=view.querySelector('.rr-starter');if(starterDetails)state.starter.open=starterDetails.open
   const calendarDetails=view.querySelector('.rr-calendar');if(calendarDetails)state.calendar.open=calendarDetails.open
   view.innerHTML=renderProductionRules(data,state)
   if(state.busy)view.querySelectorAll('button,input,select,textarea').forEach(el=>{el.disabled=true})
@@ -206,7 +209,7 @@ export async function productionRulesView(){
  async function reload(){
   if(!current())return
   state.busy=true;state.preview=null
-  try {const response=await api.get('/api/production/route-rules');if(!current())return;data=response;try{state.registry=await api.get('/api/production/departments')}catch{state.registry=null}if(!current())return;setDraft(pickRules(data.current?.ruleset));state.selectedRules=data.current;state.inspected=null;state.message='';resetFacts();state.busy=false;display();return true}
+  try {const response=await api.get('/api/production/route-rules');if(!current())return;data=response;try{state.registry=await api.get('/api/production/departments')}catch{state.registry=null}if(!current())return;setDraft(pickRules(data.current?.ruleset));state.starter.result=null;state.selectedRules=data.current;state.inspected=null;state.message='';resetFacts();state.busy=false;display();return true}
   catch(e){if(!current())return false;state.busy=false;view.innerHTML=`<section class="rr-card" role="alert"><p>${H(e.status===403?'noAccess':'loadError')}</p><button class="btn ghost" type="button" data-rr-action="reload">${H('retry')}</button></section>`}
  }
  async function save(){
@@ -249,7 +252,7 @@ export async function productionRulesView(){
     await api.post('/api/production/departments',{code:f.code??'',name:f.name??'',legacy_department:f.legacy_department||null,route_department_id:f.route_department_id||null})
     state.departmentForm={}
    }else await api.put('/api/production/departments/'+encodeURIComponent(code),{revision:d.revision,...(actionName==='dept-archive'?{archived:true}:{name:updatedName})})
-   state.registry=await api.get('/api/production/departments');if(state.calendar.data){const updated=state.registry.departments.find(d=>d.code===state.calendar.data.department.code);if(updated){state.calendar.data.department=updated;if(updated.archived)state.calendar.preview=null}}state.registryMessage=T('departmentSaved')
+   state.registry=await api.get('/api/production/departments');state.starter.result=null;if(state.calendar.data){const updated=state.registry.departments.find(d=>d.code===state.calendar.data.department.code);if(updated){state.calendar.data.department=updated;if(updated.archived)state.calendar.preview=null}}state.registryMessage=T('departmentSaved')
   }catch{state.registryMessage=T('departmentError')}
   finally{if(current()){state.busy=false;display()}}
  }
@@ -257,6 +260,7 @@ export async function productionRulesView(){
  view.oninput=e=>{
   if(!current())return
   const el=e.target,path=el.dataset.rrPath
+  if(routeStarterInput(state.starter,el,display))return
   if(calendarInput(state.calendar,el,display))return
   if(el.dataset.deptField)state.departmentForm[el.dataset.deptField]=el.value
   else if(el.id==='rr-json')state.json=el.value
@@ -287,6 +291,7 @@ export async function productionRulesView(){
  view.onchange=e=>{
   if(!current()||state.busy)return
   const el=e.target,path=el.dataset.rrPath
+  if(routeStarterInput(state.starter,el,display))return
   if(calendarInput(state.calendar,el,display))return
   if(el.dataset.deptField){state.departmentForm[el.dataset.deptField]=el.value;return}
   if(el.id==='rr-version'){inspect(Number(el.value),true);return}
@@ -300,6 +305,7 @@ export async function productionRulesView(){
  view.onclick=e=>{
   if(!current())return
   if(state.busy)return
+  const starterButton=e.target.closest?.('[data-rs-action]');if(starterButton&&routeStarterAction(state.starter,starterButton,{display,current,apply:(raw,msg)=>{setDraft(raw);state.message=msg;state.error=false},onBusy:busy=>{state.busy=busy}}))return
   const calendarButton=e.target.closest?.('[data-cp-action]');if(calendarButton&&calendarAction(state.calendar,calendarButton,{display,current}))return
   const el=e.target.closest?.('[data-rr-action]');if(!el)return
   const a=el.dataset.rrAction,p=el.dataset.rrTarget??''

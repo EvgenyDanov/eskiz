@@ -42,3 +42,4 @@
 .rr-calendar .rr-condition {grid-template-columns:minmax(0,1fr)}
 .rr-calendar .btn {max-width:100%;white-space:normal;overflow-wrap:anywhere;min-width:0}
 .rr-calendar .rr-history-row > strong {max-width:100%;overflow-wrap:anywhere}
+.rr-starter summary{cursor:pointer;font-weight:650}.rr-starter .rr-starter-result{margin-top:16px;min-width:0;overflow-wrap:anywhere}.rr-starter .rr-node h4{margin:0 0 8px}.rr-starter .rr-node ol{padding-left:22px;margin:0}.rr-starter .rr-node li{padding:5px 0}.rr-starter .rr-node small{display:block;color:var(--txt-2,#687481);line-height:1.45}.rr-starter .btn{max-width:100%;white-space:normal}.rr-starter .rr-node{min-width:0}
