@@ -45,7 +45,7 @@ export async function dashboardView() {
         <span class="pill red">${d.at_risk.length}</span></div>
       <table class="tbl"><thead><tr><th>${th("dashboard.job", "Job")}</th><th>${th("dashboard.customer", "Customer")}</th><th>${th("dashboard.promised", "Promised")}</th><th>${th("dashboard.actual", "Really lands")}</th><th class="num">${th("dashboard.proof", "Proof sitting")}</th></tr></thead>
       <tbody>${d.at_risk.map((j) => `<tr class="click" data-job="${j.id}">
-        <td><div style="font-weight:600">${esc(j.title)}</div><div class="mono">${esc(j.job_number)}${j.rush ? ' · <span style="color:var(--red)">${th("dashboard.rush", "RUSH")}</span>' : ''}</div></td>
+        <td><div style="font-weight:600">${esc(j.title)}</div><div class="mono">${esc(j.job_number)}${j.rush ? ` · <span style="color:var(--red)">${th("dashboard.rush", "RUSH")}</span>` : ''}</div></td>
         <td class="muted">${esc(j.contact_name || '—')}</td>
         <td><span style="text-decoration:line-through;color:var(--txt-3)">${fmtDate(j.due_date)}</span></td>
         <td><strong style="color:var(--amber)">${fmtDate(j.projected_due)}</strong> <span class="dim" style="font-size:11px">${th("dashboard.slip","+{count}d",{count:j.slip})}</span></td>

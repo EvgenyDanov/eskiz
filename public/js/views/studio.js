@@ -31,9 +31,9 @@ export async function studioView() {
   setPage(i18nText('nav.studio','Studio'))
   const jobId = new URLSearchParams(location.hash.split('?')[1] || '').get('job')
   $('#view').innerHTML = `<div class="st"><div>
-      <div class="st-tabs" role="tablist" aria-label="Studio">${[['art', 'Artwork'], ['mockup', 'On the garment'], ['roll', 'Print sheet']].map(([k, n]) => `<button type="button" role="tab" id="st-t-${k}" data-tab="${k}" aria-controls="st-stage" aria-selected="${k === 'art'}">${n}</button>`).join('')}</div>
+      <div class="st-tabs" role="tablist" aria-label="${i18nHtml('nav.studio','Studio')}">${[['art', i18nText("release210.studio.tab-art","Artwork")], ['mockup', i18nText("release210.studio.tab-mockup","On the garment")], ['roll', i18nText("release210.studio.tab-roll","Print sheet")]].map(([k, n]) => `<button type="button" role="tab" id="st-t-${k}" data-tab="${k}" aria-controls="st-stage" aria-selected="${k === 'art'}">${esc(n)}</button>`).join('')}</div>
       <div class="st-stage" id="st-stage" role="tabpanel" aria-labelledby="st-t-art"></div></div>
-    <aside class="st-side" id="st-side" aria-label="Tools"></aside></div>`
+    <aside class="st-side" id="st-side" aria-label="${i18nHtml("release210.studio.tools","Tools")}"></aside></div>`
   $('.st').addEventListener('keydown', (e) => { tabbing = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0 }, true)
   $('.st').addEventListener('pointerdown', () => { tabbing = 0 }, true)
   $('.st').addEventListener('focusin', (e) => { last = e.target })
@@ -42,7 +42,7 @@ export async function studioView() {
     b.onclick = () => { if (S.busy) return; S.tab = b.dataset.tab; draw() }
     b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); n.click() }
   }
-  guardLeave((to) => { if (S === mine && mine.busy) { toast('Still saving. One moment.'); return false } if (!mine.dirty || S !== mine) return true; confirmModal('Leave the Studio?', 'This art is only on your screen until you save or download it.', () => { mine.dirty = false; go(to) }, 'Leave'); return false })
+  guardLeave((to) => { if (S === mine && mine.busy) { toast(i18nText("release210.studio.busy","Still saving. One moment.")); return false } if (!mine.dirty || S !== mine) return true; confirmModal(i18nText("release210.studio.leave-title","Leave the Studio?"), i18nText("release210.studio.leave-body","This art is only on your screen until you save or download it."), () => { mine.dirty = false; go(to) }, i18nText("release210.studio.leave","Leave")); return false })
   draw()
   const [set, board] = await Promise.all([api.get('/api/settings').catch(() => null), api.get('/api/board').catch(() => null)])
   if (S !== mine) return
@@ -57,13 +57,13 @@ export async function studioView() {
 async function open(file) {
   if (!file || S.busy) return
   const mine = S
-  if (/\.(ai|eps|psd|pdf)$/i.test(file.name)) return toast('Export that as a PNG or SVG first. The Studio opens PNG, JPG, WebP and SVG.', true)
+  if (/\.(ai|eps|psd|pdf)$/i.test(file.name)) return toast(i18nText("release210.studio.format","Export that as a PNG or SVG first. The Studio opens PNG, JPG, WebP and SVG."), true)
   try {
     const isSvg = /svg/.test(file.type) || /\.svg$/i.test(file.name)
     // A linked picture never loads inside an <img>, and would print as the browser's broken icon.
-    if (isSvg && /<(?:image|use|feImage)\b[^>]*?(?:xlink:)?href\s*=\s*["'](?!\s*(?:#|data:))/i.test(await file.text())) throw new Error('That SVG links to a picture that is not inside the file. Embed the image, or export it as a PNG.')
+    if (isSvg && /<(?:image|use|feImage)\b[^>]*?(?:xlink:)?href\s*=\s*["'](?!\s*(?:#|data:))/i.test(await file.text())) throw new Error(i18nText("release210.studio.svg-link","That SVG links to a picture that is not inside the file. Embed the image, or export it as a PNG."))
     const url = URL.createObjectURL(file), img = new Image()
-    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('That file would not open. Export it again as a PNG.')); img.src = url })
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error(i18nText("release210.studio.load-failed","That file would not open. Export it again as a PNG."))); img.src = url })
     let w = img.naturalWidth || 1200, h = img.naturalHeight || 1200
     // Vector art has no pixels of its own, so draw it big enough for a full front at 300 DPI.
     if (isSvg) { const k = 3600 / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k) }
@@ -73,8 +73,8 @@ async function open(file) {
     const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url)
     const d = x.getImageData(0, 0, w, h), art = { width: w, height: h, data: d.data }
     if (S !== mine) return
-    if (!artBounds(art)) throw new Error('That file is completely empty.')
-    if (S.busy) throw new Error('Wait for the save to finish, then open that file.')
+    if (!artBounds(art)) throw new Error(i18nText("release210.studio.empty-file","That file is completely empty."))
+    if (S.busy) throw new Error(i18nText("release210.studio.wait-save","Wait for the save to finish, then open that file."))
     Object.assign(S, { file, original: art, art, steps: [], interior: 0, cleared: false, sent: null, dirty: true, dx: 0, dy: 0, tab: 'art' })
     S.widthIn = S.originalWidth = Math.min(spotWidth(), 12)
     inspect(); draw()
@@ -90,8 +90,8 @@ function inspect() {
 function apply(name, img, extra = {}) { S.steps.push({ name, art: S.art, interior: S.interior, widthIn: S.widthIn, cleared: S.cleared }); S.art = img; Object.assign(S, extra); S.dirty = true; inspect(); draw() }
 function removeBg(holes) {
   const r = removeBackground(S.art, { holes }), b = artBounds(cleanEdges(r.image).image)
-  if (!b) return toast('That would remove the whole design, so nothing was changed.', true)
-  apply(holes ? 'Background and insides removed' : 'Background removed', r.image, { cleared: true, interior: r.interior > S.art.width * S.art.height * 0.0005 ? r.interior : 0 })
+  if (!b) return toast(i18nText("release210.studio.whole-design","That would remove the whole design, so nothing was changed."), true)
+  apply(holes ? i18nText("release210.studio.bg-inside","Background and insides removed") : 'Background removed', r.image, { cleared: true, interior: r.interior > S.art.width * S.art.height * 0.0005 ? r.interior : 0 })
 }
 function fixAll() {
   let img = S.art, interior = S.interior, cleared = S.cleared || S.bg.transparent; const did = []
@@ -124,11 +124,11 @@ function paintScreen() {
   for (const b of $$('.st-tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === S.tab))
   const stage = $('#st-stage'); stage.className = 'st-stage'; stage.setAttribute('aria-labelledby', `st-t-${S.tab}`); stage.style.background = ''
   if (S.tab === 'roll') { drawRoll(); return sideRoll() }
-  if (!S.art) { dropZone(stage); $('#st-side').innerHTML = `<section class="st-sec"><h3>${i18nHtml("release210.studio.label3","What happens here")}</h3><ol style="margin:0;padding-left:18px;display:grid;gap:var(--sp-4);line-height:1.5"><li>We check the file and tell you, in plain words, if it will print.</li><li>One button removes the background, cleans the edges and trims it.</li><li>See it on the garment at its real size.</li><li>Put it on a print sheet, or save it to the job.</li></ol><p class="st-note">Your art stays on this computer until you save it to a job. Your original file is never changed.</p></section>`; return }
+  if (!S.art) { dropZone(stage); $('#st-side').innerHTML = `<section class="st-sec"><h3>${i18nHtml("release210.studio.label3","What happens here")}</h3><ol style="margin:0;padding-left:18px;display:grid;gap:var(--sp-4);line-height:1.5"><li>${i18nHtml("release210.studio.steps-check","We check the file and tell you, in plain words, if it will print.")}</li><li>${i18nHtml("release210.studio.steps-clean","One button removes the background, cleans the edges and trims it.")}</li><li>${i18nHtml("release210.studio.steps-garment","See it on the garment at its real size.")}</li><li>${i18nHtml("release210.studio.steps-sheet","Put it on a print sheet, or save it to the job.")}</li></ol><p class="st-note">${i18nHtml("release210.studio.local-art","Your art stays on this computer until you save it to a job. Your original file is never changed.")}</p></section>`; return }
   if (S.tab === 'art') { drawArt(stage); sideArt() } else { drawMock(stage); sideMock() }
 }
 function dropZone(stage) {
-  stage.innerHTML = `<label class="st-drop"><input type="file" class="sr-only" id="st-in" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"><strong>Drop their artwork here</strong><p>PNG, JPG, WebP or SVG. A phone photo of a logo or a JPG off a website is fine, we will tell you if it is good enough.</p><span class="btn">Choose a file</span></label>`
+  stage.innerHTML = `<label class="st-drop"><input type="file" class="sr-only" id="st-in" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"><strong>${i18nHtml("release210.studio.drop-art","Drop their artwork here")}</strong><p>${i18nHtml("release210.studio.formats","PNG, JPG, WebP or SVG. A phone photo of a logo or a JPG off a website is fine, we will tell you if it is good enough.")}</p><span class="btn">${i18nHtml("release210.studio.choose-file","Choose a file")}</span></label>`
   $('#st-in').onchange = (e) => open(e.target.files[0]); wireDrop(stage, (f) => open(f[0]))
 }
 function wireDrop(stage, fn) {
@@ -140,7 +140,7 @@ function fit(w, h, W, H) { const k = Math.min(W / w, H / h); return [w * k, h * 
 function drawArt(stage) {
   stage.classList.add('st-check'); if (S.bg.transparent) stage.style.background = S.color; else stage.style.background = ''
   const W = Math.max(280, stage.clientWidth - 48), [w, h] = fit(S.art.width, S.art.height, W, 500), c = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1)
-  c.width = w * dpr; c.height = h * dpr; c.style.width = `${w}px`; c.style.height = `${h}px`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'The artwork as it will print')
+  c.width = w * dpr; c.height = h * dpr; c.style.width = `${w}px`; c.style.height = `${h}px`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', i18nText("release210.studio.art-aria","The artwork as it will print"))
   const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(source(), 0, 0, c.width, c.height)
   stage.replaceChildren(c); wireDrop(stage, (f) => open(f[0]))
 }
@@ -183,7 +183,7 @@ function drawMock(stage) {
   if (!side()) { stage.innerHTML = `<div class="st-drop" style="cursor:default"><strong>${S.loading ? 'Loading the photo…' : S.item && !S.picking ? 'No photo for this side' : 'Pick a real garment'}</strong><p>${S.loading ? esc(garmentName()) : S.item && !S.picking ? 'Choose another color, or print on the other side.' : 'Search S&amp;S Activewear and SanMar by style number. You get their photos, their colors, and your print at its real size.'}</p></div>`; return }
   const W = Math.max(300, stage.clientWidth), H = Math.min(680, Math.max(380, W * 0.92)), dpr = Math.min(2, devicePixelRatio || 1)
   const m = mockCanvas(W * dpr, H * dpr), { c, k } = m; c.style.width = `${W}px`; c.style.height = `${H}px`; c.style.cursor = S.measuring ? 'crosshair' : 'grab'; c.style.touchAction = 'none'; c.tabIndex = 0
-  c.setAttribute('role', 'img'); c.setAttribute('aria-label', S.measuring ? 'Drag a line straight across the body of the garment.' : `Artwork on ${garmentName() || 'the garment'} at real size. Drag it, or use the arrow keys, to move it.`)
+  c.setAttribute('role', 'img'); c.setAttribute('aria-label', S.measuring ? i18nText("release210.studio.measure","Drag a line straight across the body of the garment.") : `Artwork on ${garmentName() || 'the garment'} at real size. Drag it, or use the arrow keys, to move it.`)
   const again = () => c.getContext('2d').drawImage(mockCanvas(c.width, c.height).c, 0, 0)
   c.onpointerdown = (e) => {
     c.setPointerCapture(e.pointerId); const x0 = e.clientX, y0 = e.clientY, dx = S.dx, dy = S.dy, ox = e.offsetX * dpr, oy = e.offsetY * dpr; let raf = 0, len = 0
@@ -225,8 +225,8 @@ function sideArt() {
   $('#st-side').innerHTML = `${verdict()}
     <section class="st-sec"><h3>${i18nHtml("release210.studio.label9","Fix it")}</h3><button class="btn primary big" id="st-fix" style="width:100%">${i18nHtml("release210.studio.label10","Fix it for me")}</button>
       <div class="st-row" style="margin-top:var(--sp-5)"><button class="btn ghost sm" id="st-bg"${S.bg.transparent ? ' disabled' : ''}>${i18nHtml("release210.studio.label11","Remove background")}</button><button class="btn ghost sm" id="st-in2"${S.bg.transparent && !S.interior ? ' disabled' : ''}>${i18nHtml("release210.studio.label12","Remove inside areas too")}</button><button class="btn ghost sm" id="st-edge">${i18nHtml("release210.studio.label13","Clean edges")}</button></div>
-      ${S.steps.length ? `<p class="st-note">${esc(S.steps.at(-1).name)}.</p><div class="st-row"><button class="btn ghost sm" id="st-undo">Undo</button><button class="btn ghost sm" id="st-orig">Back to the original</button></div>` : '<p class="st-note">Nothing changes unless you press a button, and every fix can be undone.</p>'}</section>
-    <section class="st-sec"><h3>Size and garment color</h3>${sizeBox()}<div style="height:var(--sp-5)"></div>${swatches()}
+      ${S.steps.length ? `<p class="st-note">${esc(S.steps.at(-1).name)}.</p><div class="st-row"><button class="btn ghost sm" id="st-undo">${i18nHtml("release210.studio.undo","Undo")}</button><button class="btn ghost sm" id="st-orig">${i18nHtml("release210.studio.reset","Back to the original")}</button></div>` : `<p class="st-note">${i18nHtml("release210.studio.no-change","Nothing changes unless you press a button, and every fix can be undone.")}</p>`}</section>
+    <section class="st-sec"><h3>${i18nHtml("release210.studio.size-color","Size and garment color")}</h3>${sizeBox()}<div style="height:var(--sp-5)"></div>${swatches()}
       ${S.colors.length ? `<div style="height:var(--sp-6)"></div><div class="st-inks" aria-label="Main colors in the art">${S.colors.map((c) => `<span style="background:${c.hex}" title="${c.hex}, ${Math.round(c.share * 100)}%"></span>`).join('')}</div><p class="st-note">${S.colors.length >= 8 ? 'Many colors. DTF will suit this better than screen printing.' : `About ${S.colors.length} color${S.colors.length === 1 ? '' : 's'}.`}</p>` : ''}</section>${saveBox()}
     <button class="btn ghost" id="st-new">${i18nHtml("release210.studio.label17","Open a different file")}</button>`
   $('#st-fix').onclick = fixAll; $('#st-bg').onclick = () => removeBg(false)
@@ -234,13 +234,13 @@ function sideArt() {
     // Go back to the picture that still had its background, take the insides out too, and trim it
     // from that picture's own size so the print stays the size it was.
     const o = S.cleared ? [...S.steps].reverse().find((x) => !x.cleared) : S.bg.transparent ? null : { art: S.art }
-    if (!o) return toast('There is no background left to remove.')
+    if (!o) return toast(i18nText("release210.studio.bg-gone","There is no background left to remove."))
     const r = cleanEdges(removeBackground(o.art, { holes: true }).image).image, box = artBounds(r)
-    if (!box) return toast('That would remove the whole design, so nothing was changed.', true)
+    if (!box) return toast(i18nText("release210.studio.whole-design","That would remove the whole design, so nothing was changed."), true)
     // Cropping never resamples, so each pixel keeps the inches it already stands for.
-    apply('Background and insides removed', crop(r, box), { interior: 0, cleared: true, widthIn: r2(box.w * S.widthIn / S.art.width) })
+    apply(i18nText("release210.studio.bg-inside","Background and insides removed"), crop(r, box), { interior: 0, cleared: true, widthIn: r2(box.w * S.widthIn / S.art.width) })
   }
-  $('#st-edge').onclick = () => { const c = cleanEdges(S.art); if (c.faint || c.firmed) apply('Edges cleaned', c.image); else toast('The edges are already clean.') }
+  $('#st-edge').onclick = () => { const c = cleanEdges(S.art); if (c.faint || c.firmed) apply(i18nText("release210.studio.edges","Edges cleaned"), c.image); else toast(i18nText("release210.studio.edges-clean","The edges are already clean.")) }
   if ($('#st-undo')) { $('#st-undo').onclick = () => { const s = S.steps.pop(); Object.assign(S, { art: s.art, interior: s.interior, widthIn: s.widthIn, cleared: s.cleared }); inspect(); draw() }; $('#st-orig').onclick = () => { Object.assign(S, { steps: [], art: S.original, interior: 0, widthIn: S.originalWidth, cleared: false }); inspect(); draw() } }
   $('#st-new').onclick = () => { S.art = null; S.file = null; draw() }
   wireSize(); wireSave()
@@ -248,19 +248,19 @@ function sideArt() {
 function sideMock() {
   const el = $('#st-side')
   if (!S.item || S.picking) {
-    el.innerHTML = `<section class="st-sec" id="st-find"></section>${S.item ? '<button class="btn ghost" id="st-keep">Keep the one I had</button>' : saveBox()}`
-    const p = garmentSearch($('#st-find'), { catalog, start: S.item ? '' : S.job?.garment || '', connect: '<a href="#/welcome?step=distributors" style="text-decoration:underline">Connect a supplier</a>', say: (m) => toast(m, true),
+    el.innerHTML = `<section class="st-sec" id="st-find"></section>${S.item ? `<button class="btn ghost" id="st-keep">${i18nHtml("release210.studio.keep","Keep the one I had")}</button>` : saveBox()}`
+    const p = garmentSearch($('#st-find'), { catalog, start: S.item ? '' : S.job?.garment || '', connect: `<a href="#/welcome?step=distributors" style="text-decoration:underline">${i18nHtml("release210.studio.connect","Connect a supplier")}</a>`, say: (m) => toast(m, true),
       onPick: (g) => pickGarment(g), onOwn: (photo, type) => pickGarment({ type, sides: { front: photo, back: photo } }) })
     if ($('#st-keep')) $('#st-keep').onclick = () => { S.picking = false; draw() }; else wireSave()
     if (!S.item && S.job?.garment) p.run()
     return
   }
   const g = GARMENTS[S.garment], at = side(), sc = at?.scale
-  el.innerHTML = `<section class="st-sec"><h3>${esc([S.item.brand, S.item.style].filter(Boolean).join(' ') || 'Your photo')}</h3>${S.item.supplier ? `<p class="st-note" style="margin:0 0 var(--sp-5)">${esc(S.item.title)}<br>Photo from ${esc(S.item.supplier_name)}</p>` : ''}
+  el.innerHTML = `<section class="st-sec"><h3>${esc([S.item.brand, S.item.style].filter(Boolean).join(' ') || i18nText("release210.studio.your-photo","Your photo"))}</h3>${S.item.supplier ? `<p class="st-note" style="margin:0 0 var(--sp-5)">${esc(S.item.title)}<br>Photo from ${esc(S.item.supplier_name)}</p>` : ''}
       <div class="field"><label for="st-spot">${i18nHtml("release210.studio.label27","Where it prints")}</label><select class="input" id="st-spot">${Object.entries(g.spots).map(([k, v]) => `<option value="${k}"${k === S.spot ? ' selected' : ''}>${v.name}</option>`).join('')}</select></div><div style="height:var(--sp-5)"></div>${swatches()}
       <div class="st-row" style="margin-top:var(--sp-5)"><button class="btn ghost sm" id="st-change">${i18nHtml("release210.studio.label29","Change garment")}</button></div></section>
     <section class="st-sec"><h3>${i18nHtml("release210.studio.label18","Real size")}</h3>${sizeBox()}${sc ? `<p class="st-note">${sc.byHand ? `Scaled from your line, at ${sc.width}" across.` : sc.sure && sc.listed ? `Scaled to a size ${esc(sc.size)}, ${sc.width}" across on the supplier's size chart.` : `Size on the garment is an estimate, based on ${sc.width}" across. Measure it to be exact.`}</p>
-      <div class="st-two" style="margin-top:var(--sp-5)"><div class="field"><label for="st-bw">Body width (in)</label><input class="input" id="st-bw" type="number" min="3" max="45" step="0.25" value="${sc.width}"></div><div class="field" style="align-self:end"><button class="btn ghost" id="st-rule" aria-pressed="${S.measuring}">${S.measuring ? 'Drag across the body' : 'Measure it'}</button></div></div>` : ''}
+      <div class="st-two" style="margin-top:var(--sp-5)"><div class="field"><label for="st-bw">${i18nHtml("release210.studio.body-width","Body width (in)")}</label><input class="input" id="st-bw" type="number" min="3" max="45" step="0.25" value="${sc.width}"></div><div class="field" style="align-self:end"><button class="btn ghost" id="st-rule" aria-pressed="${S.measuring}">${S.measuring ? i18nHtml("release210.studio.drag-body","Drag across the body") : i18nHtml("release210.studio.measure-it","Measure it")}</button></div></div>` : ''}
       <div class="st-row"><button class="btn ghost sm" id="st-center">${i18nHtml("release210.studio.label28","Center the art")}</button></div></section>${verdict()}${saveBox()}`
   $('#st-spot').onchange = (e) => { S.spot = e.target.value; S.widthIn = spotWidth(); S.dx = S.dy = 0; S.dirty = true; loadSide() }
   $('#st-change').onclick = () => { S.picking = true; draw() }
@@ -283,7 +283,7 @@ function paint(ctx, p, k, y0 = 0, roll = S.roll) {
 }
 function drawRoll() {
   const stage = $('#st-stage'); wireDrop(stage, addFiles)
-  if (!S.roll.length) { stage.innerHTML = `<label class="st-drop"><input type="file" class="sr-only" id="st-many" multiple accept="image/png,image/webp"><strong>Start a print sheet</strong><p>Drop finished PNGs here, add the art you just fixed, or pull in print files from open jobs so the whole roll gets used.</p><span class="btn">Choose PNGs</span></label>`; $('#st-many').onchange = (e) => addFiles([...e.target.files]); return }
+  if (!S.roll.length) { stage.innerHTML = `<label class="st-drop"><input type="file" class="sr-only" id="st-many" multiple accept="image/png,image/webp"><strong>${i18nHtml("release210.studio.roll-start","Start a print sheet")}</strong><p>${i18nHtml("release210.studio.roll-intro","Drop finished PNGs here, add the art you just fixed, or pull in print files from open jobs so the whole roll gets used.")}</p><span class="btn">${i18nHtml("release210.studio.choose-png","Choose PNGs")}</span></label>`; $('#st-many').onchange = (e) => addFiles([...e.target.files]); return }
   stage.classList.add('roll'); stage.replaceChildren()
   const p = plan(), W = Math.min(720, Math.max(260, stage.clientWidth - 40)), k = W / S.width
   for (const [n, s] of p.sheets.entries()) {
@@ -294,17 +294,17 @@ function drawRoll() {
 }
 async function addFiles(files) {
   for (const f of files.slice(0, 40)) {
-    try { const b = await createImageBitmap(f); if (b.width * b.height > MAX_PIXELS) throw new Error('is too large'); const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d'); x.drawImage(b, 0, 0); b.close(); const d = x.getImageData(0, 0, c.width, c.height); addToRoll({ name: f.name, art: { width: c.width, height: c.height, data: d.data }, widthIn: r2(Math.min(S.width, c.width / DPI)), qty: 1 }) } catch (e) { toast(`${f.name}: ${e.message || 'would not open'}`, true) }
+    try { const b = await createImageBitmap(f); if (b.width * b.height > MAX_PIXELS) throw new Error(i18nText("release210.studio.too-large","is too large")); const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d'); x.drawImage(b, 0, 0); b.close(); const d = x.getImageData(0, 0, c.width, c.height); addToRoll({ name: f.name, art: { width: c.width, height: c.height, data: d.data }, widthIn: r2(Math.min(S.width, c.width / DPI)), qty: 1 }) } catch (e) { toast(`${f.name}: ${e.message || i18nText("release210.studio.open-error","would not open")}`, true) }
   }
   S.tab = 'roll'; draw()
 }
 function sideRoll() {
   const p = plan(), cost = S.rate ? Math.max(S.min, Math.ceil(p.length) * S.rate) : 0, spare = Math.max(0, S.width * p.length * (1 - p.used))
-  $('#st-side').innerHTML = `<section class="st-sec"><h3>${i18nHtml("release210.studio.label19","On this sheet")}</h3><div class="st-items">${S.roll.map((d) => `<div class="st-item"><img src="${d.thumb}" alt=""><div><b title="${esc(d.name)}">${esc(d.name)}</b><div class="f"><label>Wide <input class="input" type="number" min="0.5" max="${S.width}" step="0.25" value="${d.widthIn}" data-w="${d.id}"></label><label>Copies <input class="input" type="number" min="1" max="2000" value="${d.qty}" data-q="${d.id}"></label></div></div><button class="btn ghost sm" data-x="${d.id}" aria-label="Remove ${esc(d.name)}">Remove</button></div>`).join('') || '<p class="dim">Nothing yet.</p>'}</div>
-      <div class="st-row"><label class="btn ghost sm">Add PNGs<input type="file" class="sr-only" id="st-more" multiple accept="image/png,image/webp"></label><button class="btn ghost sm" id="st-pull">Fill from open jobs</button></div></section>
-    <section class="st-sec"><h3>Roll</h3>${S.roll.length ? `<div class="st-big">${r2(p.length)}" of film</div><p class="st-note" style="margin-top:0">${p.count} pieces on ${p.sheets.length} sheet${p.sheets.length === 1 ? '' : 's'}. ${Math.round(p.used * 100)}% of the film is art${cost ? `. ${money(cost)} at your rate` : ''}.${spare > 60 && p.used < 0.8 ? ' There is room to add more without using more film.' : ''}</p>${p.left ? `<p style="color:var(--red);font-size:var(--fs-sm)">Only the first 4,000 pieces fit in one go. ${p.left} are not on these sheets.</p>` : ''}${p.tooBig.length ? `<p style="color:var(--red);font-size:var(--fs-sm)">${p.tooBig.map((i) => esc(S.roll[i].name)).join(', ')} will not fit on this roll. Make it smaller.</p>` : ''}` : ''}
+  $('#st-side').innerHTML = `<section class="st-sec"><h3>${i18nHtml("release210.studio.label19","On this sheet")}</h3><div class="st-items">${S.roll.map((d) => `<div class="st-item"><img src="${d.thumb}" alt=""><div><b title="${esc(d.name)}">${esc(d.name)}</b><div class="f"><label>Wide <input class="input" type="number" min="0.5" max="${S.width}" step="0.25" value="${d.widthIn}" data-w="${d.id}"></label><label>Copies <input class="input" type="number" min="1" max="2000" value="${d.qty}" data-q="${d.id}"></label></div></div><button class="btn ghost sm" data-x="${d.id}" aria-label="Remove ${esc(d.name)}">${i18nHtml("release210.studio.remove","Remove")}</button></div>`).join('') || `<p class="dim">${i18nHtml("release210.studio.nothing","Nothing yet.")}</p>`}</div>
+      <div class="st-row"><label class="btn ghost sm">Add PNGs<input type="file" class="sr-only" id="st-more" multiple accept="image/png,image/webp"></label><button class="btn ghost sm" id="st-pull">${i18nHtml("release210.studio.pull","Fill from open jobs")}</button></div></section>
+    <section class="st-sec"><h3>${i18nHtml("release210.studio.roll","Roll")}</h3>${S.roll.length ? `<div class="st-big">${r2(p.length)}" of film</div><p class="st-note" style="margin-top:0">${p.count} pieces on ${p.sheets.length} sheet${p.sheets.length === 1 ? '' : 's'}. ${Math.round(p.used * 100)}% of the film is art${cost ? `. ${money(cost)} at your rate` : ''}.${spare > 60 && p.used < 0.8 ? ' There is room to add more without using more film.' : ''}</p>${p.left ? `<p style="color:var(--red);font-size:var(--fs-sm)">Only the first 4,000 pieces fit in one go. ${p.left} are not on these sheets.</p>` : ''}${p.tooBig.length ? `<p style="color:var(--red);font-size:var(--fs-sm)">${p.tooBig.map((i) => esc(S.roll[i].name)).join(', ')} will not fit on this roll. Make it smaller.</p>` : ''}` : ''}
       <div class="st-two" style="margin-top:var(--sp-5)"><div class="field"><label for="st-rw">${i18nHtml("release210.studio.label23","Roll width (in)")}</label><input class="input" id="st-rw" type="number" min="6" max="64" step="0.5" value="${S.width}"></div><div class="field"><label for="st-ml">${i18nHtml("release210.studio.label24","Longest sheet (in)")}</label><input class="input" id="st-ml" type="number" min="12" max="240" value="${S.maxLen}"></div>
-      <div class="field"><label for="st-gap">${i18nHtml("release210.studio.label25","Gap (in)")}</label><input class="input" id="st-gap" type="number" min="0" max="3" step="0.05" value="${S.gap}"></div><div class="field"><label for="st-rot">${i18nHtml("release210.studio.label26","Turn to fit")}</label><select class="input" id="st-rot"><option value="1"${S.rotate ? ' selected' : ''}>Yes</option><option value=""${S.rotate ? '' : ' selected'}>No</option></select></div></div>
+      <div class="field"><label for="st-gap">${i18nHtml("release210.studio.label25","Gap (in)")}</label><input class="input" id="st-gap" type="number" min="0" max="3" step="0.05" value="${S.gap}"></div><div class="field"><label for="st-rot">${i18nHtml("release210.studio.label26","Turn to fit")}</label><select class="input" id="st-rot"><option value="1"${S.rotate ? ' selected' : ''}>${i18nHtml("release210.studio.yes","Yes")}</option><option value=""${S.rotate ? '' : ' selected'}>${i18nHtml("release210.studio.no","No")}</option></select></div></div>
       <div class="st-row" style="margin-top:var(--sp-6)"><button class="btn primary big" id="st-out" style="width:100%"${p.count && !p.tooBig.length && !p.left ? '' : ' disabled'}>Download ${p.sheets.length > 1 ? `${p.sheets.length} sheets` : 'sheet'} at 300 DPI</button></div><div class="st-bar" hidden><i></i></div></section>`
   const by = (id) => S.roll.find((d) => d.id === id)
   for (const i of $$('[data-w]')) i.onchange = () => { by(i.dataset.w).widthIn = Math.max(0.5, Number(i.value) || 1); draw() }
@@ -318,7 +318,7 @@ function sideRoll() {
 }
 /** Print files the shop already saved on open jobs, so one roll serves several customers. */
 async function pullJobs() {
-  const btn = $('#st-pull'); btn.disabled = true; btn.textContent = 'Looking…'
+  const btn = $('#st-pull'); btn.disabled = true; btn.textContent = i18nText("release210.studio.looking","Looking…")
   let n = 0
   try {
     const open = (S.jobs || []).filter((j) => !['complete', 'shipping', 'qc'].includes(j.stage) && /dtf|transfer/i.test(j.decoration || '')).slice(0, 25)
@@ -338,14 +338,14 @@ async function pullJobs() {
         addToRoll({ name: `${j.job_number} ${f.original_name}`, art: { width: c.width, height: c.height, data: d.data }, widthIn: r2(Math.min(S.width, inches)), qty: Math.max(1, j.pieces || 1), job: j.id }); n++
       }
     }
-    toast(n ? `Added ${n} design${n === 1 ? '' : 's'} from open jobs` : 'No approved DTF jobs have a print file ready.')
+    toast(n ? `Added ${n} design${n === 1 ? '' : 's'} from open jobs` : i18nText("release210.studio.no-approved-dtf","No approved DTF jobs have a print file ready."))
   } finally { draw() }
 }
 async function exportSheets(p) {
   if (S.busy) return
   // Work from a copy: the sheet being written must not change if the list does.
   const mine = S, roll = [...S.roll], sheetWidth = S.width; S.busy = true; $('#st-side').inert = true
-  const btn = $('#st-out'), bar = $('.st-bar'), fill = bar.querySelector('i'); btn.disabled = true; btn.textContent = 'Building…'; bar.hidden = false
+  const btn = $('#st-out'), bar = $('.st-bar'), fill = bar.querySelector('i'); btn.disabled = true; btn.textContent = i18nText("release210.studio.build","Building…"); bar.hidden = false
   try {
     for (const [n, s] of p.sheets.entries()) {
       const width = Math.round(sheetWidth * DPI), height = Math.max(1, Math.ceil(s.length * DPI)), c = document.createElement('canvas'), rows = 512; c.width = width; c.height = rows
@@ -356,7 +356,7 @@ async function exportSheets(p) {
         return x.getImageData(0, 0, width, count).data } })
       download(blob, `sheet-${n + 1}-${sheetWidth}x${Math.ceil(s.length)}in-300dpi.png`)
     }
-    toast('Print sheet downloaded at 300 DPI')
+    toast(i18nText("release210.studio.downloaded","Print sheet downloaded at 300 DPI"))
   } catch (e) { toast(e.message, true) }
   mine.busy = false; if ($('#st-side')) $('#st-side').inert = false
   if (S === mine) draw()
@@ -379,13 +379,13 @@ async function save() {
   const run = async () => {
     if (S !== mine || mine.busy) return
     mine.busy = true; $('#st-side').inert = true
-    const btn = $('#st-save'); btn.textContent = 'Saving…'
+    const btn = $('#st-save'); btn.textContent = i18nText("release210.studio.saving","Saving…")
     const art = mine.art, widthIn = mine.widthIn, name = base(), size = `${widthIn}x${heightIn()}in`, note = side() ? `${garmentName() || GARMENTS[mine.garment].name}, ${GARMENTS[mine.garment].spots[mine.spot].name}, ${widthIn}" wide${mine.item.supplier ? `. Photo from ${mine.item.supplier_name}.` : ''}` : `Artwork only, ${widthIn}" wide`
     const artCanvas = toCanvas(art), mock = mockCanvas(1600, 1400).c, sig = `${job.id}|${size}|${mine.garment}|${side() ? [mine.item.supplier, mine.item.id, mine.colorway, side().scale.ppi].join('/') : 'art'}|${mine.spot}|${mine.color}|${mine.dx}|${mine.dy}`
     try {
       const proof = new File([await canvasToPngBlob(mock)], `${name}-mockup.png`, { type: 'image/png' })
       const print = new File([await addPngDpi(await canvasToPngBlob(artCanvas), art.width / widthIn)], `${name}-${size}.png`, { type: 'image/png' })
-      if (print.size > 40 * 1024 * 1024) throw new Error('This print file is over 40 MB, which is more than a job can store. Download it instead, or use a smaller file.')
+      if (print.size > 40 * 1024 * 1024) throw new Error(i18nText("release210.studio.big-print","This print file is over 40 MB, which is more than a job can store. Download it instead, or use a smaller file."))
       if (mine.sent !== sig) {
         const fd = new FormData(); fd.append('file', proof); fd.append('notes', note)
         await api.req('POST', `/api/jobs/${job.id}/art`, fd); mine.sent = sig; job.art_approved_at = null
@@ -393,12 +393,12 @@ async function save() {
       const state = await api.get(`/api/jobs/${job.id}/art-production`), pf = new FormData()
       pf.append('role', 'production'); pf.append('revision', String(state.revision ?? '')); pf.append('file', print)
       await api.req('POST', `/api/jobs/${job.id}/art-assets`, pf)
-      mine.dirty = false; mine.busy = false; toast('Proof and print file saved. Send the proof when you are ready.'); if (S === mine && location.hash.startsWith('#/studio')) go(`/jobs/${job.id}`)
+      mine.dirty = false; mine.busy = false; toast(i18nText("release210.studio.saved","Proof and print file saved. Send the proof when you are ready.")); if (S === mine && location.hash.startsWith('#/studio')) go(`/jobs/${job.id}`)
     } catch (e) { toast(mine.sent === sig ? `The proof is saved, but the print file is not: ${e.message} Press save again to finish.` : e.message, true) } finally { mine.busy = false; if ($('#st-side')) $('#st-side').inert = false; if (S === mine) draw() }
   }
-  if (S.loading) return toast('The garment photo is still loading. One moment.')
-  if (!side() && !mine.sent) warn.push('No garment photo is picked, so the proof will show only the art.')
+  if (S.loading) return toast(i18nText("release210.studio.photo-loading","The garment photo is still loading. One moment."))
+  if (!side() && !mine.sent) warn.push(i18nText("release210.studio.no-photo","No garment photo is picked, so the proof will show only the art."))
   if (v.level === 'stop') warn.push(v.lines.filter((l) => l.level === 'stop').map((l) => l.text).join('. ') + '.')
-  if (job.art_approved_at) warn.push('The customer already approved the art on this job. Saving new art means they need to approve it again.')
-  if (warn.length) confirmModal('Save it anyway?', warn.join(' '), run, 'Save anyway'); else run()
+  if (job.art_approved_at) warn.push(i18nText("release210.studio.approved-warning","The customer already approved the art on this job. Saving new art means they need to approve it again."))
+  if (warn.length) confirmModal(i18nText("release210.studio.save-anyway-title","Save it anyway?"), warn.join(' '), run, i18nText("release210.studio.save-anyway","Save anyway")); else run()
 }

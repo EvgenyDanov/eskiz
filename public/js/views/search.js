@@ -1,3 +1,4 @@
+import { t as i18nText, th as i18nHtml } from '../i18n.js'
 import { api, $, $$, el, esc, go, on, trapTab, focusKeeper } from '../core.js'
 
 /**
@@ -20,52 +21,53 @@ const themeToggle = () => $('#theme-toggle')?.click()
 
 /** The static command set. `run` fires the action; `hint` shows the keyboard equivalent. */
 const COMMANDS = [
-  { icon: '◍', title: 'Ask the assistant', kw: 'ask assistant ai help chat message', run: () => window.dispatchEvent(new Event('psc:assistant')), hint: 'a' },
-  { icon: '▤', title: 'Make an estimate', kw: 'create quote new estimate price', run: () => go('/do/estimate'), hint: 'n' },
-  { icon: '◈', title: 'Make a mockup', kw: 'mockup proof artwork logo shirt photo preview', run: () => go('/do/mockup') },
-  { icon: '⟳', title: 'Automatic follow-ups', kw: 'follow up chase nudge reminder automatic email quote invoice', run: () => go('/auto-follow-ups') },
-  { icon: '▦', title: 'New job', kw: 'create job board production', run: () => go('/board?new=1') },
-  { icon: '◉', title: 'New customer', kw: 'create contact customer add', run: () => go('/contacts?new=1') },
-  { icon: '◱', title: 'New opportunity', kw: 'create deal pipeline lead', run: () => go('/pipeline?new=1') },
-  { icon: '◆', title: 'Run autopilot', kw: 'autopilot email automate front office', run: () => go('/autopilot') },
-  { icon: '⟳', title: 'New automation', kw: 'create automation rule workflow', run: () => go('/automations?new=1') },
-  { icon: '◳', title: 'DTF Resize — trim art to print size', kw: 'dtf resize trim transparent png dpi print size film', run: () => go('/dtf') },
-  { icon: '◷', title: 'Screen print capacity', kw: 'capacity promise date schedule deadline can we hit press hours booked', run: () => go('/capacity'), hint: 'g y' },
-  { icon: '⊛', title: 'Reorder Radar — who\'s due to reorder', kw: 'reorder radar repeat customers due follow up cadence returning', run: () => go('/reorders'), hint: 'g r' },
-  { icon: '◐', title: 'Toggle light / dark', kw: 'theme dark light mode toggle', run: themeToggle, hint: 't' },
-  { icon: '⌨', title: 'Keyboard shortcuts', kw: 'help shortcuts keys cheatsheet', run: () => window.dispatchEvent(new Event('psc:help')), hint: '?' },
+  { icon: '◍', title: 'Ask the assistant', labelKey: 'release210.search.command0', kw: 'ask assistant ai help chat message', run: () => window.dispatchEvent(new Event('psc:assistant')), hint: 'a' },
+  { icon: '▤', title: 'Make an estimate', labelKey: 'release210.search.command1', kw: 'create quote new estimate price', run: () => go('/do/estimate'), hint: 'n' },
+  { icon: '◈', title: 'Make a mockup', labelKey: 'release210.search.command2', kw: 'mockup proof artwork logo shirt photo preview', run: () => go('/do/mockup') },
+  { icon: '⟳', title: 'Automatic follow-ups', labelKey: 'release210.search.command3', kw: 'follow up chase nudge reminder automatic email quote invoice', run: () => go('/auto-follow-ups') },
+  { icon: '▦', title: 'New job', labelKey: 'release210.search.command4', kw: 'create job board production', run: () => go('/board?new=1') },
+  { icon: '◉', title: 'New customer', labelKey: 'release210.search.command5', kw: 'create contact customer add', run: () => go('/contacts?new=1') },
+  { icon: '◱', title: 'New opportunity', labelKey: 'release210.search.command6', kw: 'create deal pipeline lead', run: () => go('/pipeline?new=1') },
+  { icon: '◆', title: 'Run autopilot', labelKey: 'release210.search.command7', kw: 'autopilot email automate front office', run: () => go('/autopilot') },
+  { icon: '⟳', title: 'New automation', labelKey: 'release210.search.command8', kw: 'create automation rule workflow', run: () => go('/automations?new=1') },
+  { icon: '◳', title: 'DTF Resize — trim art to print size', labelKey: 'release210.search.command9', kw: 'dtf resize trim transparent png dpi print size film', run: () => go('/dtf') },
+  { icon: '◷', title: 'Screen print capacity', labelKey: 'release210.search.command10', kw: 'capacity promise date schedule deadline can we hit press hours booked', run: () => go('/capacity'), hint: 'g y' },
+  { icon: '⊛', title: 'Reorder Radar — who\'s due to reorder', labelKey: 'release210.search.command11', kw: 'reorder radar repeat customers due follow up cadence returning', run: () => go('/reorders'), hint: 'g r' },
+  { icon: '◐', title: 'Toggle light / dark', labelKey: 'release210.search.command12', kw: 'theme dark light mode toggle', run: themeToggle, hint: 't' },
+  { icon: '⌨', title: 'Keyboard shortcuts', labelKey: 'release210.search.command13', kw: 'help shortcuts keys cheatsheet', run: () => window.dispatchEvent(new Event('psc:help')), hint: '?' },
   // Navigation — same targets as `g <key>`.
-  { icon: '◧', title: 'Go to Home', kw: 'dashboard home today', run: () => go('/'), hint: 'g d' },
-  { icon: '▦', title: 'Go to Job Board', kw: 'board jobs production kanban', run: () => go('/board'), hint: 'g b' },
-  { icon: '▤', title: 'Go to Estimates', kw: 'estimates quotes', run: () => go('/estimates'), hint: 'g e' },
-  { icon: '▣', title: 'Go to Invoices', kw: 'invoices money billing', run: () => go('/invoices'), hint: 'g v' },
-  { icon: '◱', title: 'Go to Pipeline', kw: 'pipeline deals sales opportunities', run: () => go('/pipeline'), hint: 'g p' },
-  { icon: '▭', title: 'Go to Conversations', kw: 'inbox messages conversations chat', run: () => go('/conversations'), hint: 'g i' },
-  { icon: '◉', title: 'Go to Customers', kw: 'customers contacts crm', run: () => go('/contacts'), hint: 'g c' },
-  { icon: '◎', title: 'Go to Follow-ups', kw: 'followups chase money quotes', run: () => go('/followups'), hint: 'g f' },
-  { icon: '⟳', title: 'Go to Automations', kw: 'automations rules workflows', run: () => go('/automations'), hint: 'g u' },
+  { icon: '◧', title: 'Go to Home', labelKey: 'release210.search.command14', kw: 'dashboard home today', run: () => go('/'), hint: 'g d' },
+  { icon: '▦', title: 'Go to Job Board', labelKey: 'release210.search.command15', kw: 'board jobs production kanban', run: () => go('/board'), hint: 'g b' },
+  { icon: '▤', title: 'Go to Estimates', labelKey: 'release210.search.command16', kw: 'estimates quotes', run: () => go('/estimates'), hint: 'g e' },
+  { icon: '▣', title: 'Go to Invoices', labelKey: 'release210.search.command17', kw: 'invoices money billing', run: () => go('/invoices'), hint: 'g v' },
+  { icon: '◱', title: 'Go to Pipeline', labelKey: 'release210.search.command18', kw: 'pipeline deals sales opportunities', run: () => go('/pipeline'), hint: 'g p' },
+  { icon: '▭', title: 'Go to Conversations', labelKey: 'release210.search.command19', kw: 'inbox messages conversations chat', run: () => go('/conversations'), hint: 'g i' },
+  { icon: '◉', title: 'Go to Customers', labelKey: 'release210.search.command20', kw: 'customers contacts crm', run: () => go('/contacts'), hint: 'g c' },
+  { icon: '◎', title: 'Go to Follow-ups', labelKey: 'release210.search.command21', kw: 'followups chase money quotes', run: () => go('/followups'), hint: 'g f' },
+  { icon: '⟳', title: 'Go to Automations', labelKey: 'release210.search.command22', kw: 'automations rules workflows', run: () => go('/automations'), hint: 'g u' },
   // Every other screen, under the words people type for it. "Calendar" and "reports" found nothing.
-  { icon: '▦', title: 'Go to Calendar', kw: 'calendar schedule due dates month week', run: () => go('/calendar') },
-  { icon: '▦', title: 'Go to Job statuses', kw: 'status statuses custom stage column color', run: () => go('/job-statuses') },
-  { icon: '▣', title: 'Go to Blanks to order', kw: 'blanks order garments shirts buy purchasing shopping list', run: () => go('/to-order') },
-  { icon: '▣', title: 'Go to Purchase orders', kw: 'purchase order po receiving receive supplier purchasing', run: () => go('/purchasing') },
-  { icon: '◈', title: 'Go to Studio', kw: 'studio art background remove gang sheet mockup clean', run: () => go('/studio') },
-  { icon: '▦', title: 'Go to Run Next', kw: 'run next print ready press queue', run: () => go('/run') },
-  { icon: '◈', title: 'Go to Art & proofs', kw: 'art proofs approval waiting', run: () => go('/art') },
-  { icon: '▦', title: 'Go to Department queue', kw: 'department queue tasks production', run: () => go('/production') },
-  { icon: '▣', title: 'Go to Reports', kw: 'reports sales tax revenue top customers', run: () => go('/reports'), manage: true },
-  { icon: '▣', title: 'Go to Books & A/R', kw: 'books receivable aging quickbooks statement owed', run: () => go('/books') },
-  { icon: '▣', title: 'Go to Profitability', kw: 'profitability profit margin roi', run: () => go('/roi') },
-  { icon: '▤', title: 'Go to Pricing', kw: 'pricing price matrix sheet rates', run: () => go('/pricing') },
-  { icon: '▤', title: 'Go to Orders', kw: 'orders tracking', run: () => go('/orders') },
-  { icon: '▤', title: 'Go to Merch stores', kw: 'store team merch shop online', run: () => go('/stores') },
-  { icon: '⚙', title: 'Bring your data in', kw: 'import printavo csv migrate move', run: () => go('/move-in'), manage: true },
-  { icon: '⚙', title: 'Setup & connections', kw: 'setup connect email stripe card payments twilio supplier', run: () => go('/setup'), manage: true },
-  { icon: '⚙', title: 'Go to Settings', kw: 'settings config shop preferences', run: () => go('/settings'), hint: 'g ,' },
+  { icon: '▦', title: 'Go to Calendar', labelKey: 'release210.search.command23', kw: 'calendar schedule due dates month week', run: () => go('/calendar') },
+  { icon: '▦', title: 'Go to Job statuses', labelKey: 'release210.search.command24', kw: 'status statuses custom stage column color', run: () => go('/job-statuses') },
+  { icon: '▣', title: 'Go to Blanks to order', labelKey: 'release210.search.command25', kw: 'blanks order garments shirts buy purchasing shopping list', run: () => go('/to-order') },
+  { icon: '▣', title: 'Go to Purchase orders', labelKey: 'release210.search.command26', kw: 'purchase order po receiving receive supplier purchasing', run: () => go('/purchasing') },
+  { icon: '◈', title: 'Go to Studio', labelKey: 'release210.search.command27', kw: 'studio art background remove gang sheet mockup clean', run: () => go('/studio') },
+  { icon: '▦', title: 'Go to Run Next', labelKey: 'release210.search.command28', kw: 'run next print ready press queue', run: () => go('/run') },
+  { icon: '◈', title: 'Go to Art & proofs', labelKey: 'release210.search.command29', kw: 'art proofs approval waiting', run: () => go('/art') },
+  { icon: '▦', title: 'Go to Department queue', labelKey: 'release210.search.command30', kw: 'department queue tasks production', run: () => go('/production') },
+  { icon: '▣', title: 'Go to Reports', labelKey: 'release210.search.command31', kw: 'reports sales tax revenue top customers', run: () => go('/reports'), manage: true },
+  { icon: '▣', title: 'Go to Books & A/R', labelKey: 'release210.search.command32', kw: 'books receivable aging quickbooks statement owed', run: () => go('/books') },
+  { icon: '▣', title: 'Go to Profitability', labelKey: 'release210.search.command33', kw: 'profitability profit margin roi', run: () => go('/roi') },
+  { icon: '▤', title: 'Go to Pricing', labelKey: 'release210.search.command34', kw: 'pricing price matrix sheet rates', run: () => go('/pricing') },
+  { icon: '▤', title: 'Go to Orders', labelKey: 'release210.search.command35', kw: 'orders tracking', run: () => go('/orders') },
+  { icon: '▤', title: 'Go to Merch stores', labelKey: 'release210.search.command36', kw: 'store team merch shop online', run: () => go('/stores') },
+  { icon: '⚙', title: 'Bring your data in', labelKey: 'release210.search.command37', kw: 'import printavo csv migrate move', run: () => go('/move-in'), manage: true },
+  { icon: '⚙', title: 'Setup & connections', labelKey: 'release210.search.command38', kw: 'setup connect email stripe card payments twilio supplier', run: () => go('/setup'), manage: true },
+  { icon: '⚙', title: 'Go to Settings', labelKey: 'release210.search.command39', kw: 'settings config shop preferences', run: () => go('/settings'), hint: 'g ,' },
 ]
 
 /** Does the command literally contain what was typed (in its name or its keywords)? */
-const saysIt = (q, c) => { const n = q.toLowerCase(); return c.title.toLowerCase().includes(n) || ` ${c.kw} `.includes(` ${n}`) }
+const commandTitle=c=>i18nText(c.labelKey,c.title)
+const saysIt = (q, c) => { const n = q.toLowerCase(); return c.title.toLowerCase().includes(n) || commandTitle(c).toLowerCase().includes(n) || ` ${c.kw} `.includes(` ${n}`) }
 
 /** Subsequence fuzzy score: matches "tgldk" → "Toggle dark", rewards start + consecutive hits. */
 function fuzzy(query, text) {
@@ -84,7 +86,7 @@ function fuzzy(query, text) {
 
 /** The six best commands for what was typed. One that says the word beats any scatter of letters. */
 export const matchCommands = (q, manager = true) => COMMANDS.filter((c) => manager || !c.manage)
-  .map((c) => ({ ...c, strong: saysIt(q, c), s: Math.max(fuzzy(q, c.title), fuzzy(q, c.kw) - 1) }))
+  .map((c) => ({ ...c, title:commandTitle(c), strong: saysIt(q, c), s: Math.max(fuzzy(q, c.title), fuzzy(q, commandTitle(c)), fuzzy(q, c.kw) - 1) }))
   .filter((x) => x.s >= 0).sort((a, b) => b.strong - a.strong || b.s - a.s).slice(0, 6)
 
 /**
@@ -99,12 +101,12 @@ export function openSearch() {
   if (box) return
   boxReturnFocus = focusKeeper()
   box = el(`<div class="cmd-bg">
-    <div class="cmd" role="dialog" aria-modal="true" aria-label="Search and run commands">
+    <div class="cmd" role="dialog" aria-modal="true" aria-label="${i18nHtml("release210.search.dialog","Search and run commands")}">
       <div class="cmd-in"><span class="cmd-ico" aria-hidden="true">⌕</span>
-        <input id="cmd-q" placeholder="Search or run a command…" autocomplete="off" spellcheck="false"
-          role="combobox" aria-expanded="true" aria-controls="cmd-list" aria-autocomplete="list" aria-label="Search or run a command">
+        <input id="cmd-q" placeholder="${i18nHtml("release210.search.placeholder","Search or run a command…")}" autocomplete="off" spellcheck="false"
+          role="combobox" aria-expanded="true" aria-controls="cmd-list" aria-autocomplete="list" aria-label="${i18nHtml("release210.search.label","Search or run a command")}">
         <kbd>esc</kbd></div>
-      <div class="cmd-list" id="cmd-list" role="listbox" aria-label="Results"></div>
+      <div class="cmd-list" id="cmd-list" role="listbox" aria-label="${i18nHtml("release210.search.results","Results")}"></div>
     </div></div>`)
   document.body.appendChild(box)
   box.addEventListener('mousedown', (e) => { if (e.target === box) closeSearch() })
@@ -116,7 +118,7 @@ export function openSearch() {
 
   const draw = () => {
     if (!items.length) {
-      $('#cmd-list', box).innerHTML = '<div class="cmd-empty">No matches</div>'
+      $('#cmd-list', box).innerHTML = `<div class="cmd-empty">${i18nHtml("release210.search.none","No matches")}</div>`
       input.setAttribute('aria-activedescendant', '')
       return
     }
@@ -134,7 +136,7 @@ export function openSearch() {
 
   // Default view: the commands a shop reaches for most.
   const showDefault = () => {
-    items = COMMANDS.slice(0, 6).map((c) => ({ ...c, isCmd: true }))
+    items = COMMANDS.filter(c=>window.__me?.can_manage!==false || !c.manage).slice(0, 6).map((c) => ({ ...c, title:commandTitle(c), isCmd:true }))
     cursor = 0; draw()
   }
 
