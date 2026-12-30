@@ -44,8 +44,11 @@ test('storage API: cell hierarchy, idempotency, exact picking and combined immut
   const req=async(path,body,method=body===undefined?'GET':'POST',cookie=owner)=>{const r=await fetch(server.base+'/api'+path,{method,headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(10000)});return {status:r.status,headers:r.headers,body:await r.json()}}
   const ok=async(...args)=>{const r=await req(...args);assert([200,201].includes(r.status),JSON.stringify(r.body));return r.body}
   const denied=async(status,...args)=>{const r=await req(...args);assert.equal(r.status,status,JSON.stringify(r.body));return r.body}
-  const item=(await ok('/inventory/items',{article:'BIN-A',name:'Cotton',kind:'product',unit:'kg',precision:3})).item
-  const v=(await ok('/inventory/items/'+item.id+'/variants',{sku:'BIN-SKU',parameters:{}})).variant
+  // The extended catalogue is the same stock identity, not a second registry.
+  const item=(await ok('/catalog/items',{article:'BIN-A',name:'Cotton',kind:'product',unit:'kg',precision:3,catalog_article:'BIN-ARTICLE'})).item
+  const v=(await ok('/catalog/items/'+item.id+'/variants',{sku:'BIN-SKU',parameters:{},barcodes:[{type:'EAN13',code:'0000000012348'}]})).variant
+  const search=await ok('/inventory/catalog?q=0000000012348')
+  assert.equal(search.items.find(i=>i.id===item.id).variants[0].id,v.id)
   const w=(await ok('/inventory/warehouses',{code:'W',name:'Warehouse one'})).warehouse
   const w2=(await ok('/inventory/warehouses',{code:'Z',name:'Warehouse two'})).warehouse
   const loc=(kind,code,parent_uid=null,warehouse_id=w.id)=>({kind,name:code,code,parent_uid,warehouse_id})
