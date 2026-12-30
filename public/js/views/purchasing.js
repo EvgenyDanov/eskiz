@@ -18,7 +18,7 @@ let visit = 0
 export async function purchasingView() {
   const request = ++visit, route = location.hash, identity = window.__me
   const query = route.split('?')[1] || ''
-  setPage(px("prod-extra.purchasing.purchase-orders","Purchase orders"), ("<a class=\"btn\" href=\"#/to-order\">" + pxh("prod-extra.purchasing.blanks-to-order","Blanks to order") + "</a><a class=\"btn ghost\" href=\"#/production\">" + pxh("prod-extra.purchasing.department-queue","Department queue") + "</a><button class=\"btn ghost\" id=\"purchasing-refresh\">" + pxh("prod-extra.purchasing.refresh","Refresh") + "</button>"))
+  setPage(px("prod-extra.purchasing.purchase-orders","Purchase orders"), ((window.__me?.can_manage!==false?`<a class="btn" href="#/procurement">${pxh("procurement.title","Demand-based purchasing")}</a>`:'') + "<a class=\"btn\" href=\"#/to-order\">" + pxh("prod-extra.purchasing.blanks-to-order","Blanks to order") + "</a><a class=\"btn ghost\" href=\"#/production\">" + pxh("prod-extra.purchasing.department-queue","Department queue") + "</a><button class=\"btn ghost\" id=\"purchasing-refresh\">" + pxh("prod-extra.purchasing.refresh","Refresh") + "</button>"))
   $('#view').innerHTML = ("<div id=\"purchasing-loading\" role=\"status\">" + pxh("prod-extra.purchasing.reading-recorded-purchase-orders","Reading recorded purchase orders…") + "</div>")
   const loading = $('#purchasing-loading')
   // Another asynchronous route can leave this loader connected while its own request runs.

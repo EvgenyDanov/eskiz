@@ -1,0 +1,105 @@
+import {api,$,esc,fmtDate,fmtTime,setPage,shopLocale,routeToken,routeIsCurrent,modal,closeModal,toast} from '../core.js'
+import {t} from '../i18n.js'
+import {minorText,parseMinor} from '../shared/inventory-quantity.js'
+
+const en={
+ title:'Demand-based purchasing',intro:'Internal purchase records for exact catalog variants. Drafts and confirmed purchases do not change stock. Only a verified receipt adds stock.',legacy:'Previous purchase records',legacyHint:'Previous purchase orders use separate counts. They are not imported, connected to a SKU or counted again here.',search:'Search by SKU, item or order number',find:'Find',refresh:'Refresh',back:'All purchase needs',loading:'Loading…',failed:'Could not load purchasing records.',unavailable:'Purchasing records are available to managers only.',empty:'No purchased demands found.',job:'Order',stock:'Stock replenishment',required:'Required',planned:'Covered by purchase records',received:'Received into stock (net)',unplanned:'Not yet in purchase records',draftQuantity:'In drafts',awaiting:'Awaiting delivery',draft:'Draft',confirmed:'Confirmed by supplier',partial:'Partially received',cancelled:'Cancelled',open:'Open',inactive:'Job not active',archived:'Variant archived',done:'Fully received',create:'New purchase draft',supplier:'Supplier (manual reference)',supplierHint:'Enter the supplier name or a reference to the supplier. Nothing is sent to the supplier.',warehouse:'Destination warehouse',warehouseHint:'Receipt adds stock to this warehouse without assigning a bin or reserving it for production.',noWarehouses:'Create an active warehouse in Inventory first.',quantity:'Quantity',ordered:'Purchase quantity',remaining:'Outstanding delivery',balance:'Recorded warehouse balance',unknown:'Balance not counted',opening:'Record a verified opening balance before delivery. Do not count the received goods again as an opening balance.',inventory:'Open inventory',confirm:'Record external confirmation',confirmHint:'Use this only after you have independently agreed the order with the supplier. No message, invoice or payment is created.',confirmCheck:'I confirm that the supplier has agreed to this purchase and the quantity is correct.',externalRef:'Supplier order / confirmation reference',receive:'Record receipt',receiptHint:'This records actual goods received into the selected warehouse and creates an immutable inventory receipt. It does not pay an invoice, assign stock to a bin, or reserve it.',receiptCheck:'I verified the actual received quantity and it has not already been entered in Inventory.',receiptRef:'Delivery note / receipt reference',cancel:'Cancel remaining purchase',cancelHint:'This cancels only the outstanding internal quantity. Received stock stays in Inventory. This does not cancel an external supplier order; agree any cancellation separately.',cancelCheck:'I understand that already received goods and supplier commitments are not reversed.',reason:'Cancellation reason',history:'History',created:'Draft created',receipt:'Stock receipt',confirmedEvent:'External confirmation recorded',cancelledEvent:'Remaining quantity cancelled',reversed:'Inventory receipt reversed',document:'Inventory document',historyLimit:'Showing the latest 100 events. Older inventory documents remain in the journal.',none:'No purchase records yet.',paused:'This demand is no longer active. New confirmations and receipts are blocked. Review the external commitment; you may cancel the outstanding internal quantity.',save:'Save',close:'Close',retry:'Retry identical request',saved:'Saved.',uncertain:'Result uncertain. Retry the identical request below; do not make a second record.',conflict:'The demand, warehouse or receipt quantity changed. Close this form, refresh and review.',invalid:'Check the required fields, reference and quantity.',select:'Select…',previous:'Previous',next:'Next',page:'Page {page} of {total}',completion:'Completion here means goods received; it is not completion of the customer order or production demand.',financial:'No accounting posting, invoice, payment, supplier message or cost calculation is performed.',overview:'Purchase need',purchaseDraft:'Draft receipt records are independent of old purchase orders.',known:'Verified baseline',historyRef:'Reference',stockReceipt:'Inventory receipt',emptyRef:'No reference',linkDemand:'Open procurement',sourceOrder:'Original order',receipts:'Purchase records'
+}
+const T=(k,p)=>t('procurement.'+k,en[k]??k,p),H=(k,p)=>esc(T(k,p)),E=x=>esc(x??'')
+const P='/api/procurement',U='#/procurement',link=uid=>U+'/demand/'+encodeURIComponent(uid)
+const qstr=x=>new URLSearchParams(x).toString()
+const Q=(v,d)=>[minorText(v,d.precision,shopLocale().startsWith('ru')?',':'.')??'—',t('inventory.'+d.unit,d.unit)].join(' ')
+const requestId=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+const error=e=>!e?.status||e.status>=500?T('uncertain'):e.status===409?T('conflict'):T('invalid')
+const A=x=>Array.isArray(x)?x:[]
+const badge=(status)=>`<span class="pc-badge" data-status="${E(status)}">${H(status==='received'?'done':status)}</span>`
+const button=(k,action,attrs='',main=false)=>`<button class="btn ${main?'':'ghost'}" type="button" data-procurement-action="${action}" ${attrs}>${H(k)}</button>`
+const option=(v,s,selected)=>`<option value="${E(v)}"${String(v)===String(selected)?' selected':''}>${E(s)}</option>`
+function styles(){if(!$('#procurement-css')){const el=document.createElement('link');el.id='procurement-css';el.rel='stylesheet';el.href='/css/procurement.css';document.head.append(el)}}
+const stat=(k,v,d)=>`<div><small>${H(k)}</small><strong>${E(Q(v,d))}</strong></div>`
+const demandName=d=>d.job_number?H('job')+' '+E(d.job_number):H('stock')
+const pag=(page,total)=>`<div class="pc-pagination">${button('previous','page','data-page="'+(page-1)+'" '+(page<=1?'disabled':''))}<small>${H('page',{page,total})}</small>${button('next','page','data-page="'+(page+1)+'" '+(page>=total?'disabled':''))}</div>`
+let visit=0,listPage=1,search=''
+export async function procurementView(uid=''){
+ styles();const token=routeToken(),ticket=++visit,current=()=>routeIsCurrent(token)&&ticket===visit
+ setPage(T('title'),`${uid?`<a class="btn ghost" href="${U}">${H('back')}</a>`:''}${button('refresh','refresh','id="pc-refresh"')}`)
+ $('#pc-refresh').onclick=()=>procurementView(uid)
+ if(window.__me?.can_manage===false){$('#view').innerHTML=`<section class="pc-page"><p role="alert">${H('unavailable')}</p></section>`;return}
+ $('#view').innerHTML=`<section class="pc-page"><p role="status">${H('loading')}</p></section>`
+ try{
+  const result=await api.get(P+'/demands'+(uid?'/'+encodeURIComponent(uid):'?'+qstr({page:listPage,page_size:25,q:search})))
+  if(!current())return
+  const head=`<header class="pc-head"><div><h1>${H('title')}</h1><p>${H('intro')}</p></div><a href="#/purchasing" class="btn ghost">${H('legacy')}</a></header>`
+  if(uid){
+   const d=result.demand,orders=A(result.orders),active=d.demand_status==='open'
+   $('#view').innerHTML=`<main class="pc-page">${head}<section class="pc-card"><div class="pc-card-head"><div><small>${demandName(d)} · ${E(d.number)}</small><h2>${E(d.item_name)}</h2><p>${E(d.sku)} · ${E(d.purpose)}</p>${badge(d.demand_status)}</div><div class="pc-actions">${d.job_id?`<a href="#/production-demands/job/${E(d.job_id)}" class="btn ghost">${H('sourceOrder')}</a>`:`<a href="#/production-demands/stock" class="btn ghost">${H('stock')}</a>`}${d.can_create?button('create','create','',true):''}</div></div><div class="pc-stats">${stat('required',d.quantity_minor,d)}${stat('draftQuantity',d.draft_minor,d)}${stat('awaiting',d.awaiting_minor,d)}${stat('received',d.received_minor,d)}${stat('unplanned',d.unplanned_minor,d)}</div><p class="pc-note">${H('completion')}</p>${!active?`<p class="pc-note warning">${H('paused')}</p>`:''}</section><section class="pc-list"><h2>${H('receipts')}</h2>${orders.map(p=>orderCard(p,active)).join('')||`<p class="pc-empty">${H('none')}</p>`}</section><p class="pc-note">${H('financial')} ${H('legacyHint')}</p></main>`
+   const root=$('.pc-page')
+   root.addEventListener('click',e=>{const b=e.target.closest('[data-procurement-action]');if(!b||b.disabled)return
+    if(b.dataset.procurementAction==='create'&&d.can_create)return draftDialog(d,current,()=>procurementView(uid))
+    const p=orders.find(o=>o.uid===b.dataset.uid);if(!p)return
+    const action=b.dataset.procurementAction
+    if(action==='confirm'&&active&&p.status==='draft'||action==='receive'&&active&&['confirmed','partial'].includes(p.status)&&p.position.known||action==='cancel'&&!['received','cancelled'].includes(p.status))commandDialog(action,p,current,()=>procurementView(uid))
+   })
+   return
+  }
+  if(listPage>result.pages){listPage=result.pages;return procurementView()}
+  $('#view').innerHTML=`<main class="pc-page">${head}<section class="pc-card"><form id="pc-search" class="pc-search"><label>${H('search')}<input type="search" name="query" maxlength="120" value="${E(search)}"></label><button class="btn ghost" type="submit">${H('find')}</button></form><div class="pc-list">${A(result.rows).map(d=>`<article class="pc-demand"><div><small>${demandName(d)} · ${E(d.number)}</small><h3><a href="${link(d.uid)}">${E(d.item_name)}</a></h3><p>${E(d.sku)}</p>${badge(d.demand_status)}</div><div class="pc-stats">${stat('required',d.quantity_minor,d)}${stat('draftQuantity',d.draft_minor,d)}${stat('awaiting',d.awaiting_minor,d)}${stat('received',d.received_minor,d)}${stat('unplanned',d.unplanned_minor,d)}</div><a class="btn ghost" href="${link(d.uid)}">${H('overview')} →</a></article>`).join('')||`<p class="pc-empty">${H('empty')}</p>`}</div>${pag(result.page,result.pages)}</section><p class="pc-note">${H('legacyHint')} ${H('financial')}</p></main>`
+  $('#pc-search').onsubmit=e=>{e.preventDefault();search=e.currentTarget.elements.query.value.trim();listPage=1;procurementView()}
+  $('.pc-page').addEventListener('click',e=>{const b=e.target.closest('[data-procurement-action=page]');if(b&&!b.disabled){listPage=Number(b.dataset.page);procurementView()}})
+ }catch(e){if(current())$('#view').innerHTML=`<section class="pc-page"><p role="alert">${H(e.status===403?'unavailable':'failed')}</p><a class="btn ghost" href="${U}">${H('back')}</a></section>`}
+}
+function orderCard(p,active){
+ const id='data-uid="'+E(p.uid)+'"',canConfirm=active&&!p.warehouse_archived&&p.status==='draft',canReceive=active&&!p.warehouse_archived&&p.position.known&&['confirmed','partial'].includes(p.status)
+ return `<article class="pc-card"><div class="pc-card-head"><div><h3>${E(p.supplier_reference)}</h3><p>${H('warehouse')}: ${E(p.warehouse_name)} · ${E(p.warehouse_code)}</p>${p.confirmation_reference?`<small>${H('externalRef')}: ${E(p.confirmation_reference)}</small>`:''}${badge(p.status)}</div><div class="pc-actions">${canConfirm?button('confirm','confirm',id,true):''}${canReceive?button('receive','receive',id,true):''}${!['received','cancelled'].includes(p.status)?button('cancel','cancel',id):''}</div></div>
+ <div class="pc-stats">${stat('ordered',p.quantity_minor,p)}${stat('received',p.received_minor,p)}${stat('remaining',p.remaining_minor,p)}<div><small>${H('balance')}</small><strong>${p.position.known?E(Q(p.position.quantity_minor,p)):H('unknown')}</strong></div></div>
+ ${!p.position.known&&active&&!['received','cancelled'].includes(p.status)?`<p class="pc-note warning">${H('opening')} <a href="#/inventory">${H('inventory')}</a></p>`:''}
+ <details class="pc-history"><summary>${H('history')} · ${p.history_total}</summary><div class="pc-list">${A(p.history).map(e=>`<div class="pc-event"><div><b>${H(e.kind==='confirmed'?'confirmedEvent':e.kind==='cancelled'?'cancelledEvent':e.kind)}</b><small>${E(e.actor)} · ${E(fmtDate(e.created_at))} ${E(fmtTime(e.created_at))}</small>${e.reference?`<p>${E(e.reference)}</p>`:''}</div>${e.inventory_document_id?`<div><strong>${E(Q(e.quantity_minor,p))}</strong><small>${H('document')}: INV-${String(e.inventory_document_id).padStart(6,'0')}</small>${e.reversed_by?`<small class="pc-reversed">${H('reversed')}: INV-${String(e.reversed_by).padStart(6,'0')}</small>`:''}</div>`:''}</div>`).join('')}</div>${p.history_total>100?`<p>${H('historyLimit')}</p>`:''}</details></article>`
+}
+const footer=`<button type="button" class="btn ghost" data-close>${H('close')}</button><button type="submit" form="pc-form" class="btn">${H('save')}</button>`
+function submitRequest(bg,endpoint,current,make,done){
+ const f=bg.querySelector('form'),submit=bg.querySelector('[type=submit]'),fields=f.querySelector('fieldset'),err=f.querySelector('[role=alert]')
+ let pending=null
+ f.addEventListener('submit',async e=>{e.preventDefault();if(!current()||submit.disabled)return;err.hidden=true
+  if(!pending)try{pending={...make(),request_id:requestId()}}catch(e){err.textContent=e.message||T('invalid');err.hidden=false;return}
+  submit.disabled=true;fields.disabled=true
+  try{await api.post(endpoint,pending);if(current()&&f.isConnected){closeModal();toast(T('saved'));done()}}
+  catch(e){if(!f.isConnected)return;err.textContent=error(e);err.hidden=false
+   if(!e.status||e.status>=500){submit.textContent=T('retry')}else{pending=null;fields.disabled=false;submit.textContent=T('save')}submit.disabled=false}
+ })
+ return {f,submit}
+}
+function draftDialog(d,current,done){
+ modal({title:T('create'),wide:true,body:`<form id="pc-form" class="pc-form"><fieldset><p class="pc-note">${H('intro')}</p><b>${E(d.item_name)} · ${E(d.sku)} · ${H('unplanned')}: ${E(Q(d.unplanned_minor,d))}</b><label>${H('supplier')}<input name="supplier" required maxlength="160"></label><small>${H('supplierHint')}</small><label>${H('warehouse')}<select name="warehouse" required></select></label><div id="pc-warehouse-page"></div><small>${H('warehouseHint')}</small><label>${H('quantity')}<input name="quantity" required inputmode="decimal" maxlength="18"></label><small id="pc-draft-note" role="status"></small></fieldset><p role="alert" hidden></p></form>`,footer,onMount:bg=>{
+  let warehouses=[],loading=false,seq=0
+  const {f,submit}=submitRequest(bg,P+'/demands/'+encodeURIComponent(d.uid),current,()=>{
+   const warehouse=warehouses.find(w=>String(w.id)===f.elements.warehouse.value),q=parseMinor(f.elements.quantity.value,d.precision),supplier=f.elements.supplier.value.trim()
+   if(loading||!warehouse||!supplier||!q||q>d.unplanned_minor)throw Error(T('invalid'))
+   return {warehouse_id:warehouse.id,quantity_minor:q,supplier_reference:supplier}
+  },done)
+  const note=f.querySelector('#pc-draft-note'),select=f.elements.warehouse
+  const load=async(page=1)=>{const ticket=++seq;loading=true;submit.disabled=true;warehouses=[];select.innerHTML=option('',T('select'));note.textContent=T('loading')
+   try{const r=await api.get('/api/inventory/warehouses?'+qstr({page,page_size:25}));if(!current()||!f.isConnected||ticket!==seq)return
+    warehouses=A(r.rows).filter(x=>!x.archived);select.innerHTML=option('',T('select'))+warehouses.map(w=>option(w.id,w.name+' · '+w.code)).join('');f.querySelector('#pc-warehouse-page').innerHTML=pag(r.page,r.pages);note.textContent=warehouses.length?'':T('noWarehouses')
+   }catch{if(f.isConnected&&ticket===seq)note.textContent=T('failed')}
+   finally{if(f.isConnected&&ticket===seq){loading=false;submit.disabled=!warehouses.length}}
+  }
+  f.addEventListener('click',e=>{const b=e.target.closest('[data-procurement-action=page]');if(b&&!b.disabled)load(Number(b.dataset.page))})
+  load()
+ }})
+}
+function commandDialog(action,p,current,done){
+ const isReceipt=action==='receive',isCancel=action==='cancel'
+ const hint=isReceipt?'receiptHint':isCancel?'cancelHint':'confirmHint',check=isReceipt?'receiptCheck':isCancel?'cancelCheck':'confirmCheck',ref=isReceipt?'receiptRef':isCancel?'reason':'externalRef'
+ modal({title:T(action),wide:true,body:`<form id="pc-form" class="pc-form"><fieldset><p class="pc-note">${H(hint)}</p><b>${E(p.item_name)} · ${E(p.sku)}</b><p>${E(p.supplier_reference)} · ${E(p.warehouse_name)}</p><div class="pc-stats">${stat('ordered',p.quantity_minor,p)}${stat('received',p.received_minor,p)}${stat('remaining',p.remaining_minor,p)}${isReceipt?stat('balance',p.position.quantity_minor,p):''}</div>
+ ${isReceipt?`<label>${H('quantity')}<input name="quantity" required inputmode="decimal" maxlength="18"></label>`:''}
+ <label>${H(ref)}<input name="reference" maxlength="240" required></label><label class="pc-check"><input name="confirmed" type="checkbox" required>${H(check)}</label></fieldset><p role="alert" hidden></p></form>`,footer,onMount:bg=>{
+  const f=bg.querySelector('form')
+  submitRequest(bg,P+'/orders/'+encodeURIComponent(p.uid)+'/'+action,current,()=>{
+   const reference=f.elements.reference.value.trim();if(!reference||!f.elements.confirmed.checked)throw Error(T('invalid'))
+   const payload={revision:p.revision,reference,confirmed:true}
+   if(isReceipt){const q=parseMinor(f.elements.quantity.value,p.precision);if(!q||q>p.remaining_minor||!p.position.known)throw Error(T('invalid'));Object.assign(payload,{quantity_minor:q,position_revision:p.position.revision})}
+   if(isCancel)payload.received_minor=p.received_minor
+   return payload
+  },done)
+ }})
+}
