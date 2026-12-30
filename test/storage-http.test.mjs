@@ -45,8 +45,21 @@ test('storage API: cell hierarchy, idempotency, exact picking and combined immut
   const ok=async(...args)=>{const r=await req(...args);assert([200,201].includes(r.status),JSON.stringify(r.body));return r.body}
   const denied=async(status,...args)=>{const r=await req(...args);assert.equal(r.status,status,JSON.stringify(r.body));return r.body}
   // The extended catalogue is the same stock identity, not a second registry.
-  const item=(await ok('/catalog/items',{article:'BIN-A',name:'Cotton',kind:'product',unit:'kg',precision:3,catalog_article:'BIN-ARTICLE'})).item
+  const item=(await ok('/catalog/items',{article:'BIN-A',name:'Cotton',kind:'product',unit:'kg',precision:3,catalog_article:'BIN-ARTICLE',supplier:'PRIVATE-SUPPLIER',prices:{currency:'RUB',sale_minor:99999}})).item
   const v=(await ok('/catalog/items/'+item.id+'/variants',{sku:'BIN-SKU',parameters:{},barcodes:[{type:'EAN13',code:'0000000012348'}]})).variant
+  const secondVariant=(await ok('/catalog/items/'+item.id+'/variants',{sku:'SKU-0000000012348',parameters:{Color:'Red'}})).variant
+  const lookup=async(path,cookie=staff)=>ok('/storage/lookup'+path,undefined,'GET',cookie)
+  let result=await lookup('?q=0000000012348&page_size=1')
+  assert.equal(result.exact_barcode,true);assert.equal(result.total,1);assert.equal(result.rows[0].variant_id,v.id)
+  assert.equal((await lookup('?q=BIN-ARTICLE&page_size=1')).total,2)
+  assert.equal((await lookup('?q=Cotton&page_size=1&page=2')).rows.length,1)
+  await denied(401,'/storage/lookup?q=Cotton',undefined,'GET',null)
+  await denied(400,'/storage/lookup?q=Cotton&page_size=101')
+  await denied(404,'/storage/lookup/'+v.id,undefined,'GET',otherCookie)
+  assert.equal((await lookup('?q=0000000012348',otherCookie)).total,0)
+  const noBins=await lookup('/'+secondVariant.id);assert.equal(noBins.bins.total,0);assert.equal(noBins.warehouses.total,0)
+  assert.equal(noBins.reserved,false)
+  assert(!JSON.stringify(result).includes('PRIVATE-SUPPLIER'));assert(!JSON.stringify(result).includes('sale_minor'))
   const search=await ok('/inventory/catalog?q=0000000012348')
   assert.equal(search.items.find(i=>i.id===item.id).variants[0].id,v.id)
   const w=(await ok('/inventory/warehouses',{code:'W',name:'Warehouse one'})).warehouse
@@ -87,7 +100,14 @@ test('storage API: cell hierarchy, idempotency, exact picking and combined immut
   const h=(await ok('/handling-commands',{request_id:'bin-handling-create',kind:'create',reason:'Test',demand_uid:demand.uid,warehouse_id:w.id})).units[0]
   const pack=qty=>({request_id:'bin-handling-'+(++serial),kind:'pack',reason:'Test',unit_id:h.id,revision:1,quantity_minor:qty})
   await denied(409,'/handling-commands',pack(501));await ok('/handling-commands',pack(300))
-  assert.equal((await pos()).unassigned_minor,200);await denied(409,cmd,place(201,a,2))
+  assert.equal((await pos()).unassigned_minor,200);
+  const reverse=await lookup('/'+v.id+'?page_size=1&warehouse_page_size=1')
+  assert.equal(reverse.bins.total,2);assert.equal(reverse.warehouses.total,2);assert.equal(reverse.bins.rows[0].quantity_minor,500)
+  assert.deepEqual(reverse.warehouses.rows.map(r=>[r.physical_minor,r.cell_minor,r.handling_minor,r.unassigned_minor]),[[1300,800,300,200]])
+  const page2=await lookup('/'+v.id+'?page_size=1&page=2&warehouse_page_size=1&warehouse_page=2',owner)
+  assert.equal(page2.bins.rows[0].quantity_minor,300);assert.equal(page2.warehouses.rows[0].physical_minor,0)
+  assert(!JSON.stringify(reverse).includes('PRIVATE-SUPPLIER'));assert(!JSON.stringify(reverse).includes('sale_minor'));
+  await denied(409,cmd,place(201,a,2))
   p=await preview();assert.deepEqual([p.in_handling_minor,p.assigned_minor,p.remaining_minor,p.unassigned_stock_minor,p.shortage_minor],[300,800,300,200,100])
   await denied(409,'/inventory/documents',doc('issue',[line(w.id,201,2)]))
   await denied(409,'/inventory/documents',doc('stocktake',[line(w.id,1099,2)]))
@@ -111,6 +131,10 @@ test('storage API: cell hierarchy, idempotency, exact picking and combined immut
   const before=db.prepare('SELECT count(*) n FROM storage_events').get().n
   await server.stop();await start();assert.equal((await ok(cmd,reqA)).replayed,true);assert.equal(db.prepare('SELECT count(*) n FROM storage_events').get().n,before)
   await ok('/production-demands/'+demand.uid+'/cancel',{request_id:'bin-cancel-demand',reason:'Test',revision:1});await denied(409,'/storage/pick-preview?demand_uid='+demand.uid)
+  await ok('/inventory/documents',doc('receipt',[line(w2.id,250,1)]));await ok(cmd,place(125,other))
+  const cross=await lookup('/'+v.id)
+  assert.deepEqual(cross.bins.rows.map(x=>[x.warehouse_id,x.quantity_minor]),[[w.id,300],[w2.id,125]])
+  assert.deepEqual(cross.warehouses.rows.map(x=>[x.warehouse_id,x.physical_minor,x.cell_minor,x.unassigned_minor]),[[w.id,600,300,0],[w2.id,250,125,125]])
   assert.throws(()=>db.prepare('UPDATE storage_locations SET code=? WHERE uid=?').run('changed',a.uid),/immutable/)
  }finally{db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}
 })

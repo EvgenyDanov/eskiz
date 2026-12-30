@@ -34,8 +34,8 @@ try{
  const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password})});assert.equal(login.status,200)
  const owner=login.headers.getSetCookie().find(c=>c.startsWith('psc_session=')).split(';')[0].slice('psc_session='.length);secrets.push(owner)
  const write=async(path,payload)=>{const r=await fetch(server.base+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',Cookie:'psc_session='+owner},body:JSON.stringify(payload)});assert.equal(r.status,201);return r.json()}
- const item=(await write('inventory/items',{article:'MAT-01',name:'Материал',kind:'raw_material',supply_mode:'mixed',unit:'kg',precision:3})).item
- const variant=(await write('inventory/items/'+item.id+'/variants',{sku:'MAT-A',parameters:{Материал:'Сталь'}})).variant
+ const item=(await write('catalog/items',{supplier:'PRIVATE-SUPPLIER',prices:{currency:'RUB',sale_minor:99999},article:'MAT-01',name:'Материал',kind:'raw_material',supply_mode:'mixed',unit:'kg',precision:3})).item
+ const variant=(await write('catalog/items/'+item.id+'/variants',{barcodes:[{type:'EAN13',code:'0000000012348'}],sku:'MAT-A',parameters:{Материал:'Сталь'}})).variant
  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
  async function context(token,mobile){
   const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
@@ -44,6 +44,7 @@ try{
   await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
   return {p,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])}}
  }
+ const unset=(await write('catalog/items/'+item.id+'/variants',{sku:'OTHER-MAT',parameters:{Материал:'Хлопок'}})).variant
  const warehouse=(await write('inventory/warehouses',{code:'WH-BROWSER',name:'Склад тест'})).warehouse
  await write('inventory/documents',{kind:'opening',request_id:'fixture-opening-stock',reason:'Fixture',lines:[{warehouse_id:warehouse.id,variant_id:variant.id,quantity_minor:5000,revision:0}]})
  const demand=(await write('production-demands/job/'+job,{request_id:'fixture-demand-job',variant_id:variant.id,quantity_minor:3000,source:'from_stock',purpose:'Fixture job'})).demand
@@ -71,12 +72,9 @@ try{
  await page.locator('[data-storage-action=rename]').click();await page.locator('#sl-form input[name=name]').fill('Ячейка 02 — отбор');await page.locator('button[form=sl-form]').click();await page.locator('.sl-main h2').getByText('Ячейка 02 — отбор',{exact:true}).waitFor()
  await page.goto(first)
  await page.locator('[data-storage-action=place]').click()
- await page.locator('#sl-product-query').fill('MAT-A')
+ await page.locator('#sl-product-query').fill('0000000012348')
  await page.locator('#sl-product-find').click()
- await page.locator('#sl-item option[value="'+item.id+'"]').waitFor({state:'attached'})
- await page.locator('#sl-item').selectOption(String(item.id))
- await page.locator('#sl-variant option[value="'+variant.id+'"]').waitFor({state:'attached'})
- await page.locator('#sl-variant').selectOption(String(variant.id))
+ await page.locator('#sl-unique button').waitFor();assert(await page.locator('button[form=sl-form]').isDisabled());await page.locator('#sl-unique button').click()
  await page.locator('#sl-operation-note').getByText(/5/).waitFor()
  await page.locator('#sl-form [name=quantity]').fill('2,5')
  await page.locator('button[form=sl-form]').click()
@@ -123,6 +121,18 @@ try{
  await page.locator('.modal-f [data-close]').click()
  assert.equal(db.prepare('SELECT COUNT(*) n FROM inventory_documents').get().n,1)
 
+ await page.goto(server.base+'/#/catalog/items/'+item.id)
+ await page.locator('[data-cat-action=stock-lookup][data-id="'+variant.id+'"]').click()
+ await page.locator('.sl-lookup-results .sl-warehouse-balance').waitFor()
+ assert.match(await page.locator('.sl-lookup-results').innerText(),/2[.,]25/)
+ assert.equal(await page.locator('.sl-lookup-results').getByText(/PRIVATE-SUPPLIER/).count(),0)
+ await page.locator('.sl-lookup-results a').first().click();await page.locator('.sl-main h2').waitFor()
+ assert.equal(await page.locator('.sl-lookup').count(),0)
+ await page.locator('#sl-lookup').click()
+ await page.locator('.sl-lookup-search input').fill('OTHER-MAT');await page.locator('.sl-lookup-search button').click()
+ await page.locator('[data-look-variant="'+unset.id+'"]').click()
+ await page.locator('.sl-lookup-results').getByText(/Остатки на складах ещё не учтены/).waitFor()
+ await page.locator('.modal-f [data-close]').click()
  await manager.end()
  const staff=await context(staffToken,true)
  await staff.p.addInitScript(()=>localStorage.setItem('eskiz-interface-language','en'))
@@ -131,6 +141,13 @@ try{
  await staff.p.getByText('MAT-A',{exact:true}).first().waitFor()
  assert.equal(await staff.p.locator('[data-storage-action=place]').count(),0)
  assert(await staff.p.locator('.storage').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Storage UI overflows on mobile')
+ await staff.p.locator('#sl-lookup').click()
+ await staff.p.locator('.sl-lookup-search input').fill('0000000012348');await staff.p.locator('.sl-lookup-search button').click()
+ await staff.p.locator('[data-look-variant="'+variant.id+'"]').click()
+ await staff.p.locator('.sl-lookup-results .sl-warehouse-balance').waitFor()
+ assert.equal(await staff.p.locator('.sl-lookup-results').getByText(/PRIVATE-SUPPLIER/).count(),0)
+ assert(await staff.p.locator('.sl-lookup').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Lookup UI overflows on mobile')
+ await screenshot(staff.p,'lookup-mobile')
  await staff.end()
  const phone=await context(staffToken,true);await phone.p.goto(second);await phone.p.locator('.sl-main h2').getByText('Ячейка 02 — отбор').waitFor();await screenshot(phone.p,'storage-mobile')
  await phone.p.goto(server.base+'/#/production-demands/job/'+job);await phone.p.locator('[data-pick]').click();await phone.p.locator('#sl-picking .sl-stats').waitFor();await screenshot(phone.p,'picking-mobile');await phone.end()
