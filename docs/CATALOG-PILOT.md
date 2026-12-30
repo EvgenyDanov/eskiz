@@ -22,4 +22,4 @@
 
 `POST /api/catalog/items`, `PUT /api/catalog/items/:id`, `POST /api/catalog/items/:id/variants`, `PUT /api/catalog/variants/:id` принимают основные поля и расширенные поля (`catalog_article`, `external_code`, `description`, `barcodes: [{type,code}]`, `prices: {currency,sale_minor,purchase_minor,minimum_minor}`). Поля только товара: `product_type: stock|service`, `group_id`, `country`, `supplier`, `vat`, `attributes`. Обновление требует обе ревизии; отсутствующие поля не меняются, явно переданные массив штрихкодов и объект цен заменяют соответствующий набор. Ответ создания 201, обновления 200. Конфликты 409.
 
-Тесты выполняются на синтетических данных: `node --test test/catalog-http.test.mjs test/inventory-http.test.mjs`.
+Тесты выполняются на синтетических данных: `node --test test/inventory-catalog-http.test.mjs test/inventory-http.test.mjs`.
