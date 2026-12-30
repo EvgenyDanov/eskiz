@@ -36,6 +36,7 @@ const TOOLS = [
   { href: '/storage', ico: 'products', name: 'Storage locations', labelKey:'storage.title' },
   { href: '/warehouse-picks', ico: 'cart', name:'Order picking', labelKey:'warehouse-picks.title' },
   { href: '/quarantine', ico:'products', name:'Defects & quarantine', labelKey:'quarantine.title' },
+  { href: '/warehouse-transfers', ico:'scan', name:'Warehouse transfers', labelKey:'warehouse-transfers.title' },
   { href: '/inventory', ico: 'products', name: 'Inventory', labelKey: 'inventory.title' },
   { href: '/production-execution/mine', ico:'board', name:'My tasks', labelKey:'nav.workspace.myTasks' },
   { href: '/handling-transfers/mine', ico:'scan', name:'My handoffs', labelKey:'nav.workspace.handoffs' },
@@ -95,7 +96,7 @@ export const GROUPS=Object.freeze([
  {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/estimates','/calendar']},
  {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/conversations']},
  {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/cml-dispatch','/art','/production-stats','/tv','/lookup','/scan']},
- {id:'warehouse',ico:'products',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/warehouse-picks','/inventory','/storage','/catalog','/quarantine','/handling-units','/production-demands/stock','/procurement','/purchasing']},
+ {id:'warehouse',ico:'products',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/warehouse-picks','/inventory','/storage','/catalog','/quarantine','/warehouse-transfers','/handling-units','/production-demands/stock','/procurement','/purchasing']},
  {id:'finance',ico:'invoices',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/reports']},
  {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/production-rules','/production/workflows','/setup','/admin','/admin/updates']}
 ])
