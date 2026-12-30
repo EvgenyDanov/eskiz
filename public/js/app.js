@@ -40,6 +40,7 @@ import { ordersView } from './views/orders.js'
 import { orderWorkspaceView } from './views/order-workspace.js'
 import { purchasingView } from './views/purchasing.js'
 import { inventoryView } from './views/inventory.js'
+import { productionDemandsView } from './views/production-demands.js'
 import { gangSheetView } from './views/gangsheet.js'
 import { billingView } from './views/billing.js'
 import { projectSupportView } from './views/project-support.js'
@@ -173,6 +174,8 @@ route(/^\/orders$/, ordersView)
 route(/^\/work-order\/(job|estimate)\/(\d+)$/, orderWorkspaceView)
 route(/^\/purchasing(?:\?.*)?$/, purchasingView)
 route(/^\/inventory$/, inventoryView)
+route(/^\/production-demands\/(stock|detached)$/, productionDemandsView)
+route(/^\/production-demands\/(job)\/(\d+)$/, productionDemandsView)
 route(/^\/products$/, productsView)
 route(/^\/pricing$/, pricingView)
 // Пользовательские матрицы находятся в разделе цен, а не в боковой панели: навигация

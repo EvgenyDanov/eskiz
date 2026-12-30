@@ -1,0 +1,10 @@
+.pd{display:grid;gap:1rem;max-width:1100px;margin:0 auto}
+.pd-head,.pd-list,.pd-pagination{padding:1rem;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.pd-head,.pd-row,.pd-buttons,.pd-pagination{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.pd-head h2{margin:0 0 .45rem}.pd-head p{max-width:65ch;margin:.4rem 0;color:var(--txt-2)}
+.pd-list{display:grid;gap:.65rem}.pd-row{padding:.75rem;align-items:center;border-bottom:1px solid var(--line)}
+.pd-row:last-child{border-bottom:0}.pd-row p{margin:.35rem 0;overflow-wrap:anywhere;white-space:pre-wrap}.pd-row small{display:block;color:var(--txt-2);margin:.3rem 0}
+.pd-row>div:first-child{min-width:0;flex:1}.pd-result{display:grid;gap:.55rem;text-align:right}.pd-status{font-size:.875rem;color:var(--txt-2)}.pd-row code{overflow-wrap:anywhere;font-size:.8rem}
+.pd-pagination{justify-content:center;align-items:center}.pd-form fieldset{border:0;padding:0;display:grid;gap:.6rem;min-width:0}.pd-form input,.pd-form select,.pd-form textarea{width:100%;min-width:0}
+.pd-form label{margin:.35rem 0 0}.pd-form p{margin:.35rem 0}.pd-form .pd-buttons{flex-wrap:nowrap}.pd-form .pd-buttons input{flex:1}.pd-form .pd-pagination{padding:.25rem;border:0}
+.pd-error{color:var(--red,#d44)}@media(max-width:600px){.pd-row{display:block}.pd-result{text-align:left;margin-top:.7rem}.pd-head{display:block}.pd-head .pd-buttons{justify-content:flex-start}.pd-pagination{gap:.4rem;padding:.5rem}.pd-form .pd-pagination .btn{padding:.4rem}}
