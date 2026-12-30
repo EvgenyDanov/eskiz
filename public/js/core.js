@@ -48,7 +48,7 @@ export const api = {
     else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body) }
     const r = await fetch(url, opts)
     // Сеанс истёк или вход не выполнен — переходим на страницу входа.
-    if (r.status === 401 && !url.startsWith('/api/auth/')) { location.href = '/login' + (/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|warehouse-picks(?:\/[a-f0-9-]{36})?|quarantine(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); throw new Error(t('error.not_signed_in','Not signed in')) }
+    if (r.status === 401 && !url.startsWith('/api/auth/')) { location.href = '/login' + (/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|warehouse-picks(?:\/[a-f0-9-]{36})?|quarantine(?:\/[a-f0-9-]{36})?|warehouse-transfers(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); throw new Error(t('error.not_signed_in','Not signed in')) }
     const text = await r.text()
     // Не все ответы сервера являются JSON: прокси 502/504 при развёртывании,
     // стандартный HTML 404 Express или unknown shop от определения мастерской.
