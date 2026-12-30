@@ -1,4 +1,5 @@
 import { productionExecutionView, assignedExecutionsView } from './views/production-execution.js'
+import { productionWorkloadView } from './views/production-workload.js'
 import { productionStatsView } from './views/production-stats.js'
 import { initLanguage, getLanguage, requestLanguageChange, t, th, tph } from './i18n.js'
 import { cmlDispatchView } from './views/cml-dispatch.js'
@@ -117,6 +118,7 @@ route(/^\/storage\/([a-f0-9-]{36})$/, storageLocationsView)
 route(/^\/catalog$/, catalogView)
 route(/^\/catalog\/items\/(\d+)$/, catalogItemView)
 route(/^\/production-stats$/, productionStatsView)
+route(/^\/production-workload$/, productionWorkloadView)
 route(/^\/production-execution\/mine$/, assignedExecutionsView)
 route(/^\/production-execution\/([a-f0-9-]{36})$/, productionExecutionView)
 route(/^\/handling-transfers\/mine$/, transfersView)
