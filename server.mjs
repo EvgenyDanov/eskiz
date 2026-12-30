@@ -106,6 +106,7 @@ import * as gdrive from './lib/gdrive.mjs'
 import { liveInventory } from './lib/suppliers.mjs'
 import { registerHandlingCustodyRoutes } from './lib/handling-custody-routes.mjs'
 import { registerHandlingRoutes } from './lib/handling-routes.mjs'
+import { registerCatalogRoutes } from './lib/catalog-routes.mjs'
 import { registerInventoryRoutes } from './lib/inventory-routes.mjs'
 import { registerRouteRuleRoutes } from './lib/route-rule-routes.mjs'
 import { registerProductionExecutionRoutes } from './lib/production-execution-routes.mjs'
@@ -6393,6 +6394,7 @@ app.get('/api/suppliers/lookup', async (req, res) => {
 
 app.get('/api/suppliers/status', wrap((_req, res) => res.json(supplierStatus(getSettings()))))
 registerInventoryRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
+registerCatalogRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
 registerHandlingRoutes(app,{requireRole,publicOrigin})
 registerHandlingCustodyRoutes(app,{requireRole,hasRole,listMembers})
 registerRouteRuleRoutes(app,{requireRole})
