@@ -56,7 +56,13 @@ test('manager imports reviewed XLSX rows atomically; duplicate, privacy, stale r
   for(const path of ['/api/contacts','/api/contacts/'+contact.id]){
    const r=await fetch(base+path,{headers:{Cookie:staff}});assert.ok(!(await r.text()).includes('Private address fixture'))
   }
-  assert.equal((await post(fixtures)).ready,0)
+  const repeated=await post(fixtures);assert.equal(repeated.ready,0);assert.equal(repeated.existing,2);assert.equal(repeated.blocked_other,4)
+  const unnamed=xlsxFixture([[...header,''],[...row('Unnamed column fixture','8888888888'),'Unlabelled value']]);const nameless=await post(unnamed);assert.equal(nameless.ready,0);assert(nameless.rows[0].issues.some(i=>i.code==='missing_header'))
+  const large=xlsxFixture([header,...Array.from({length:500},(_,i)=>row('Scale '+i,String(1000000000+i)))])
+  const scaled=await post(large);assert.equal(scaled.total,500);assert.equal(scaled.ready,500)
+  const over=xlsxFixture([header,...Array.from({length:501},(_,i)=>row('Over '+i,String(2000000000+i)))])
+  const denied=await post(over);assert.equal(denied.status,413);assert.equal(denied.code,'counterparty_limit')
+  assert.equal(count('contacts'),baseline.contacts+2)
   db.prepare('DELETE FROM contacts WHERE id=?').run(contact.id)
   assert.equal(db.prepare('SELECT count(*) n FROM contact_counterparty_details WHERE contact_id=?').get(contact.id).n,0)
   assert.ok((await post(fixtures)).rows[0].issues.some(i=>i.code==='deleted_identity'))

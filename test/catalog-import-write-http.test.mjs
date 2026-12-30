@@ -118,6 +118,19 @@ test('manager-reviewed catalog XLSX import uses canonical groups, prices, parent
   const nextReq={review_hash:pr.review_hash,selected:'[2]',parent_reviews:'[]',request_id:randomUUID(),confirmed:'true',ack_warnings:'true'}
   assert.deepEqual(await importFile(next,nextReq),{status:200,products:0,services:0,variants:1,groups:0,total:1,skipped:0,replayed:false})
   assert.equal(db.prepare('SELECT count(*) n FROM inventory_variants WHERE item_id=?').get(parent.item_id).n,4)
+  // Split with an unresolved source parent UUID: the exact unchanged source
+  // parent row is repeated; no duplicate parent is created and explicit mapping remains required.
+  const split=xlsxFixture([header,fixtures[1],variant(80,'V-SPLIT',999,'P-001','Orange')]),splitPreview=await importFile(split)
+  assert.equal(splitPreview.summary.existing,1);assert.equal(splitPreview.summary.ready,1);assert.equal(splitPreview.rows[1].parent.id,parent.item_id);assert.equal(splitPreview.parent_reviews.length,1)
+  const splitReq={review_hash:splitPreview.review_hash,selected:'[3]',parent_reviews:JSON.stringify([splitPreview.parent_reviews[0].key]),request_id:randomUUID(),confirmed:'true',ack_warnings:'true'}
+  assert.equal((await importFile(split,{...splitReq,parent_reviews:'[]'})).code,'catalog_write_parent_review')
+  assert.equal((await importFile(split,splitReq)).total,1)
+  assert.equal(db.prepare('SELECT count(*) n FROM inventory_variants WHERE item_id=?').get(parent.item_id).n,5)
+  const large=xlsxFixture([header,...Array.from({length:500},(_,i)=>prod(1000+i,'SCALE-'+i))]),scaled=await importFile(large)
+  assert.equal(scaled.status,200);assert.equal(scaled.summary.rows,500);assert.equal(scaled.summary.ready,500)
+  const over=xlsxFixture([header,...Array.from({length:501},(_,i)=>prod(3000+i,'OVER-'+i))]),denied=await importFile(over);assert.equal(denied.status,413);assert.equal(denied.code,'catalog_write_limit')
+  assert.equal(ledger(),noLedger)
+
   const staleFile=xlsxFixture([header,prod(19,'STALE')]),sp=await importFile(staleFile)
   assert.equal((await api('/items',{article:'STALE',name:'Conflict',kind:'product',unit:'piece',precision:0})).status,201)
   assert.equal((await importFile(staleFile,{...nextReq,review_hash:sp.review_hash,request_id:randomUUID()})).code,'catalog_write_stale')
