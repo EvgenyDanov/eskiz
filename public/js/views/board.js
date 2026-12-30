@@ -4,7 +4,6 @@ import { t as tr, th as trh, tp as trp, tph as trph } from '../i18n.js'
 import { api, store, $, $$, el, esc, icon, money, fmtDate, relTime, pill, setPage, empty, toast, undoable, go, on, modal, closeModal, confirmModal, formData, dueClass, dueLabel, daysOut, initials, onceClick, routeToken, routeIsCurrent } from '../core.js'
 import { SIZES, sizeSummary, sizeKeys } from '../shared/pricing.js'
 import { changedJobFields } from '../shared/job-edit-delta.js'
-import { contactForm } from './contacts.js'
 import { mountArtProduction } from '../art-production.js'
 import { statusOptions, statusChip, statusValue, stageOfChoice, saveJobStatus } from '../shared/job-status.js'
 
@@ -109,8 +108,9 @@ export async function boardView() {
     catch (err) { toast(err.message, true) }
     boardView()
   }, 'change')
-  $('#new-job').onclick = () => jobForm(null, boardView)
-  if (new URLSearchParams(location.hash.split('?')[1] || '').get('new')) { history.replaceState(null, '', location.hash.split('?')[0]); jobForm(null, boardView) }
+  const openNewJob = () => jobForm(null, saved => go('/work-order/job/'+saved.id))
+  $('#new-job').onclick = openNewJob
+  if (new URLSearchParams(location.hash.split('?')[1] || '').get('new')) { history.replaceState(null, '', location.hash.split('?')[0]); openNewJob() }
 }
 
 /** Phone: name the columns across the top, and keep the lit one in step with the one on screen. */
@@ -275,20 +275,30 @@ export const recount = () => $$('.col').forEach((c) => {
 /* ---------- Форма заказа ---------- */
 
 export async function jobForm(job, after) {
+  const nav = routeToken()
   const { contacts } = await api.get('/api/contacts')
   // В заказе поставщику закупается конкретная модель одежды. У созданного прямо на доске заказа
   // не было поля модели, поэтому закупочный заказ не получал SKU и себестоимость и не мог
   // быть отправлен. datalist использует собственный каталог мастерской. Артикул модели
   // должен оставаться до первого длинного тире: его читает costFor().
   const { garments = [] } = await api.get('/api/products').catch(() => ({ garments: [] }))
+  if (!routeIsCurrent(nav)) return
   modal({
     title: job ? tr("board.editJob","Edit {v0}",{v0:job.job_number}) : tr("board.newJob","New job"),
-    body: `<div class="field"><label>${trh("board.customerRequired","Customer *")}</label>${job || contacts.length
-        ? `<select class="input" name="contact_id" ${job ? 'disabled' : ''}>
-            ${job ? '' : ("<option value=\"\">" + trh("board.customerChoose","Choose a customer…") + "</option>")}
-            ${contacts.map((c) => `<option value="${c.id}" ${c.id === job?.contact_id ? 'selected' : ''}>${esc(c.name)}${c.company ? ` — ${esc(c.company)}` : ''}</option>`).join('')}</select>`
-        : `<div class="dim" style="font-size:13px">${trh("board.noCustomers","No customers yet — every job belongs to one.")}</div>
-          <button class="btn ghost sm" id="add-contact" style="margin-top:7px">${trh("board.addFirstCustomer","+ Add your first customer")}</button>`}</div>
+    body: `<div class="field"><label for="job-customer">${trh("board.customerRequired","Customer *")}</label>
+      <select class="input" id="job-customer" name="contact_id" ${job ? 'disabled' : ''}>
+        ${job ? '' : ("<option value=\"\">" + trh("board.customerChoose","Choose a customer…") + "</option>")}
+        ${contacts.map((c) => `<option value="${c.id}" ${c.id === job?.contact_id ? 'selected' : ''}>${esc(c.name)}${c.company ? ` — ${esc(c.company)}` : ''}</option>`).join('')}</select>
+      ${!job?`<details id="job-new-customer" class="card card-b" style="margin-top:8px" ${contacts.length?'':'open'}>
+        <summary style="cursor:pointer;font-weight:600">${trh("board.addNewCustomer","Add a new customer")}</summary>
+        <p class="dim" style="font-size:12px;margin:9px 0">${trh("board.customerInlineHint","Save a customer here without losing your order details. Their other details can be edited later.")}</p>
+        <div class="grid2"><div class="field"><label for="job-customer-name">${trh("contacts.form.name","Name *")}</label><input class="input" id="job-customer-name" autocomplete="off"></div>
+        <div class="field"><label for="job-customer-company">${trh("contacts.form.company","Company")}</label><input class="input" id="job-customer-company" autocomplete="off"></div>
+        <div class="field"><label for="job-customer-email">${trh("contacts.form.email","Email")}</label><input class="input" id="job-customer-email" type="email" autocomplete="off"></div>
+        <div class="field"><label for="job-customer-phone">${trh("contacts.form.phone","Phone")}</label><input class="input" id="job-customer-phone" type="tel" autocomplete="off"></div></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="add-contact">${trh("board.saveNewCustomer","Save and select customer")}</button><button type="button" class="btn ghost" id="cancel-new-customer">${trh("board.cancel","Cancel")}</button></div>
+        <p id="job-customer-message" class="dim" role="status" aria-live="polite"></p>
+        </details>`:''}</div>
       <div class="field"><label>${trh("board.jobTitleRequired","Job title *")}</label><input class="input" name="title" value="${esc(job?.title || '')}" placeholder="${trh("board.jobPlaceholder","200 tees — 2 color front")}"></div>
       <div class="grid2">
         <div class="field"><label>${trh("board.decoration","Decoration")}</label><select class="input" name="decoration">
@@ -310,14 +320,45 @@ export async function jobForm(job, after) {
       <label class="row" style="gap:7px;cursor:pointer"><input type="checkbox" name="rush" ${job?.rush ? 'checked' : ''}> <span style="font-size:13px">${trh("board.rushJob","Rush job")}</span></label>`,
     footer: `<button class="btn ghost" data-close>${trh("board.cancel","Cancel")}</button><button class="btn" id="save">${job ? trh("board.save","Save") : trh("board.createJob","Create job")}</button>`,
     onMount: (bg) => {
-      if (!job) $('[name="contact_id"]', bg)?.addEventListener('change', event => {
-        const contact = contacts.find(c => c.id === +event.target.value)
-        $('#job-shipping-address', bg).value = contact?.shipping_address || contact?.billing_address || ''
-      })
-      // Форма клиента закрывает этот диалог; после её сохранения повторно открываем форму
-      // заказа, которая загрузит контакты, включая только что созданного клиента.
-      $('#add-contact', bg)?.addEventListener('click', () => contactForm(null, () => jobForm(job, after)))
+      // Board realtime refreshes may increment the route token without closing the modal.
+      // Keep the draft and accept results while this specific modal and URL are still live.
+      const hash=location.hash, live=()=>bg.isConnected&&location.hash===hash
+      if (!job) {
+        const select = $('#job-customer', bg), shipping = $('#job-shipping-address', bg)
+        let defaultAddress = ''
+        select.addEventListener('change', () => {
+          const contact = contacts.find(c => c.id === +select.value)
+          const address = contact?.shipping_address || contact?.billing_address || ''
+          // Keep the address if the manager already typed a separate delivery destination.
+          if (!shipping.value || shipping.value === defaultAddress) shipping.value = address
+          defaultAddress = address
+        })
+        const details = $('#job-new-customer', bg), add = $('#add-contact', bg), cancel = $('#cancel-new-customer', bg), save = $('#save', bg)
+        const fields = ['name','company','email','phone'].map(k => $('#job-customer-'+k, bg))
+        const msg = $('#job-customer-message', bg)
+        cancel.onclick = () => { details.open = false; select.focus() }
+        onceClick(add, tr("contacts.creating","Creating…"), async () => {
+          if (save.disabled) return
+          const payload = Object.fromEntries(fields.map(f => [f.id.slice('job-customer-'.length),f.value.trim()]))
+          if (!payload.name) { msg.textContent = tr("contacts.form.name-required","Name is required"); fields[0].focus(); return }
+          save.disabled = true; cancel.disabled = true; fields.forEach(f=>f.disabled=true); msg.textContent=''
+          try {
+            const saved = await api.post('/api/contacts',payload)
+            if (!live()) return
+            contacts.push(saved)
+            const option = document.createElement('option')
+            option.value = String(saved.id); option.textContent = saved.name+(saved.company?' — '+saved.company:'')
+            select.add(option); select.value = String(saved.id); select.dispatchEvent(new Event('change'))
+            fields.forEach(f=>f.value=''); details.open=false; select.focus()
+            toast(tr("contacts.form.created","Customer created"))
+          } catch(e) { if(live()) msg.textContent=e.message }
+          finally { save.disabled=false; cancel.disabled=false; fields.forEach(f=>f.disabled=false) }
+        })
+      }
       onceClick($('#save', bg), job ? tr("board.saveBusy","Saving…") : tr("board.createBusy","Creating…"), async () => {
+        if (!job && $('#job-new-customer', bg).open && ['name','company','email','phone'].some(k=>$('#job-customer-'+k,bg).value.trim())) {
+          return toast(tr('board.finishNewCustomer','Save the new customer or cancel customer creation first.'), true)
+        }
         const d = formData(bg)
         if (!d.title?.trim()) return toast(tr("board.titleNeeded","Job title is required"), true)
         if (!job && !d.contact_id) return toast(contacts.length ? tr("board.chooseCustomer","Choose a customer for this job first") : tr("board.addCustomer","Add a customer first"), true)
@@ -330,10 +371,12 @@ export async function jobForm(job, after) {
         }
         try {
           const saved = job ? await api.put(`/api/jobs/${job.id}`, payload) : await api.post('/api/jobs', payload)
+          if (!live()) return
           closeModal()
           toast(job ? tr("board.jobSaved","Job saved") : tr("board.jobCreated","Job {v0} created",{v0:saved.job_number}))
           after?.(saved)
         } catch (e) {
+          if (!live()) return
           // Общие 24 S / 60 M невозможно восстановить по двум моделям, а предположение отнесло бы
           // количество не к той одежде в реальном заказе поставщику. Сервер отклоняет такую запись и
           // возвращает разбивку по моделям. Совет редактировать предложение не работает после

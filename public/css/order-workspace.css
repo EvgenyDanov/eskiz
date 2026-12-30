@@ -79,3 +79,6 @@
 @media(max-width:520px){.ow-sr-capture,.ow-sr-columns,.ow-sr-fields,.ow-sr-list{grid-template-columns:1fr}.ow-sr-object>div{grid-template-columns:minmax(0,1fr);gap:2px}.ow-sr-actions>.btn{flex:1 1 auto}.ow-sr-capture .btn{width:100%}}
 .ow-sr-warnings{margin:0;padding-left:17px;display:grid;gap:4px}
 .ow-tracking-share{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;margin:12px 0 16px}.ow-tracking-qr{display:grid;gap:8px;justify-items:center;flex:none}.ow-tracking-qr img{display:block;width:180px;height:180px;border-radius:4px;background:#fff}.ow-tracking-link{display:grid;gap:9px;min-width:0;flex:1 1 270px}.ow-tracking-link input{width:100%;min-width:0}.ow-tracking-link small{overflow-wrap:anywhere}.ow-tracking-history{margin-top:16px}.ow-tracking-history summary{cursor:pointer;margin-bottom:8px}
+
+/* Keep the one suggested action above the overview metrics, without crowding the header. */
+.ow-next-card{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;border-left:3px solid var(--accent);gap:13px}.ow-next-copy{flex:1 1 270px;min-width:0}.ow-next-copy h3{margin:0 0 6px;font-size:16px;line-height:1.3}.ow-next-card .ow-next{flex:0 1 auto}.ow-next-card .ow-next .btn{min-height:44px}

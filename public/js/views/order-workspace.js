@@ -71,10 +71,37 @@ function linkedOrders(d) {
   if (!jobs.length) return d.kind==='estimate' ? empty(T('noLinkedJobs','No production jobs linked to this estimate yet.')) : ''
   return `<div class="ow-list">${jobs.map(j=>`<div class="ow-list-row"><div><strong>${esc(value(j.job_number))}</strong><p>${esc(value(j.title))}</p></div>${pill(stage(j.stage))}${link(recordLink('work-order/job',j.id),T('openWorkspace','Open workspace'))}</div>`).join('')}</div>`
 }
+// A suggested screen, not an inferred permission to release production or approve a specification.
+function nextAction(d,L) {
+  const c=d.capabilities||{},j=d.job,e=d.estimate
+  const tab=(name)=>recordLink('work-order/'+d.kind,d.id)+'?tab='+name
+  let href='', label='', hint=''
+  if(j&&c.sales===true&&['new','art_approval','prepress'].includes(j.stage)&&L.job) {
+    href=tab('revisions');label=T('nextSpec','Open specification versions')
+    hint=T('nextSpecHint','Review the specification and record a version when the order details are ready. Recording a draft does not approve the order.')
+  } else if(j?.stage==='complete'&&c.documents===true) {
+    href=tab('documents');label=T('nextDocuments','View documents and history')
+    hint=T('nextDocumentsHint','Review recorded shipments and order history.')
+  } else if(j?.stage==='shipping'&&L.shipping) {
+    href=L.shipping;label=T('openShipping','Open shipping')
+    hint=T('nextShippingHint','Review the current shipment and delivery information.')
+  } else if(L.production) {
+    href=L.production;label=T('openProduction','Open production')
+    hint=T('nextProductionHint','Check the production route, tasks and readiness before making changes.')
+  } else if(e&&L.estimate) {
+    href=L.estimate;label=T('openEstimate','Open estimate')
+    hint=T('nextEstimateHint','Review the estimate and its current status before continuing.')
+  } else if(L.job) {
+    href=L.job;label=T('nextEdit','Open order details')
+    hint=T('nextReviewHint','Review the recorded order details.')
+  }
+  return `<section class="ow-card ow-next-card"><div class="ow-next-copy"><h3>${H('nextActions','Suggested next step')}</h3><p class="ow-muted">${href?esc(hint):H('nextUnavailable','No next action is available from this workspace.')}</p></div>${href?`<div class="ow-action-grid ow-next">${link(href,label,true)}</div>`:''}</section>`
+}
 function overview(d,L) {
   const c=d.capabilities||{}, j=d.job, e=c.sales===true?d.estimate:null, art=c.production===true||c.sales===true?d.artwork:null, proof=selectedProof(art), tasks=c.production===true?d.tasks:null, po=c.purchasing===true?d.purchasing:null
   const pieces=num(j?.pieces), progress=taskProgress(tasks)
   return `${heading(T('overview','Overview'),T('overviewIntro','The current state of this order, from the quote to delivery. Open the relevant operation to make changes.'))}
+    ${nextAction(d,L)}
     <div class="ow-metrics">
       ${c.finance===true&&d.finance?metric(T('estimateTotal','Estimate total'),moneyText(d.finance.estimate_total,d.finance.currency)):''}
       ${metric(T('pieces','Pieces'),pieces===null?T('unknown','Not recorded'):count(pieces),T('recordedQuantity','Recorded order quantity'))}
@@ -82,10 +109,7 @@ function overview(d,L) {
       ${metric(T('taskProgress','Production tasks'),progress?T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}):tasks?.enrolled===false?T('notEnrolled','Not enrolled'):T('unknown','Not recorded'))}
       ${c.purchasing===true?metric(T('receiving','Receiving'),po?.total===0?T('noPurchase','No purchases recorded'):po?T('receivedCount','{received} / {ordered} received',{received:count(po.received),ordered:count(po.ordered)}):T('unknown','Not recorded'),T('recordedReceiving','Recorded quantities, not live stock')):''}
     </div>
-    <div class="ow-grid">
-      ${card(T('nextActions','Where to work next'),`<p class="ow-muted">${H('nextHint','Updates here are read-only. Use the existing screens to review files, change tasks, enter receiving, or work on the quote.')}</p><div class="ow-action-grid">${link(L.job,T('openJob','Open full job'),true)}${link(L.production,T('openProduction','Open production'))}${link(L.receiving,T('openReceiving','Record receiving'))}${link(L.mockup,T('openMockup','Prepare mockup'))}${link(L.estimate,T('openEstimate','Open estimate'))}${link(L.costing,T('openCosting','Job costing'))}</div>`)}
-      ${card(T('orderDetails','Order details'),`<dl class="ow-details">${info(T('method','Decoration method'),method(j?.decoration))}${info(T('garment','Garment'),value(j?.garment))}${info(T('quantities','Quantity breakdown'),value(j?.quantities))}${info(T('status','Status'),j?status(j.status):e?status(e.status):T('unknown','Not recorded'))}${info(T('estimate','Estimate'),e?value(e.estimate_number):T('unknown','Not recorded'))}</dl>`)}
-    </div>
+    ${card(T('orderDetails','Order details'),`<dl class="ow-details">${info(T('method','Decoration method'),method(j?.decoration))}${info(T('garment','Garment'),value(j?.garment))}${info(T('quantities','Quantity breakdown'),value(j?.quantities))}${info(T('status','Status'),j?status(j.status):e?status(e.status):T('unknown','Not recorded'))}${info(T('estimate','Estimate'),e?value(e.estimate_number):T('unknown','Not recorded'))}</dl>`)}
     ${orderTrackingPlaceholder(d)}
     ${d.kind==='estimate'?card(T('linkedJobs','Linked production jobs'),linkedOrders(d)):''}`
 }
@@ -97,7 +121,7 @@ function items(d,L) {
   const fileRows=arr(art?.files).map(f=>`<div class="ow-list-row"><div><strong>${esc(value(f.original_name))}</strong><p>${esc(f.role==='source'?T('original','Original artwork'):f.role==='production'?T('productionFile','Production file'):value(f.role))}${f.mime?' · '+esc(f.mime):''}</p></div><small>${esc(date(f.created_at))}</small></div>`).join('')
   return `${heading(T('items','Items & artwork'),T('itemsIntro','Item lines come from the linked record. Artwork approval is separate from the staff technical review.'))}
     ${card(T('itemLines','Item lines'),rows?`${data.some(i=>i.source==='estimate_reference')?`<p class="ow-notice">${H('referenceNotice','These are linked estimate lines only. The production quantity and item breakdown have not been recorded on this job.')}</p>`:''}<div class="ow-list">${rows}</div>`:empty(T('noItems','No item lines recorded.')))}
-    ${art&&(c.production===true||c.sales===true)?`<div class="ow-grid">${card(T('proofs','Customer proofs'),proofRows?`<div class="ow-list">${proofRows}</div>`:empty(T('noProof','No proof yet')),link(L.job,T('openJob','Open full job'))+link(L.mockup,T('openMockup','Prepare mockup')))}${c.production===true?card(T('technicalReview','Technical review'),`<p class="ow-muted">${H('releaseNote','A recorded release is not a current readiness check. Open production to verify the latest proof and files.')}</p><dl class="ow-details">${info(T('releaseRecord','Release record'),art.release?status(art.release.status):T('unknown','Not recorded'))}${info(T('reviewDate','Review date'),art.release?date(art.release.created_at):T('unknown','Not recorded'))}</dl>${fileRows?`<div class="ow-list">${fileRows}</div>`:empty(T('noFiles','No production/source files recorded.'))}`,link(L.job||L.production,T('reviewFiles','Review files'))+link(L.manifest,T('manifest','Production manifest'))):''}</div>`:empty(T('openJobForArt','Open a linked production job to inspect its artwork and technical files.'))}
+    ${art&&(c.production===true||c.sales===true)?`<div class="ow-grid">${card(T('proofs','Customer proofs'),proofRows?`<div class="ow-list">${proofRows}</div>`:empty(T('noProof','No proof yet')),link(L.mockup,T('openMockup','Prepare mockup')))}${c.production===true?card(T('technicalReview','Technical review'),`<p class="ow-muted">${H('releaseNote','A recorded release is not a current readiness check. Open production to verify the latest proof and files.')}</p><dl class="ow-details">${info(T('releaseRecord','Release record'),art.release?status(art.release.status):T('unknown','Not recorded'))}${info(T('reviewDate','Review date'),art.release?date(art.release.created_at):T('unknown','Not recorded'))}</dl>${fileRows?`<div class="ow-list">${fileRows}</div>`:empty(T('noFiles','No production/source files recorded.'))}`,link(L.production,T('reviewFiles','Review files'))+link(L.manifest,T('manifest','Production manifest'))):''}</div>`:empty(T('openJobForArt','Open a linked production job to inspect its artwork and technical files.'))}
     ${d.kind==='estimate'?card(T('linkedJobs','Linked production jobs'),linkedOrders(d)):''}`
 }
 function production(d,L) {
@@ -112,7 +136,7 @@ function purchasing(d,L) {
   const po=d.purchasing, list=arr(po?.rows)
   const body=list.map(o=>`<div class="ow-list-row"><div><strong>${esc(value(o.po_number))}</strong><p>${esc(value(o.supplier))}</p></div>${pill(status(o.status),color(o.status))}<div class="ow-row-total"><span>${H('receivedOrdered','Received / ordered')}</span><strong>${esc(count(o.received))} / ${esc(count(o.ordered))}</strong></div></div>`).join('')
   return `${heading(T('purchasing','Supply'),T('purchasingIntro','Recorded purchase orders and receiving counts; these are not a live warehouse balance, reservation or supplier promise.'))}
-    ${card(T('purchaseOrders','Purchase orders'),po?`<div class="ow-metrics">${metric(T('purchaseOrders','Purchase orders'),count(po.total))}${metric(T('ordered','Ordered'),count(po.ordered))}${metric(T('received','Received'),count(po.received))}</div><p class="ow-muted">${H('purchaseTotals','Quantities exclude cancelled purchase orders and may include unconfirmed orders.')}</p>${body?`<div class="ow-list">${body}</div>`:empty(T('noPO','No purchase orders recorded.'))}`:empty(T('openLinkedJob','Open a linked production job for these records.')),link(L.receiving,T('openReceiving','Record receiving'),true)+link(L.job,T('openJob','Open full job')))}
+    ${card(T('purchaseOrders','Purchase orders'),po?`<div class="ow-metrics">${metric(T('purchaseOrders','Purchase orders'),count(po.total))}${metric(T('ordered','Ordered'),count(po.ordered))}${metric(T('received','Received'),count(po.received))}</div><p class="ow-muted">${H('purchaseTotals','Quantities exclude cancelled purchase orders and may include unconfirmed orders.')}</p>${body?`<div class="ow-list">${body}</div>`:empty(T('noPO','No purchase orders recorded.'))}`:empty(T('openLinkedJob','Open a linked production job for these records.')),link(L.receiving,T('openReceiving','Record receiving'),true))}
     ${d.kind==='estimate'?card(T('linkedJobs','Linked production jobs'),linkedOrders(d)):''}`
 }
 function finance(d,L) {
@@ -131,7 +155,7 @@ function documents(d,L) {
   const historyRows=history.map(e=>`<div class="ow-list-row"><div><strong>${esc(e.source==='production'?t('production.event.'+e.action,value(e.action)):value(e.action))}</strong><p>${esc(value(e.actor))}${e.source?' · '+esc(e.source==='production'?T('production','Production'):e.source==='shipment'?T('shipmentEvent','Shipment'):value(e.source)):''}</p></div><small>${esc(date(e.created_at))}</small></div>`).join('')
   const shipRows=shipments.map(s=>`<div class="ow-list-row"><div><strong>${esc(value(s.carrier||s.kind))}</strong><p>${esc(value(s.tracking_number))}</p></div>${pill(status(s.status),color(s.status))}<small>${esc(date(s.dispatched_on||s.created_at))}</small></div>`).join('')
   return `${heading(T('documents','Documents & history'),T('documentsIntro','Open the existing files or inspect recorded shipments and order events. Historical entries are retained as recorded.'))}
-    ${card(T('documents','Documents & history'),`<div class="ow-action-grid">${link(L.job,T('openJob','Open full job'))}${link(L.estimate,T('openEstimate','Open estimate'))}${link(L.manifest,T('manifest','Production manifest'))}${link(L.packingSlip,T('packingSlip','Packing slip'))}</div>`)}
+    ${L.packingSlip||L.manifest?card(T('documents','Documents & history'),`<div class="ow-action-grid">${link(L.manifest,T('manifest','Production manifest'))}${link(L.packingSlip,T('packingSlip','Packing slip'))}</div>`):''}
     <div class="ow-grid">${card(T('shipments','Shipments'),shipRows?`<div class="ow-list">${shipRows}</div>`:empty(T('noShipments','No shipment records.')),link(L.shipping,T('openShipping','Open shipping')))}${card(T('history','History'),historyRows?`<div class="ow-list">${historyRows}</div>`:empty(T('noHistory','No history records returned.')))}</div>`
 }
 function visibleTabs(d) {
@@ -146,7 +170,7 @@ export function renderOrderWorkspace(d, requested='overview') {
   const views={overview,items,revisions:specRevisionsPlaceholder,production,purchasing,finance,documents}
   const warns=arr(d.warnings)
   return `<section class="ow" aria-label="${H('workspace','Order workspace')}">
-    <header class="ow-hero"><div class="ow-identity"><div class="ow-overline">${H('workspace','Order workspace')} · <span class="mono">${esc(number)}</span></div><h2>${esc(title)}</h2><div class="ow-hero-status">${pill(j?stage(j.stage):status(e?.status))}${j?.rush?pill(T('rush','Rush'),'warn'):''}${progress?pill(T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}),progress.resolved===progress.total?'good':'neutral'):''}</div></div><div class="ow-hero-actions">${link(L.job,T('openJob','Open full job'),true)}${link(L.estimate,T('openEstimate','Open estimate'),!L.job)}${!L.job&&L.production?link(L.production,T('openProduction','Open production'),true):''}${link(L.contact,T('openContact','Open customer'))}</div>
+    <header class="ow-hero"><div class="ow-identity"><div class="ow-overline">${H('workspace','Order workspace')} · <span class="mono">${esc(number)}</span></div><h2>${esc(title)}</h2><div class="ow-hero-status">${pill(j?stage(j.stage):status(e?.status))}${j?.rush?pill(T('rush','Rush'),'warn'):''}${progress?pill(T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}),progress.resolved===progress.total?'good':'neutral'):''}</div></div><div class="ow-hero-actions">${link(L.job,T('nextEdit','Open order details'))}${L.job?link(L.estimate,T('openEstimate','Open estimate')):''}${link(L.contact,T('openContact','Open customer'))}</div>
       <dl class="ow-hero-details">${info(T('customer','Customer'),customer)}${info(T('due','Due'),date(j?.due_date))}${info(T('responsible','Responsible'),value(j?.assigned_to))}${info(T('status','Status'),j?status(j.status):status(e?.status))}</dl>
     </header>
     ${warns.length?`<aside class="ow-notice" role="status">${H('partial','Some related records are missing, unavailable or limited. Open the original screens for the full details.')}</aside>`:''}
