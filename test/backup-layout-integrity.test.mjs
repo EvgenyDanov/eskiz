@@ -107,3 +107,12 @@ test('failed VACUUM of a corrupted database retains previously verified snapshot
  const r=f.snapshot();assert.equal(r.status,1);assert.deepEqual(readFileSync(join(f.out,'control.db')),before);assert(!existsSync(join(f.out,'broken.db')))
  assert(!readdirSync(f.root).some(n=>n.startsWith('.eskiz-snapshot-stage-')))
 }))
+
+test('documented restore plan validates the whole archive and leaves an explicit empty rehearsal destination untouched',posix,()=>fixture(f=>{
+ const archive=f.publish(),plan=()=>node(['bin/restore.mjs',archive,'--data-root',f.restore])
+ assert.match(must(plan()),/Nothing has been changed/)
+ assert.deepEqual(readdirSync(f.restore),[])
+ must(shell(f.tar,['czhf',join(archive,'uploads.tar.gz'),'-C',f.data,'uploads/a.svg','uploads/b.svg']))
+ const bad=plan();assert.equal(bad.status,1);assert.match(bad.stderr,/checksum differs/)
+ assert.deepEqual(readdirSync(f.restore),[])
+}))
