@@ -56,7 +56,12 @@ try{
  await shell.locator('#add-contact').click()
  await page.waitForFunction(()=>!document.querySelector('#job-new-customer')?.open)
  contact=db.prepare('SELECT id FROM contacts WHERE name=?').get('Клиент проверки');assert(contact)
- await shell.locator('#save-and-fill').click()
+ // Dispatch both ordinary and guided create actions in the same event loop turn.
+ // The guided action must win, with one job number and no duplicate POST.
+ await shell.locator('#save-and-fill').evaluate(button=>{
+  const plain=button.closest('.modal-bg').querySelector('#save')
+  button.click();plain.click()
+ })
  await page.locator('#jle-save').waitFor()
  job=db.prepare('SELECT * FROM jobs WHERE title=?').get('Проверка позиций');assert(job)
  assert.equal(job.contact_id,contact.id);assert.equal(job.stage,'new')
