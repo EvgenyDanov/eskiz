@@ -20,7 +20,8 @@ try{
  secrets.push(env.PSC_SECRET,password);env.PSC_TICK_MS='3600000'
  control=new DatabaseSync(join(dest,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
  db=new DatabaseSync(join(dest,'data/tenants',readdirSync(join(dest,'data/tenants'))[0],'eskiz.db'))
- const job=Number(db.prepare("INSERT INTO jobs(job_number,title,status,stage,line_sizes) VALUES('J-EXEC','Browser job','active','production',?)").run(JSON.stringify([{description:'Футболка',sku:'SHIRT-A',sizes:{M:5}}])).lastInsertRowid)
+ const shirt={description:'Футболка',garment:'Футболка',sizes:{M:5}},hoodie={description:'Толстовка',garment:'Толстовка',sizes:{L:5}}
+ const job=Number(db.prepare("INSERT INTO jobs(job_number,title,status,stage,line_sizes) VALUES('J-EXEC','Browser job','active','production',?)").run(JSON.stringify([shirt,hoodie])).lastInsertRowid)
  const member=control.prepare('SELECT * FROM members LIMIT 1').get()
  const staffId=Number(control.prepare('INSERT INTO members(tenant_id,name,email,password_hash,role,status) VALUES(?,?,?,?,?,?)').run(member.tenant_id,'Исполнитель','execution-browser@example.test',member.password_hash,'staff','active').lastInsertRowid)
  const staffToken='fixture-browser-execution-session';secrets.push(staffToken)
@@ -28,14 +29,17 @@ try{
  await server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs']})
  const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password})});assert.equal(login.status,200)
  const owner=login.headers.getSetCookie().find(c=>c.startsWith('psc_session=')).split(';')[0].slice('psc_session='.length);secrets.push(owner)
- const write=async(path,payload,status=201)=>{const r=await fetch(server.base+'/api/'+path,{method:payload===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Cookie:'psc_session='+owner},...(payload===undefined?{}:{body:JSON.stringify(payload)})});assert.equal(r.status,status);return r.json()}
+ const write=async(path,payload,status=201,method=payload===undefined?'GET':'POST')=>{const r=await fetch(server.base+'/api/'+path,{method,headers:{'Content-Type':'application/json',Cookie:'psc_session='+owner},...(payload===undefined?{}:{body:JSON.stringify(payload)})});assert.equal(r.status,status);return r.json()}
  const item=(await write('inventory/items',{article:'SHIRT',name:'Футболка',kind:'product',supply_mode:'mixed',unit:'piece',precision:0})).item
  const variant=(await write('inventory/items/'+item.id+'/variants',{sku:'SHIRT-A',parameters:{size:'M'}})).variant
+ await write('jobs/'+job,{line_sizes:[shirt,hoodie]},200,'PUT')
  const demand=(await write('production-demands/job/'+job,{request_id:'exec-browser-demand',variant_id:variant.id,quantity_minor:5,source:'manufactured',purpose:'Заказ'})).demand
- const sp='order-workspace/job/'+job+'/spec-revisions',list=await write(sp,undefined,200)
- const revision=(await write(sp,{base_id:null,source_hash:list.source_hash,request_id:randomUUID()},200)).revision
- await write(sp+'/'+revision.id+'/events',{action:'submit',expected_status:'draft',hash:revision.hash,request_id:randomUUID()},200)
- await write(sp+'/'+revision.id+'/events',{action:'approve',expected_status:'submitted',hash:revision.hash,request_id:randomUUID(),source:'email',client_name:'Клиент',client_at:new Date().toISOString(),evidence:'Согласовано'},200)
+ const sp='order-workspace/job/'+job+'/spec-revisions'
+ const approveCurrent=async()=>{const list=await write(sp,undefined,200),revision=(await write(sp,{base_id:list.latest_id,source_hash:list.source_hash,request_id:randomUUID()},200)).revision
+  await write(sp+'/'+revision.id+'/events',{action:'submit',expected_status:'draft',hash:revision.hash,request_id:randomUUID()},200)
+  await write(sp+'/'+revision.id+'/events',{action:'approve',expected_status:'submitted',hash:revision.hash,request_id:randomUUID(),source:'email',client_name:'Клиент',client_at:new Date().toISOString(),evidence:'Согласовано'},200)
+  return revision}
+ await approveCurrent()
  const operation=(id,title,when=[],requires=[])=>({id,title,department_id:'sewing',quantity:'line',when,requires})
  await write('production/route-rules',{expected_revision:0,request_id:'execution-browser-rules',reason:'Тест',operations:[operation('cut','Раскрой'),operation('sew','Пошив',[{fact:'method',values:['sewing']}],[{operation_id:'cut',mode:'quantity'}])]})
  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
@@ -85,10 +89,48 @@ try{
  const labels=await p.locator('.ex-page input,.ex-page select,.ex-page textarea').evaluateAll(nodes=>nodes.filter(n=>!n.labels?.length).map(n=>n.id))
  assert.deepEqual(labels,[])
  assert.match(await p.locator('.ex-task').first().innerText(),/3.*5/)
+ // A real edit changes the second position, shifts the unchanged shirt to index 1 and
+ // re-derives the top-level size summary. Only the manager can review/continue the unchanged item.
+ await write('jobs/'+job,{line_sizes:[{...hoodie,sizes:{L:7}},shirt]},200,'PUT')
+ await approveCurrent()
+ await p.locator('#ex-refresh').click()
+ await p.locator('.ex-hold').waitFor()
+ assert.equal(await p.locator('#ex-rebind-check,[data-ex-action=start]').count(),0)
+ const manager2=await context(owner,false),m=manager2.p
+ await m.goto(server.base+'/#/production-demands/job/'+job)
+ await m.locator('.pd-row a[href^="#/production-execution/"]').click()
+ await m.locator('#ex-rebind-check').click()
+ await m.locator('#ex-rebind-form').waitFor()
+ assert.match(await m.locator('#ex-rebind-review').innerText(),/Было: версия 1, позиция 1/)
+ assert.match(await m.locator('#ex-rebind-review').innerText(),/Стало: версия 2, позиция 2/)
+ const rebindLabels=await m.locator('#ex-rebind-form input,#ex-rebind-form textarea').evaluateAll(nodes=>nodes.filter(n=>!n.labels?.length).map(n=>n.id))
+ assert.deepEqual(rebindLabels,[])
+ await m.locator('#ex-rebind-reason').fill('Изменена только толстовка')
+ await m.locator('#ex-rebind-verify').check()
+ await m.locator('#ex-rebind-form button').click()
+ await m.locator('.modal-bg [data-close]').first().click()
+ assert.equal(db.prepare('SELECT count(*) n FROM production_execution_rebindings').get().n,0)
+ await m.locator('#ex-rebind-form button').click()
+ await m.locator('.modal-bg #yes').click()
+ await m.locator('.ex-rebind-history').waitFor()
+ assert.match(await m.locator('.ex-page').innerText(),/Действующее ТЗ: версия 2, позиция 2/)
+ assert.match(await m.locator('.ex-task').first().innerText(),/3.*5/)
+ assert.equal(db.prepare('SELECT count(*) n FROM production_execution_rebindings').get().n,1)
+ await manager2.end()
+ await p.locator('#ex-refresh').click()
+ await p.waitForFunction(()=>document.querySelectorAll('[data-ex-action=start]').length===2)
+ assert.equal(await p.locator('.ex-hold').count(),0)
+ await p.locator('[data-ex-action=start]').first().click()
+ await p.locator('[data-ex-finish] input').fill('2')
+ await p.locator('[data-ex-finish] button').click()
+ await p.locator('.ex-task').first().getByText('Выполнено',{exact:true}).waitFor()
+ assert.match(await p.locator('.ex-task').first().innerText(),/5.*5/)
  await staff.end()
  assert.equal(db.prepare('SELECT count(*) n FROM production_execution_plans').get().n,1)
  assert.equal(db.prepare("SELECT count(*) n FROM production_execution_events WHERE action='finish' AND reported_minor=3").get().n,1)
+ assert.equal(db.prepare("SELECT count(*) n FROM production_execution_events WHERE action='finish' AND reported_minor=2").get().n,1)
+ assert.equal(db.prepare('SELECT count(*) n FROM production_execution_tasks').get().n,2)
  assert.equal(db.prepare('SELECT count(*) n FROM inventory_documents').get().n,0)
- console.log('Production execution browser: real manager review, cancellable confirmation, release, assignment, mobile employee partial report, no external traffic.')
+ console.log('Production execution browser: real manager review, cancellable confirmation, release, assignment, mobile employee partial report, actual order edit and explicit rebind preserving progress, no external traffic.')
 }catch(e){console.error(redact(e.stack||e,secrets));process.exitCode=1}
 finally{await browser?.close();await server.close();db?.close();control?.close();rmSync(temp,{recursive:true,force:true})}
