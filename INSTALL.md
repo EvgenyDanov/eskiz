@@ -603,7 +603,7 @@ sudo systemctl start eskiz
 ```bash
 cd /opt/eskiz
 # Снимок всех баз SQLite, включая control.db и базы отдельных мастерских,
-# и архив макетов. VACUUM INTO проверяет целостность каждого файла.
+# и архив макетов. bin/snapshot.mjs использует VACUUM INTO и проверяет каждый файл.
 # Используйте новый каталог внутри backups, а не каталог рабочих данных,
 # его родителя, текущие uploads или символическую ссылку на такие каталоги.
 BACKUP_DIR="/var/lib/eskiz/backups/pre-upgrade-$(date -u +%Y%m%dT%H%M%SZ)"

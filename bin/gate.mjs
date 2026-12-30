@@ -15458,7 +15458,7 @@ section('the only backup the documented upgrade takes can actually be written')
     d.close()
     let out = '', code = 0
     try {
-      execFileSync(process.execPath, ['--no-warnings', 'bin/snapshot.mjs', dir, join(dir, 'printshop.db', 'snapshot')],
+      execFileSync(process.execPath, ['--no-warnings', 'bin/snapshot.mjs', dir, join(dir, 'eskiz.db', 'snapshot')],
         { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
     } catch (e) { code = e.status ?? -1; out = `${e.stdout || ''}${e.stderr || ''}` } finally {
       try { rmSync(dir, { recursive: true, force: true }) } catch { /* best effort */ }
