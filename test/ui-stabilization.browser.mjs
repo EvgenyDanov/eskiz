@@ -74,7 +74,7 @@ try{
    }
    if(label==='inventory'){
     assert.equal(await p.locator('.inv-tools').evaluate(n=>n.open),false)
-    assert.equal(await p.locator('.inv-head .inv-primary .btn').count(),2)
+    assert.equal(await p.locator('.inv-head .inv-primary a.btn').count(),2)
     assert(await p.locator('#inv-search input').evaluate(n=>n.classList.contains('input')))
    }
    await p.waitForTimeout(300)
