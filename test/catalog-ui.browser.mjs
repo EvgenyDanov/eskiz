@@ -1,7 +1,7 @@
 /** Synthetic real-browser catalog smoke. No external traffic or actual catalog records. */
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
-import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -13,6 +13,9 @@ const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE||j
 const tmp=mkdtempSync(join(tmpdir(),'eskiz-catalog-ui-')),dest=join(tmp,'demo'),server=await createHttpTestServer()
 let browser,control
 const secrets=[]
+const shotDir=process.env.PSC_CATALOG_SCREENSHOTS
+if(shotDir)mkdirSync(shotDir,{recursive:true})
+const shot=async(p,name)=>{if(shotDir)await p.screenshot({path:join(shotDir,name+'.png'),fullPage:true,animations:'disabled'})}
 try{
  const built=spawnSync(process.execPath,['bin/demo.mjs',dest,String(server.port)],{cwd:new URL('..',import.meta.url),encoding:'utf8',timeout:90000});assert.equal(built.status,0,built.stderr)
  const env=JSON.parse(readFileSync(join(dest,'demo-env.json'),'utf8'));env.PSC_TICK_MS='3600000';secrets.push(env.PSC_SECRET)
@@ -55,16 +58,27 @@ try{
  await act('edit-variant').click();assert.equal(await f().locator('[name=sku]').getAttribute('readonly'),'');await f().locator('.cat-form-more summary').click();await f().locator('[name=description]').fill('Updated synthetic');await save();await p.locator('.cat-variant').waitFor()
  await p.locator('.cat-variant summary').click();await p.getByText('Updated synthetic',{exact:true}).waitFor()
  await p.goto(server.base+'/#/catalog');await p.locator('#cat-q').fill('0000000012348');await p.locator('#cat-filter button[type=submit]').click();await p.locator('.cat-table .cat-name a').first().waitFor();assert.equal(await p.locator('.cat-table tbody tr').count(),1)
- await p.locator('.cat-table .cat-name a').first().click();await p.locator('.catalog-card').waitFor();await act('edit-item').click();assert.equal(await f().locator('[name=article]').getAttribute('readonly'),'');await f().locator('[name=name]').fill('Переименованный тест');await save();await p.getByRole('heading',{name:'Переименованный тест',exact:true}).waitFor()
+ await p.locator('.cat-table .cat-name a').first().click();await p.locator('.catalog-card').waitFor();await act('edit-item').click();assert.equal(await f().locator('[name=article]').getAttribute('readonly'),'');await f().locator('[name=name]').fill('Переименованный тест');await save();await p.locator('.cat-header h2').filter({hasText:'Переименованный тест'}).waitFor()
+ await shot(p,'catalog-card-desktop')
+ // Add plain synthetic records to demonstrate a realistic list in optional screenshots.
+ if(shotDir){
+  const api=async(path,body)=>{const r=await fetch(server.base+'/api/catalog'+path,{method:body?'POST':'GET',headers:{Cookie:owner,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});if(!r.ok)throw Error(await r.text());return r.json()}
+  const groups=(await api('/groups')).groups,group_id=groups.find(g=>g.name==='Подгруппа тест').id
+  for(const [article,name,kind,unit,precision] of [['SYN-002','Тестовый материал, рулон','raw_material','roll',0],['SYN-003','Тестовый аксессуар','product','piece',0],['SYN-004','Тестовая упаковка','consumable','pack',0]]){
+   const item=(await api('/items',{article,name,kind,unit,precision,supply_mode:'purchased',product_type:'stock',group_id})).item
+   await api('/items/'+item.id+'/variants',{sku:article+'-S',parameters:{Тест:'А'}})
+  }
+  await p.goto(server.base+'/#/catalog');await p.locator('.cat-table .cat-name a').first().waitFor();await shot(p,'catalog-list-desktop')
+ }
  await ru.end()
  const mob=await context(manager,'en',true)
  await mob.p.goto(server.base+'/#/catalog');await mob.p.locator('.catalog-page').waitFor()
  assert(await mob.p.locator('.catalog-page').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Catalog overflows mobile')
  assert.equal(await mob.p.locator('#cat-group-select').isVisible(),true)
- await act('add',mob.p).click();await mob.p.locator('#cat-dialog-form [name=name]').fill('Synthetic service');await mob.p.locator('#cat-dialog-form [name=article]').fill('CAT-UI-SVC');await mob.p.locator('#cat-dialog-form [name=product_type]').selectOption('service')
+ await shot(mob.p,'catalog-list-mobile');await act('add',mob.p).click();await mob.p.locator('#cat-dialog-form [name=name]').fill('Synthetic service');await mob.p.locator('#cat-dialog-form [name=article]').fill('CAT-UI-SVC');await mob.p.locator('#cat-dialog-form [name=product_type]').selectOption('service')
  assert.equal(await mob.p.locator('.cat-stock-fields').isVisible(),false)
  await mob.p.locator('button[form=cat-dialog-form][type=submit]').click();await mob.p.locator('.catalog-card').waitFor();assert.equal(await act('add-variant',mob.p).count(),0)
- assert.match(await mob.p.locator('.catalog-card').innerText(),/Services do not use physical stock/)
+ assert.match(await mob.p.locator('.catalog-card').innerText(),/Services do not use physical stock/);await mob.p.goto(server.base+'/#'+href);await mob.p.locator('.catalog-card').waitFor();assert(await mob.p.locator('.catalog-card').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Catalog card overflows mobile');await shot(mob.p,'catalog-card-mobile')
  await mob.end()
  const worker=await context(staff,'en',true)
  await worker.p.goto(server.base+'/#'+href);await worker.p.locator('.catalog-card').waitFor()
