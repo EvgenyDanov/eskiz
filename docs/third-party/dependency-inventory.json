@@ -746,13 +746,13 @@
     {
       "path": "node_modules/nodemailer",
       "name": "nodemailer",
-      "version": "10.1.4",
+      "version": "10.6.2",
       "declared_license": "MIT-0",
       "reviewed_license": "MIT-0",
       "license_files": [
         "LICENSE"
       ],
-      "integrity": "sha512-EsMnOR2oRv4LGnWvHgcVYkkQ4O2j8KO4WTw6l+PHR4sOXo8SAgIraxtEnGDmotjbhv0hDsu3IuDIFZm8iXwO4A=="
+      "integrity": "sha512-YZFYjE+wUnu1/lCmB/maoHrU2S1WEsHX+1+91CBX4YCEuvr+Gh/ZJ0GWlaaUJ0iMfzKwYEBXfOK4YO5QLEbRMw=="
     },
     {
       "path": "node_modules/object-inspect",
@@ -1208,13 +1208,13 @@
     {
       "path": "node_modules/ws",
       "name": "ws",
-      "version": "8.23.0",
+      "version": "8.23.1",
       "declared_license": "MIT",
       "reviewed_license": "MIT",
       "license_files": [
         "LICENSE"
       ],
-      "integrity": "sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ=="
+      "integrity": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="
     },
     {
       "path": "node_modules/xml-naming",
@@ -1261,6 +1261,6 @@
       "integrity": "sha512-o50j0JeToy/4K6OZcaQmW6lyXXKhq7csREXcDwk2omFPJEwUNOVtJKvmDr9EI1fAJZUyZcRF7kxGBWmRXudrCQ=="
     }
   ],
-  "packaging_verified_commit": "79aa9c5577b82be7bc63c19122d116668442b582",
-  "lockfile_sha256": "1a710d8508057131718d1818bbc33cd7379aa1d0dd1cb906a2fa08d62878cd90"
+  "packaging_verified_commit": "c4bcec2d732c3413e7b1139c2af86b0e421f8466",
+  "lockfile_sha256": "5fa420a24bd8e05893367dcfbb5d92ea21b6952e8095b1f4f5612e49794c7597"
 }

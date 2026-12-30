@@ -57,6 +57,11 @@ import { doMockupView } from './views/do-mockup.js'
 import { autoFollowupsView } from './views/auto-followups.js'
 import { doInvoiceView } from './views/do-invoice.js'
 import { doJobView } from './views/do-job.js'
+import { studioView } from './views/studio.js'
+import { runNextView } from './views/run-next.js'
+import { moveInView } from './views/move-in.js'
+import { jobStatusesView } from './views/job-statuses.js'
+import { toOrderView } from './views/to-order.js'
 import { taskTiles } from './shared/tasks.js'
 
 // Навигация ориентирована на задачи. Раньше в шести разделах было 39
@@ -67,13 +72,15 @@ import { taskTiles } from './shared/tasks.js'
 // верхней панели (shared/tasks.js).
 const NAV = [
   { href: '/cml-dispatch', ico: 'board', name: "Dispatch center", labelKey: 'nav.dispatch' },
-  { href: '/', ico: 'today', name: "Home", labelKey: 'nav.home' },
+  { href: '/', ico: 'home', name: "Home", labelKey: 'nav.home' },
+  { href: '/conversations', ico: 'conversations', name: "Messages", labelKey: 'nav.messages', badge: 'unread' },
   { href: '/contacts', ico: 'customers', name: "Customers", labelKey: 'nav.customers' },
   { href: '/estimates', ico: 'estimates', name: "Estimates", labelKey: 'nav.estimates' },
   { href: '/board', ico: 'board', name: "Jobs", labelKey: 'nav.jobs', badge: 'active_jobs' },
+  { href: '/calendar', ico: 'today', name: "Calendar", labelKey: 'nav.calendar' },
+  { href: '/studio', ico: 'studio', name: "Studio", labelKey: 'nav.studio' },
+  { href: '/run', ico: 'run', name: "Run Next", labelKey: 'nav.run' },
   { href: '/invoices', ico: 'invoices', name: "Invoices", labelKey: 'nav.invoices', badge: 'open_invoices' },
-  { href: '/conversations', ico: 'conversations', name: "Messages", labelKey: 'nav.messages', badge: 'unread' },
-  { href: '/auto-follow-ups', ico: 'followups', name: "Auto follow-ups", labelKey: 'nav.auto_followups', manage: true },
   { label: 'Admin', labelKey: 'nav.admin', section: true, admin: true },
   { href: '/admin', ico: 'admin', name: "Control Room", labelKey: 'nav.control_room', admin: true },
   { href: '/admin/updates', ico: 'settings', name: "System updates", labelKey: 'updates.title', admin: true, operator: true },
@@ -92,11 +99,13 @@ const TOOLS = [
   { label: 'Production', labelKey: 'nav.production', section: true },
   { href: '/art', ico: 'art', name: "Art & proofs", labelKey: 'nav.art', badge: 'art_pending' },
   { href: '/production', ico: 'board', name: "Department queue", labelKey: 'nav.department_queue' },
-  { href: '/purchasing', ico: 'cart', name: "Purchasing", labelKey: 'nav.purchasing' },
+  { href: '/to-order', ico: 'cart', name: "Blanks to order", labelKey: 'nav.to_order' },
+  { href: '/purchasing', ico: 'cart', name: "Purchase orders", labelKey: 'nav.purchasing' },
   { href: '/capacity', ico: 'capacity', name: "Capacity", labelKey: 'nav.capacity' },
   { href: '/scan', ico: 'scan', name: "Floor Mode", labelKey: 'nav.scan' },
   { href: '/dtf', ico: 'dtf', name: "DTF Resize", labelKey: 'nav.dtf' },
   { href: '/gangsheet', ico: 'gangsheet', name: "Gang Sheet Builder", labelKey: 'nav.gangsheet' },
+  { href: '/job-statuses', ico: 'board', name: "Job statuses", labelKey: 'nav.job_statuses' },
   { href: '/costing', ico: 'roi', name: "Machine & job costs", labelKey: 'nav.costing', manage: true },
   { label: 'Money', labelKey: 'nav.money', section: true },
   { href: '/reports', ico: 'roi', name: "Reports", labelKey: 'nav.reports', manage: true },
@@ -105,6 +114,7 @@ const TOOLS = [
   { href: '/roi', ico: 'roi', name: "Profitability", labelKey: 'nav.roi' },
   { href: '/books', ico: 'ledger', name: "Books & A/R", labelKey: 'nav.books' },
   { label: 'Automate', labelKey: 'nav.automate', section: true },
+  { href: '/auto-follow-ups', ico: 'followups', name: "Auto follow-ups", labelKey: 'nav.auto_followups', manage: true },
   { href: '/automations', ico: 'automations', name: "Custom rules", labelKey: 'nav.automations', badge: 'automations' },
   { href: '/receptionist', ico: 'receptionist', name: "AI Receptionist", labelKey: 'nav.receptionist' },
   { label: 'Shop', labelKey: 'nav.shop', section: true },
@@ -119,6 +129,7 @@ const TOOLS = [
 
 // Закреплённый внизу боковой панели раздел настроек работы мастерской.
 const FOOT_NAV = [
+  { href: '/move-in', ico: 'orders', name: "Bring your data in", labelKey: 'nav.move_in', manage: true },
   { href: '/setup', ico: 'settings', name: "Setup & connections", labelKey: 'nav.setup', manage: true },
   { href: '/settings', ico: 'settings', name: "Settings", labelKey: 'nav.settings' },
 ]
@@ -173,7 +184,9 @@ route(/^\/costing\/jobs\/(\d+)$/, jobCostingView)
 route(/^\/board$/, boardView)
 route(/^\/tv$/, tvView)
 route(/^\/jobs\/(\d+)\/mockup$/, mockupComposerView)
-route(/^\/calendar$/, calendarView)
+route(/^\/calendar(?:\?.*)?$/, calendarView)
+route(/^\/job-statuses$/, jobStatusesView)
+route(/^\/to-order$/, toOrderView)
 route(/^\/agent-keys$/, agentKeysView)
 route(/^\/slack-assistant$/, slackOperatorView)
 route(/^\/shipping-labels$/, shippingLabelsSetupView)
@@ -182,6 +195,9 @@ route(/^\/jobs\/(\d+)$/, jobDetailView)
 route(/^\/art$/, artView)
 route(/^\/gangsheet$/, gangSheetView)
 route(/^\/dtf$/, dtfResizeView)
+route(/^\/studio(?:\?.*)?$/, studioView)
+route(/^\/run$/, runNextView)
+route(/^\/move-in$/, moveInView)
 route(/^\/estimates$/, estimatesView)
 route(/^\/estimates\/new/, () => estimateEditor('new'))
 route(/^\/estimates\/(\d+)\/edit$/, estimateEditor)
@@ -227,13 +243,13 @@ let badges = {}
  */
 const TABBAR_PREF = {
   pro: [
-    { href: '/', ico: 'today', name: "Home", labelKey: 'nav.home' },
+    { href: '/', ico: 'home', name: "Home", labelKey: 'nav.home' },
     { href: '/estimates', ico: 'estimates', name: "Estimates", labelKey: 'nav.estimates' },
     { href: '/board', ico: 'board', name: "Jobs", labelKey: 'nav.jobs', badge: 'active_jobs' },
     { href: '/conversations', ico: 'conversations', name: "Messages", labelKey: 'nav.messages', badge: 'unread' },
   ],
   lite: [
-    { href: '/', ico: 'today', name: "Home", labelKey: 'nav.home' },
+    { href: '/', ico: 'home', name: "Home", labelKey: 'nav.home' },
     { href: '/orders', ico: 'orders', name: "Orders", labelKey: 'nav.orders' },
     { href: '/estimates', ico: 'estimates', name: "Estimates", labelKey: 'nav.estimates' },
     { href: '/invoices', ico: 'invoices', name: "Invoices", labelKey: 'nav.invoices', badge: 'open_invoices' },
@@ -343,7 +359,7 @@ async function drawChrome() {
     const roleLabel = $('#shop-role')
     if (roleLabel) {
       const labels = { owner: ['shell.role.owner','Owner'], manager: ['shell.role.manager','Manager'], staff: ['shell.role.staff','Team member'] }
-      roleLabel.textContent = t(...(Object.hasOwn(labels,role) ? labels[role] : labels.staff)) + ' · ' + t('shell.unlimited_seats','unlimited seats')
+      roleLabel.textContent = t(...(Object.hasOwn(labels,role) ? labels[role] : labels.staff))
     }
     $('#shop-initials').textContent = initials(settings.shop_name)
     badges = b

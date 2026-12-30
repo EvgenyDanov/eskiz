@@ -6,6 +6,7 @@ import { recipientsPanel, bindRecipientEditor } from '../shared/billing-recipien
 import { api, $, $$, el, esc, money, money0, moneyShort, undoable, fmtDate, pill, setPage, empty, toast, go, on, formData, modal, closeModal, confirmModal, today , localDay, copyText, guardLeave, onOnce, onceClick, routeToken, routeIsCurrent } from '../core.js'
 import { COMMON_SIZES, SIZES, sizeTotal, sizeSummary, lineUpcharges, lineAmount, lineQty, lineUpcharge, computeTotals, jobCost, margin, marginVerdict, lineBlankCost, lineBlankCostKnown, guessColors, priceForMargin, raiseToSubtotal, valuePerHour } from '../shared/pricing.js'
 import { quoteModal } from './quote.js'
+import { plainPrintSpec } from '../shared/plain-words.js'
 import { fetchStock, knownStock, paintStock, stampSkus, stockLineText } from '../shared/stock.js'
 import { PAGE, listState, applyList, sortTh, toggleSort, listFoot } from '../shared/list-tools.js'
 import { intakeModal } from './intake.js'
@@ -29,12 +30,12 @@ export async function estimatesView() {
     $('#list').innerHTML = !rows.length
       ? empty('▤', tr("estimates.noEstimates","No estimates"), tr("estimates.noEstimatesHint","Quote a job and it shows up here."), ("<a class=\"btn\" href=\"#/do/estimate\">" + trh("estimates.makeEstimate","Make an estimate") + "</a>"))
       : !r.matched ? empty('▤', tr("estimates.nothingMatches","Nothing matches"), tr("estimates.noMatch","No estimate matches “{v0}”. Try a customer name or an estimate number.",{v0:ls.q}))
-      : `<table class="tbl stack">
+      : `<table class="tbl stack doc-list">
       <thead><tr>${sortTh(tr("estimates.estimate","Estimate"), 'number', ls)}${sortTh(tr("estimates.customer","Customer"), 'customer', ls)}<th>${trh("estimates.items","Items")}</th>${sortTh(tr("estimates.status","Status"), 'status', ls)}${sortTh(tr("estimates.total","Total"), 'total', ls, 'num')}${sortTh(tr("estimates.created","Created"), 'created', ls, 'num')}</tr></thead>
       <tbody>${r.rows.map((e) => `<tr class="click" data-id="${e.id}">
         <td class="mono" data-label="${trh("estimates.estimate","Estimate")}" style="color:var(--txt)">${esc(e.estimate_number)}</td>
         <td data-label="${trh("estimates.customer","Customer")}"><div style="font-weight:600">${esc(e.contact_name || '—')}</div><div class="dim" style="font-size:12px">${esc(e.company || '')}</div></td>
-        <td class="muted" data-label="${trh("estimates.items","Items")}" style="font-size:12.5px">${esc(e.items[0]?.description || '—')}${e.items.length > 1 ? ` <span class="dim">+${e.items.length - 1}</span>` : ''}</td>
+        <td class="muted" data-label="${trh("estimates.items","Items")}" style="font-size:12.5px">${esc(plainPrintSpec(e.items[0]?.description || '—'))}${e.items.length > 1 ? ` <span class="dim">+${e.items.length - 1}</span>` : ''}</td>
         <td data-label="${trh("estimates.status","Status")}">${pill(e.status)}</td>
         <td class="num" data-label="${trh("estimates.total","Total")}"><strong>${money(e.total)}</strong></td>
         <td class="num dim" data-label="${trh("estimates.created","Created")}" style="font-size:12px">${fmtDate(e.created_at)}</td>
@@ -46,7 +47,7 @@ export async function estimatesView() {
   const render = async () => { const mine = ++seq; const got = await api.get(`/api/estimates?status=${listFilter}`); if (mine !== seq || !routeIsCurrent(nav)) return; rows = got; ls.shown = PAGE; paint() }
 
   $('#view').innerHTML = `<div class="searchbar"><div class="tabs" id="tabs" role="group" aria-label="${trh("estimates.filterEstimates","Filter estimates by status")}">
-      ${['all', 'draft', 'sent', 'approved'].map((s) => `<button type="button" data-s="${s}" class="${listFilter === s ? 'on' : ''}" aria-pressed="${listFilter === s}">${trh('estimates.'+s,s[0].toUpperCase()+s.slice(1))}</button>`).join('')}
+      ${['all', 'draft', 'sent', 'approved', 'declined'].map((s) => `<button type="button" data-s="${s}" class="${listFilter === s ? 'on' : ''}" aria-pressed="${listFilter === s}">${trh('estimates.'+s,s[0].toUpperCase()+s.slice(1))}</button>`).join('')}
     </div><div class="sp"></div><input class="input" id="list-q" type="search" placeholder="${trh("estimates.searchPlaceholder","Search estimates or customers")}" aria-label="${trh("estimates.searchEstimates","Search estimates")}" autocomplete="off"></div><div class="card" id="list"></div>`
   // Привязываем один раз. paint() заменяет лишь innerHTML #list; привязка внутри него
   // добавляла слушателя при каждом переключении вкладок, как и в списке клиентов.
@@ -888,7 +889,7 @@ export async function estimateDetailView(id) {
         <tbody>${e.items.map((i) => {
           const extra = lineUpcharge(i, up)
           return `<tr>
-          <td><div style="font-weight:600">${esc(i.description)}</div>
+          <td><div style="font-weight:600">${esc(plainPrintSpec(i.description))}</div>
             <div class="dim" style="font-size:12px">${esc([i.detail, i.decoration].filter(Boolean).join(' · '))}</div>
             ${i.sizes ? `<div class="sizetags">${sizeSummary(i.sizes).split(' / ').map((s) => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}</td>
           <td class="num" data-label="${trh("estimates.quantity","Qty")}">${lineQty(i)}</td><td class="num" data-label="${trh("estimates.rate","Rate")}">${money(i.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} sizes</div>` : ''}${
@@ -1012,7 +1013,7 @@ function convertModal(e) {
     body: `<p class="muted" style="margin-bottom:15px;line-height:1.6">${lite
         ? trh("estimates.convertInvoiceHint","This creates an invoice for {amount} linked to this estimate, ready to send and take payment on.",{amount:money(e.total)})
         : trh("estimates.convertJobHint","This creates invoice for {amount}, opens a production job on the board, and links all three together.",{amount:money(e.total)})}</p>
-      <div class="field"><label>${lite ? trh("estimates.orderName","Order name") : trh("estimates.jobTitle","Job title")}</label><input class="input" name="title" value="${esc(e.items[0]?.description || 'Custom order')}"></div>
+      <div class="field"><label>${lite ? trh("estimates.orderName","Order name") : trh("estimates.jobTitle","Job title")}</label><input class="input" name="title" value="${esc(plainPrintSpec(e.items[0]?.description || 'Custom order'))}"></div>
       <div class="field"><label for="convert-payment-term">${trh("estimates.paymentTerms","Payment terms")}</label><select class="input" id="convert-payment-term" name="payment_term">${[
         ['due_on_receipt', tr("estimates.dueReceipt","Due on receipt")], ['net_15', tr("estimates.net15","Net 15")], ['net_30', tr("estimates.net30","Net 30")], ['net_45', tr("estimates.net45","Net 45")],
       ].map(([value, label]) => `<option value="${value}" ${value === (e.customer_payment_term || 'net_15') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>

@@ -631,11 +631,14 @@ journalctl -u eskiz -n 30
 YYYYMMDDHHMMSS из имени созданного снимка:
 
 ```bash
-sudo systemctl stop eskiz
-sudo -u eskiz npm run restore -- /var/lib/eskiz/backups/pre-upgrade-STAMP \
-  --data-root /var/lib/eskiz --yes
-sudo systemctl start eskiz
+SNAPSHOT='/var/lib/eskiz/backups/pre-upgrade-STAMP'  # замените STAMP на дату успешного снимка
+sudo -u eskiz npm run restore -- "$SNAPSHOT" --data-root /var/lib/eskiz \
+  && sudo systemctl stop eskiz \
+  && sudo -u eskiz npm run restore -- "$SNAPSHOT" --data-root /var/lib/eskiz --yes \
+  && sudo systemctl start eskiz
 ```
+
+Первая команда только показывает план восстановления. Если просмотр плана, остановка службы или восстановление завершатся ошибкой, цепочка прерывается. Устраните проблему до запуска службы.
 
 Для проверки нового кода перед перезапуском запустите тесты:
 

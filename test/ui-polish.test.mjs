@@ -69,7 +69,8 @@ test('no native prompt/confirm, and confirmModal is never awaited as if it retur
 test('send toasts only claim an email when one is connected', () => {
   const inv = read('public/js/views/invoices.js')
   assert.match(inv, /out\?\.email_live && out\?\.emailed_to \?/)
-  assert.match(inv, /toast\(!r\.delivered \? tr\("invoices\.pay\.draft"[^]*?: r\.email_live \? tr\("invoices\.pay\.sent"[^]*?: tr\("invoices\.pay\.marked"/)
+  assert.match(inv, /toast\(!r\.delivered \? tr\("invoices\.pay\.draft"[^]*?: r\.email_live \? \(r\.stripe_ready \? tr\("invoices\.pay\.sent"[^]*?: tr\("invoices\.pay\.invoice-sent"[^]*?\)\)\s*: tr\("invoices\.pay\.marked"/)
+  assertLabel('invoices.pay.invoice-sent','Invoice link emailed to {email}','Ссылка на счёт отправлена на {email}','invoices')
   assertLabel('invoices.pay.marked','Marked sent. No email connected yet, copy the pay link to send it','Отмечено как отправленное. Почта не подключена; скопируйте ссылку оплаты для отправки.','invoices')
   assert.doesNotMatch(inv, /r\.delivered \? 'Payment link emailed to the customer'/)
   const ap = read('public/js/views/autopilot.js')

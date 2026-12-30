@@ -3,6 +3,7 @@ import { api, store, $, $$, el, esc, icon, money, fmtDate, relTime, pill, setPag
 import { SIZES, sizeSummary, sizeKeys } from '../shared/pricing.js'
 import { contactForm } from './contacts.js'
 import { mountArtProduction } from '../art-production.js'
+import { statusOptions, statusChip, statusValue, stageOfChoice, saveJobStatus } from '../shared/job-status.js'
 
 // Переменные темы, а не шестнадцатеричные цвета тёмной палитры: светлая тема переопределяет каждую из них.
 const STAGE_COLOR = { new: 'var(--txt-3)', art_approval: 'var(--amber)', prepress: 'var(--violet)', production: 'var(--blue)', qc: 'var(--accent)', shipping: 'var(--accent)', complete: 'var(--line-2)' }
@@ -34,10 +35,10 @@ const decorationLabels = {"Screen Print": "board.press","DTF Transfer": "board.d
 const stageLabel = (key, fallback) => stageLabels[key] ? tr(...stageLabels[key]) : fallback
 const decorationLabel = (value) => decorationLabels[value] ? tr(decorationLabels[value], value) : value
 
-const boardState = { filter: 'all', assignee: 'all' }
+const boardState = { filter: 'all', assignee: 'all', status: '' }
 
 export async function boardView() {
-  setPage(tr("board.jobBoard","Job Board"), `<a class="btn ghost" href="#/calendar">${trh("board.calendar","Calendar")}</a><button class="btn primary" id="new-job">${trh("board.newJobButton","+ New job")}</button>`)
+  setPage(tr("board.jobBoard","Job Board"), `<a class="btn ghost" href="#/job-statuses">${trh("board.statuses","Statuses")}</a><a class="btn ghost" href="#/calendar">${trh("board.calendar","Calendar")}</a><button class="btn primary" id="new-job">${trh("board.newJobButton","+ New job")}</button>`)
   // Производственная доска — общий экран. Событие board в реальном времени
   // (handleRealtime в app.js), изменение фильтра или исполнителя повторно
   // запускают функцию. Рендер заменяет innerHTML у #view, уничтожая элемент
@@ -51,10 +52,14 @@ export async function boardView() {
     : null
   // runRouter() рисует загрузочный каркас при входе; обновление в реальном времени оставляет #board на экране.
   const nav = routeToken()
-  const d = await api.get(`/api/board?filter=${boardState.filter}&assignee=${encodeURIComponent(boardState.assignee)}`)
+  const d = await api.get(`/api/board?filter=${boardState.filter}&assignee=${encodeURIComponent(boardState.assignee)}&status=${encodeURIComponent(boardState.status)}`)
   // Пользователь покинул доску во время запроса (обновление и клик по меню). Перерисовка
   // теперь перекрыла бы следующий экран и дала ошибку на #new-job.
   if (!routeIsCurrent(nav)) return
+  // Somebody deleted the status this board was filtered on: an empty board with nothing selected
+  // reads as "all the jobs are gone". Fall back to everything.
+  const statuses = d.statuses || []
+  if (boardState.status && !statuses.some((s) => String(s.id) === boardState.status)) { boardState.status = ''; return boardView() }
 
   const chip = (k, label, n) => `<button type="button" data-f="${k}" class="${boardState.filter === k ? 'on' : ''}" aria-pressed="${boardState.filter === k}">${label}${n != null ? ` <span>${n}</span>` : ''}</button>`
 
@@ -67,21 +72,28 @@ export async function boardView() {
         <option value="all">${trh("board.everyone","Everyone")}</option>
         ${d.assignees.map((a) => `<option ${a === boardState.assignee ? 'selected' : ''}>${esc(a)}</option>`).join('')}
       </select>
+      ${statuses.length ? `<select class="input" id="bstatus" aria-label="${trh("board.status-filter","Show jobs with status")}" style="max-width:190px">
+        <option value="">${trh("board.any-status","Any status")}</option>
+        ${statuses.map((s) => `<option value="${s.id}" ${String(s.id) === boardState.status ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+      </select>` : ''}
       <div class="sp"></div>
       <span class="dim" style="font-size:12px">${trph("board.floorPieces",d.columns.reduce((n,c)=>n+c.pieces,0),{"one":"{count} piece on the floor","other":"{count} pieces on the floor"})}</span>
     </div>
+    <nav class="col-jump" id="col-jump" aria-label="${trh("board.columns","Board columns")}">${d.columns.map((c, i) => `<button type="button" data-jump="${c.key}"${i ? '' : ' aria-current="true"'}>${esc(stageLabel(c.key,c.label))}<b>${c.jobs.length}</b></button>`).join('')}</nav>
     <div class="board" id="board">
     ${d.columns.map((c) => `<div class="col" data-stage="${c.key}">
       <div class="col-h"><div class="bar" style="background:${STAGE_COLOR[c.key]}"></div>
         <div class="nm">${esc(stageLabel(c.key,c.label))}</div>
         ${c.pieces ? `<span class="pcs" title="${trph("board.stagePieces",c.pieces,{"one":"{count} piece in this stage","other":"{count} pieces in this stage"})}">${c.pieces >= 1000 ? `${(c.pieces / 1000).toFixed(1)}k` : c.pieces} ${trh("board.unitShort","pc")}</span>` : ''}
         <div class="ct">${c.jobs.length}</div></div>
-      <div class="col-b" data-drop="${c.key}">${c.jobs.map(card).join('') || ("<div class=\"col-empty\">" + trh("board.dropJob","Drop a job here") + "</div>")}</div>
+      <div class="col-b" data-drop="${c.key}">${c.jobs.map(j=>card(j,d.stages.map(s=>({...s,label:stageLabel(s.key,s.label)})),statuses)).join('') || ("<div class=\"col-empty\">" + trh("board.dropJob","Drop a job here") + "</div>")}</div>
     </div>`).join('')}
   </div>`
 
   on($('#bfilter'), '[data-f]', (_e, t) => { boardState.filter = t.dataset.f; boardView() })
   $('#bassign').onchange = (e) => { boardState.assignee = e.target.value; boardView() }
+  if ($('#bstatus')) $('#bstatus').onchange = (e) => { boardState.status = e.target.value; boardView() }
+  wireColumnJump()
   if (keep) { const back = $(keep); if (back) { back.focus?.(); back.scrollIntoView?.({ block: 'nearest' }) } }
 
   wireDnd()
@@ -89,11 +101,34 @@ export async function boardView() {
     if (dragEndedAt && Date.now() - dragEndedAt < 250) return // Перетаскивание, а не клик.
     if (!e.target.closest('[data-nodrag]')) go(`/jobs/${t.dataset.id}`)
   })
+  on($('#board'), '[data-move]', async (_e, t) => {
+    try { await saveJobStatus({ id: t.dataset.move, stage: t.dataset.stage }, t.value); toast(tr("board.status-updated","Status updated")) }
+    catch (err) { toast(err.message, true) }
+    boardView()
+  }, 'change')
   $('#new-job').onclick = () => jobForm(null, boardView)
   if (new URLSearchParams(location.hash.split('?')[1] || '').get('new')) { history.replaceState(null, '', location.hash.split('?')[0]); jobForm(null, boardView) }
 }
 
-function card(j) {
+/** Phone: name the columns across the top, and keep the lit one in step with the one on screen. */
+let jumpTo = null
+function wireColumnJump() {
+  const nav = $('#col-jump'), board = $('#board')
+  if (!nav || !board) return
+  const cols = [...board.children]
+  const light = (key) => { for (const b of nav.children) b.toggleAttribute('aria-current', false); const b = [...nav.children].find((x) => x.dataset.jump === key); if (b) { b.setAttribute('aria-current', 'true'); nav.scrollTo?.({ left: b.offsetLeft - 60 }) } }
+  on(nav, '[data-jump]', (_e, t) => { jumpTo = t.dataset.jump; board.scrollTo({ left: cols.find((c) => c.dataset.stage === jumpTo).offsetLeft - board.offsetLeft }); light(jumpTo) })
+  board.addEventListener('scroll', () => {
+    if (!nav.offsetParent) return
+    const x = board.scrollLeft + board.clientWidth / 2
+    const at = cols.find((c) => { const l = c.offsetLeft - board.offsetLeft; return x >= l && x < l + c.offsetWidth })
+    if (at && at.dataset.stage !== jumpTo) { jumpTo = at.dataset.stage; light(jumpTo) }
+  }, { passive: true })
+  // A realtime repaint rebuilds the board; put a phone back on the column it was reading.
+  if (jumpTo && nav.offsetParent) { const c = cols.find((x) => x.dataset.stage === jumpTo); if (c) { board.scrollLeft = c.offsetLeft - board.offsetLeft; light(jumpTo) } }
+}
+
+function card(j, stages = [], statuses = []) {
   const late = daysOut(j.due_date) < 0
   const artPill = j.art_status === 'sent' ? ("<span class=\"pill amber\">" + trh("board.proofSent","proof sent") + "</span>")
     : j.art_status === 'approved' ? ("<span class=\"pill green\">" + trh("board.artOk","art ok") + "</span>")
@@ -109,9 +144,11 @@ function card(j) {
       <span class="due ${dueClass(j.due_date)}">${late ? `${icon('alert', 'ico ico-inline')} ` : ''}${esc(dueLabel(j.due_date))}</span>
       <div class="sp"></div>
       ${artPill}
-      ${j.invoice_status === 'paid' ? ("<span class=\"pill green\">" + trh("board.paid","paid") + "</span>") : j.invoice_status === 'partial' ? ("<span class=\"pill blue\">" + trh("board.partial","part") + "</span>") : j.invoice_status ? ("<span class=\"pill gray\">" + trh("board.unpaidBadge","unpaid") + "</span>") : ''}
+      ${j.invoice_status === 'paid' ? ("<span class=\"pill green\">" + trh("board.paid","paid") + "</span>") : j.invoice_status === 'partial' ? ("<span class=\"pill blue\">" + trh("board.deposit-paid","deposit paid") + "</span>") : j.invoice_status ? ("<span class=\"pill gray\">" + trh("board.unpaidBadge","unpaid") + "</span>") : ''}
       ${j.assigned_to ? `<span class="jassign">${esc(j.assigned_to)}</span>` : ''}
     </div>
+    ${stages.length ? `<label class="jmove${statuses.length ? '' : ' touch-only'}" data-nodrag>${j.shop_status ? statusChip(j.shop_status) : `<span class="jmove-none">${statuses.length ? trh("board.set-status","Set status") : trh("board.move-status","Move")}</span>`}
+      <select data-move="${j.id}" data-stage="${esc(j.stage)}" aria-label="${trh("board.status-of","Status of {job}",{job:j.job_number})}">${statusOptions(stages, statuses, j)}</select></label>` : ''}
   </div>`
 }
 
@@ -144,7 +181,7 @@ let st = null
 function wireDnd() {
   $('#board').addEventListener('pointerdown', (e) => {
     const card = e.target.closest('.jcard')
-    if (!card || e.button !== 0) return
+    if (!card || e.button !== 0 || e.target.closest('[data-nodrag]')) return
     // Палец прокручивает, а не перемещает карточку. columnAt() выбирает столбец только по clientX, поэтому
     // горизонтальный свайп по доске из семи столбцов прежде переводил заказ на другую стадию просто
     // при просмотре. Касание карточки открывает заказ, где доступен выбор стадии.
@@ -374,6 +411,7 @@ export async function jobDetailView(id) {
   const [j, roi] = await Promise.all([api.get(`/api/jobs/${id}`), api.get(`/api/roi/${id}`).catch(() => null)])
   if (!routeIsCurrent(nav)) return
   const STAGES = [['new', 'New'], ['art_approval', 'Art Approval'], ['prepress', 'Prepress'], ['production', 'Production'], ['qc', 'QC'], ['shipping', 'Shipping'], ['complete', 'Complete']]
+  const statuses = j.statuses || [], next = j.next_step
   const grid = (() => { try { return JSON.parse(j.sizes || '{}') } catch { return {} } })()
   const sizes = sizeKeys(grid).map((s) => [s, grid[s]])
   const total = sizes.reduce((s, [, n]) => s + n, 0)
@@ -402,7 +440,8 @@ export async function jobDetailView(id) {
   setPage(j.title, `<a class="btn ghost" href="#/production/jobs/${id}">${trh("board.productionTasks","Production tasks")}</a>${window.__me?.can_manage===false?'':`<a class="btn ghost" href="#/costing/jobs/${id}">${trh("board.jobMargin","Job margin")}</a>`}<button class="btn ghost" id="edit">${trh("board.edit","Edit")}</button><button class="btn" id="upload-btn">${trh("board.uploadArt","+ Upload art")}</button>`,
     `<a href="#/board">${trh("board.board","Board")}</a> /`)
 
-  $('#view').innerHTML = `<div class="cols">
+  $('#view').innerHTML = `${next ? `<div class="next-step ${next.state}"><span>Next</span><strong>${esc(next.label)}</strong>
+      ${next.fix ? `<a class="btn" id="next-do" href="${esc(next.href)}">${esc(next.fix)}</a>` : ''}</div>` : ''}<div class="cols">
     <div class="stack">
       <div class="card"><div class="card-b">
         <div class="row" style="margin-bottom:14px">
@@ -412,8 +451,9 @@ export async function jobDetailView(id) {
           <div class="sp"></div>
           ${j.rush ? ("<span class=\"pill red\">" + trh("board.rushBadge","RUSH") + "</span>") : ''}
         </div>
-        <div class="field" style="margin:0"><label>${trh("board.stage","Stage")}</label>
-          <select class="input" id="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${j.stage === k ? 'selected' : ''}>${esc(stageLabel(k,l))}</option>`).join('')}</select></div>
+        <div class="field" style="margin:0"><label for="stage">${trh("board.statuses","Status")}</label>
+          <select class="input" id="stage">${statusOptions(STAGES.map(([key, label]) => ({ key, label:stageLabel(key,label) })), statuses, j)}</select>
+          ${window.__me?.can_manage === false ? '' : `<a class="dim" href="#/job-statuses" style="font-size:12px;display:inline-block;margin-top:6px">${statuses.length ? trh("board.edit-statuses","Edit your statuses") : trh("board.add-statuses","Add your own statuses")} →</a>`}</div>
         ${sched}
       </div></div>
 
@@ -498,7 +538,7 @@ export async function jobDetailView(id) {
               <div class="dim" style="font-size:13px">${trh("board.profitSmall","profit ·")} <strong style="color:${vc}">${roi.margin}%</strong> ${trh("board.margin","margin")}</div>
             </div>
             ${row(trh("board.revenue","Revenue"), money(roi.revenue))}
-            ${row(trh("board.blanks","Blanks"), '−' + money(roi.breakdown.garment), ({ live: trh("board.liveCost","live distributor cost"), yours: trh("board.yourPrice","your price"), catalog: trh("board.catalogEstimate","catalog estimate"), approximate: trh("board.approximateCost","approximate — blank not in your catalog"), default: trh("board.estimatedCost","estimated — blank not in your catalog") })[roi.blank_basis] || (roi.blank_matched ? trh("board.catalogEstimate","catalog estimate") : 'estimated'))}
+            ${row(trh("board.blanks","Blanks"), '−' + money(roi.breakdown.garment), ({ quoted:trh("board.quoted","from the quote"), live: trh("board.liveCost","live distributor cost"), yours: trh("board.yourPrice","your price"), catalog: trh("board.catalogEstimate","catalog estimate"), approximate: trh("board.approximateCost","approximate — blank not in your catalog"), default: trh("board.estimatedCost","estimated — blank not in your catalog") })[roi.blank_basis] || (roi.blank_matched ? trh("board.catalogEstimate","catalog estimate") : 'estimated'))}
             ${row(trh("board.labor","Labor"), '−' + money(roi.breakdown.labor), trh("board.pressTime","real press time"))}
             ${roi.breakdown.screens ? row(trh("board.screens","Screens"), '−' + money(roi.breakdown.screens)) : ''}
             <div style="border-top:1px solid var(--line);margin:8px 0 8px"></div>
@@ -554,18 +594,26 @@ export async function jobDetailView(id) {
   // конца сеанса отображается стадия, которую сервер не принял. Перерисовка намеренно
   // вынесена за пределы catch, чтобы вернуть фактическое значение.
   $('#stage').onchange = (e) => {
-    const stage = e.target.value
+    const choice = e.target.value, stage = stageOfChoice(choice, statuses, j.stage)
     const move = async () => {
-      try { await api.patch(`/api/jobs/${id}/stage`, { stage }); toast(tr("board.stageUpdated","Stage updated")) }
+      try { await saveJobStatus({ id, stage: j.stage }, choice); toast(tr("board.status-updated","Status updated")) }
       catch (err) { toast(err.message, true) }
       jobDetailView(id)
     }
     const ask = stageGuard(stage)
     if (!ask) return move()
-    e.target.value = j.stage // Стадия не меняется до ответа пользователя.
+    e.target.value = statusValue(j) // nothing has moved until they answer
     confirmModal(ask[0], ask[1], move, ask[2])
   }
   $('#edit').onclick = () => jobForm(j, () => jobDetailView(id))
+  // Half of these fixes live on this very page, where a link back to it would do nothing at all.
+  if ($('#next-do') && next.href === `#/jobs/${j.id}`) $('#next-do').onclick = (e) => {
+    e.preventDefault()
+    if (next.key === 'count') return $('#edit').click()
+    if (next.key === 'blanks') return openPO(id, j.job_number)
+    if (next.key === 'release') { const adv = $('#job-advanced'); adv.open = true; return adv.scrollIntoView({ block: 'start' }) }
+    $('#art-list').scrollIntoView({ block: 'center' }); $('#art-list [data-send], #art-list [data-decide]')?.focus({ preventScroll: true })
+  }
 
   const doUpload = async (file) => {
     if (!file) return

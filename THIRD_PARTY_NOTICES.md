@@ -2075,7 +2075,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 <!-- END NOTICE: node_modules/negotiator -->
 
 <!-- BEGIN NOTICE: node_modules/nodemailer -->
-## nodemailer 10.1.4
+## nodemailer 10.6.2
 
 Declared/reviewed license: MIT-0
 
@@ -3306,7 +3306,7 @@ IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 <!-- END NOTICE: node_modules/wrappy -->
 
 <!-- BEGIN NOTICE: node_modules/ws -->
-## ws 8.23.0
+## ws 8.23.1
 
 Declared/reviewed license: MIT
 

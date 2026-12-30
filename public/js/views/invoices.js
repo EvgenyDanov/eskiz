@@ -1,5 +1,6 @@
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
 import { api, $, $$, esc, money, money0, fmtDate, pill, setPage, empty, toast, go, on, onOnce, modal, closeModal, confirmModal, formData, daysOut, copyText, onceClick, moreMenu, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
+import { plainPrintSpec } from '../shared/plain-words.js'
 import { lineQty, lineAmount, lineUpcharge, sizeTotal, sizeSummary } from '../shared/pricing.js'
 import { recipientsPanel, bindRecipientEditor } from '../shared/billing-recipients.js'
 import { mountCollections } from '../shared/payment-collections.js'
@@ -28,13 +29,13 @@ export async function invoicesView() {
     $('#list').innerHTML = !rows.length
       ? empty('invoices', tr("invoices.empty.title", "No invoices"), tr("invoices.empty.help", "Approve an estimate and convert it to create one."), `<a class="btn" href="#/estimates">${htr("invoices.empty.estimates", "Go to estimates")}</a>`)
       : !r.matched ? empty('invoices', tr("invoices.empty.match", "Nothing matches"), tr("invoices.empty.search", "No invoice matches \"{query}\". Try a customer name or an invoice number.", {query:ls.q}))
-      : `<table class="tbl stack">
+      : `<table class="tbl stack doc-list">
       <thead><tr>${sortTh(tr("invoices.list.invoice", "Invoice"), 'number', ls)}${sortTh(tr("invoices.list.customer", "Customer"), 'customer', ls)}${sortTh(tr("invoices.list.status", "Status"), 'status', ls)}${sortTh(tr("invoices.list.total", "Total"), 'total', ls, 'num')}${sortTh(tr("invoices.list.paid", "Paid"), 'paid', ls, 'num')}${sortTh(tr("invoices.list.balance", "Balance"), 'balance', ls, 'num')}${sortTh(tr("invoices.list.due", "Due"), 'due', ls, 'num')}</tr></thead>
       <tbody>${r.rows.map((i) => {
         // Same rule per row: a cancelled invoice is not owing and cannot be late.
         const bal = balOf(i)
         const late = owes(i) && daysOut(i.due_date) < 0
-        return `<tr class="click" data-id="${i.id}">
+        return `<tr class="click" data-id="${i.id}" data-owes="${bal > 0 ? 1 : 0}">
           <td class="mono" data-label="${htr("invoices.list.invoice", "Invoice")}" style="color:var(--txt)">${esc(i.invoice_number)}</td>
           <td data-label="${htr("invoices.list.customer", "Customer")}"><div style="font-weight:600">${esc(i.contact_name || '—')}</div><div class="dim" style="font-size:12px">${esc(i.company || '')}</div></td>
           <td data-label="${htr("invoices.list.status", "Status")}">${i.payment_review ? `<span class="pill amber">${htr("invoices.list.review", "Review payment")}</span>` : pill(late ? 'overdue' : i.status)}</td>
@@ -111,7 +112,7 @@ export async function invoiceDetailView(id) {
         <tbody>${i.items.map((it) => {
           const extra = lineUpcharge(it, up)
           return `<tr>
-          <td><div style="font-weight:600">${esc(it.description)}</div><div class="dim" style="font-size:12px">${esc(it.detail || '')}</div>
+          <td><div style="font-weight:600">${esc(plainPrintSpec(it.description))}</div><div class="dim" style="font-size:12px">${esc(it.detail || '')}</div>
             ${it.sizes && sizeTotal(it.sizes) > 0 ? `<div class="dim" style="font-size:12px">${esc(sizeSummary(it.sizes))}</div>` : ''}</td>
           <td class="num" data-label="${htr("invoices.detail.qty", "Qty")}">${lineQty(it) || ''}</td><td class="num" data-label="${htr("invoices.detail.rate", "Rate")}">${money(it.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} ${htr("invoices.detail.sizes", "sizes")}</div>` : ''}</td>
           <td class="num" data-label="${htr("invoices.detail.amount", "Amount")}"><strong>${money(lineAmount(it, up))}</strong></td></tr>`
@@ -285,14 +286,24 @@ export async function invoiceDetailView(id) {
       invoiceDetailView(id)
     })
   // onceClick: a double-click on slow wifi sent the customer the payment email twice.
-  onceClick($('#reqpay'), tr("invoices.sending", "Sending…"), async () => {
+  const requestPayment = async () => {
     try {
       const r = await api.post(`/api/invoices/${id}/request-payment`,{recipient_revision:i.recipient_revision})
-      toast(!r.delivered ? tr("invoices.pay.draft", "Payment email drafted to Outbox (Manual mode)")
-        : r.email_live ? tr("invoices.pay.sent", "Payment link emailed to {email}", {email:r.emailed_to || tr("invoices.pay.customer", "the customer")})
-        : tr("invoices.pay.marked", "Marked sent. No email connected yet, copy the pay link to send it"))
-      if (!r.stripe_ready) toast(tr("invoices.pay.provider-help", "Connect a provider in Setup & connections to accept online card payments"), true)
+      const email = r.emailed_to || tr("invoices.pay.customer","the customer")
+      toast(!r.delivered ? tr("invoices.pay.draft","Payment email drafted to Outbox (Manual mode)")
+        : r.email_live ? (r.stripe_ready ? tr("invoices.pay.sent","Payment link emailed to {email}",{email}) : tr("invoices.pay.invoice-sent","Invoice link emailed to {email}",{email}))
+        : tr("invoices.pay.marked","Marked sent. No email connected yet, copy the pay link to send it"))
     } catch (e) { toast(e.message, true) }
+  }
+  // With no way to take a card, this button used to email the customer "pay online here", hand them
+  // a page with no way to pay, and only then tell the shop. Ask first, with the ways forward.
+  if (i.stripe_ready) onceClick($('#reqpay'), tr('invoices.sending','Sending…'), requestPayment)
+  else if ($('#reqpay')) $('#reqpay').onclick = () => modal({
+    title: tr("invoices.pay.not-setup","Card payments are not set up yet"),
+    body: `<p style="margin-top:0">${htr("invoices.pay.setup-hint","Connect Stripe or Authorize.net and customers can pay a deposit or the balance from their link. The money goes to your own account.")}</p>
+      <p class="dim">${htr("invoices.pay.invoice-hint","You can still send the invoice link now. They see what they owe and how to reach you, and you record the payment when it comes in.")}</p>`,
+    footer: `<button class="btn ghost" id="rp-send">${htr("invoices.pay.send-invoice","Send the invoice link")}</button>${manager ? `<a class="btn" href="#/payments">${htr("invoices.pay.setup-button","Set up card payments")}</a>` : ''}`,
+    onMount: (bg) => onceClick($('#rp-send', bg), tr('invoices.sending','Sending…'), async () => { await requestPayment(); closeModal() }),
   })
   $('#copylink')?.addEventListener('click', async () => {
     const url = location.origin + i.pay_link
