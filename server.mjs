@@ -117,6 +117,7 @@ import { registerRouteRuleRoutes } from './lib/route-rule-routes.mjs'
 import { registerProductionExecutionRoutes } from './lib/production-execution-routes.mjs'
 import { registerProductionStatsRoutes } from './lib/production-stats-routes.mjs'
 import { registerCatalogImportPreviewRoutes } from './lib/catalog-import-preview-routes.mjs'
+import { registerProcurementRoutes } from './lib/procurement-routes.mjs'
 import { registerProductionDemandRoutes } from './lib/production-demand-routes.mjs'
 import { registerStockRoutes } from './lib/stock-routes.mjs'
 import { isStockCatalogSku } from './lib/suppliers.mjs'
@@ -6420,6 +6421,7 @@ registerPickingRoutes(app,{requireRole,hasRole,listMembers,broadcast:rtBroadcast
 registerHandlingCustodyRoutes(app,{requireRole,hasRole,listMembers})
 registerRouteRuleRoutes(app,{requireRole})
 registerProductionDemandRoutes(app,{requireRole,hasRole})
+registerProcurementRoutes(app,{requireRole,broadcast:rtBroadcast})
 registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,uploads:UPLOADS})
 registerProductionStatsRoutes(app,{requireRole,uploads:UPLOADS})
 registerCatalogImportPreviewRoutes(app,{requireRole})

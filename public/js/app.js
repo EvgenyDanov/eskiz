@@ -40,6 +40,7 @@ import { profitPlannerView } from './views/profit-planner.js'
 import { onboardingView } from './views/onboarding.js'
 import { ordersView } from './views/orders.js'
 import { orderWorkspaceView } from './views/order-workspace.js'
+import { procurementView } from './views/procurement.js'
 import { purchasingView } from './views/purchasing.js'
 import { transfersView } from './views/handling-custody.js'
 import { handlingUnitsView } from './views/handling-units.js'
@@ -98,6 +99,8 @@ route(/^\/receptionist$/, agentView)
 route(/^\/orders$/, ordersView)
 route(/^\/work-order\/(job|estimate)\/(\d+)$/, orderWorkspaceView)
 route(/^\/purchasing(?:\?.*)?$/, purchasingView)
+route(/^\/procurement$/, procurementView)
+route(/^\/procurement\/demand\/([a-f0-9-]{36})$/, procurementView)
 route(/^\/inventory$/, inventoryView)
 route(/^\/warehouse-picks$/, warehousePicksView)
 route(/^\/warehouse-picks\/([a-f0-9-]{36})$/, warehousePicksView)
