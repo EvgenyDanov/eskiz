@@ -93,3 +93,7 @@
 .ow-smd-position form .input{width:100%;min-width:0}
 .ow-smd .btn{white-space:normal;min-height:40px}
 @media(max-width:520px){.ow-smd,.ow-smd-position{padding:10px}.ow-smd .btn{width:100%}}
+.ow-smd-review summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent-text);padding:8px 0}
+.ow-smd-review[open] form{margin-top:7px}
+.ow-smd-position form .row{display:flex;flex-wrap:nowrap;align-items:flex-start}
+.ow-smd-position form .row input[type=checkbox]{flex:none;width:auto;margin-top:3px}

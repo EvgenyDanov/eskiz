@@ -115,7 +115,8 @@ try{
  // The candidate panel is available only after the current version was manually approved.
  const panel=page.locator('.ow-smd')
  await panel.getByRole('button',{name:'Проверить потребности',exact:true}).click()
- const forms=panel.locator('[data-smd-form]');await forms.first().waitFor()
+ const forms=panel.locator('[data-smd-form]');await forms.first().waitFor({state:'attached'})
+ await panel.locator('.ow-smd-review summary').first().click()
  assert.equal(await forms.count(),2)
  const first=forms.first()
  assert.match(await first.locator('..').innerText(),/LINE-M/)
