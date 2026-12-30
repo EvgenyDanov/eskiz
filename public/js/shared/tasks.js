@@ -1,5 +1,7 @@
 import { th, tph } from '../i18n.js'
 
+import { workspaceFor, workspaceLinks } from './workspace-navigation.js'
+
 /**
  * The things a shop actually comes here to do, in its own words.
  *
@@ -34,8 +36,9 @@ const tile = (t) => `<a class="task-tile${t.primary ? ' primary' : ''}" href="${
 </a>`
 
 /** The big three, then the rest as smaller tiles. */
-export function taskTiles(me, edition, { compact = false } = {}) {
-  const list = tasksFor(me, edition)
+export function taskTiles(me, edition, { compact = false, primaryKeys } = {}) {
+  let list = tasksFor(me, edition)
+  if(primaryKeys)list=list.map(x=>({...x,primary:primaryKeys.includes(x.key)})).sort((a,b)=>(primaryKeys.indexOf(a.key)<0?999:primaryKeys.indexOf(a.key))-(primaryKeys.indexOf(b.key)<0?999:primaryKeys.indexOf(b.key)))
   const big = list.filter((t) => t.primary), small = list.filter((t) => !t.primary)
   // Home with work waiting shows the three everyday tiles only; the rest are one click away under
   // the New button, which opens this same list on every screen.
@@ -43,4 +46,34 @@ export function taskTiles(me, edition, { compact = false } = {}) {
     ${small.length ? `<p class="dim" style="margin:var(--sp-4) 0 0;font-size:var(--fs-sm)"><button type="button" class="link" data-more-tasks style="background:none;border:0;padding:0;color:var(--accent-text);cursor:pointer;font:inherit">${tph('task.more',small.length,{one:'{count} more thing you can do →',other:'{count} more things you can do →'})}</button></p>` : ''}`
   return `<div class="task-grid big">${big.map(tile).join('')}</div>
     ${small.length ? `<div class="task-grid small">${small.map(tile).join('')}</div>` : ''}`
+}
+
+const DAILY_HINTS={
+ '/board':['orderBoard','Track orders and open specifications'],
+ '/estimates':['estimates','Calculate a job and send an estimate'],
+ '/contacts':['contacts','Find or add a customer'],
+ '/conversations':['messages','Read and answer customer messages'],
+ '/inventory':['inventory','Check balances and record stock movements'],
+ '/storage':['storage','Find stock by code or QR label'],
+ '/catalog':['catalog','Find an item, variant or barcode'],
+ '/handling-transfers/mine':['handoffs','Receive or confirm transfers'],
+ '/production-execution/mine':['tasks','Open assigned work and report progress'],
+ '/production':['queue','See work by department'],
+ '/scan':['scan','Open a work ticket'],
+ '/cml-dispatch':['dispatch','Review deadlines and production risks'],
+ '/production-stats':['stats','Review actual production activity'],
+ '/reports':['reports','Review business reports']
+}
+export function dailyTiles(me={}){
+ const workspace=workspaceFor(me)
+ return `<div class="daily-workspace"><div class="daily-workspace-heading"><strong>${th('nav.workspace.label','Workspace')}: ${th(workspace.labelKey,workspace.label)}</strong><small>${th('nav.workspace.hint','Changes shortcuts only')}</small></div><div class="task-grid small">${workspaceLinks(me,me.update_access===true).map(n=>{
+ const [key,desc]=DAILY_HINTS[n.href]||['','']
+ return `<a class="task-tile" href="#${n.href}" data-workspace-action="${n.href}"><span class="task-ic"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${n.ico}"></use></svg></span><span class="task-t">${th(n.labelKey,n.name)}</span><span class="task-s">${th('nav.workspace.action.'+key,desc)}</span></a>`
+ }).join('')}</div></div>`
+}
+export function actionMenuTiles(me,edition){
+ const context=workspaceFor(me).id,primaryKeys=edition==='lite'?['estimate','invoice','customer']:['newjob','estimate','customer']
+ const legacy=taskTiles(me,edition,{primaryKeys})
+ if(context==='floor'||context==='warehouse')return dailyTiles(me)+`<details class="other-actions"><summary>${th('nav.workspace.createOther','Create and other actions')}</summary>${legacy}</details>`
+ return legacy
 }

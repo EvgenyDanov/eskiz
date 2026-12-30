@@ -2,7 +2,8 @@ import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as salesT, th as salesH } from '../i18n.js'
 import { t, th, tph } from '../i18n.js'
 import { api, $, esc, money0, setPage, empty, skeleton, shopLocale } from '../core.js'
-import { taskTiles } from '../shared/tasks.js'
+import { dailyTiles } from '../shared/tasks.js'
+import { workspaceFor } from '../shared/workspace-navigation.js'
 
 /**
  * Home. It leads with the question a shop actually arrives with — "what do you want to do?" — as a
@@ -68,6 +69,7 @@ export async function todayView() {
   $('#view').innerHTML = skeleton('cards')
   const me = window.__me || {}
   const lite = window.__EDITION === 'lite'
+  const operational=['floor','warehouse'].includes(workspaceFor(me).id)
   // One tenant-scoped response supplies both the work queue and onboarding/tile counts.
   const d = await api.get('/api/today')
   const counts = d.counts
@@ -93,9 +95,7 @@ export async function todayView() {
       <a class="tdy-stat" href="#/board"><div class="tdy-stat-v">${p.due_week}</div><div class="tdy-stat-l">${th("today.due","Due in 7 days")}${p.overdue_jobs ? ` · ${th("today.overdue","{count} overdue",{count:p.overdue_jobs})}` : ''}</div></a>
     </div>`
 
-  // Work that is waiting comes first: with twelve urgent items the queue used to start a full
-  // phone screen and a half below ten launcher tiles. A quiet shop still leads with the tiles.
-  const busy = !first && d.actions.length > 0
+  // Daily shortcuts are compact and always first; the existing urgent queue follows without hiding any records.
   const queue = first ? '' : `<div class="${lite ? '' : 'hm'}"><section aria-labelledby="hm-need"><h2 id="hm-need">${th("today.needs","Needs you today")}${total ? ` (${total})` : ''}</h2>
         ${d.actions.length ? `<ul class="hm-q" id="hm-q">${d.actions.slice(0, TOP).map(row).join('')}</ul>${d.actions.length > TOP ? `<button type="button" class="btn ghost" id="hm-more">${th("today.show-more","Show {count} more",{count:d.actions.length-TOP})}</button>` : ''}`
           : empty('check', t("today.caught","You're all caught up"), lite ? t("today.caught-lite","No overdue invoices and no estimates waiting. Nice.") : t("today.caught-pro","No overdue money, no slipping deadlines, no proofs waiting. Nice."))}</section>
@@ -107,18 +107,20 @@ export async function todayView() {
       <p class="tdy-date">${new Date(`${d.date}T12:00:00`).toLocaleDateString(shopLocale(), { weekday: 'long', month: 'long', day: 'numeric' })}${d.role !== 'owner' ? ` · <span class="dim">${th("shell.role."+d.role,d.role)}</span>` : ''}</p>
     </div>
 
-    ${busy ? queue : ''}
     <section class="home-launch" aria-labelledby="home-q">
-      <h2 id="home-q" class="home-q">${first ? th("today.start-first","Let's get your first job in") : busy ? th("today.start-new","Start something new") : th("today.choose","What do you want to do?")}</h2>
-      ${taskTiles(me, lite ? 'lite' : 'pro', { compact: busy })}
-      ${first ? startNote() : ''}
+      <h2 id="home-q" class="home-q">${th('nav.workspace.daily','Daily work')}</h2>
+      ${dailyTiles(me)}
+      <button type="button" class="btn ghost" data-more-tasks>${th('nav.workspace.createOther','Create and other actions')}</button>
+      ${first&&me.can_manage!==false&&!operational ? startNote() : ''}
     </section>
 
-    ${busy ? '' : queue}
-
-    <h2 class="home-sub">${th("today.performance", "How the shop is doing")}</h2>
-    ${pulse}
-    ${!lite && me.can_manage !== false && !first ? '<div id="tdy-insights"></div>' : ''}`
+    <details class="home-overview"${operational?'':' open'}>
+      <summary>${th('nav.workspace.overview','Organization overview')}</summary>
+      ${queue}
+      <h2 class="home-sub">${th("today.performance", "How the shop is doing")}</h2>
+      ${pulse}
+      ${!lite && me.can_manage !== false && !first ? '<div id="tdy-insights"></div>' : ''}
+    </details>`
   if ($('#hm-run')) api.get('/api/run-next').then((r) => { const m = $('#hm-run'); if (m) { m.innerHTML = runCard(r); m.hidden = false } }).catch(() => {})
   if ($('#hm-more')) $('#hm-more').onclick = (e) => { $('#hm-q').innerHTML = d.actions.map(row).join(''); e.currentTarget.remove(); if (total > d.actions.length) $('#hm-q').insertAdjacentHTML('afterend', `<p class="hm-s">${th("today.more-move-up","{count} more move up as you clear these.",{count:total-d.actions.length})}</p>`); $('#hm-q').children[TOP]?.querySelector('a')?.focus() }
   const more = $('[data-more-tasks]'); if (more) more.onclick = () => document.getElementById('new-trigger')?.click()
@@ -168,3 +170,8 @@ export function insightsCard(i) {
     </div>
   </div>`
 }
+
+if(typeof window!=='undefined')window.addEventListener('psc:workspace',()=>{
+ const target=document.querySelector('.home-launch .daily-workspace')
+ if(target&&/^#?\/?$/.test(location.hash)){const me=window.__me||{};target.outerHTML=dailyTiles(me);const overview=document.querySelector('.home-overview');if(overview)overview.open=!['floor','warehouse'].includes(workspaceFor(me).id)}
+})

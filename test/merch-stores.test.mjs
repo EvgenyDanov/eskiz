@@ -16,7 +16,7 @@ test('merch stores are routed, styled and offered as a task', async () => {
   const app = read('public/js/app.js')
   assert.match(app, /route\(\/\^\\\/stores\$\/, storesView\)/)
   assert.match(app, /route\(\/\^\\\/stores\\\/\(\\d\+\)\$\/, storeDetailView\)/)
-  assert.match(app, /href: '\/stores', ico: 'products', name: "Merch stores", labelKey: 'nav.stores'/)
+  assert.match(read('public/js/shared/workspace-navigation.js'), /href: '\/stores', ico: 'products', name: "Merch stores", labelKey: 'nav.stores'/)
   const { parseLanguageIni } = await import('../public/js/i18n.js')
   assert.equal(parseLanguageIni(read('public/lang/en.ini'))['nav.stores'], 'Merch stores')
   assert.equal(parseLanguageIni(read('public/lang/ru.ini'))['nav.stores'], 'Магазины мерча')
