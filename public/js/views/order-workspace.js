@@ -1,3 +1,4 @@
+import {openOrderEstimateDraft,draftT} from './order-estimate-draft.js'
 import {orderHandlingPlaceholder,mountOrderHandling} from './order-handling-units.js'
 import { api, $, esc, fmtDate, shopLocale, shopNumber, setPage, routeToken, routeIsCurrent, announce } from '../core.js'
 import { t, th } from '../i18n.js'
@@ -156,7 +157,7 @@ function finance(d,L) {
   const f=d.finance, invoices=arr(f?.invoices)
   const rows=invoices.map(i=>`<div class="ow-list-row"><div><strong>${esc(value(i.invoice_number))}</strong><p>${H('due','Due')}: ${esc(date(i.due_date))}</p></div>${pill(status(i.status),color(i.status))}<div class="ow-row-total"><span>${H('invoiceTotal','Invoice total')}</span><strong>${esc(moneyText(i.amount_due,f?.currency))}</strong><small>${H('netReceived','Net received')}: ${esc(moneyText(i.amount_paid,f?.currency))}</small>${i.status!=='void'&&num(i.amount_due)!==null&&num(i.amount_paid)!==null?`<small>${H('remaining','Remaining')}: ${esc(moneyText(i.amount_due-i.amount_paid,f?.currency))}</small>`:''}</div>${link(recordLink('invoices',i.id),T('openInvoice','Open invoice'))}</div>`).join('')
   return `${heading(T('finance','Finance'),T('financeIntro','Amounts are the saved estimate and invoice figures. View the original documents before changing prices or recording payment.'))}
-   ${card(T('estimate','Estimate'),`<div class="ow-metrics">${metric(T('estimateTotal','Estimate total'),moneyText(f?.estimate_total,f?.currency))}${metric(T('invoiceCount','Invoices'),f?countLabel(invoices):T('unknown','Not recorded'))}</div>`,link(L.estimate,T('openEstimate','Open estimate'))+link(L.costing,T('openCosting','Job costing')))}
+   ${card(T('estimate','Estimate'),`<div class="ow-metrics">${metric(T('estimateTotal','Estimate total'),moneyText(f?.estimate_total,f?.currency))}${metric(T('invoiceCount','Invoices'),f?countLabel(invoices):T('unknown','Not recorded'))}</div>`,(d.kind==='job'&&d.job?.status==='active'&&!d.estimate&&!invoices.length&&arrayHasExact(d)?`<button type="button" class="btn primary" data-ow-estimate-draft>${esc(draftT('title','Prepare draft estimate'))}</button>`:link(L.estimate,T('openEstimate','Open estimate')))+link(L.costing,T('openCosting','Job costing')))}
    ${card(T('invoices','Invoices'),rows?`<div class="ow-list">${rows}</div>`:empty(f?T('noInvoices','No linked invoices recorded.'):T('unknown','Not recorded')))}`
 }
 function documents(d,L) {
@@ -220,6 +221,7 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     for(const b of buttons){b.addEventListener('click',()=>choose(b.dataset.owTab));b.addEventListener('keydown',e=>{const i=available.indexOf(b.dataset.owTab);let n;if(e.key==='ArrowRight')n=(i+1)%available.length;else if(e.key==='ArrowLeft')n=(i+available.length-1)%available.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=available.length-1;else return;e.preventDefault();choose(available[n],true)})}
     mountRevisions();mountTracking();mountNext()
     const editLines=root.querySelector('#ow-edit-lines');if(editLines)editLines.onclick=()=>openJobLineEditor(id,{after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})
+    root.querySelector('[data-ow-estimate-draft]')?.addEventListener('click',()=>openOrderEstimateDraft(id,{after:()=>{if(current())orderWorkspaceView(kind,id,'finance')}}))
     root.querySelector('[data-ow-review-spec]')?.addEventListener('click',()=>choose('revisions',true))
     if(fill&&editLines){choose('items');await openJobLineEditor(id,{guided:true,after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})}
     if(initialTab)announce(T('refreshed','Order updated.'))

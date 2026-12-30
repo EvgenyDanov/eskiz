@@ -3497,6 +3497,35 @@ const NEGATIVE_TOTAL = {
   code: 'negative_total',
 }
 
+function insertDraftEstimate({b,contactId,addresses,s,items,rate,t,exemptOverride=false,strictPipeline=false}) {
+  const num = nextEstimateNumber()
+  // The rush tier the quote CHARGED for. estimates.rush_days is what jobScheduleFromEstimate reads
+  // at convert, and this route — the one the estimate editor and every integration write through —
+  // did not read it, so a quote priced at +50% for a 3-day turnaround was produced on the 10-day
+  // default: $5,175.00 billed against a $3,450.00 standard price, job due ten working days out, no
+  // RUSH badge on the board, and ?filter=rush empty. Round 15 taught the automated paths to carry
+  // it; this is the one a person types into. Clamped like every other write.
+  /* 'draft', not `b.status || 'draft'`, which bound whatever the caller sent. `{"status":
+   * "approved"}` minted a quote born customer-approved with approved_at NULL, and then nothing
+   * could leave that state: /approve short-circuits on it with {already:true} so estimate.approved
+   * and its webhook can never fire, /send treats approved as settled and refuses to reset it, and
+   * PUT never writes the status column at all — while /p/estimate/:id told the CUSTOMER "✓
+   * Approved — thank you, the shop has been notified" for an approval nobody gave. "invoiced" and
+   * any junk string were equally writable. POST /api/v1/estimates has hardcoded 'draft' all along,
+   * docs/API.md promises "writes reject bad input rather than coercing it", and the estimate
+   * editor has never sent the field — so refusing it costs the product nothing. */
+  const terms = estimateTermsIn(b.terms_snapshot, s.estimate_terms)
+  const r = run('INSERT INTO estimates (contact_id, estimate_number, status, items, subtotal, tax, total, tax_rate, notes, rush_days, created_at, billing_address, shipping_address, terms_snapshot, terms_snapshot_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    contactId, num, 'draft', JSON.stringify(items), t.subtotal, t.tax, t.total, rate, str(b.notes), rushDaysIn(b.rush_days), now(), addresses.billing_address, addresses.shipping_address, terms, b.terms_snapshot === undefined ? 'created' : 'edited')
+  const id = Number(r.lastInsertRowid)
+  // Remember a deliberate "tax this exempt buyer" (see PUT): it is part of how the quote was priced.
+  if (exemptOverride) run('UPDATE estimates SET tax_exempt_override = 1 WHERE id = ?', id)
+  logActivity('estimate', `Estimate ${num} created — ${money(t.total)}`, { contact_id: contactId })
+  if (strictPipeline) pipeline.syncFromEstimate(get('SELECT * FROM estimates WHERE id = ?', id), 'created')
+  else syncPipeline(get('SELECT * FROM estimates WHERE id = ?', id), 'created')
+  return id
+}
+
 app.post('/api/estimates', wrap((req, res) => {
   const b = req.body || {}
   const contactId = resolveContactId(b.contact_id, res, 'quote')
@@ -3522,31 +3551,87 @@ app.post('/api/estimates', wrap((req, res) => {
   const t = computeTotals(items, rate, getUpcharges())
   if (!representableLines(items) || !representableTotals(t)) return res.status(400).json(NOT_REPRESENTABLE)
   if (!nonNegativeTotals(t)) return res.status(400).json(NEGATIVE_TOTAL)
-  const num = nextEstimateNumber()
-  // The rush tier the quote CHARGED for. estimates.rush_days is what jobScheduleFromEstimate reads
-  // at convert, and this route — the one the estimate editor and every integration write through —
-  // did not read it, so a quote priced at +50% for a 3-day turnaround was produced on the 10-day
-  // default: $5,175.00 billed against a $3,450.00 standard price, job due ten working days out, no
-  // RUSH badge on the board, and ?filter=rush empty. Round 15 taught the automated paths to carry
-  // it; this is the one a person types into. Clamped like every other write.
-  /* 'draft', not `b.status || 'draft'`, which bound whatever the caller sent. `{"status":
-   * "approved"}` minted a quote born customer-approved with approved_at NULL, and then nothing
-   * could leave that state: /approve short-circuits on it with {already:true} so estimate.approved
-   * and its webhook can never fire, /send treats approved as settled and refuses to reset it, and
-   * PUT never writes the status column at all — while /p/estimate/:id told the CUSTOMER "✓
-   * Approved — thank you, the shop has been notified" for an approval nobody gave. "invoiced" and
-   * any junk string were equally writable. POST /api/v1/estimates has hardcoded 'draft' all along,
-   * docs/API.md promises "writes reject bad input rather than coercing it", and the estimate
-   * editor has never sent the field — so refusing it costs the product nothing. */
-  const terms = estimateTermsIn(b.terms_snapshot, s.estimate_terms)
-  const r = run('INSERT INTO estimates (contact_id, estimate_number, status, items, subtotal, tax, total, tax_rate, notes, rush_days, created_at, billing_address, shipping_address, terms_snapshot, terms_snapshot_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    contactId, num, 'draft', JSON.stringify(items), t.subtotal, t.tax, t.total, rate, str(b.notes), rushDaysIn(b.rush_days), now(), addresses.billing_address, addresses.shipping_address, terms, b.terms_snapshot === undefined ? 'created' : 'edited')
-  const id = Number(r.lastInsertRowid)
-  // Remember a deliberate "tax this exempt buyer" (see PUT): it is part of how the quote was priced.
-  if (exemptOverride) run('UPDATE estimates SET tax_exempt_override = 1 WHERE id = ?', id)
-  logActivity('estimate', `Estimate ${num} created — ${money(t.total)}`, { contact_id: contactId })
-  syncPipeline(get('SELECT * FROM estimates WHERE id = ?', id), 'created')
+  const id = insertDraftEstimate({b,contactId,addresses,s,items,rate,t,exemptOverride})
   res.json(estimateView(get('SELECT * FROM estimates WHERE id = ?', id)))
+}))
+
+// Commercial draft for an existing structured order. No allocation, payment or approval.
+function jobDraftReview(id) {
+  const err=(status,code,error)=>({status,body:{code,error}})
+  const j=get('SELECT * FROM jobs WHERE id=?',id)
+  if(!j)return err(404,'job_not_found','Order not found.')
+  if(j.estimate_id!=null||j.invoice_id!=null)return err(409,'job_draft_linked','The order already has a linked commercial document.')
+  if(j.status!=='active'||j.stage==='complete')return err(409,'job_draft_inactive','Only an active order can receive a new draft.')
+  const customer=get('SELECT * FROM contacts WHERE id=?',j.contact_id)
+  if(!customer)return err(409,'job_draft_customer','Select a customer on the order first.')
+  let raw
+  try{raw=JSON.parse(j.line_sizes)}catch{return err(409,'job_draft_rows','Review the structured order lines first.')}
+  const rowError=()=>err(409,'job_draft_rows','Review the structured order lines and select exact active catalog SKUs first.')
+  if(!Array.isArray(raw)||!raw.length||raw.length>50)return rowError()
+  const rows=[],seen=new Set(),variants=[]
+  for(const [index,r] of raw.entries()){
+    if(!r||typeof r!=='object'||Array.isArray(r)||typeof r.description!=='string'||!r.description.trim()||r.description.length>300||!Number.isSafeInteger(r.catalog_variant_id)||typeof r.sku!=='string'||!r.sku||!r.sizes||typeof r.sizes!=='object'||Array.isArray(r.sizes)||Object.keys(r.sizes).length>100)return rowError()
+    const v=get(`SELECT v.id,v.sku,v.archived AS variant_archived,i.archived AS item_archived,i.unit,i.precision,COALESCE(c.product_type,'stock') AS product_type
+      FROM inventory_variants v JOIN inventory_items i ON i.id=v.item_id LEFT JOIN catalog_item_details c ON c.item_id=i.id WHERE v.id=?`,r.catalog_variant_id)
+    if(!v||v.sku!==r.sku||v.variant_archived||v.item_archived||v.unit!=='piece'||v.precision!==0||v.product_type!=='stock')return rowError()
+    const entries=Object.entries(r.sizes)
+    if(!entries.length||entries.some(([k,n])=>!SIZE_KEY.test(k)||k!==k.toUpperCase()||!Number.isSafeInteger(n)||n<1||n>MAX_PIECES)||sizeTotal(r.sizes)>MAX_PIECES)return rowError()
+    // A row is already explicit; two identical entries may be an accidental duplicate.
+    const fingerprint=JSON.stringify([v.id,entries.sort(([a],[b])=>a.localeCompare(b)),r.description,r.garment,...Object.values(technicalLineFields(r))])
+    if(seen.has(fingerprint))return rowError()
+    seen.add(fingerprint);variants.push(v)
+    rows.push({index,description:r.description,sizes:r.sizes,quantity:sizeTotal(r.sizes),...technicalLineFields(r)})
+  }
+  const spec=get(`SELECT r.id,r.hash,r.number,(SELECT action FROM spec_revision_events WHERE revision_id=r.id ORDER BY id DESC LIMIT 1) AS action
+    FROM spec_revisions r JOIN spec_revision_scopes sc ON sc.id=r.scope_id WHERE sc.job_id=? ORDER BY r.number DESC LIMIT 1`,id)
+  const s=getSettings(),fmt=shopFormat(),digits=fmt.digits??new Intl.NumberFormat('en',{style:'currency',currency:fmt.currency}).resolvedOptions().maximumFractionDigits
+  const base=crypto.createHash('sha256').update(JSON.stringify([j,customer,s.currency,fmt.currency,digits,s.estimate_terms,s.tax_rate,variants,spec])).digest('hex')
+  return {status:200,body:{job_id:id,job_number:j.job_number,contact_id:customer.id,contact_name:customer.name,base,rows,currency:fmt.currency,digits,tax_exempt:!!customer.tax_exempt,has_saved_spec:!!spec,spec_number:spec?.number??null}}
+}
+app.get('/api/jobs/:id/estimate-draft',requireRole('manager'),wrap((req,res)=>{
+  const result=jobDraftReview(+req.params.id)
+  res.set('Cache-Control','private, no-store');res.status(result.status).json(result.body)
+}))
+app.post('/api/jobs/:id/estimate-draft',requireRole('manager'),wrap((req,res)=>{
+  const id=+req.params.id,b=req.body
+  const bad=(code,error)=>createResult(400,{code,error})
+  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!['request_id','base','prices','tax_rate','discount','discount_label','review_spec','verified'].includes(k))||typeof b.request_id!=='string'||b.verified!==true||typeof b.base!=='string')
+    return res.status(400).json(bad('job_draft_input','Review the order and confirm explicit prices.').body)
+  const result=createWithRetry(getDb(),{principal:req.member?`member:${req.member.id}`:'local',operation:`job-estimate-draft:${id}`,key:b.request_id,body:b},()=>{
+    const review=jobDraftReview(id)
+    if(review.status!==200)return review
+    const d=review.body
+    if(b.base!==d.base)return createResult(409,{code:'job_draft_stale',error:'The order or commercial settings changed. Reopen and review the current order.'})
+    if(d.has_saved_spec&&b.review_spec!==true)return bad('job_draft_spec_review','Confirm that the specification will require review.')
+    const moneyValue=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=100000000&&Math.abs(x*(10**d.digits)-Math.round(x*(10**d.digits)))<0.00001
+    if(!Array.isArray(b.prices)||b.prices.length!==d.rows.length||b.prices.some(x=>!moneyValue(x))||!moneyValue(b.discount)||typeof b.tax_rate!=='number'||!Number.isFinite(b.tax_rate)||b.tax_rate<0||b.tax_rate>100||d.tax_exempt&&b.tax_rate!==0)return bad('job_draft_price','Enter every unit price, discount and permitted tax rate explicitly.')
+    const raw=d.rows.map((r,i)=>{
+      const {index,quantity,...fields}=r
+      // The entered unit price is the full rate for every size; freeze an explicit empty table.
+      return {...fields,unit_price:b.prices[i],size_upcharges:{},taxable:true}
+    })
+    if(b.discount>0){
+      if(typeof b.discount_label!=='string'||!['Discount','Скидка'].includes(b.discount_label))return bad('job_draft_price','Invalid discount label.')
+      raw.push({description:b.discount_label,qty:1,unit_price:-b.discount,taxable:true})
+    }
+    const badSizes=[],items=sanitizeEstimateItems(raw,badSizes)
+    if(badSizes.length)return bad('job_draft_rows','Invalid size grid.')
+    const rate=taxRateFor(d.contact_id,b.tax_rate),t=computeTotals(items,rate,getUpcharges())
+    if(!representableLines(items)||!representableTotals(t))return createResult(400,NOT_REPRESENTABLE)
+    if(!nonNegativeTotals(t))return createResult(400,NEGATIVE_TOTAL)
+    const s=getSettings(),addresses=postalDefaults(get('SELECT * FROM contacts WHERE id=?',d.contact_id))
+    const estimateId=insertDraftEstimate({b:{},contactId:d.contact_id,addresses,s,items,rate,t,strictPipeline:true})
+    if(run('UPDATE jobs SET estimate_id=?,updated_at=? WHERE id=? AND estimate_id IS NULL AND invoice_id IS NULL AND contact_id=?',estimateId,now(),id,d.contact_id).changes!==1)throw Error('Order changed during draft creation')
+    const e=get('SELECT estimate_number FROM estimates WHERE id=?',estimateId)
+    const identity=get('SELECT identity FROM estimate_copy_identities WHERE estimate_id=?',estimateId)?.identity
+    if(!identity)throw Error('Draft identity missing')
+    return createResult(200,{id:estimateId,estimate_number:e.estimate_number,job_id:id,job_number:d.job_number,_identity:identity})
+  })
+  if(result.replayed&&!get(`SELECT j.id FROM jobs j JOIN estimate_copy_identities ei ON ei.estimate_id=j.estimate_id JOIN estimates e ON e.id=j.estimate_id AND e.contact_id=j.contact_id
+      WHERE j.id=? AND j.job_number=? AND j.estimate_id=? AND ei.identity=?`,id,result.body.job_number,result.body.id,result.body._identity))
+    return res.status(409).json({code:'job_draft_replay_missing',error:'The previously linked draft is no longer available. Review the current order.'})
+  const {_identity,...response}=result.body
+  res.set('Cache-Control','private, no-store');res.status(result.status).json(response)
 }))
 
 app.put('/api/estimates/:id', wrap((req, res) => {
