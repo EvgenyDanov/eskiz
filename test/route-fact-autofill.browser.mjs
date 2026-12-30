@@ -112,17 +112,14 @@ try{
  const stale=await call(endpoint,stalePayload,409);assert.equal(stale.code,'execution_spec_stale')
  assert.equal(db.prepare('SELECT COUNT(*) n FROM production_execution_plans').get().n,0)
  await approve()
- // The old PUT line_sizes endpoint currently retains only description/garment/sizes.
- // A new approved snapshot with missing technical fields MUST NOT inherit the old suggestion.
+ // Explicit metadata survives the canonical order edit. The proposal must use the new exact version.
  const renewed=await call(endpoint+'/inputs')
- assert(renewed.specification.positions.every(p=>p.sku===null&&p.decoration===null))
+ assert.deepEqual(renewed.specification.positions.map(p=>[p.sku,p.decoration]),[['PREFILL-A','DTF'],['OTHER','Screen Print']])
  await page.locator('#ex-refresh').click()
- await page.locator('#ex-position').waitFor();assert.equal(await page.locator('#ex-position').inputValue(),'','Missing SKU cannot identify one position')
- await page.locator('#ex-position').selectOption('0')
- assert.equal(await field('spec.decoration').inputValue(),'','No inferred technique after metadata loss')
+ await page.locator('#ex-position').waitFor();assert.equal(await page.locator('#ex-position').inputValue(),'0','Unique exact SKU is suggested')
+ assert.equal(await field('spec.decoration').inputValue(),JSON.stringify('DTF'),'Current explicit technique survives')
  assert.equal(await field('spec.qty').inputValue(),'5')
  assert.equal(await field(key).inputValue(),JSON.stringify('Хлопок'))
- await field('spec.decoration').selectOption('"DTF"')
  assert.equal(await field('method').inputValue(),'','Manual choices do not carry across a new source reload')
  await field('method').selectOption('"reviewed"');await field('variant.size').selectOption('5')
  await page.setViewportSize({width:390,height:844});assert(await page.locator('.ex-page').evaluate(e=>e.scrollWidth<=e.clientWidth+2))

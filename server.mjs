@@ -30,6 +30,7 @@ import { pricePercentageFees } from './public/js/shared/fee-presets.js'
 import { readFeePresets, createFeePreset, updateFeePreset } from './lib/fee-presets.mjs'
 import { forgetMember } from './lib/member-cleanup.mjs'
 import { orderWorkspace } from './lib/order-workspace.mjs'
+import { lineEditorProjection,prepareLineMetadata,technicalLineFields } from './lib/job-line-metadata.mjs'
 import { orderTracking, changeOrderTracking, publicOrderStatus } from './lib/order-tracking.mjs'
 import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent } from './lib/spec-revisions.mjs'
 import { registerProductionRoutes } from './lib/production-routes.mjs'
@@ -4127,7 +4128,8 @@ app.post('/api/estimates/:id/convert', wrap((req, res) => {
   // …and keep the per-garment grids beside it. The rolled-up total is right for piece counts and
   // capacity, and wrong for anything that buys or picks blanks: merging tees and hoodies into one
   // grid is why the purchase order used to order the first style for the whole quantity.
-  const lines = garmentLines(items)
+  const sizedItems=items.filter(i=>i&&i.sizes&&sizeTotal(i.sizes)>0)
+  const lines = garmentLines(items).map((line,i)=>({...line,...technicalLineFields(sizedItems[i])}))
   const qty = items.reduce((s, i) => s + lineQty(i), 0)
 
   // Invoice + job + estimate-status, atomically. Before this was three unguarded writes: a crash
@@ -4675,6 +4677,35 @@ app.get(specPath+'/:revisionId',specRoute((req,opts)=>getSpecRevision(req.params
 app.post(specPath,requireRole('manager'),specRoute((req,opts)=>createSpecRevision(req.params.kind,specId(req.params.id),req.body,opts)))
 app.post(specPath+'/:revisionId/events',requireRole('manager'),specRoute((req,opts)=>recordSpecRevisionEvent(req.params.kind,specId(req.params.id),specId(req.params.revisionId),req.body,opts)))
 
+// Read the exact current source for the structured order editor. The comparison token
+// includes both stored and fallback inputs; it is not an approval or a persistent line identity.
+const jobLineEditorContext=j=>{
+ const stored=parse(j.line_sizes,[])
+ const source=Array.isArray(stored)&&stored.length?'stored':j.estimate_id?'legacy_or_estimate':'legacy'
+ const rows=jobLines(j)
+ if(source==='stored')return {source,rows}
+ return {source,rows:rows.filter(r=>r&&typeof r==='object'&&!Array.isArray(r)&&sizeTotal(r.sizes||{})>0)}
+}
+app.get('/api/jobs/:id/line-editor/variants',requireRole('manager'),wrap((req,res)=>{
+ if(!get('SELECT id FROM jobs WHERE id=?',+req.params.id))return res.status(404).json({error:'Job not found'})
+ const q=req.query.q
+ if(typeof q!=='string'||!q.trim()||q.length>120||/[\u0000-\u001f\u007f]/.test(q))return res.status(400).json({error:'Use a nonempty SKU or catalog search.',code:'bad_line_metadata'})
+ const key=q.normalize('NFKC').trim().toLowerCase()
+ const rows=all(`SELECT v.id,v.sku,v.parameters,i.name AS item_name,i.article FROM inventory_variants v JOIN inventory_items i ON i.id=v.item_id
+   LEFT JOIN catalog_item_details c ON c.item_id=i.id
+   WHERE v.archived=0 AND i.archived=0 AND i.unit='piece' AND i.precision=0 AND COALESCE(c.product_type,'stock')='stock'
+     AND (instr(v.sku_key,?)>0 OR instr(i.name_key,?)>0 OR instr(i.article_key,?)>0)
+   ORDER BY (v.sku_key=?) DESC,i.name_key,v.sku_key LIMIT 26`,key,key,key,key)
+ res.set('Cache-Control','private, no-store');res.json({rows:rows.slice(0,25).map(r=>({...r,parameters:JSON.parse(r.parameters)})),truncated:rows.length>25})
+}))
+app.get('/api/jobs/:id/line-editor', requireRole('manager'), wrap((req,res)=>{
+ const j=get('SELECT * FROM jobs WHERE id=?',+req.params.id)
+ if(!j)return res.status(404).json({error:'Job not found'})
+ const {source,rows}=jobLineEditorContext(j)
+ if(rows.length>50||rows.some(r=>!r||typeof r!=='object'||Array.isArray(r)||!r.sizes||typeof r.sizes!=='object'||Array.isArray(r.sizes)||!sizeTotal(r.sizes)))return res.status(409).json({error:'This job has a line structure requiring review before structured editing.',code:'line_metadata_review'})
+ res.set('Cache-Control','private, no-store');res.json(lineEditorProjection(j,rows,source))
+}))
+
 app.get('/api/jobs/:id', wrap((req, res) => {
   const j = get(`SELECT j.*, c.name AS contact_name, c.email AS contact_email, c.phone AS contact_phone, c.company,
     i.invoice_number, i.status AS invoice_status, i.amount_due, i.amount_paid, e.estimate_number
@@ -4764,11 +4795,12 @@ app.put('/api/jobs/:id', wrap((req, res) => {
   // wants; this accepts it back. Validated hard, because these numbers are what the purchase
   // order spends the shop's money on.
   let explicitLines = null
+  if(b.line_sizes_base!==undefined&&b.line_sizes===undefined)return res.status(400).json({error:'A line editor version requires order lines.',code:'bad_line_metadata'})
   if (b.line_sizes !== undefined) {
     const refuse = (error) => res.status(400).json({ error, code: 'bad_line_sizes' })
     if (!Array.isArray(b.line_sizes) || !b.line_sizes.length) return refuse('Send line_sizes as a list of garments, each with its own size grid.')
     if (b.line_sizes.length > 50) return refuse('A job cannot carry more than 50 garment lines.')
-    const out = []
+    const out = [], metadataRows=[]
     for (const [i, l] of b.line_sizes.entries()) {
       if (!l || typeof l !== 'object' || Array.isArray(l) || !l.sizes || typeof l.sizes !== 'object' || Array.isArray(l.sizes)) {
         return refuse(`Garment ${i + 1} has no size grid.`)
@@ -4784,14 +4816,22 @@ app.put('/api/jobs/:id', wrap((req, res) => {
         // site remembering to escape. One definition, and it refuses rather than dropping.
         const key = String(size).trim().toUpperCase()
         if (!SIZE_KEY.test(key)) return res.status(400).json(unknownSizes([String(size).slice(0, 24)]))
+        if(b.line_sizes_base!==undefined&&n>0&&Object.hasOwn(sizes,key))return refuse('A structured line cannot repeat a size.')
         if (n > 0) sizes[key] = n
       }
-      if (!sizeTotal(sizes)) continue
+      if (!sizeTotal(sizes)) {if(b.line_sizes_base!==undefined)return refuse('Every retained line must have a positive quantity; remove unwanted lines explicitly.');continue}
       const description = str(l.description ?? l.garment ?? '').trim().slice(0, 300)
       out.push({ description, garment: (str(l.garment ?? '').trim() || description.split('—')[0].trim()).slice(0, 200), sizes })
+      metadataRows.push(l)
     }
     if (!out.length) return refuse('Every garment came to zero pieces — a job has to make something.')
-    explicitLines = out
+    try{
+      const ctx=jobLineEditorContext(j)
+      explicitLines=prepareLineMetadata(metadataRows,out,{job:j,...ctx,base:b.line_sizes_base,manager:hasRole(req,'manager'),
+        lookupVariant:id=>get(`SELECT v.id,v.sku,v.archived AS variant_archived,i.archived AS item_archived,i.unit,i.precision,
+          COALESCE(c.product_type,'stock') AS product_type FROM inventory_variants v JOIN inventory_items i ON i.id=v.item_id
+          LEFT JOIN catalog_item_details c ON c.item_id=i.id WHERE v.id=?`,id)})
+    }catch(e){if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code});throw e}
   }
   // Re-derive the size grid when the quantities text changes — but never clobber a grid that came
   // from a converted estimate (which is already structured) with an empty parse of an untouched
@@ -4861,6 +4901,8 @@ app.put('/api/jobs/:id', wrap((req, res) => {
     }
   }
   const nextGarment = b.garment !== undefined ? (str(b.garment).trim() || null) : j.garment
+  if(!explicitLines&&b.garment!==undefined&&nextGarment!==j.garment&&jobLineEditorContext(j).rows.some(row=>row?.catalog_variant_id))
+   return res.status(409).json({error:'Use the structured line editor to change a linked catalog model.',code:'line_metadata_review'})
   // …and the style has to reach the line the PURCHASE ORDER reads. jobLines() takes line_sizes
   // first, so on every estimate-converted job this column was written and then ignored: the job
   // form's Garment field is captioned "What the purchase order buys", the shop typed the exact
