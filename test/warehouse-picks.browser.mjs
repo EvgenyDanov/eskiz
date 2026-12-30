@@ -138,6 +138,12 @@ try{
  await page.locator('button[form=pk-command]').click()
  await page.locator('.pk-status').getByText('Закрыта').waitFor()
  await manager.end()
+ const anonContext=await browser.newContext({serviceWorkers:'block'}),guardEvidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]}
+ const guard=await isolateBrowser(anonContext,server.base,guardEvidence),anon=await anonContext.newPage()
+ await anon.goto(taskURL);await anon.waitForURL(/\/login#\/warehouse-picks\//)
+ await anon.locator('input[name=email]').fill(readDemoEmail(dest));await anon.locator('input[name=password]').fill(password)
+ await anon.locator('#submit').click();await anon.waitForURL(taskURL);await anon.locator('.pk-status').getByText('Закрыта').waitFor()
+ await guard.close();await anonContext.close()
  console.log('Picking browser: manager demand→selected bins→explicit partial reserve→assigned staff mobile actual shortage+same container→manager reassign/release; other staff isolation, English, no physical stock change.')
 }catch(e){console.error(redact(e.stack||e,secrets));process.exitCode=1}
 finally{await browser?.close();db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true})}
