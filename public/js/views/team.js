@@ -1,0 +1,108 @@
+import {api,$,esc,fmtDate,fmtTime,modal,closeModal,routeToken,routeIsCurrent,setPage,toast,formData,onceClick,shopNumber} from '../core.js'
+import {t} from '../i18n.js'
+import {TEAM_ROLES,teamT as T,teamH as H,roleText,roleSummary,statusText,canEditMember,canEditPersonnel} from '../shared/team-access.js'
+const E=x=>esc(x??'')
+const option=(r,selected)=>'<option value="'+r+'" '+(r===selected?'selected':'')+'>'+E(roleText(r))+'</option>'
+const roleOptions=(me,r)=>TEAM_ROLES.filter(x=>x!=='owner'||me.is_owner===true).map(x=>option(x,r)).join('')
+const errors=e=>e?.status===403?T('accessChanged'):e?.status===409&&/must keep at least one owner/i.test(String(e?.data?.error||e?.message))?T('lastOwner'):e?.status===409?T('duplicate'):T('failed')
+const roleCard=role=>'<article class="team-role"><strong><span class="team-badge '+role+'">'+E(roleText(role))+'</span></strong><p>'+E(roleSummary(role))+'</p></article>'
+const rolesGuide=()=>'<details class="team-guide"><summary>'+H('roleInfo')+'</summary><div class="team-role-list">'+TEAM_ROLES.map(roleCard).join('')+'</div><p class="dim">'+H('roleLimits')+'</p></details>'
+function style(){if(!$('#team-style')){const el=document.createElement('link');el.id='team-style';el.rel='stylesheet';el.href='/css/team.css';document.head.append(el)}}
+function rolePicker(me,selected){
+ return '<label class="field">'+H('role')+'<select class="input role-sel" name="role" aria-label="'+H('role')+'">'+roleOptions(me,selected)+'</select></label><p class="team-role-caption" data-role-caption>'+E(roleSummary(selected))+'</p><p class="team-warning" data-owner-warning '+(selected==='owner'?'':'hidden')+'>'+H('ownerWarning')+'</p>'
+}
+function mountRole(bg){const select=bg.querySelector('[name=role]');if(!select)return
+ select.onchange=()=>{bg.querySelector('[data-role-caption]').textContent=roleSummary(select.value);bg.querySelector('[data-owner-warning]').hidden=select.value!=='owner'}
+}
+function formError(bg,text=''){const e=bg.querySelector('[data-team-error]');if(e){e.textContent=text;e.hidden=!text}}
+function memberRow(m,me){
+ const own=m.email===me.member?.email,editable=canEditMember(me,m),personnel=canEditPersonnel(me,m)
+ const last=m.last_login?E(fmtDate(m.last_login)+' · '+fmtTime(m.last_login)):H('never')
+ return '<article class="team-member"><div class="team-identity"><strong>'+E(m.name||m.email)+(own?' <small>'+H('you')+'</small>':'')+'</strong><span>'+E(m.email)+'</span><small>'+H('lastLogin')+': '+last+'</small></div><div class="team-states"><span class="team-badge '+(TEAM_ROLES.includes(m.role)?m.role:'unknown')+'">'+E(roleText(m.role))+'</span><span class="team-status '+(m.status==='active'?'active':'blocked')+'">'+E(statusText(m.status))+'</span></div><div class="team-actions">'+(own&&me.can_edit_profile===true?'<a class="btn ghost sm" href="#/profile">'+H('personal')+'</a>':'')+(editable?'<button class="btn sm" type="button" data-edit="'+m.id+'">'+H('editAccess')+'</button>':'')+(personnel?'<button class="btn ghost sm" type="button" data-member-profile="'+m.id+'">'+H('profile')+'</button>':'')+(editable?'<button class="btn ghost sm" type="button" data-remove="'+m.id+'">'+H('remove')+'</button>':'')+(!editable&&!own&&m.role==='owner'?'<small class="dim">'+H('restricted')+'</small>':'')+(own?'<small class="dim">'+H('ownAccess')+'</small>':'')+'</div></article>'
+}
+let visit=0
+export async function teamView(){
+ const token=routeToken(),ticket=++visit,current=()=>routeIsCurrent(token)&&ticket===visit
+ style();setPage(T('title'))
+ const view=$('#view')
+ function denied(text){view.innerHTML='<section class="card card-b team-denied"><h2>'+H('title')+'</h2><p>'+E(text)+'</p>'+(window.__me?.can_edit_profile===true?'<a class="btn ghost" href="#/profile">'+H('personal')+'</a>':'')+'</section>'}
+ if(window.__me?.single_tenant){denied(T('single'));return}
+ if(window.__me?.can_manage!==true){denied(T('noAccess'));return}
+ let me,members=[],search='',filter='all',seq=0
+ view.innerHTML='<section class="card card-b"><p role="status">'+H('refresh')+'…</p></section>'
+ async function load(){
+  const n=++seq
+  try{
+   const fresh=await api.get('/api/auth/me')
+   if(!current()||n!==seq)return
+   if(fresh.single_tenant){denied(T('single'));return}
+   if(fresh.can_manage!==true||!fresh.authed){denied(T('noAccess'));return}
+   const data=await api.get('/api/members')
+   if(!current()||n!==seq)return
+   if(!Array.isArray(data.members))throw Error()
+   me=fresh;members=data.members;render()
+  }catch(e){if(current()&&n===seq){denied(e.status===403?T('noAccess'):T('loadFailed'));if(e.status!==403){const b=document.createElement('button');b.className='btn ghost';b.textContent=T('refresh');b.onclick=load;view.querySelector('section').append(b)}}}
+ }
+ function render(){
+  view.innerHTML='<section class="team-page"><header class="card team-header"><div><h2>'+H('title')+'</h2><p class="dim">'+H('intro')+'</p></div><div class="team-actions">'+(me.can_edit_profile===true?'<a class="btn ghost" href="#/profile">'+H('personal')+'</a>':'')+'<button type="button" class="btn primary" id="team-add">+ '+H('add')+'</button></div></header>'+rolesGuide()+'<section class="card team-roster"><header><h3>'+H('count',{count:shopNumber(members.length)})+'</h3><button type="button" id="team-refresh" class="btn ghost">'+H('refresh')+'</button></header><div class="team-filters"><label class="field">'+H('search')+'<input type="search" class="input" id="team-search" value="'+E(search)+'" autocomplete="off"></label><label class="field">'+H('statusTitle')+'<select id="team-filter" class="input">'+[['all','filterAll'],['active','filterActive'],['blocked','filterBlocked']].map(([k,v])=>'<option value="'+k+'" '+(filter===k?'selected':'')+'>'+H(v)+'</option>').join('')+'</select></label></div><div id="team-members"></div></section></section>'
+  $('#team-search').oninput=e=>{search=e.target.value;drawRows()}
+  $('#team-filter').onchange=e=>{filter=e.target.value;drawRows()}
+  $('#team-add').onclick=invite
+  $('#team-refresh').onclick=load
+  const rows=$('#team-members')
+  rows.onclick=e=>{
+   const b=e.target.closest('button');if(!b)return
+   const id=Number(b.dataset.edit||b.dataset.memberProfile||b.dataset.remove),m=members.find(x=>x.id===id)
+   if(!m)return
+   if(b.dataset.edit&&canEditMember(me,m))editAccess(m)
+   if(b.dataset.memberProfile&&canEditPersonnel(me,m))personnel(m)
+   if(b.dataset.remove&&canEditMember(me,m))remove(m)
+  }
+  drawRows()
+ }
+ function drawRows(){
+  const q=search.trim().toLocaleLowerCase(),rows=members.filter(m=>(filter==='all'||(filter==='active'?m.status==='active':m.status!=='active'))&&(!q||[m.name,m.email].some(x=>String(x||'').toLocaleLowerCase().includes(q))))
+  $('#team-members').innerHTML=rows.length?rows.map(m=>memberRow(m,me)).join(''):'<p class="team-empty">'+H(members.length?'empty':'emptyTeam')+'</p>'
+ }
+ const updated=message=>{closeModal();toast(message);load()}
+ function invite(){
+  modal({title:T('add'),body:'<div class="team-dialog"><p class="dim">'+H('roleHelp')+'</p><label class="field">'+H('name')+'<input class="input" name="name" maxlength="80" autocomplete="off"></label><label class="field">'+H('email')+'<input class="input" name="email" type="email" required autocomplete="off"></label>'+rolePicker(me,'staff')+'<label class="field">'+H('password')+'<input class="input" name="password" minlength="8" type="password" autocomplete="new-password" required></label><p class="dim">'+H('passwordHint')+'</p><p class="dim">'+H('inviteHint')+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button type="button" class="btn primary" id="team-invite-save">'+H('create')+'</button>',onMount:bg=>{
+   mountRole(bg);onceClick($('#team-invite-save',bg),T('create'),async()=>{
+    if(!current()||!bg.isConnected)return
+    const body=formData(bg),email=bg.querySelector('[name=email]')
+    if(!email.reportValidity())return
+    if(!body.email||String(body.password).length<8||!/^[\x21-\x7e]+$/.test(String(body.password))||!TEAM_ROLES.includes(body.role)||body.role==='owner'&&!me.is_owner){formError(bg,T('required'));return}
+    try{await api.post('/api/members',body);if(current()&&bg.isConnected)updated(T('created'))}catch(e){if(bg.isConnected)formError(bg,errors(e))}
+   })
+  }})
+ }
+ function editAccess(m){
+  modal({title:T('editAccess'),body:'<div class="team-dialog"><strong>'+E(m.name||m.email)+'</strong><p class="dim">'+E(m.email)+'</p><p class="team-current">'+H('current',{role:roleText(m.role),status:statusText(m.status)})+'</p>'+rolePicker(me,m.role)+'<label class="field">'+H('access')+'<select class="input" name="status"><option value="active" '+(m.status==='active'?'selected':'')+'>'+H('activeLabel')+'</option><option value="disabled" '+(m.status==='active'?'':'selected')+'>'+H('blockedLabel')+'</option></select></label><p class="dim">'+H('blockHint')+'</p><p class="dim">'+H('review')+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button type="button" class="btn primary" id="team-access-save">'+H('save')+'</button>',onMount:bg=>{
+   mountRole(bg);onceClick($('#team-access-save',bg),T('save'),async()=>{
+    if(!current()||!bg.isConnected||!canEditMember(me,m))return
+    const selected=formData(bg),body={}
+    if(selected.role!==m.role){if(!TEAM_ROLES.includes(selected.role)||selected.role==='owner'&&!me.is_owner)return;body.role=selected.role}
+    if((selected.status==='active')!==(m.status==='active'))body.status=selected.status==='active'?'active':'disabled'
+    if(!Object.keys(body).length){formError(bg,T('noChanges'));return}
+    try{await api.patch('/api/members/'+m.id,body);if(current()&&bg.isConnected)updated(T('saved'))}catch(e){if(bg.isConnected)formError(bg,errors(e))}
+   })
+  }})
+ }
+ async function personnel(m){
+  if(!canEditPersonnel(me,m))return
+  try{
+   const data=await api.get('/api/members/'+m.id+'/profile');if(!current())return
+   modal({title:T('profile'),body:'<div class="team-dialog"><strong>'+E(m.name||m.email)+'</strong><p class="dim">'+H('departmentHint')+'</p><label class="field">'+E(t('profile.position','Job title'))+'<input class="input" name="position" maxlength="100" value="'+E(data.position)+'"></label><label class="field">'+E(t('profile.department','Department'))+'<input class="input" name="department" maxlength="100" value="'+E(data.department)+'"></label><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button class="btn primary" id="staff-profile-save">'+H('save')+'</button>',onMount:bg=>onceClick($('#staff-profile-save',bg),T('save'),async()=>{
+    if(!current()||!bg.isConnected)return
+    try{await api.patch('/api/members/'+m.id+'/profile',formData(bg));if(current()&&bg.isConnected)updated(T('saved'))}catch(e){if(bg.isConnected)formError(bg,errors(e))}
+   })})
+  }catch(e){if(current())toast(errors(e),true)}
+ }
+ function remove(m){
+  modal({title:T('removeTitle',{name:m.name||m.email}),body:'<div class="team-dialog"><p>'+H('removeHint')+'</p><p class="dim">'+E(m.email)+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button class="btn danger" id="team-remove-save">'+H('remove')+'</button>',onMount:bg=>onceClick($('#team-remove-save',bg),T('remove'),async()=>{
+   if(!current()||!bg.isConnected||!canEditMember(me,m))return
+   try{await api.del('/api/members/'+m.id);if(current()&&bg.isConnected)updated(T('saved'))}catch(e){if(bg.isConnected)formError(bg,errors(e))}
+  })})
+ }
+ await load()
+}

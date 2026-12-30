@@ -1,3 +1,4 @@
+import { teamH } from '../shared/team-access.js'
 import { unitsFor } from '../shared/units.js'
 import { t as settingT, th as settingH } from '../i18n.js'
 import { t as tr, th as trh } from '../i18n.js'
@@ -177,50 +178,11 @@ export async function outboxView(showNeeds = false) {
 
 /* ---------- settings ---------- */
 
-const roleLabels = {owner:["misc.owner","Owner"],manager:["misc.manager","Manager"],staff:["misc.staff","Staff"]}
-const roleLabel = role => roleLabels[role] ? tr(...roleLabels[role]) : role
-const ROLE_PILL = { owner: 'green', manager: 'blue', staff: 'gray' }
-const ROLE_DESC = { owner: 'Billing, keys, staff, everything', manager: 'Settings, keys, staff — not billing', staff: 'Day-to-day shop work' }
-
-/** Staff card — real logins with Owner / Manager / Staff roles. Management gated to owners/managers. */
-function staffCard(d, me, esc) {
-  const members = d.members || []
-  const canManage = !!me.can_manage
-  const isOwner = !!me.is_owner
-  const myEmail = me.member?.email || ''
-  if (d.single_tenant) {
-    return `<div class="card"><div class="card-h"><h3>${trh("misc.staff","Staff")}</h3><span class="pill">${trh("misc.singleTenant","single-tenant dev")}</span></div>
-      <div class="card-b dim" style="font-size:12.5px;line-height:1.6">${trh("misc.staffLogins","Staff logins with Owner / Manager / Staff roles activate in multi-tenant mode (")}<code>PSC_AUTH=1</code>${trh("misc.staffOwnLogin","). Each shop then invites its own crew, and every member signs in with their own email and password.")}</div></div>`
-  }
-  const roleCell = (m) => {
-    const editable = canManage && (isOwner || m.role !== 'owner') && m.email !== myEmail
-    if (!editable) return `<span class="pill ${ROLE_PILL[m.role] || 'gray'}">${esc(roleLabel(m.role))}</span>`
-    return `<select class="input role-sel" data-mid="${m.id}" aria-label="${trh("misc.refine.roleFor","Role for {name}",{name:m.name||m.email})}" style="width:120px;padding:5px 8px;font-size:12px">
-      ${['owner', 'manager', 'staff'].map((r) => `<option value="${r}" ${m.role === r ? 'selected' : ''} ${r === 'owner' && !isOwner ? 'disabled' : ''}>${esc(roleLabel(r))}</option>`).join('')}</select>`
-  }
-  // The roster lives behind a disclosure: a shop sets its crew up once and then comes to Settings
-  // for a phone number or a price. The summary carries the headcount and the role split, so the
-  // answer to "who can get in?" is on screen without opening anything.
-  const byRole = (r) => members.filter((m) => m.role === r).length
-  const roster = members.length
-    ? tr("misc.refine.rosterCount","Accounts: {count}",{count:members.length}) + ' — ' + ['owner','manager','staff'].filter(r=>byRole(r)).map(r=>roleLabel(r)+': '+byRole(r)).join(' · ')
-    : settingT("settings-extra.misc.k7b08c18d6816","No logins yet")
-  return `<div class="card">
-    <div class="card-h"><h3>${trh("misc.staffLoginsTitle","Staff & Logins")}</h3><span class="pill green">${trh("misc.unlimitedSeats","unlimited seats")}</span><div class="spacer"></div>
-      <button class="btn ghost sm" id="chg-pass">${trh("misc.changeMyPassword","Change my password")}</button>
-      ${canManage ? ("<button class=\"btn ghost sm\" id=\"add-user\">" + trh("misc.inviteButton","+ Invite") + "</button>") : ''}</div>
-    <div class="card-b">
-      <details class="disc" style="margin-top:0"><summary>${esc(roster)}</summary>
-        <div class="disc-b">
-          ${members.length ? `<table class="tbl"><tbody>${members.map((m) => `<tr>
-            <td><div style="font-weight:600">${esc(m.name || '')}${m.email === myEmail ? (" <span class=\"dim\" style=\"font-weight:400\">" + trh("misc.you","(you)") + "</span>") : ''}</div>
-              <div class="dim" style="font-size:12px">${esc(m.email)}${m.status !== 'active' ? ' · <span style="color:var(--amber)">' + esc(m.status) + '</span>' : ''}</div></td>
-            <td>${roleCell(m)}</td>
-            <td class="num" style="width:40px">${canManage && (isOwner || m.role!=='owner') && me.can_edit_profile===true ? `<button class="btn ghost sm" data-member-profile="${m.id}">${trh('profile.staff_edit','Job title and department')}</button>` : ''}${canManage && m.email !== myEmail && (isOwner || m.role !== 'owner') ? `<button class="btn danger sm" data-du="${m.id}" title="${trh("misc.remove","Remove")}" aria-label="${trh("misc.refine.removeMember","Remove {name} from this shop",{name:m.name||m.email})}">&times;</button>` : ''}</td>
-          </tr>`).join('')}</tbody></table>` : ("<div class=\"dim\">" + trh("misc.noStaff","No staff yet.") + "</div>")}
-          <p class="dim" style="font-size:12px;line-height:1.6"><strong style="color:var(--txt-2)">${trh("misc.owner","Owner")}</strong> ${settingH("settings-extra.misc.role.owner",ROLE_DESC.owner)}. <strong style="color:var(--txt-2)">${trh("misc.manager","Manager")}</strong> ${settingH("settings-extra.misc.role.manager",ROLE_DESC.manager).toLowerCase()}. <strong style="color:var(--txt-2)">${trh("misc.staff","Staff")}</strong> ${settingH("settings-extra.misc.role.staff",ROLE_DESC.staff).toLowerCase()}. ${settingH("settings-extra.misc.role.free","Printavo bills per seat — here your whole crew is free.")}</p>
-        </div></details>
-    </div></div>`
+// Personnel administration has its own screen. Settings shows only a direct entry point.
+function staffCard(d, me) {
+  const personal=me.can_edit_profile===true?`<a class="btn ghost" href="#/profile">${teamH('personal')}</a>`:''
+  if(d.single_tenant)return `<div class="card"><div class="card-h"><h3>${teamH('title')}</h3></div><div class="card-b"><p class="dim">${teamH('single')}</p></div></div>`
+  return `<div class="card"><div class="card-h"><h3>${teamH('title')}</h3></div><div class="card-b"><p class="dim">${me.can_manage===true?teamH('intro'):teamH('ownIntro')}</p><div class="row" style="gap:8px;flex-wrap:wrap">${personal}${me.can_manage===true?`<a class="btn" href="#/team">${teamH('manage')}</a>`:''}</div></div></div>`
 }
 
 /**
@@ -726,9 +688,7 @@ export async function settingsView() {
     $('#settings-savebar-go').onclick = () => $('#save')?.click()
   }
   const markSettingsDirty = () => { settingsDirty = true; showSaveBar() }
-  // .role-sel saves itself the moment it changes; counting it as an unsaved edit raised a false
-  // "Leave without saving?" after a role change that had already been stored.
-  for (const el of $$('#view input:not([type=file]), #view select:not(.role-sel), #view textarea')) el.addEventListener('input', markSettingsDirty)
+  for (const el of $$('#view input:not([type=file]), #view select, #view textarea')) el.addEventListener('input', markSettingsDirty)
   const repaint = () => repaintSettings()
   const repaintChrome = () => { repaint(); window.dispatchEvent(new Event('psc:settings')) }
 
@@ -1080,91 +1040,7 @@ export async function settingsView() {
     announce(r.delivered ? tr("misc.testTextSent","Test text sent.") : `Test text not sent. ${r.error || settingT("settings-extra.misc.kb1aae3d31475","add Twilio credentials")}`, !r.delivered)
   }
 
-  // Change your own password.
-  //
-  // POST /api/auth/password has existed, complete and correct, since logins shipped — it verifies
-  // the current password, enforces the minimum length, clears the owner's legacy tenant hash, and
-  // re-mints a session for THIS device while dropping every other one. It had zero callers. The
-  // only way to change a password was to sign out, claim you had forgotten it, and wait for an
-  // email — which needs SMTP configured, so on a shop that has not set up mail yet there was no
-  // way at all.
-  const passBtn = $('#chg-pass')
-  if (passBtn) passBtn.onclick = () => modal({
-    title: tr("misc.changeMyPassword","Change my password"),
-    body: `<div class="field"><label for="cp-cur">${trh("misc.currentPassword","Current password")}</label>
-        <input class="input" id="cp-cur" name="current_password" type="password" autocomplete="current-password"></div>
-      <div class="field"><label for="cp-new">${trh("misc.newPassword","New password")}</label>
-        <input class="input" id="cp-new" name="new_password" type="password" minlength="8" autocomplete="new-password" placeholder="${trh("misc.minPassword","at least 8 characters")}"></div>
-      <div class="field"><label for="cp-again">${trh("misc.repeatPassword","New password again")}</label>
-        <input class="input" id="cp-again" name="confirm" type="password" autocomplete="new-password"></div>
-      <p class="dim" style="font-size:11.5px;margin-top:6px">${trh("misc.passwordHint","You stay signed in on this device. Every other session — including one you are worried about — is signed out immediately.")}</p>`,
-    footer: `<button class="btn ghost" data-close>${trh("misc.cancel","Cancel")}</button><button class="btn" id="cpgo">${trh("misc.changePassword","Change password")}</button>`,
-    onMount: (bg) => {
-      $('#cpgo', bg).onclick = async () => {
-        const body = formData(bg)
-        if (!body.current_password || !body.new_password) { toast(tr("misc.enterNewPassword","Enter your current password and a new one"), true); return }
-        if (String(body.new_password).length < 8) { toast(tr("misc.newPasswordMin","The new password needs at least 8 characters"), true); return }
-        if (body.new_password !== body.confirm) { toast(tr("misc.passwordMismatch","The two new passwords do not match"), true); return }
-        const btn = $('#cpgo', bg); btn.disabled = true; btn.textContent = settingT("settings-extra.misc.k92a0c89d7c37","Changing…")
-        try {
-          await api.post('/api/auth/password', { current_password: body.current_password, new_password: body.new_password })
-          closeModal(); toast(settingT("settings-extra.misc.k3414236c5644","Password changed — other sessions signed out"))
-        } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = settingT("settings-extra.misc.k3f9c991f63a9","Change password") }
-      }
-    },
-  })
 
-  const addBtn = $('#add-user')
-  if (addBtn) addBtn.onclick = () => modal({
-    title: tr("misc.inviteMember","Invite a team member"),
-    body: `<div class="grid2">
-        <div class="field"><label>${trh("misc.name","Name")}</label><input class="input" name="name" placeholder="${settingH("settings-extra.misc.k03e88c486de7","Marco Diaz")}"></div>
-        <div class="field"><label>${trh("misc.email","Email")}</label><input class="input" name="email" type="email" placeholder="marco@example.com"></div>
-      </div>
-      <div class="grid2">
-        <div class="field"><label>${trh("misc.role","Role")}</label><select class="input" name="role">
-          <option value="staff">${trh("misc.staffRole","Staff — day-to-day work")}</option>
-          <option value="manager">${trh("misc.managerRole","Manager — settings, keys, staff")}</option>
-          ${me.is_owner ? ("<option value=\"owner\">" + trh("misc.ownerRole","Owner — everything incl. billing") + "</option>") : ''}
-        </select></div>
-        <div class="field"><label>${trh("misc.tempPassword","Temporary password")}</label><input class="input" name="password" minlength="8" placeholder="${trh("misc.minPassword","at least 8 characters")}"></div>
-      </div>
-      <p class="dim" style="font-size:11.5px;margin-top:6px">${trh("misc.tempPasswordHint","They sign in at your login page with this email and temporary password.")}</p>`,
-    footer: `<button class="btn ghost" data-close>${trh("misc.cancel","Cancel")}</button><button class="btn" id="go">${trh("misc.sendInvite","Send invite")}</button>`,
-    onMount: (bg) => $('#go', bg).onclick = async () => {
-      const body = formData(bg)
-      if (!body.email || !body.password) { toast(tr("misc.emailPasswordRequired","Email and a temporary password are required"), true); return }
-      if (String(body.password).length < 8) { toast(tr("misc.tempPasswordMin","The temporary password needs at least 8 characters"), true); return }
-      try {
-        await api.post('/api/members', body)
-        closeModal(); toast(tr("misc.memberAdded","Team member added")); repaintSettings()
-      } catch (e) { toast(e.message, true) }
-    },
-  })
-
-  // Inline role change.
-  onOnce($('#view'), '.role-sel', async (_e, t) => {
-    try { await api.patch(`/api/members/${t.dataset.mid}`, { role: t.value }); toast(tr("misc.roleUpdated","Role updated")); window.dispatchEvent(new Event('psc:settings')) }
-    catch (e) { toast(e.message, true); repaintSettings() }
-  }, 'change')
-
-  onOnce($('#view'),'[data-member-profile]',async(_e,button)=>{
-    const id=Number(button.dataset.memberProfile)
-    try{
-      const data=await api.get('/api/members/'+id+'/profile')
-      modal({title:tr('profile.staff_edit','Job title and department'),
-        body:`<label class="field">${trh('profile.position','Job title')}<input class="input" name="position" maxlength="100" value="${esc(data.position)}"></label><label class="field">${trh('profile.department','Department')}<input class="input" name="department" maxlength="100" value="${esc(data.department)}"></label>`,
-        footer:`<button class="btn ghost" data-close>${trh('misc.cancel','Cancel')}</button><button class="btn" id="staff-profile-save">${trh('profile.save','Save changes')}</button>`,
-        onMount:bg=>$('#staff-profile-save',bg).onclick=async()=>{
-          try{await api.patch('/api/members/'+id+'/profile',formData(bg));closeModal();toast(tr('profile.saved','Profile saved.'))}
-          catch{toast(tr('profile.invalid_fields','Check the contact details and try again.'),true)}
-        }})
-    }catch{toast(tr('profile.failed','Could not save your changes. Try again.'),true)}
-  })
-  onOnce($('#view'), '[data-du]', (_e, t) => confirmModal(tr("misc.removeLogin","Remove this login?"), tr("misc.removeLoginHint","They lose access immediately and are signed out everywhere."), async () => {
-    try { await api.del(`/api/members/${t.dataset.du}`); toast(tr("misc.removed","Removed")); repaintSettings() }
-    catch (e) { toast(e.message, true) }
-  }, tr("misc.remove","Remove")))
 }
 
 /* ---------- shop email (lite) ---------- */

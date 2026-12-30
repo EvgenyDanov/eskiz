@@ -9,6 +9,7 @@ import { shippingLabelsSetupView } from './views/shipping-labels.js'
 import { calendarView } from './views/calendar.js'
 import { brandingView } from './views/branding.js'
 import { profileView } from './views/profile.js'
+import { teamView } from './views/team.js'
 import { applyShopBranding,toggleShopTheme } from './shop-branding.js'
 import {suppliersView} from './views/suppliers.js'
 import {costingView,costingSettingsView,jobCostingView} from './views/costing.js'
@@ -188,6 +189,7 @@ route(/^\/outbox$/, outboxView)
 route(/^\/automations$/, automationsView)
 route(/^\/settings$/, settingsView)
 route(/^\/profile$/, profileView)
+route(/^\/team$/, teamView)
 route(/^\/admin$/, adminView)
 route(/^\/admin\/updates$/, updatesView)
 

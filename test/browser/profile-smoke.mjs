@@ -59,9 +59,9 @@ try{
       if(mobile)assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'mobile no horizontal overflow')
       if(m.role==='owner'&&language==='en'){
         await page.goto(server.base+'/#/settings')
+        await page.locator('a[href="#/team"]').first().click()
         const personnel=page.locator('[data-member-profile]').first()
         await personnel.waitFor({state:'attached'})
-        await personnel.locator('xpath=ancestor::details').locator('summary').click()
         await personnel.click()
         await page.locator('input[name=position]').fill('Production Lead')
         await page.locator('input[name=department]').fill('Production')
