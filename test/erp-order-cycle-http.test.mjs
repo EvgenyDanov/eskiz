@@ -36,7 +36,14 @@ test('one individualized order: exact structured SKU, approved spec, addressed r
   assert.equal(revision.snapshot.positions[0].catalog_variant_id,variant.id)
   await ok(specPath+'/'+revision.id+'/events',{action:'submit',expected_status:'draft',hash:revision.hash,request_id:randomUUID()})
   revision=(await ok(specPath+'/'+revision.id+'/events',{action:'approve',expected_status:'submitted',hash:revision.hash,request_id:randomUUID(),source:'email',client_name:'Synthetic client',client_at:new Date().toISOString(),evidence:'Fixture approval'})).revision
-  const demand=(await ok('/production-demands/job/'+job.id,{request_id:randomUUID(),variant_id:variant.id,quantity_minor:5,source:'from_stock',purpose:'Exact synthetic order blank'})).demand
+  const sourcePath=specPath+'/'+revision.id+'/material-demands'
+  const candidates=await ok(sourcePath),candidate=candidates.positions[0]
+  assert.deepEqual([candidate.eligible,candidate.variant_id,candidate.quantity_minor],[true,variant.id,5])
+  const request={request_id:randomUUID(),spec_sha256:revision.hash,position_index:0,review_sha256:candidate.review_sha256,source:'from_stock',reason:'Exact synthetic approved order blank',verified:true}
+  const demand=(await ok(sourcePath,request)).demand
+  const replay=await ok(sourcePath,request)
+  assert.equal(replay.demand.uid,demand.uid);assert(replay.replayed)
+  assert.equal(db.prepare('SELECT count(*) n FROM spec_material_demands').get().n,1)
   const warehouse=(await ok('/inventory/warehouses',{code:'CYCLE-W',name:'Synthetic warehouse'})).warehouse
   const cell=(await ok('/storage/locations',{kind:'bin',warehouse_id:warehouse.id,code:'01',name:'Synthetic cell'})).location
   await ok('/inventory/documents',{kind:'opening',request_id:randomUUID(),reason:'Count fixture',lines:[{warehouse_id:warehouse.id,variant_id:variant.id,quantity_minor:6,revision:0}]})
