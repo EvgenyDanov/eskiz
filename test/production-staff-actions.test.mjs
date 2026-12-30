@@ -26,7 +26,7 @@ async function taskPage(data, language = 'en') {
   const context = vm.createContext({
     api: { get: async path => { assert.equal(path, '/api/production/jobs/' + data.job.id); return data } },
     $, $$: () => [], esc: v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'),
-    setPage() {}, mountShipments() {}, mountLabels() {}, fmtDate: v => v, tr: translator.t, trh: translator.th,
+    setPage() {}, routeToken:()=>1, routeIsCurrent:token=>token===1, mountShipments() {}, mountLabels() {}, fmtDate: v => v, tr: translator.t, trh: translator.th,
         enumText: (group,value,fallback=value) => enumText(group,value,fallback,translator.t),
         enumHtml: (group,value,fallback=value) => enumHtml(group,value,fallback,translator.t), window: { addEventListener() {} },
     location: { hash: '#/production/jobs/' + data.job.id }, document: { body: { classList: { contains: () => false } } },
