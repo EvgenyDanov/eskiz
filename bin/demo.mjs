@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-/** Build a completely separate evaluation install. Never opens the caller's database or .env. */
-import { cpSync, mkdirSync, writeFileSync, readFileSync, readdirSync, chmodSync } from 'node:fs'
+/** Создаёт полностью отдельную демонстрационную установку. Не открывает базы данных и .env вызывающей среды. */
+import { cpSync, copyFileSync, constants, mkdirSync, writeFileSync, readFileSync, readdirSync, chmodSync } from 'node:fs'
 import { resolve, join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
@@ -15,7 +15,7 @@ if (!destination || ['--help', '-h'].includes(destination)) {
 const port = Number(portArg)
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Port must be an integer from 1024 to 65535')
 const dest = resolve(destination)
-mkdirSync(dest, { mode: 0o700 }) // exclusive: an existing install must never be overwritten
+mkdirSync(dest, { mode: 0o700 }) // эксклюзивное создание: существующую установку нельзя перезаписывать
 const cleanEnv = Object.fromEntries(['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR'].filter(k => process.env[k]).map(k => [k, process.env[k]]))
 for (const name of ['lib', 'public', 'node_modules', 'third-party']) {
   cpSync(join(ROOT, name), join(dest, name), {
@@ -24,10 +24,24 @@ for (const name of ['lib', 'public', 'node_modules', 'third-party']) {
   })
 }
 for (const name of ['server.mjs', 'seed.mjs', 'package.json', 'package-lock.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) cpSync(join(ROOT, name), join(dest, name))
-// Preserve dependency notices and their version/source evidence in this separate install.
+// Сохраняем уведомления о лицензиях зависимостей и сведения об их версиях и источниках.
 mkdirSync(join(dest, 'docs'))
-cpSync(join(ROOT, 'docs/third-party'), join(dest, 'docs/third-party'), { recursive: true })
-// The usual npm start entry point must keep the outbound guard too.
+/** Копируем каждый файл уведомления побайтно, включая вложенные каталоги.
+ *  В Node 24.11.1 для Windows рекурсивный cpSync аварийно завершается с C0000409
+ *  при копировании этого каталога, если путь содержит нелатинское имя пользователя.
+ *  Отдельные вызовы copyFileSync работают на том же пути. Не копируем ссылки,
+ *  не перезаписываем существующие файлы и останавливаемся при ошибке копирования. */
+function copyNoticeTree(source, target) {
+  mkdirSync(target)
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const from = join(source, entry.name), to = join(target, entry.name)
+    if (entry.isDirectory()) copyNoticeTree(from, to)
+    else if (entry.isFile()) copyFileSync(from, to, constants.COPYFILE_EXCL)
+    else throw new Error('Unsupported file in dependency notice directory: ' + entry.name)
+  }
+}
+copyNoticeTree(join(ROOT, 'docs/third-party'), join(dest, 'docs/third-party'))
+// Обычный запуск npm start также должен сохранять блокировку исходящих соединений.
 const demoPackage = JSON.parse(readFileSync(join(dest, 'package.json'), 'utf8'))
 demoPackage.scripts = { start: 'node start.mjs' }
 writeFileSync(join(dest, 'package.json'), JSON.stringify(demoPackage, null, 2) + '\n')
@@ -49,8 +63,8 @@ function run(stage, args, extraEnv = {}) {
     cwd: dest, env: { ...env, ...extraEnv }, encoding: 'utf8', timeout: 60000,
   })
   if (result.status !== 0) {
-    // A timed-out or unspawnable process has no exit status and may print nothing.
-    // Preserve its reason and stage without dumping the command or credential env.
+    // Процесс, прерванный по тайм-ауту или не запустившийся, не возвращает код и может ничего не вывести.
+    // Сохраняем причину и этап без вывода команды или окружения с учётными данными.
     const reason = [result.error?.code, result.error?.message,
       result.signal && `signal ${result.signal}`, result.status != null && `exit ${result.status}`].filter(Boolean).join('; ')
     const output = [result.stdout, result.stderr].filter(Boolean).join('\n').trim()
