@@ -105,6 +105,7 @@ import { registerQuickbooksRoutes } from './lib/quickbooks-routes.mjs'
 import * as gdrive from './lib/gdrive.mjs'
 import { liveInventory } from './lib/suppliers.mjs'
 import { registerHandlingCustodyRoutes } from './lib/handling-custody-routes.mjs'
+import { registerStorageRoutes } from './lib/storage-routes.mjs'
 import { registerHandlingRoutes } from './lib/handling-routes.mjs'
 import { registerCatalogRoutes } from './lib/catalog-routes.mjs'
 import { registerCatalogExportRoutes } from './lib/catalog-export-routes.mjs'
@@ -6399,6 +6400,7 @@ registerCatalogExportRoutes(app,{requireRole})
 registerInventoryRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
 registerCatalogRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
 registerHandlingRoutes(app,{requireRole,publicOrigin})
+registerStorageRoutes(app,{requireRole,hasRole,publicOrigin,broadcast:rtBroadcast})
 registerHandlingCustodyRoutes(app,{requireRole,hasRole,listMembers})
 registerRouteRuleRoutes(app,{requireRole})
 registerProductionDemandRoutes(app,{requireRole,hasRole})
