@@ -49,7 +49,7 @@ export async function catalogView(){
   const page=root.querySelector('.catalog-page'), form=page.querySelector('#cat-filter')
   const refresh=()=>catalogView(), doFilter=()=>{pageState.q=form.q.value.trim();pageState.status=form.status.value;pageState.group_id=form.group_id.value;pageState.page=1;refresh()}
   form.onsubmit=e=>{e.preventDefault();doFilter()};form.status.onchange=doFilter;form.group_id.onchange=doFilter
-  
+
   page.addEventListener('click',e=>{const b=e.target.closest('[data-cat-action]');if(!b||!current())return;const a=b.dataset.catAction
    if(a==='toggle-group'){const key=id(b.dataset.group);const ul=page.querySelector('#cat-subgroups-'+key);if(!ul)return;const open=ul.hidden;ul.hidden=!open;b.setAttribute('aria-expanded',String(open));if(open)collapsedGroups.delete(key);else collapsedGroups.add(key)}
    else if(a==='group'){pageState.group_id=b.dataset.group;pageState.page=1;refresh()}
