@@ -9,7 +9,10 @@ const en={title:'Route execution',mine:'My route tasks',intro:'Reviewed producti
  facts:'Production conditions',factHelp:'Select each condition explicitly. Enter a different typed value only when needed.',custom:'Other value…',typed:'Value as JSON (e.g. "text", 20, true, null)',preview:'Review proposed route',previewTitle:'Reviewed preview — not released',releaseNote:'Release reason and authorization record',verified:'I verified this exact specification position, variant, quantity, route and all required approvals and payment terms. For stock replenishment, I authorize the internal demand. I understand this creates execution tasks only.',release:'Release route',confirmTitle:'Release route?',confirmRelease:'Create tasks from this immutable plan. No stock will be reserved and no payment will be recorded.',released:'Route released.',
  qty:'Quantity',department:'Department',depends:'Required operations',full:'Complete all',quantity:'Partial quantity',noDeps:'No prerequisites',planned:'Planned',done:'Reported good output',ready:'Available from prerequisites',remaining:'Remaining',running:'In progress',complete:'Complete',blocked:'Waiting for prerequisites',candidate:'Ready to start',held:'On hold',
  assigned:'Assigned employee',unassigned:'Unassigned',assign:'Save assignment',start:'Start',pause:'Pause',managerPause:'Stop session',managerPauseTitle:'Stop this employee’s work session?',managerPauseConfirm:'No output will be recorded. The manager’s action remains in the history and the task can be reassigned.',finish:'Report and finish work session',output:'Good output from this work session',history:'History',event_assign:'Assignment',event_start:'Start',event_pause:'Pause',event_finish:'Reported output',hold:'The source changed or is no longer available. New work and further output reporting are blocked; running sessions may be paused.',noTasks:'No route tasks have been assigned to you.',listMore:'Showing the latest 100 assigned demands.',success:'Saved.',cancel:'Cancel',reason:'Released by {name}',noPosition:'A current recorded specification is required.',
- execution_spec_stale:'Capture and record the current specification before release.',execution_spec_incomplete:'The specification has missing information or unverified files.',execution_legacy_tasks:'This order already uses the previous workflow.',execution_position_quantity:'Select a complete single-size position in pieces matching this demand’s SKU and quantity.',execution_position_used:'The position or a previous version has already been released.',execution_exists:'There is already a released route for this demand.',execution_held:'The route is on hold. Review the source.',execution_task_stale:'Task changed. Refresh.',execution_quantity:'Good output exceeds the currently available quantity.',execution_blocked:'Prerequisites are not ready or the task is already running.',execution_assignment:'Pause the task first, or select a different employee.',execution_task_complete:'Task already completed.',execution_forbidden:'You are not authorized for this action.',execution_auth_required:'Sign in as an employee before releasing a route.',execution_not_running:'Start the task first.'
+ execution_spec_stale:'Capture and record the current specification before release.',execution_spec_incomplete:'The specification has missing information or unverified files.',execution_legacy_tasks:'This order already uses the previous workflow.',execution_position_quantity:'Select a complete single-size position in pieces matching this demand’s SKU and quantity.',execution_position_used:'The position or a previous version has already been released.',execution_exists:'There is already a released route for this demand.',execution_held:'The route is on hold. Review the source.',execution_task_stale:'Task changed. Refresh.',execution_quantity:'Good output exceeds the currently available quantity.',execution_blocked:'Prerequisites are not ready or the task is already running.',execution_assignment:'Pause the task first, or select a different employee.',execution_task_complete:'Task already completed.',execution_forbidden:'You are not authorized for this action.',execution_auth_required:'Sign in as an employee before releasing a route.',execution_not_running:'Start the task first.',
+ rebindCheck:'Check unchanged position',rebindIntro:'If another position changed, an unchanged position can continue after a new recorded specification and manager review. No completed work or assignment is reset.',
+ rebindTitle:'Continue unchanged position',rebindFrom:'Previously: version {version}, position {position}',rebindTo:'Now: version {version}, position {position}',rebindMatched:'Exact source and displayed position match uniquely across saved revisions. Shared production data and unassigned files match.',rebindFinancial:'Commercial data changed. Review approval and payment conditions separately.',rebindSchedule:'The deadline or urgency changed. Review the new schedule.',rebindVerified:'I verified that this is the same unchanged position, reviewed the new recorded specification, production and approval requirements, and payment terms. Existing tasks, output and assignments remain unchanged.',rebindReason:'Reason and review record',rebindApply:'Confirm continuation',rebindConfirm:'Authorize only this unchanged position against the new recorded specification. No new tasks, stock movements or payment records are created.',rebindSuccess:'Unchanged position authorized to continue.',rebindHistory:'Position continuation history',rebindCurrent:'Working specification: version {version}, position {position}',
+ execution_rebind_legacy:'The earlier specification has no exact source fingerprints or is not supported. The route remains on hold; it cannot safely be continued automatically.',execution_rebind_current:'This route already matches the current recorded specification.',execution_rebind_shared:'Shared production data or files changed. The system cannot determine that this position is unaffected.',execution_rebind_changed:'The exact position changed or disappeared. This route remains on hold.',execution_rebind_ambiguous:'Several positions match in the saved history. Their identity is ambiguous, so this route remains on hold.',execution_rebind_history:'The saved history cannot establish an uninterrupted correspondence. This route remains on hold.',execution_review_changed:'The reviewed data changed. Calculate the preview again.'
 }
 const T=(k,v)=>t('production-execution.'+k,en[k]??k,v),H=(k,v)=>esc(T(k,v)),E=x=>esc(x??'')
 const keyPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
@@ -45,7 +48,7 @@ export async function productionExecutionView(key){
  if(!keyPattern.test(key))return
  const tok=routeToken(),current=()=>routeIsCurrent(tok),root=$('#view'),endpoint=path(key)
  style();setPage(T('title'),`<a class="btn ghost" href="#/production-execution/mine">${H('mine')}</a><button type="button" class="btn ghost" id="ex-refresh">${H('refresh')}</button>`)
- let inputs=null,saved=null,review=null,payload=null,busy=false,pending=null,execution=null
+ let inputs=null,saved=null,review=null,payload=null,busy=false,pending=null,execution=null,rebindPending=null
  const live=f=>current()&&f.isConnected
  function message(text){const el=root.querySelector('#ex-message');if(el){el.textContent=text;el.hidden=!text}}
  function renderError(e){root.innerHTML=`<section class="ex-page"><section class="card card-b"><p role="alert">${E(error(e))}</p></section></section>`}
@@ -99,18 +102,53 @@ export async function productionExecutionView(key){
    },T('release'))
   }
  }
+ function renderRebindHistory(e){
+  if(!e.can_manage||!e.rebind_history?.length)return ''
+  return `<details class="ex-rebind-history"><summary>${H('rebindHistory')}</summary>${e.rebind_history.map(v=>`<article><p>${H('rebindFrom',{version:v.from.number,position:v.from.index+1})} → ${H('rebindTo',{version:v.to.number,position:v.to.index+1})}</p><p>${E(v.actor)} · ${E(fmtDate(v.created_at))} ${E(fmtTime(v.created_at))} · ${E(v.reason)}</p></article>`).join('')}</details>`
+ }
+ function wireRebind(e){
+  const btn=root.querySelector('#ex-rebind-check'),holder=root.querySelector('#ex-rebind-review')
+  if(!btn||!holder)return
+  const localMessage=text=>{const el=holder.querySelector('#ex-rebind-message');if(el){el.textContent=text;el.hidden=!text}}
+  const renderCandidate=c=>{
+   const r=c.review
+   holder.innerHTML=`<section class="ex-position ex-form"><h3>${H('rebindTitle')}</h3><p>${H('rebindFrom',{version:r.from.number,position:r.from.index+1})}</p><p>${H('rebindTo',{version:r.to.number,position:r.to.index+1})}</p><p><strong>${E(labelPosition(c.position,r.to.index))}</strong></p><p>${H('rebindMatched')}</p>${r.commercial_changed?`<p class="ex-hold">${H('rebindFinancial')}</p>`:''}${r.schedule_changed?`<p class="ex-hold">${H('rebindSchedule')}</p>`:''}<form id="ex-rebind-form" class="ex-form"><label for="ex-rebind-reason">${H('rebindReason')}</label><textarea class="input" rows="3" maxlength="500" required id="ex-rebind-reason"></textarea><label for="ex-rebind-verify" class="ex-check"><input id="ex-rebind-verify" type="checkbox" required> ${H('rebindVerified')}</label><button class="btn primary" type="submit">${H('rebindApply')}</button></form><p id="ex-rebind-message" role="alert" hidden></p></section>`
+   const f=holder.querySelector('form')
+   f.onsubmit=event=>{
+    event.preventDefault();if(busy||!live(f)||pending)return
+    const body=rebindPending||{review_sha256:c.review_sha256,verified_rebind:f.querySelector('#ex-rebind-verify').checked,reason:f.querySelector('#ex-rebind-reason').value.trim(),request_id:requestId()}
+    if(!body.verified_rebind||!body.reason){localMessage(T('invalid'));return}
+    confirmModal(T('rebindTitle'),T('rebindConfirm'),async()=>{
+     if(busy||!live(f)||pending)return
+     busy=true;rebindPending=body;btn.disabled=true;localMessage('');Array.from(f.elements).forEach(el=>el.disabled=true)
+     try{const x=await api.post(endpoint+'/rebind',body);if(!live(f))return;execution=x.execution;rebindPending=null;toast(T('rebindSuccess'));renderExecution()}
+     catch(err){if(live(f)){localMessage(error(err));if(err.status&&err.status<500){rebindPending=null;btn.disabled=false;Array.from(f.elements).forEach(el=>el.disabled=false)}else f.querySelector('[type=submit]').disabled=false}}
+     finally{busy=false}
+    },T('rebindApply'))
+   }
+  }
+  btn.onclick=async()=>{
+   if(busy||!current()||rebindPending||pending)return
+   busy=true;btn.disabled=true;holder.innerHTML=`<p role="status">${H('loading')}</p>`
+   try{const c=await api.get(endpoint+'/rebind-preview');if(current()&&holder.isConnected)renderCandidate(c)}
+   catch(err){if(current()&&holder.isConnected)holder.innerHTML=`<p role="alert" class="ex-hold">${E(error(err))}</p>`}
+   finally{busy=false;if(current()&&btn.isConnected)btn.disabled=false}
+  }
+ }
  function renderExecution(){
   const e=execution,d=e.demand
-  root.innerHTML=`<section class="ex-page"><section class="card card-b">${heading(d)}<p>${H('intro')}</p>${e.can_manage?`<p>${H('reason',{name:e.created_by})}: ${E(e.release_note)}</p>`:''}${e.held_reason?`<p role="alert" class="ex-hold">${H('hold')}</p>`:''}<div class="ex-links">${d.job_id?`<a href="#/work-order/job/${d.job_id}">${H('specLink')}</a>`:''}<a href="#/production-demands/${d.job_id?'job/'+d.job_id:'stock'}">${H('back')}</a></div></section><div class="ex-tasks">${e.tasks.map(n=>{
+  root.innerHTML=`<section class="ex-page"><section class="card card-b">${heading(d)}<p>${H('intro')}</p>${e.can_manage?`<p>${H('reason',{name:e.created_by})}: ${E(e.release_note)}</p>`:''}${e.effective_spec_number!=null?`<p>${H('rebindCurrent',{version:e.effective_spec_number,position:e.effective_position_index+1})}</p>`:''}${e.held_reason?`<p role="alert" class="ex-hold">${H('hold')}</p>`:''}<div class="ex-links">${d.job_id?`<a href="#/work-order/job/${d.job_id}">${H('specLink')}</a>`:''}<a href="#/production-demands/${d.job_id?'job/'+d.job_id:'stock'}">${H('back')}</a></div>${e.can_manage&&e.held_reason&&d.kind==='job'&&d.job_id?`<div class="ex-rebind"><p>${H('rebindIntro')}</p><button class="btn" type="button" id="ex-rebind-check">${H('rebindCheck')}</button><div id="ex-rebind-review"></div></div>`:''}${renderRebindHistory(e)}</section><div class="ex-tasks">${e.tasks.map(n=>{
    const r=n.readiness,mine=n.assigned_id===e.actor_id,total=n.quantity.quantity_minor
    return `<article class="card card-b ex-task"><div class="ex-row"><h3>${E(n.title)}</h3><span class="ex-badge">${H(labelTask(n,e))}</span></div><p>${H('department')}: ${E(n.department_id)}</p><progress value="${r.completed_minor}" max="${total}" aria-label="${H('done')}"></progress><p>${H('done')}: <strong>${E(qty(r.completed_minor,n.quantity))} / ${E(qty(total,n.quantity))}</strong></p><p>${H('ready')}: ${E(qty(e.held_reason?0:r.dependency_ceiling_minor,n.quantity))} · ${H('remaining')}: ${E(qty(r.remaining_minor,n.quantity))}</p>${prerequisites(n,e.tasks)}
    ${e.can_manage&&!n.running&&r.remaining_minor&&!e.held_reason?`<form class="ex-form ex-inline" data-ex-assign="${n.task_id}"><label for="ex-assignee-${n.task_id}">${H('assigned')}</label><select id="ex-assignee-${n.task_id}" class="input">${opt('',T('unassigned'),n.assigned_id==null)}${e.members.map(m=>opt(m.id,m.name,m.id===n.assigned_id)).join('')}${n.assigned_id&&!e.members.some(m=>m.id===n.assigned_id)?opt(n.assigned_id,'#'+n.assigned_id,true):''}</select><button class="btn ghost" type="submit">${H('assign')}</button></form>`:''}
    ${mine&&r.remaining_minor?`<div class="ex-actions">${!n.running&&!e.held_reason&&r.dependency_ceiling_minor?`<button class="btn primary" type="button" data-ex-action="start" data-task="${n.task_id}">${H('start')}</button>`:''}${n.running?`<button class="btn ghost" type="button" data-ex-action="pause" data-task="${n.task_id}">${H('pause')}</button>`:''}</div>${n.running&&!e.held_reason?`<form class="ex-form ex-inline" data-ex-finish="${n.task_id}"><label for="ex-output-${n.task_id}">${H('output')}</label><input class="input" id="ex-output-${n.task_id}" required inputmode="decimal" maxlength="18"><button class="btn primary" type="submit">${H('finish')}</button></form>`:''}`:''}
    ${e.can_manage&&n.running&&!mine?`<button class="btn ghost" type="button" data-ex-action="manager-pause" data-task="${n.task_id}">${H('managerPause')}</button>`:''}<details><summary>${H('history')}</summary>${n.events.slice(-20).reverse().map(v=>`<p>${H('event_'+v.action)} · ${E(v.actor)} · ${E(fmtDate(v.created_at))} ${E(fmtTime(v.created_at))}${v.reported_minor?' · '+E(qty(v.reported_minor,n.quantity)):''}</p>`).join('')}</details></article>`
   }).join('')}</div><p id="ex-message" role="alert" hidden></p></section>`
+  wireRebind(e)
   const choose=id=>e.tasks.find(n=>n.task_id===Number(id))
   const send=async(task,body)=>{
    if(!task||busy||!current())return
+   if(rebindPending){message(T('uncertain'));return}
    const fingerprint=JSON.stringify([task.task_id,body])
    if(pending&&pending.fingerprint!==fingerprint){message(T('uncertain'));return}
    const b=pending?.body||{...body,revision:task.revision,request_id:requestId()}
@@ -126,7 +164,7 @@ export async function productionExecutionView(key){
  }
  async function load(){
   if(!current()||busy)return
-  busy=true;pending=null;root.innerHTML=`<p role="status">${H('loading')}</p>`
+  busy=true;pending=null;rebindPending=null;root.innerHTML=`<p role="status">${H('loading')}</p>`
   try{
    try{execution=await api.get(endpoint);if(current())renderExecution();return}
    catch(e){if(e.status!==404||window.__me?.can_manage!==true)throw e}

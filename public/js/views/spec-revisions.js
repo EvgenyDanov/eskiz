@@ -50,6 +50,7 @@ function value(x,key='',depth=0){
 const pathLabel=path=>{
   if(path==='/positions')return T('positions','All positions')
   if(path==='/position_source')return T('positionSource','Position source')
+  if(path==='/raw_position_fingerprints')return T('rawFingerprints','Exact source fingerprints (including fields not displayed here)')
   if(path==='/attachments')return T('attachments','File manifest')
   if(path==='/commercial')return T('commercial','Commercial data')
   const k=string(path).match(/^\/fields\/([a-z_]+)$/)?.[1]
@@ -58,6 +59,7 @@ const pathLabel=path=>{
 const safePath=(path,manager,financial)=>{
   if(path==='/positions'||path==='/attachments'||path==='/position_source')return true
   if(path==='/commercial')return financial
+  if(path==='/raw_position_fingerprints')return manager&&financial
   const k=string(path).match(/^\/fields\/([a-z_]+)$/)?.[1]
   return own(fieldLabels,k)&&(k!=='notes'||manager)
 }

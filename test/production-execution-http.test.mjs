@@ -17,7 +17,7 @@ test('explicit reviewed route release and employee execution do not rewrite lega
   control=new DatabaseSync(join(dest,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
   const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
   // Existing database before this additive module.
-  db.exec('DROP TABLE production_execution_events;DROP TABLE production_execution_tasks;DROP TABLE production_execution_plans')
+  db.exec('DROP TRIGGER production_execution_no_rebound_position;DROP TABLE production_execution_rebindings;DROP TABLE production_execution_events;DROP TABLE production_execution_tasks;DROP TABLE production_execution_plans')
   const member=control.prepare('SELECT * FROM members LIMIT 1').get()
   const token=(tenant,role,name)=>{const id=Number(control.prepare('INSERT INTO members(tenant_id,name,email,password_hash,role,status) VALUES(?,?,?,?,?,?)').run(tenant,name,name+'@example.test',member.password_hash,role,'active').lastInsertRowid);const key='exec-test-'+name;control.prepare('INSERT INTO sessions(token,tenant_id,member_id,expires_at) VALUES(?,?,?,?)').run(key,tenant,id,new Date(Date.now()+3600000).toISOString().replace('T',' ').slice(0,19));return {id,cookie:'psc_session='+key}}
   const worker=token(member.tenant_id,'staff','exec-worker'),other=token(member.tenant_id,'staff','exec-other-worker'),manager=token(member.tenant_id,'manager','exec-manager')
