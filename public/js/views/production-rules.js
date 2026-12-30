@@ -1,6 +1,7 @@
 import { api, $, esc, setPage, routeToken, routeIsCurrent, fmtDate, shopLocale, confirmModal } from '../core.js'
 import { t } from '../i18n.js'
 import { parseMinor, minorText } from '../shared/inventory-quantity.js'
+import {SPEC_FACT_KEYS,variantFactKey} from '../shared/route-facts.js'
 
 const en = {
  factValues:'Values used in rules: {values}', reservedValues:'System parameters: supply_source (manufactured, purchased, from_stock), demand_kind (customer_order, stock_replenishment), and variant_id (integer). These are provided by the demand.',
@@ -24,6 +25,7 @@ const en = {
  noVersion:'Save rules first to calculate a preview.', noVersionReason:'Enter a reason of 1–500 characters.', conflict:'A rule or demand changed. Reload and verify the source.', invalidFacts:'Choose a value for every explicit fact. Integer facts must be safe whole numbers.',
  errorDetail:'Details: {message}', previewEmpty:'The route contains no operations.', cancelReload:'Discard unsaved editor changes and reload?', cancelCopy:'Replace the current draft with this saved version?', discardTitle:'Discard draft changes', discardAction:'Discard changes', replaceTitle:'Replace draft', replaceAction:'Replace draft', previewFor:'Demand: {uid}', departmentShort:'Department: {id}',
 }
+Object.assign(en,{"sourceGuide":"Automatic condition values from SKU and specification","sourceGuideHelp":"Use the explicit spec.* keys below for the matching recorded position at route review. For a SKU characteristic, generate a fact key from its exact stored name and insert the result in a condition. Values must match saved rules exactly, including their type; SKU characteristics are text. The standalone demand preview is manual and is not an approved specification. Unknown values always need review.","sourceCharacteristic":"Exact SKU characteristic name","sourceCharacteristicKey":"Generated fact key (insert into condition)","sourceCharacteristicHelp":"Copy this key to the condition field. It works for Latin and non-Latin names if the generated identifier fits 80 characters.","sourceCharacteristicInvalid":"This name cannot be represented within the fact key limit. Use a shorter exact characteristic name when defining a new SKU, or enter this condition manually."})
 const T=(k,vars)=>t('production-rules.'+k,en[k]??k,vars), H=(k,vars)=>esc(T(k,vars)), E=v=>esc(v??'')
 const A=x=>Array.isArray(x)?x:[]
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)
@@ -120,8 +122,9 @@ function operationCard(o,i,draft){
   return `<div class="rr-condition"><div class="rr-row">${field('dependency',select(dp+'.operation_id',d.operation_id,opts))}${field('mode',select(dp+'.mode',d.mode,[['full',T('full')],['quantity',T('partial')]]))}${action('remove',dp,'remove')}</div><details ${d.when.length?'open':''}><summary>${H('conditions')}</summary>${conditions(dp+'.when',d.when)}</details></div>`
  }).join('')}${action('add-dependency',p+'.requires','addDependency',o.requires.length>=32?'disabled':'')}</details></section>`
 }
-function guided(draft){
- return describe('idHelp')+describe('reservedValues')+`<datalist id="rr-known-facts">${Object.keys(reserved).map(k=>`<option value="${E(k)}"></option>`).join('')}</datalist>${title('operations')}${draft.operations.map((o,i)=>operationCard(o,i,draft)).join('')}${action('add-operation','operations','addOperation',draft.operations.length>=100?'disabled':'')}
+function guided(draft,characteristic){
+ const characteristicKey=variantFactKey(characteristic||'')
+ return describe('idHelp')+describe('reservedValues')+`<details class="rr-card rr-sources"><summary>${H('sourceGuide')}</summary>${describe('sourceGuideHelp')}<p><code>${E(SPEC_FACT_KEYS.join(' · '))}</code></p><label class="rr-field" for="rr-characteristic"><span>${H('sourceCharacteristic')}</span><input id="rr-characteristic" class="input" type="text" maxlength="60" value="${E(characteristic||'')}"></label><label class="rr-field" for="rr-characteristic-key"><span>${H('sourceCharacteristicKey')}</span><input class="input" id="rr-characteristic-key" value="${E(characteristicKey||'')}" readonly></label><p class="rr-muted" id="rr-characteristic-help">${H('sourceCharacteristicHelp')}</p></details><datalist id="rr-known-facts">${[...Object.keys(reserved),...SPEC_FACT_KEYS,...(characteristicKey?[characteristicKey]:[])].map(k=>`<option value="${E(k)}"></option>`).join('')}</datalist>${title('operations')}${draft.operations.map((o,i)=>operationCard(o,i,draft)).join('')}${action('add-operation','operations','addOperation',draft.operations.length>=100?'disabled':'')}
  <details class="rr-card" ${draft.choice_groups.length?'open':''}><summary>${H('choiceGroups')}</summary>${describe('choiceHelp')}${draft.choice_groups.map((g,i)=>`<div class="rr-condition"><div class="rr-top">${title('group',{n:i+1})}${action('remove','choice_groups.'+i,'remove')}</div>${field('identifier',input('choice_groups.'+i+'.id',g.id,'maxlength="80"'))}${conditions('choice_groups.'+i+'.when',g.when)}</div>`).join('')}${action('add-group','choice_groups','addGroup',draft.choice_groups.length>=32?'disabled':'')}</details>`
 }
 function quantityLabel(q){const a=minorText(q?.quantity_minor,q?.precision,shopLocale().startsWith('ru')?',':'.');return a===null?'—':a+' '+String(q?.unit??'')}
@@ -138,7 +141,7 @@ export function renderProductionRules(data,state){
  return `<section class="rr-page"><div class="rr-intro">${describe('intro')}<p class="rr-notice">${H('warning')}</p></div>
  ${state.message?`<p class="rr-message ${state.error?'rr-error':''}" role="${state.error?'alert':'status'}">${E(state.message)}</p>`:''}
  <section class="rr-card"><div class="rr-top">${title('edit')}<strong>${cur?H('revision',{n:cur.revision}):H('noRules')}</strong></div><div class="rr-row"><button type="button" class="btn ${state.mode==='guided'?'primary':'ghost'}" data-rr-action="to-guided">${H('guided')}</button><button type="button" class="btn ${state.mode==='advanced'?'primary':'ghost'}" data-rr-action="to-advanced">${H('advanced')}</button>${action('reload','','refresh')}</div>
- ${state.mode==='advanced'?describe('advancedHelp')+`<label class="rr-field"><span>${H('advanced')}</span><textarea rows="15" class="input rr-json" id="rr-json">${E(state.json)}</textarea></label>${action('to-guided','','applyJson')}`:guided(state.draft)}
+ ${state.mode==='advanced'?describe('advancedHelp')+`<label class="rr-field"><span>${H('advanced')}</span><textarea rows="15" class="input rr-json" id="rr-json">${E(state.json)}</textarea></label>${action('to-guided','','applyJson')}`:guided(state.draft,state.characteristic)}
  <div class="rr-row rr-save">${field('reason',{id:'rr-reason',html:`<input class="input" id="rr-reason" maxlength="500" value="${E(state.reason)}">`})}<button class="btn primary" type="button" data-rr-action="save" ${state.busy?'disabled':''}>${H('save')}</button></div></section>
  <section class="rr-card">${title('history')}${A(data?.history).length?`<div class="rr-history">${data.history.map(h=>`<div class="rr-history-row"><div><strong>${H('revision',{n:h.revision})}</strong><p>${E(h.reason)} · ${E(h.actor)} · ${E(fmtDate(h.created_at))}</p></div>${action('inspect',String(h.revision),'historical')}</div>`).join('')}</div>`:describe('historyEmpty')}${data.truncated?describe('historyMore'):''}
  ${state.inspected?`<div class="rr-inspected">${title('inspect',{n:state.inspected.revision})}<pre class="rr-json">${E(JSON.stringify(pickRules(state.inspected.ruleset),null,2))}</pre>${action('copy-version','','copyVersion')}</div>`:''}</section>
@@ -164,7 +167,7 @@ export async function productionRulesView(){
  if(window.__me?.can_manage!==true){view.innerHTML=`<section class="rr-card"><p role="alert">${H('noAccess')}</p></section>`;return}
  view.innerHTML=`<p class="rr-muted" role="status">${H('loading')}</p>`
  const demand=new URLSearchParams(location.hash.split('?')[1]||'').get('demand')||''
- const state={draft:{operations:[],choice_groups:[]},mode:'guided',json:'',reason:'',facts:[],factKeys:[],demand,selectedRules:null,inspected:null,preview:null,message:'',error:false,busy:false,previewBusy:false}
+ const state={draft:{operations:[],choice_groups:[]},mode:'guided',json:'',reason:'',facts:[],factKeys:[],demand,characteristic:'',selectedRules:null,inspected:null,preview:null,message:'',error:false,busy:false,previewBusy:false}
  let data=null,lastRequest=null
  const resetFacts=()=>{state.factKeys=requiredPreviewFacts((state.selectedRules??data.current)?.ruleset).filter(k=>!own(reserved,k));state.facts=state.factKeys.map(()=>({kind:'',value:''}));state.preview=null}
  const message=(k,error=false,vars)=>{state.message=T(k,vars);state.error=error}
@@ -217,6 +220,14 @@ export async function productionRulesView(){
   const el=e.target,path=el.dataset.rrPath
   if(el.id==='rr-json')state.json=el.value
   else if(el.id==='rr-reason')state.reason=el.value
+  else if(el.id==='rr-characteristic'){
+    state.characteristic=el.value
+    const key=variantFactKey(el.value),output=view.querySelector('#rr-characteristic-key')
+    output.value=key||''
+    const list=view.querySelector('#rr-known-facts')
+    list.innerHTML=[...Object.keys(reserved),...SPEC_FACT_KEYS,...(key?[key]:[])].map(v=>`<option value="${E(v)}"></option>`).join('')
+    view.querySelector('#rr-characteristic-help').textContent=key||!el.value?T('sourceCharacteristicHelp'):T('sourceCharacteristicInvalid')
+  }
   else if(path&&el.tagName!=='SELECT'){
    setPath(getRoot(path),path,el.value)
    if(path.startsWith('facts.')){state.preview=null;view.querySelector('.rr-result')?.remove()}
