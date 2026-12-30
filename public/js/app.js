@@ -43,6 +43,7 @@ import { orderWorkspaceView } from './views/order-workspace.js'
 import { purchasingView } from './views/purchasing.js'
 import { transfersView } from './views/handling-custody.js'
 import { handlingUnitsView } from './views/handling-units.js'
+import { storageLocationsView } from './views/storage-locations.js'
 import { inventoryView } from './views/inventory.js'
 import { catalogView,catalogItemView } from './views/catalog.js'
 import { productionDemandsView } from './views/production-demands.js'
@@ -112,6 +113,7 @@ const TOOLS = [
   { href: '/to-order', ico: 'cart', name: "Blanks to order", labelKey: 'nav.to_order' },
   { href: '/purchasing', ico: 'cart', name: "Purchase orders", labelKey: 'nav.purchasing' },
   { href: '/catalog', ico: 'products', name: 'Catalog', labelKey: 'catalog.title' },
+  { href: '/storage', ico: 'products', name: 'Storage locations', labelKey:'storage.title' },
   { href: '/inventory', ico: 'products', name: 'Inventory', labelKey: 'inventory.title' },
   { href: '/production-rules', ico: 'settings', name: 'Production rules', labelKey: 'production-rules.title', manage: true },
   { href: '/capacity', ico: 'capacity', name: "Capacity", labelKey: 'nav.capacity' },
@@ -182,6 +184,8 @@ route(/^\/orders$/, ordersView)
 route(/^\/work-order\/(job|estimate)\/(\d+)$/, orderWorkspaceView)
 route(/^\/purchasing(?:\?.*)?$/, purchasingView)
 route(/^\/inventory$/, inventoryView)
+route(/^\/storage$/, storageLocationsView)
+route(/^\/storage\/([a-f0-9-]{36})$/, storageLocationsView)
 route(/^\/catalog$/, catalogView)
 route(/^\/catalog\/items\/(\d+)$/, catalogItemView)
 route(/^\/production-stats$/, productionStatsView)
@@ -313,7 +317,7 @@ function isActive(href, path) {
 const NAV_GROUPS = [
   { id: 'orders', ico: 'orders', labelKey:'nav.group.orders', name:'Orders', hrefs:['/orders','/estimates','/calendar','/pipeline','/stores','/reorders'] },
   { id: 'customers', ico: 'customers', labelKey:'nav.group.customers', name:'Customers', hrefs:['/contacts','/conversations','/followups','/auto-follow-ups','/autopilot','/outbox'] },
-  { id: 'production', ico: 'board', labelKey:'nav.group.production', name:'Production', hrefs:['/board','/cml-dispatch','/production','/art','/studio','/run','/to-order','/purchasing','/catalog','/inventory','/production-rules','/capacity','/scan','/dtf','/gangsheet','/tv','/job-statuses'] },
+  { id: 'production', ico: 'board', labelKey:'nav.group.production', name:'Production', hrefs:['/board','/cml-dispatch','/production','/art','/studio','/run','/to-order','/purchasing','/catalog','/inventory','/storage','/production-rules','/capacity','/scan','/dtf','/gangsheet','/tv','/job-statuses'] },
   { id: 'finance', ico: 'invoices', labelKey:'nav.group.finance', name:'Finance', hrefs:['/invoices','/books','/pricing','/reports','/roi','/profit-planner','/costing'] },
   { id: 'settings', ico: 'settings', labelKey:'nav.group.settings', name:'Settings', hrefs:['/settings','/products','/setup','/move-in','/automations','/receptionist','/activity','/developers','/billing','/admin','/admin/updates','/support'] },
 ]
@@ -811,7 +815,7 @@ async function boot() {
   await languageReady
   try {
     const me = await api.get('/api/auth/me')
-    if (!me.authed) { location.href = '/login' + (/^#\/production\/jobs\/\d+(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
+    if (!me.authed) { location.href = '/login' + (/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36})(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
     window.__me = me
     if(['ru','en'].includes(me.profile_preferences?.language)&&me.profile_preferences.language!==getLanguage()){
       await initLanguage({language:me.profile_preferences.language})
