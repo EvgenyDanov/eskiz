@@ -4,152 +4,149 @@ const stageLabel=(key,fallback=key)=>Object.hasOwn(stageLabels,key)?px(...stageL
 const decorationLabels={'Screen Print':'board.press','DTF Transfer':'board.dtf','DTF':'board.dtf','Embroidery':'board.embroidery','UV DTF':'board.uvdtf','Vinyl':'board.vinyl','Patch':'board.patch','Laser':'board.laser','Promo':'board.promo','Sublimation':'prod-extra.cml-dispatch.sublimation'}
 const decorationLabel=value=>Object.hasOwn(decorationLabels,value)?px(decorationLabels[value],value):value
 import {parseInternalLookup} from '../shared/internal-lookup-code.js'
-import { api, $, esc, icon, setPage, on, toast, onOnce, fmtDate, relTime, announce,routeToken,routeIsCurrent } from '../core.js'
+import { api, $, esc, icon, setPage, fmtDate, relTime, announce,routeToken,routeIsCurrent } from '../core.js'
 
-/**
- * Floor Mode — scan a work ticket's barcode with the phone camera, see the job, tap once to
- * advance it. Every competitor either has no barcoding or gates it behind the top tier and a
- * USB scanner; this is a phone page. Timestamps from these scans are ROI's labor actuals.
- *
- * Camera path uses BarcodeDetector (Android Chrome, desktop Chrome). Where it doesn't exist
- * (iOS Safari), the page is still fully usable: the job number is printed under the barcode
- * and the number pad is one tap away.
- */
-
-let stream = null
-let scanTimer = 0
-let lastCode = ''
-let lastCodeAt = 0
-
-// The camera has to go off when the page does.
-//
-// stopCamera() was only ever called at the TOP of scanView() — on re-entry. Walk away from Floor
-// Mode and the phone kept the camera live: the indicator light stays on, the battery drains, and
-// on iOS and Android the camera is held away from every other app until the tab is closed. The
-// 350ms detect loop kept running too, and its lookup() would render into a #scan-job that no
-// longer exists, popping "Cannot set properties of null" onto whatever page you had moved to.
-//
-// hashchange is this app's navigation (see public/js/app.js), and pagehide covers tab close,
-// bfcache and a real navigation away. Registered once, not per view render.
-if (typeof window !== 'undefined' && !window.__pscScanTeardown) {
-  window.__pscScanTeardown = true
-  const leaving = () => { if (!location.hash.startsWith('#/scan')) stopCamera() }
-  window.addEventListener('hashchange', leaving)
-  window.addEventListener('pagehide', () => stopCamera())
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stopCamera() })
+// A camera read is always a read-only exact label lookup. Manual legacy
+// order lookup retains its explicit stage actions; scanning itself never writes.
+let activeCamera=null,lookupSeq=0
+const S=(k,p)=>px('prod-extra.scan.'+k,k,p),SH=(k,p)=>esc(S(k,p))
+const lookupError=e=>e?.data?.code?.startsWith('lookup_')?px('internal-lookup.'+e.data.code,e.data.code):px('internal-lookup.failed','Could not search. Refresh and retry.')
+const scanRoute=()=>location.hash.split('?')[0]==='#/scan'
+function cameraCapability(){
+ if(!window.isSecureContext)return 'secureRequired'
+ if(typeof window.BarcodeDetector!=='function'||typeof navigator.mediaDevices?.getUserMedia!=='function')return 'unsupported'
+ return null
 }
-
-export async function scanView() {
-  setPage(px("prod-extra.scan.floor-mode","Floor Mode"),`<a class="btn ghost" href="#/lookup">${pxh('internal-lookup.title','Find an order or label')}</a>`, ("<span class=\"dim\">" + pxh("prod-extra.scan.production","Production") + "</span>"))
-  stopCamera()
-  const hasDetector = 'BarcodeDetector' in window
-  $('#view').innerHTML = `
-    <div class="scan-wrap">
-      <div class="card scan-cam-card">
-        <video id="scan-video" playsinline muted style="display:none"></video>
-        <div id="scan-cam-hint" class="dim" style="padding:14px">
-          ${hasDetector ? `${icon('camera', 'ico ico-inline')} ${pxh("prod-extra.scan.point-camera","Point the camera at a work-ticket barcode.")}` : pxh("prod-extra.scan.use-your-phone-camera-to-open-a-qr-label-or-enter-a-job-number-here","Use your phone camera to open a QR label, or enter a job number here.")}
-        </div>
-        ${hasDetector ? ("<button class=\"btn\" id=\"scan-start\">" + pxh("prod-extra.scan.start-camera","Start camera") + "</button><button class=\"btn ghost\" id=\"scan-stop\" hidden>" + pxh("prod-extra.scan.stop-camera","Stop camera") + "</button>") : ''}
-      </div>
-      <form id="scan-form" class="scan-form" autocomplete="off">
-        <input id="scan-input" name="code" aria-label="${pxh("prod-extra.scan.job-number-to-scan","Job number to scan")}" inputmode="text" placeholder="${pxh("prod-extra.scan.job-number-e-g-job-1042","Job number — e.g. JOB-1042")}" autofocus />
-        <button class="btn primary" type="submit">${pxh("prod-extra.scan.find-job","Find job")}</button>
-      </form>
-      <div id="scan-job"></div>
-    </div>`
-
-  onOnce($('#view'), '#scan-start', async () => {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-      const v = $('#scan-video')
-      v.srcObject = stream
-      v.style.display = 'block'
-      $('#scan-cam-hint').textContent = px("prod-extra.scan.scanning","Scanning…")
-      $('#scan-start').hidden = true
-      $('#scan-stop').hidden = false
-      await v.play()
-      const detector = new window.BarcodeDetector({ formats: ['code_128','qr_code'] })
-      scanTimer = setInterval(async () => {
-        try {
-          const codes = await detector.detect(v)
-          if (codes.length) {
-            const raw = codes[0].rawValue
-            // Debounce: the same ticket sits in frame for many detect cycles.
-            if (raw === lastCode && Date.now() - lastCodeAt < 4000) return
-            lastCode = raw; lastCodeAt = Date.now()
-            if (navigator.vibrate) navigator.vibrate(60)
-            lookup(raw)
-          }
-        } catch { /* a failed frame is not an error state */ }
-      }, 350)
-    } catch (e) {
-      stopCamera()
-      toast(px("prod-extra.scan.camera-unavailable","Camera unavailable: {message}",{message:e.message}), true)
-    }
-  })
-
-  // Without this the only way to switch the camera off while still on the page was to reload it.
-  onOnce($('#view'), '#scan-stop', () => {
-    stopCamera()
-    const hint = $('#scan-cam-hint')
-    if (hint) hint.innerHTML = `${icon('camera', 'ico ico-inline')} ${pxh("prod-extra.scan.point-camera","Point the camera at a work-ticket barcode.")}`
-  })
-
-  const form = $('#scan-form')
-  form.addEventListener('submit', (ev) => {
-    ev.preventDefault()
-    const code = $('#scan-input').value.trim()
-    if (code) lookup(code)
-  })
-
-  onOnce($('#view'), '[data-advance]', async (e) => {
-    const btn = e.target.closest('[data-advance]')
-    /* data-scanjob, not data-job.
-     *
-     * Four screens — capacity.js, roi.js, misc.js and dashboard.js — delegate `[data-job]` on
-     * #view, the app shell's permanent <main>, with onOnce, which never unbinds. Floor Mode's
-     * stage buttons carried BOTH data-advance and data-job, so once the shop had opened
-     * Profitability, Capacity or Art in that tab, one tap on the floor tablet fired the scan POST
-     * *and* go('/jobs/<id>'). By the time the POST came back, renderJob()'s own guard
-     * (`const host = $('#scan-job'); if (!host) return`) short-circuited on the job page that had
-     * replaced the screen: no confirmation card, no announce(), no focus move.
-     *
-     * So the stage advanced and the operator was told nothing — on the one screen whose taps are
-     * the labour timestamps Profitability is computed from, in front of someone holding a garment.
-     * The natural next move is to tap it again. */
-    const jobId = Number(btn.dataset.scanjob)
-    const stage = btn.dataset.advance
-    btn.disabled = true
-    try {
-      const d = await api.post('/api/scan', { job_id: jobId, to_stage: stage })
-      if (navigator.vibrate) navigator.vibrate([40, 40, 40])
-      renderJob(d, `Moved to ${d.stage_label}`)
-    } catch (err) { toast(err.message, true); btn.disabled = false }
-  })
+function stopCamera(message=null){activeCamera?.stop(message);activeCamera=null}
+if(typeof window!=='undefined'){
+ window.addEventListener('hashchange',()=>{if(!scanRoute())stopCamera()})
+ window.addEventListener('pagehide',()=>stopCamera())
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')stopCamera(S('paused'))})
 }
-
-let lookupSeq=0
-async function lookup(code) {
-  const token=routeToken(),ticket=++lookupSeq,current=()=>routeIsCurrent(token)&&ticket===lookupSeq
-  const old=$('#scan-job');if(old)old.replaceChildren()
-  const ref=parseInternalLookup(code,{origins:[location.origin],tenant:window.__me?.slug??'local'})
-  if(ref.error){toast(px('internal-lookup.'+ref.error,ref.error),true);return}
-  const safeCode=ref.type==='human'?ref.value:ref.canonical
-  try {
-    const found=await api.get('/api/internal-lookup?'+new URLSearchParams({code:safeCode}))
-    if(!current())return
-    // QR references and ambiguous/non-order codes go through the unified
-    // read-only choice screen. Only a sole exact order or an explicitly typed
-    // legacy numeric alias belongs to the old manual stage-advance workflow.
-    if(ref.type==='id'||found.truncated||found.matches.length>1||found.matches.some(x=>x.kind!=='order')){
-      location.hash='#/lookup?'+new URLSearchParams({code:safeCode});return
-    }
-    const d = await api.get(`/api/scan/${encodeURIComponent(safeCode)}`)
-    if(!current())return
-    if(d.workflow?.revision){location.hash=`#/production/jobs/${d.id}`;return}
-    renderJob(d)
-  } catch (e) { if(current())toast(e.data?.code?.startsWith('lookup_')?px('internal-lookup.'+e.data.code,e.data.code):e.message, true) }
+export async function scanView(){
+ stopCamera();++lookupSeq
+ const token=routeToken(),current=()=>routeIsCurrent(token)&&scanRoute()
+ const unavailable=cameraCapability()
+ setPage(S('floor-mode'),'<a class="btn ghost" href="#/lookup">'+pxh('internal-lookup.title','Find an order or label')+'</a>', '<span class="dim">'+SH('production')+'</span>')
+ $('#view').innerHTML=`
+ <main class="scan-wrap">
+  <header class="scan-intro"><h1>${SH('scanLabels')}</h1><p>${SH('scanSafe')}</p></header>
+  <section class="card scan-cam-card"><h2>${SH('cameraTitle')}</h2><p id="scan-cam-hint" role="status" aria-live="polite">${SH(unavailable||'point-camera')}</p>
+   <video id="scan-video" aria-hidden="true" playsinline muted hidden></video>
+   ${unavailable?'':`<div class="scan-controls"><button class="btn primary" type="button" id="scan-start">${SH('start-camera')}</button><button class="btn ghost" type="button" id="scan-stop" hidden>${SH('stop-camera')}</button></div>`}
+   <p class="dim">${SH('nativeFallback')}</p>
+  </section>
+  <section class="card scan-entry-card"><h2>${SH('manualTitle')}</h2><p>${SH('keyboardHint')}</p>
+   <form id="scan-form" class="scan-form" autocomplete="off">
+    <label for="scan-input">${pxh('internal-lookup.input','Order number, unit code, DEF code, bin or internal QR link')}</label>
+    <input id="scan-input" name="code" maxlength="512" inputmode="text" enterkeyhint="search" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="JOB-1042" required>
+    <label class="scan-legacy"><input id="scan-legacy" type="checkbox"><span>${SH('legacyMode')}</span></label>
+    <div class="scan-controls"><button class="btn primary" type="submit">${SH('findLabel')}</button><button class="btn ghost" type="button" id="scan-clear">${SH('clear')}</button></div>
+   </form>
+   <p id="scan-error" class="scan-inline-error" role="alert" hidden></p><p id="scan-status" role="status" aria-live="polite"></p>
+  </section><div id="scan-job"></div></main>`
+ const root=$('.scan-wrap'),input=root.querySelector('#scan-input'),form=root.querySelector('#scan-form'),errorEl=root.querySelector('#scan-error'),status=root.querySelector('#scan-status'),video=root.querySelector('#scan-video'),hint=root.querySelector('#scan-cam-hint'),start=root.querySelector('#scan-start'),stop=root.querySelector('#scan-stop')
+ const alive=()=>current()&&root.isConnected
+ const error=text=>{errorEl.textContent=text;errorEl.hidden=!text;status.textContent=''}
+ const clearResult=()=>{++lookupSeq;root.querySelector('#scan-job').replaceChildren();error('')}
+ const focusEntry=()=>{input.focus();input.select()}
+ // A focused normal input supports USB scanners that type a code and Enter.
+ // Do not install document-wide key handlers or intercept other text fields.
+ input.addEventListener('input',clearResult)
+ root.querySelector('#scan-legacy').onchange=()=>{clearResult();focusEntry()}
+ root.querySelector('#scan-clear').onclick=()=>{stopCamera(S('paused'));input.value='';clearResult();focusEntry()}
+ form.onsubmit=e=>{e.preventDefault();stopCamera(S('paused'));if(input.value.trim())lookup(input.value,false)}
+ form.addEventListener('keydown',e=>{if(e.key==='Escape'){clearResult();input.value='';focusEntry()}})
+ if(!window.matchMedia?.('(pointer:coarse)').matches)focusEntry()
+ let generation=0,stream=null,timer=0
+ const release=s=>{for(const t of s?.getTracks?.()||[])try{t.stop()}catch{}}
+ function teardown(message=null){
+  generation++;if(timer)clearTimeout(timer);timer=0;release(stream);stream=null
+  video.srcObject=null;video.hidden=true
+  if(start){start.hidden=false;start.disabled=false}if(stop)stop.hidden=true
+  if(message&&alive())hint.textContent=message
+ }
+ const controller={stop:teardown}
+ async function cameraStart(){
+  if(!alive()||cameraCapability()||!start||start.disabled)return
+  clearResult();stopCamera();activeCamera=controller;const ticket=++generation
+  const valid=()=>alive()&&activeCamera===controller&&ticket===generation&&document.visibilityState!=='hidden'
+  start.disabled=true;stop.hidden=false;hint.textContent=S('cameraStarting')
+  try{
+   let formats=['qr_code','code_128']
+   if(typeof window.BarcodeDetector.getSupportedFormats==='function'){
+    const supported=await window.BarcodeDetector.getSupportedFormats()
+    if(!valid())return
+    formats=formats.filter(f=>supported.includes(f))
+   }
+   if(!formats.length){teardown(S('unsupported'));return}
+   const detector=new window.BarcodeDetector({formats})
+   const acquired=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+   // A permission prompt can resolve AFTER navigation, stop or tab hiding.
+   if(!valid()){release(acquired);return}
+   stream=acquired
+   for(const track of stream.getTracks())track.addEventListener?.('ended',()=>{if(valid())stopCamera(S('cameraEnded'))},{once:true})
+   video.srcObject=stream;video.hidden=false;await video.play()
+   if(!valid())return
+   if(!stream.getTracks().some(t=>t.readyState!=='ended')){stopCamera(S('cameraEnded'));return}
+   hint.textContent=S('scanning');start.hidden=true
+   let failures=0
+   async function frame(){
+    if(!valid())return
+    try{
+     const detected=await detector.detect(video)
+     if(!valid())return
+     failures=0
+     const codes=[...new Set((Array.isArray(detected)?detected:[]).map(x=>x.rawValue).filter(x=>typeof x==='string'&&x.length))]
+     if(codes.length>1){hint.textContent=S('oneLabel')}
+     else if(codes.length===1){const code=codes[0];stopCamera(S('scanRead'));lookup(code,true);return}
+     else hint.textContent=S('scanning')
+    }catch{if(!valid())return;if(++failures>=3){stopCamera(S('cameraFailed'));return}}
+    if(valid())timer=setTimeout(frame,250)
+   }
+   timer=setTimeout(frame,100)
+  }catch{if(valid())stopCamera(S('cameraFailed'))}
+ }
+ if(start)start.onclick=cameraStart
+ if(stop)stop.onclick=()=>stopCamera(S('paused'))
+ let advancing=false
+ root.addEventListener('click',async e=>{
+  const btn=e.target.closest('button[data-advance]')
+  if(!btn||advancing||!alive())return
+  const ticket=lookupSeq,jobId=Number(btn.dataset.scanjob),stage=btn.dataset.advance,host=root.querySelector('#scan-job')
+  advancing=true;host.querySelectorAll('button[data-advance]').forEach(x=>x.disabled=true)
+  try{
+   const d=await api.post('/api/scan',{job_id:jobId,to_stage:stage})
+   if(alive()&&ticket===lookupSeq)renderJob(d,S('moved',{stage:stageLabel(d.stage,d.stage_label)}))
+  }catch(err){if(alive()&&ticket===lookupSeq){error(err.message);host.querySelectorAll('button[data-advance]').forEach(x=>x.disabled=false)}}
+  finally{advancing=false}
+ })
+ async function lookup(raw,fromCamera){
+  if(!alive())return
+  const ticket=++lookupSeq,valid=()=>alive()&&ticket===lookupSeq
+  root.querySelector('#scan-job').replaceChildren();error('')
+  const ref=parseInternalLookup(raw,{origins:[location.origin],tenant:window.__me?.slug??'local'})
+  if(ref.error){error(px('internal-lookup.'+ref.error,ref.error));if(!fromCamera)focusEntry();return}
+  const code=ref.type==='human'?ref.value:ref.canonical
+  status.textContent=px('internal-lookup.loading','Searching…')
+  // Only canonical internal references enter the hash. Camera reads ALWAYS
+  // use the unified exact read-only screen; no implicit legacy numeric alias.
+  if(fromCamera||!root.querySelector('#scan-legacy').checked){location.hash='#/lookup?'+new URLSearchParams({code});return}
+  try{
+   const found=await api.get('/api/internal-lookup?'+new URLSearchParams({code}))
+   if(!valid())return
+   if(ref.type==='id'||found.truncated||found.matches.length>1||found.matches.some(x=>x.kind!=='order')){
+    location.hash='#/lookup?'+new URLSearchParams({code});return
+   }
+   // Explicitly typed order or legacy numeric job alias remains usable.
+   // An exact result is checked first so a bin/HU/DEF cannot become an order.
+   if(!found.matches.length&&!/^(?:job[-\s_]?)?\d{1,10}$/i.test(code)){error(px('internal-lookup.none','No authorized exact match found.'));focusEntry();return}
+   const d=await api.get('/api/scan/'+encodeURIComponent(code))
+   if(!valid())return
+   if(d.workflow?.revision){location.hash='#/production/jobs/'+d.id;return}
+   status.textContent='';renderJob(d)
+  }catch(e){if(valid()){error(lookupError(e));focusEntry()}}
+ }
 }
 
 function renderJob(d, note) {
@@ -184,18 +181,7 @@ function renderJob(d, note) {
   announce(note
     ? `${note}. ${d.job_number}, ${d.title || ''}.`
     : px("prod-extra.scan.scan-announcement","{number}, {title}, {customer}, {count} pieces, currently {stage}.",{number:d.job_number,title:d.title||'',customer:d.contact_name,count:d.pieces,stage:stageLabel(d.stage)}))
-  // …and the innerHTML above just destroyed the button that was pressed, so focus fell to <body>
-  // and the next tab started from the top of the page. Put it on the control that does the next
-  // thing — the same control the thumb is already over.
-  ;($('.scan-advance', host) || $('button.scan-stage', host))?.focus?.()
-}
-
-function stopCamera() {
-  if (scanTimer) { clearInterval(scanTimer); scanTimer = 0 }
-  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null }
-  lastCode = ''; lastCodeAt = 0
-  const v = $('#scan-video')
-  if (v) { v.srcObject = null; v.style.display = 'none' }
-  const start = $('#scan-start'); if (start) start.hidden = false
-  const stop = $('#scan-stop'); if (stop) stop.hidden = true
+  // Keep the scanner field ready; a second Enter from a keyboard scanner must
+  // never accidentally activate a stage button.
+  $('#scan-input')?.focus?.();$('#scan-input')?.select?.()
 }

@@ -416,6 +416,13 @@ async function navigate() {
   // уничтожило бы этот вопрос.
   closeModal()
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
+  // Native camera links bypass the lookup screen. Reject an explicitly foreign
+  // shop before any object view or API request, while preserving old UUID labels.
+  const labelMatch=/^\/(?:production\/jobs|jobs|work-order\/job)\/\d+$|^\/(?:storage|handling-units|quarantine|warehouse-picks|warehouse-transfers)\/[a-f0-9-]{36}$/.test(path)
+  const labelShop=new URLSearchParams(location.hash.split('?')[1]||'').getAll('shop')
+  if(labelMatch&&labelShop.length&&(labelShop.length!==1||labelShop[0]!==String(window.__me?.slug??'local'))){
+    location.hash='#/lookup?'+new URLSearchParams({code:location.hash});return
+  }
   if (!allowedRoute(path)) { location.hash = '#/'; return }
   drawNav()
   await runRouter()
@@ -746,7 +753,7 @@ async function boot() {
   await languageReady
   try {
     const me = await api.get('/api/auth/me')
-    if (!me.authed) { location.href = '/login' + (/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|warehouse-picks(?:\/[a-f0-9-]{36})?|quarantine(?:\/[a-f0-9-]{36})?|warehouse-transfers(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
+    if (!me.authed) { location.href = '/login' + (/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|handling-units\/[a-f0-9-]{36}|warehouse-picks(?:\/[a-f0-9-]{36})?|quarantine(?:\/[a-f0-9-]{36})?|warehouse-transfers(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
     window.__me = me
     if(['ru','en'].includes(me.profile_preferences?.language)&&me.profile_preferences.language!==getLanguage()){
       await initLanguage({language:me.profile_preferences.language})

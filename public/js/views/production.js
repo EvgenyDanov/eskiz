@@ -1,6 +1,6 @@
 import { enumText, enumHtml } from '../shared/display-labels.js'
 /* Hallmark · предварительная оценка перед выдачей: P4 H4 E4 S5 R5 V4 */
-import { api, $, $$, esc, setPage, toast, modal, closeModal, go, fmtDate, onOnce } from '../core.js'
+import { api, $, $$, esc, setPage, toast, modal, closeModal, go, fmtDate, onOnce, routeToken, routeIsCurrent } from '../core.js'
 import { t as tr, th as trh } from '../i18n.js'
 import { mountShipments } from '../shared/shipments.js'
 import { mountLabels } from '../shared/shipping-labels.js'
@@ -93,10 +93,13 @@ export async function productionView() {
     }
 }
 export async function productionJobView(id) {
+  const token=routeToken(),onThisJob=()=>routeIsCurrent(token)&&location.hash.split('?')[0]===`#/production/jobs/${id}`
+  if(!onThisJob())return
   const d = await api.get(
       `/api/production/jobs/${id}${location.hash.includes('?') ? '?' + location.hash.split('?')[1] : ''}`
     ),
     j = d.job
+  if(!onThisJob())return
   setPage(
     j.job_number,
     buttons() + `<a class="btn ghost" href="#/work-order/job/${id}">${trh('order-workspace.entry','Order workspace')}</a><a class="btn ghost" href="#/jobs/${id}">${trh("production.fullJob", "Full job")}</a>`,
