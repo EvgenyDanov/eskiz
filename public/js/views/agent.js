@@ -1,3 +1,4 @@
+import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, $$, esc, relTime, pill, setPage, empty, toast, on, modal, closeModal, copyText, onOnce, go, confirmModal, guardLeave, announce } from '../core.js'
 
@@ -28,8 +29,8 @@ export async function agentView() {
           <span class="dim" style="font-size:12px" id="enabled-lbl">${cfg.enabled ? settingT("tools-extra.agent.kb64ac05f17e6","Live") : settingT("tools-extra.agent.kca7981b46ecf","Off")}</span>
         </div>
         <div class="card-b">
-          <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">A configurable AI front desk that greets website visitors, answers your FAQs, qualifies real leads, hands back an instant ballpark, and drops every lead into your pipeline — then hands off to you when it should.
-            ${ai.available ? `<span class="pill green" style="margin-left:4px">Model on · ${esc(ai.model || 'connected')}</span>` : `<span class="pill" style="margin-left:4px">${settingH("tools-extra.agent.k4a23283e2916","Runs without a model too")}</span>`}</p>
+          <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${settingH("display-labels.agent.intro","A configurable AI front desk that greets website visitors, answers your FAQs, qualifies real leads, hands back an instant ballpark, and drops every lead into your pipeline - then hands off to you when it should.")}
+            ${ai.available ? `<span class="pill green" style="margin-left:4px">${settingH("display-labels.agent.model","Model on · {name}",{name:ai.model||settingT("display-labels.agent.connected","connected")})}</span>` : `<span class="pill" style="margin-left:4px">${settingH("tools-extra.agent.k4a23283e2916","Runs without a model too")}</span>`}</p>
 
           <div class="field"><label>${settingH("tools-extra.agent.k5e23ec6a300d","Mode")}</label>
             <div class="modepick" id="modepick" role="group" aria-label="${settingH("tools-extra.agent.ka3d527ed3dc1","Receptionist mode")}">
@@ -268,11 +269,11 @@ async function resetPreview() {
   previewSession = null
   const box = $('#chatprev'); if (!box) return
   box.innerHTML = ''
-  addPrev(($('#greeting')?.value || cfg.greeting || 'Hi!'), 'bot')
+  addPrev(($('#greeting')?.value || cfg.greeting || settingT("display-labels.agent.hi","Hi!")), 'bot')
   const chips = ['Get a quote', 'What is your minimum?', 'Talk to a person']
   const c = document.createElement('div'); c.className = 'prevchips'
-  c.innerHTML = chips.map((x) => `<button class="chip">${esc(x)}</button>`).join('')
-  on(c, '.chip', (_e, t) => sendPrev(t.textContent))
+  c.innerHTML = chips.map((x) => `<button class="chip" data-command="${esc(x)}">${enumHtml("preview-command",x,x)}</button>`).join('')
+  on(c, '.chip', (_e, t) => sendPrev(t.dataset.command,t.textContent))
   box.appendChild(c)
 }
 
@@ -284,11 +285,11 @@ function bindSessions() {
 }
 
 let prevBusy = false
-async function sendPrev(text) {
+async function sendPrev(text,displayText=text) {
   text = (text || '').trim(); if (!text || prevBusy) return
   $('#prev-in').value = ''
   $$('.prevchips').forEach((c) => c.remove())
-  addPrev(text, 'me')
+  addPrev(displayText, 'me')
   prevBusy = true
   const typing = addPrev('…', 'bot typing')
   try {
@@ -298,12 +299,12 @@ async function sendPrev(text) {
     addPrev(r.reply || '…', 'bot')
     if (r.quick && r.quick.length) {
       const c = document.createElement('div'); c.className = 'prevchips'
-      c.innerHTML = r.quick.map((x) => `<button class="chip">${esc(x)}</button>`).join('')
-      on(c, '.chip', (_e, t) => sendPrev(t.textContent))
+      c.innerHTML = r.quick.map((x) => `<button class="chip" data-command="${esc(x)}">${enumHtml("preview-command",x,x)}</button>`).join('')
+      on(c, '.chip', (_e, t) => sendPrev(t.dataset.command,t.textContent))
       $('#chatprev').appendChild(c)
       $('#chatprev').scrollTop = $('#chatprev').scrollHeight
     }
-  } catch (e) { typing.remove(); addPrev('(preview error: ' + e.message + ')', 'bot') }
+  } catch (e) { typing.remove(); addPrev(settingT("display-labels.agent.error","Preview error: {message}",{message:e.message}), 'bot') }
   prevBusy = false
 }
 

@@ -25,7 +25,7 @@ export function projectSupportLinks(data) {
   return { oneTime, monthly, manage, github }
 }
 
-const external = (url, label, className = '') => `<a${className ? ` class="${className}"` : ''} href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)} (opens in a new tab)">${esc(label)}</a>`
+const external = (url, label, className = '') => `<a${className ? ` class="${className}"` : ''} href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="${settingH("display-labels.support.new-tab","{label} (opens in a new tab)",{label})}">${esc(label)}</a>`
 
 export function projectSupportOptions(data) {
   const links = projectSupportLinks(data)

@@ -1,3 +1,4 @@
+import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as salesT, th as salesH } from '../i18n.js'
 import { api, $, $$, esc, money, money0, relTime, initials, setPage, empty, toast, undoable, on, go, modal, closeModal, confirmModal, formData } from '../core.js'
 import { contactForm } from './contacts.js'
@@ -27,9 +28,9 @@ export async function pipelineView() {
 
   $('#view').innerHTML = `
     <div class="kpis">
-      <div class="kpi info"><div class="lbl">${salesH("sales-extra.pipeline.open-pipeline","Open pipeline")}</div><div class="val">${money0(d.stats.open_value)}</div><div class="sub">${d.stats.open_count} live deal${d.stats.open_count === 1 ? '' : 's'}</div></div>
+      <div class="kpi info"><div class="lbl">${salesH("sales-extra.pipeline.open-pipeline","Open pipeline")}</div><div class="val">${money0(d.stats.open_value)}</div><div class="sub">${salesH("display-labels.pipeline.open-count","Open deals: {count}",{count:d.stats.open_count})}</div></div>
       <div class="kpi"><div class="lbl">${salesH("sales-extra.pipeline.weighted","Weighted")}</div><div class="val">${money0(d.stats.weighted_value)}</div><div class="sub">${salesH("sales-extra.pipeline.by-stage-probability","By stage probability")}</div></div>
-      <div class="kpi"><div class="lbl">Won</div><div class="val">${money0(d.stats.won_value)}</div><div class="sub">${salesH("sales-extra.pipeline.closed-business","Closed business")}</div></div>
+      <div class="kpi"><div class="lbl">${salesH("display-labels.pipeline.won","Won")}</div><div class="val">${money0(d.stats.won_value)}</div><div class="sub">${salesH("sales-extra.pipeline.closed-business","Closed business")}</div></div>
       <div class="kpi ${d.stats.win_rate != null && d.stats.win_rate < 50 ? 'warn' : ''}"><div class="lbl">${salesH("sales-extra.pipeline.win-rate","Win rate")}</div><div class="val">${d.stats.win_rate == null ? '—' : d.stats.win_rate + '%'}</div><div class="sub">${salesH("sales-extra.pipeline.won-decided","Won ÷ decided")}</div></div>
     </div>
     <div class="board" id="pipe">
@@ -53,7 +54,7 @@ function card(o) {
     <div class="ti">${esc(o.title)}</div>
     <div class="cn"><div class="avatar" style="width:17px;height:17px;font-size:8px;border-radius:5px">${esc(initials(o.contact_name))}</div>${esc(o.contact_name || '—')}</div>
     <div class="ft"><strong style="font-size:13px">${money0(o.value)}</strong><div class="sp"></div>
-      <span class="dim" style="font-size:10px">${esc(o.source)}</span></div>
+      <span class="dim" style="font-size:10px">${enumHtml("opportunity-source",o.source,o.source)}</span></div>
     ${o.stage === 'won' ? `<div class="jassign" style="color:var(--accent)">${salesH("sales-extra.pipeline.won-alt","WON")}</div>` : o.stage === 'lost' ? `<div class="jassign" style="color:var(--red)">${o.lost_reason ? esc(o.lost_reason.slice(0, 18)) : salesT("sales-extra.pipeline.lost-alt","LOST")}</div>` : ''}
   </div>`
 }
@@ -170,7 +171,7 @@ function oppForm(o) {
         </div>
         <div class="field"><label>${salesH("sales-extra.pipeline.notes","Notes")}</label><textarea class="input" name="notes" placeholder="${salesH("sales-extra.pipeline.where-it-came-from-next-step","Where it came from, next step…")}">${esc(o?.notes || '')}</textarea></div>
         ${o ? `<div class="field"><label for="opp-stage">${salesH("sales-extra.pipeline.stage","Stage")}</label>
-          <select class="input" id="opp-stage">${STAGE_OPTIONS.map(([k, l]) => `<option value="${k}" ${o.stage === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <select class="input" id="opp-stage">${STAGE_OPTIONS.map(([k, l]) => `<option value="${k}" ${o.stage === k ? 'selected' : ''}>${esc(stageText(k,l))}</option>`).join('')}</select></div>
           <div class="field" id="opp-lost-wrap" style="display:${o.stage === 'lost' ? 'block' : 'none'}"><label for="opp-lost">${salesH("sales-extra.pipeline.what-happened-optional","What happened? (optional)")}</label>
           <input class="input" id="opp-lost" value="${esc(o.lost_reason || '')}" placeholder="${salesH("sales-extra.pipeline.price-went-with-another-shop-ghosted","Price · went with another shop · ghosted…")}"></div>
           ${o.estimate_id ? `<div class="dim" style="font-size:11.5px"><a href="#/estimates/${o.estimate_id}" style="color:var(--accent)">${salesH("sales-extra.pipeline.view-estimate","view estimate →")}</a></div>` : ''}` : ''}`,

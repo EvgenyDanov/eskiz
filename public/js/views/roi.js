@@ -31,15 +31,15 @@ export async function roiView() {
 
     <div class="card" style="margin-bottom:16px"><div class="card-b" style="font-size:13px">
       <strong>${settingH("settings-extra.roi.coverage","Profit coverage: {count} of {total} jobs ({percent}%).",{count:t.count,total:t.total_jobs,percent:t.coverage_pct})}</strong>
-      ${t.excluded_jobs ? `${t.excluded_jobs} job${t.excluded_jobs === 1 ? ' has' : 's have'} no positive net sale value and ${t.excluded_jobs === 1 ? 'is' : 'are'} excluded from revenue, cost, profit and margin totals.` : settingT("settings-extra.roi.kcf6ae53df4bf","Every job has a positive net sale value.")}
-      Costs use the shop's current model; missing catalog matches use an estimated blank cost.
+      ${t.excluded_jobs ? settingH("display-labels.roi.excluded","Jobs excluded because they have no positive net sale value: {count}. They are not included in revenue, cost, profit and margin totals.",{count:t.excluded_jobs}) : settingT("settings-extra.roi.kcf6ae53df4bf","Every job has a positive net sale value.")}
+      ${settingH("display-labels.roi.cost-model","Costs use the shop's current model; missing catalog matches use an estimated blank cost.")}
     </div></div>
 
     ${t.losers || t.thin ? `<div class="card" style="border-color:${t.losers ? 'rgba(255,95,109,.4)' : 'rgba(247,185,85,.4)'};margin-bottom:16px">
       <div class="card-b" style="font-size:13px">
-        ${t.losers ? `<strong style="color:var(--red)">${icon('alert', 'ico ico-inline')} ${t.losers} job${t.losers === 1 ? '' : 's'} losing money.</strong> ` : ''}
+        ${t.losers ? `<strong style="color:var(--red)">${icon('alert', 'ico ico-inline')} ${settingH("display-labels.roi.losers","Jobs losing money: {count}.",{count:t.losers})}</strong> ` : ''}
         ${t.thin ? `<strong style="color:var(--amber)">${settingH("settings-extra.roi.under25","{count} under 25% margin.",{count:t.thin})}</strong> ` : ''}
-        These are priced too low for what they cost you. Raise the price or the quantity next time. Sorted worst-first below.
+        ${settingH("display-labels.roi.low-advice","These are priced too low for what they cost you. Raise the price or the quantity next time. Sorted worst-first below.")}
       </div></div>` : `<div class="card" style="border-color:rgba(16,211,154,.3);margin-bottom:16px"><div class="card-b" style="font-size:13px">
         <strong style="color:var(--accent)">${icon('check', 'ico ico-inline')} ${settingH("settings-extra.roi.profitable","Every costed job is profitable.")}</strong> ${settingH("settings-extra.roi.k55b486d5ba8e","Nothing under 25% margin.")}</div></div>`}
 
@@ -66,7 +66,7 @@ export async function roiView() {
     <div class="cols" style="margin-top:16px">
       <div class="card"><div class="card-h"><h3>${settingH("settings-extra.roi.k330f2e253fb2","Most profitable")}</h3></div>
         ${roiList(d.best)}</div>
-      <div class="card"><div class="card-h"><h3>${icon(t.losers ? 'x' : t.below_target ? 'alert' : 'check', 'ico ico-inline')} Below your ${t.target}% target</h3>${d.worst.length ? `<div class="spacer"></div><span class="pill ${t.losers ? 'red' : 'amber'}">${d.worst.length}</span>` : ''}</div>
+      <div class="card"><div class="card-h"><h3>${icon(t.losers ? 'x' : t.below_target ? 'alert' : 'check', 'ico ico-inline')} ${settingH("display-labels.roi.target","Below your {target}% target",{target:t.target})}</h3>${d.worst.length ? `<div class="spacer"></div><span class="pill ${t.losers ? 'red' : 'amber'}">${d.worst.length}</span>` : ''}</div>
         ${d.worst.length ? roiList(d.worst) : ("<div class=\"card-b dim\" style=\"font-size:12.5px\">"+settingH("settings-extra.roi.k3ade108766b3","Every costed job is at or above your target margin. Nothing to watch.")+"</div>")}</div>
     </div>
 

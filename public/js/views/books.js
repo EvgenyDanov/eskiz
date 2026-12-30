@@ -93,7 +93,7 @@ function render(aging, qbo, qs) {
         <button class="btn${qs.connected ? ' ghost' : qs.client_id && qs.client_secret_set ? ' ghost' : ''}" type="button" id="qbo-save">${settingH("settings-extra.books.k1509f561f241","Save")}</button>
         ${qs.connected ? '' : `<button class="btn${qs.client_id && qs.client_secret_set ? '' : ' ghost'}" type="button" id="qbo-connect"${qs.client_id && qs.client_secret_set ? '' : ' disabled'}>${settingH("settings-extra.books.k1cc096bc310c","Connect QuickBooks")}</button>`}
       </div>
-      <p class="dim t-2xs">Sales tax is posted through an item named “${esc(qs.tax_item)}”, created in QuickBooks on the first taxed invoice. Your keys stay on this server and are never shown again.</p>`
+      <p class="dim t-2xs">${settingH("display-labels.books.tax-item",'Sales tax is posted through an item named "{name}", created in QuickBooks on the first taxed invoice. Your keys stay on this server and are never shown again.',{name:qs.tax_item})}</p>`
       : ("<p class=\"dim\">"+settingH("settings-extra.books.kf0b4a7893d48","Only the shop owner can connect QuickBooks or change its keys.")+"</p>")}
     </details>`
 
@@ -150,18 +150,18 @@ function render(aging, qbo, qs) {
       <h2 id="collection-review-title">${settingH("settings-extra.books.k41810772d6ff","Collection review")}</h2>
       <p><strong>${money(review.due)}</strong> ${settingH("settings-extra.books.ka6f823f227bd","of receivables are on invoices marked for review.")} <strong>${money(review.unpaused_due)}</strong> ${settingH("settings-extra.books.kda88b7e2da28","have no saved review flag.")}</p>
       <p class="dim">${settingH("settings-extra.books.kca6eccc0f051","The full receivable remains in the aging report. A missing review flag is not a confirmation that a payment request is safe. Credits are already included in net invoice amounts; they do not record a cash refund.")}</p>
-      ${review.count ? `<details open><summary>Review before collecting · ${review.count} invoice${review.count === 1 ? '' : 's'}</summary>
+      ${review.count ? `<details open><summary>${settingH("display-labels.books.review-count","Review before collecting: {count} invoices",{count:review.count})}</summary>
         ${review.no_balance_count ? `<p>${review.no_balance_count} flagged invoice${review.no_balance_count === 1 ? ' has' : 's have'} no positive balance.${review.overpaid ? ` Their credit balances total ${money(review.overpaid)} and are not subtracted from other receivables.` : ''}</p>` : ''}
         ${review.invoices.map(invoiceRow).join('')}</details>` : ("<p>"+settingH("settings-extra.books.k9e5cd49acbaf","No invoices currently have a saved payment-review flag.")+"</p>")}
     </section>` : ''}
 
     <div class="card">
-      <div class="card-h"><h3>${settingH("settings-extra.books.kfbaefd6c33be","Who owes you, and how late")} <span class="dim" style="font-weight:400;font-size:12px">as of ${esc(fmtDate(aging.as_of))}</span></h3></div>
+      <div class="card-h"><h3>${settingH("settings-extra.books.kfbaefd6c33be","Who owes you, and how late")} <span class="dim" style="font-weight:400;font-size:12px">${settingH("display-labels.common.as-of","As of {date}",{date:fmtDate(aging.as_of)})}</span></h3></div>
       ${aging.customers.length ? `<div style="overflow-x:auto" role="region" aria-label="${settingH("settings-extra.books.k79b2896531bc","Receivables aging by customer")}" tabindex="0"><table class="tbl">
         <tr><th>${settingH("settings-extra.books.kbf3763383aaf","Customer")}</th><th class="r">${settingH("settings-extra.books.ke0d1b68224bf","Current")}</th><th class="r">1–30</th><th class="r">31–60</th><th class="r">61+</th><th class="r">${settingH("settings-extra.books.kc9b3c38247f7","Total")}</th><th></th></tr>
         ${aging.customers.map(custRow).join('')}
       </table></div>
-      <div class="card-b"><h3>${settingH("settings-extra.books.kfc799c7371bf","Invoice details")}</h3>${aging.customers.map(c => `<details style="margin-top:12px"><summary>${esc(c.company || c.name)} · ${c.invoices.length} invoice${c.invoices.length === 1 ? '' : 's'} · ${money(c.total)}</summary>${c.invoices.map(invoiceRow).join('')}</details>`).join('')}</div>` : empty('check', settingT("settings-extra.books.k9b14b64a288e","No positive balances"), review?.count ? settingT("settings-extra.books.k245e0f48cab4","Review the flagged invoices above before closing the books.") : settingT("settings-extra.books.keafe08116068","No non-void invoices have a positive balance."))}
+      <div class="card-b"><h3>${settingH("settings-extra.books.kfc799c7371bf","Invoice details")}</h3>${aging.customers.map(c => `<details style="margin-top:12px"><summary>${esc(c.company || c.name)} · ${settingH("display-labels.common.invoice-count","Invoices: {count}",{count:c.invoices.length})} · ${money(c.total)}</summary>${c.invoices.map(invoiceRow).join('')}</details>`).join('')}</div>` : empty('check', settingT("settings-extra.books.k9b14b64a288e","No positive balances"), review?.count ? settingT("settings-extra.books.k245e0f48cab4","Review the flagged invoices above before closing the books.") : settingT("settings-extra.books.keafe08116068","No non-void invoices have a positive balance."))}
     </div>
 
     <div class="card card-b" id="qbo-card">

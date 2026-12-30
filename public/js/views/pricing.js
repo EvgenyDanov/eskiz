@@ -1,11 +1,13 @@
 import { t as settingT, th as settingH } from '../i18n.js'
 import { t, th, tph } from '../i18n.js'
 import { feeLabel } from '../shared/fee-presets.js'
-import { api, $, $$, esc, money, setPage, toast, on, go, modal, closeModal, onOnce, announce, confirmModal, guardLeave } from '../core.js'
+import { unitsFor } from '../shared/units.js'
+import { api, $, $$, esc, money, setPage, toast, on, go, modal, closeModal, onOnce, announce, confirmModal, guardLeave, shopLocale, shopSymbol } from '../core.js'
 
 /* Pricing Matrix + margin-floor guard — the shop's whole price grid, generated from its own
    costing inputs, with the real margin of every cell and a hard flag on anything that loses money. */
 
+const U=()=>unitsFor({locale:shopLocale()})
 const DECOS = ['Screen Print', 'DTF Transfer', 'Embroidery', 'UV DTF', 'Vinyl', 'Patch']
 let state = { deco: 'Screen Print' }
 
@@ -129,14 +131,14 @@ function serviceCard(s) {
     <div class="card-h"><h3>${esc(s.name)}</h3>
       ${s.custom ? `<span class="pill">${th("pricing.yours","yours")}</span>` : s.edited ? `<span class="pill amber">${th("pricing.edited","edited")}</span>` : `<span class="pill">${th("pricing.stock","stock")}</span>`}
       <div class="spacer"></div>
-      <span class="dim" style="font-size:11px">${esc(s.axisLabel)}</span></div>
+      <span class="dim" style="font-size:11px">${s.axis==="area"?esc(U().label("units.area-axis","Printed area ({unit})","area")):esc(s.axisLabel)}</span></div>
     <div class="card-b">
-      <p class="dim" style="font-size:12px;margin-bottom:12px">${th("pricing.axis-help","{help} Prices below are per piece at 48 pieces; bigger runs get the quantity break automatically.",{help:t("pricing.axis-"+s.axis,AXIS_HELP[s.axis]||"")})}</p>
+      <p class="dim" style="font-size:12px;margin-bottom:12px">${th("pricing.axis-help","{help} Prices below are per piece at 48 pieces; bigger runs get the quantity break automatically.",{help:s.axis==="area"?U().label("units.area-help","Price rises per {unit} printed.","area"):t("pricing.axis-"+s.axis,AXIS_HELP[s.axis]||"")})}</p>
       <div class="grid2">
         <div class="field"><label>${th("pricing.base","Base rate ($/piece)")}</label>
           <input class="input" data-f="base" type="number" step="0.01" value="${n(s.base)}"></div>
-        <div class="field"><label>${s.axis === 'stitches' ? th("pricing.per-stitches","Per 1,000 stitches ($)") : s.axis === 'area' ? th("pricing.per-area","Per sq inch ($)") : s.axis === 'colors' ? th("pricing.per-color","Each extra color ($)") : th("pricing.per-unit","Per extra unit ($)")}</label>
-          <input class="input" data-f="perUnit" type="number" step="0.01" value="${n(s.perUnit)}"></div>
+        <div class="field"><label>${s.axis === 'stitches' ? th("pricing.per-stitches","Per 1,000 stitches ($)") : s.axis === 'area' ? th("units.area-rate","Per {unit} ({currency})",{unit:U().unit("areaRate"),currency:shopSymbol()}) : s.axis === 'colors' ? th("pricing.per-color","Each extra color ($)") : th("pricing.per-unit","Per extra unit ($)")}</label>
+          <input class="input" data-f="perUnit" type="number" step="${s.axis==="area"&&U().metric?"any":"0.01"}" value="${s.axis==="area"?U().input(s.perUnit,"areaRate"):n(s.perUnit)}"></div>
       </div>
       <div class="grid2">
         <div class="field"><label>${th("pricing.minimum","Minimum per piece ($)")}</label>
@@ -236,9 +238,10 @@ function wireBook(b) {
   const readCard = (card) => {
     const g = (f) => card.querySelector(`[data-f="${f}"]`)?.value
     const label = (g('setupLabel') || '').trim()
+    const service=bookData.services.find(x=>x.name===card.dataset.svc)
     return {
-      axis: bookData.services.find((x) => x.name === card.dataset.svc)?.axis,
-      base: g('base'), perUnit: g('perUnit'), minPerPiece: g('minPerPiece'),
+      axis: service?.axis,
+      base: g('base'), perUnit: service?.axis==='area'?U().read(g('perUnit'),'areaRate',service.perUnit):g('perUnit'), minPerPiece: g('minPerPiece'),
       setup: { label: label || null, fee: g('setupFee'), per: g('setupPer') },
     }
   }
@@ -482,14 +485,14 @@ function wireTabs() {
  */
 function renderChart(m) {
   const emb = m.kind === 'embroidery'
-  const cols = emb ? m.stitchCounts.map((s) => `${(s / 1000).toLocaleString()}k`) : m.sizes.map((z) => z.label)
+  const cols = emb ? m.stitchCounts.map((s) => `${(s / 1000).toLocaleString()}k`) : m.sizes.map((z) => {if(!U().metric)return z.label;const n=String(z.label).match(/[0-9]+(?:\.[0-9]+)?/g);return n?.length===2?U().size(Number(n[0]),Number(n[1])):U().show(z.sqIn,'area')})
   const controls = emb
     ? [num('garment', th("pricing.control-1","Blank cost $"), th("pricing.control-12","per piece")), num('markup', th("pricing.control-2","Markup ×"), th("pricing.control-13","on the blank")),
        num('rate_1k', th("pricing.control-3","Per 1,000 stitches $"), th("pricing.control-14","your stitch rate"), '0.05'),
        num('min_charge', th("pricing.control-4","Minimum $"), th("pricing.control-15","per piece floor"), '0.5'),
        num('digitizing', th("pricing.control-5","Digitizing $"), th("pricing.control-16","one-time setup"), '1')]
     : [num('garment', th("pricing.control-1","Blank cost $"), th("pricing.control-12","per piece")), num('markup', th("pricing.control-2","Markup ×"), th("pricing.control-13","on the blank")),
-       num('per_sq_in', th("pricing.control-6","Price / sq inch $"), th("pricing.control-17","printed film"), '0.005'),
+       num('per_sq_in', th("units.area-price","Price / {unit} {currency}",{unit:U().unit("areaRate"),currency:shopSymbol()}), th("pricing.control-17","printed film"), '0.005'),
        num('press_fee', th("pricing.control-7","Pressing $"), th("pricing.control-18","per piece labor"), '0.25'),
        num('min_charge', th("pricing.control-4","Minimum $"), th("pricing.control-15","per piece floor"), '0.5')]
 
@@ -501,7 +504,7 @@ function renderChart(m) {
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${emb
           ? ("Embroidery is sold by <strong style=\"color:var(--txt-2)\">"+settingH("settings-extra.pricing.k443df068275c","stitch count")+"</strong>, not colors — thread is cheap, machine time is not. Set your rate per 1,000 stitches and the whole card prices itself. Digitizing is a one-time charge on the first order.")
-          : ("DTF is sold by the <strong style=\"color:var(--txt-2)\">"+settingH("settings-extra.pricing.kde4efee2f530","square inch")+"</strong> of printed film, plus the per-piece labor of pressing it on. Set your per-square-inch rate and your pressing fee.")}
+          : th("units.dtf-price-explain","DTF is sold by the {unit} of printed film, plus pressing labor per piece. Set your area rate and pressing fee.",{unit:U().unit("areaRate")})}
           ${th("pricing.price-card-helper","Decoration price drops as the run grows; the blank and the pressing don't.")}</p>
         <div class="pm-controls">${controls.join('')}</div>
       </div>
@@ -531,10 +534,10 @@ function renderChart(m) {
 
   const recompute = async () => {
     const q = new URLSearchParams({ chart })
-    $$('#view .pm-controls [name]').forEach((el) => q.set(el.name, el.value))
+    $$('#view .pm-controls [name]').forEach((el) => q.set(el.name, el.name==='per_sq_in'?U().read(el.value,'areaRate',state[el.name]):el.value))
     try {
       const r = await api.get(`/api/pricing/matrix?${q}`)
-      $$('#view .pm-controls [name]').forEach((el) => { state[el.name] = el.value })
+      $$('#view .pm-controls [name]').forEach((el) => { state[el.name] = q.get(el.name) })
       renderChart(r.matrix)
     } catch (e) { toast(e.message, true) }
   }
@@ -544,7 +547,7 @@ function renderChart(m) {
 
 function num(name, label, hint, step = '0.1') {
   return `<div class="pm-input"><label>${label}</label>
-    <input class="input" name="${name}" type="number" step="${step}" value="${esc(state[name] ?? '')}">
+    <input class="input" name="${name}" type="number" step="${name==="per_sq_in"&&U().metric?"any":step}" value="${esc(name==="per_sq_in"?U().input(state[name],"areaRate"):state[name]??"")}">
     <div class="pm-hint">${hint}</div></div>`
 }
 

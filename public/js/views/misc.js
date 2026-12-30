@@ -1,3 +1,4 @@
+import { unitsFor } from '../shared/units.js'
 import { t as settingT, th as settingH } from '../i18n.js'
 import { t as tr, th as trh } from '../i18n.js'
 import { api, $, $$, esc, icon, fmtDate, relTime, pill, setPage, empty, toast, go, on, modal, closeModal, confirmModal, formData, onOnce, copyText, guardLeave, promptModal, announce, setShopFormat, shopSymbol } from '../core.js'
@@ -8,6 +9,8 @@ import { CURRENCY_CHOICES, LOCALE_CHOICES, moneyFormatter } from '../shared/form
 // bound once per page load and would otherwise capture only the first render's copy. See the note
 // at its reset in settingsView().
 let settingsDirty = false
+const outboxKind = kind => ({"estimate":tr("misc.refine.outbox.estimate","Estimate"),"art":tr("misc.refine.outbox.art","Artwork approval"),"invoice":tr("misc.refine.outbox.invoice","Invoice"),"payment":tr("misc.refine.outbox.payment","Payment"),"nudge":tr("misc.refine.outbox.nudge","Reminder"),"automation":tr("misc.refine.outbox.automation","Automation"),"sms":tr("misc.refine.outbox.sms","SMS"),"reply":tr("misc.refine.outbox.reply","Reply"),"chat":tr("misc.refine.outbox.chat","Chat"),"shipping":tr("misc.refine.outbox.shipping","Shipping"),"reorder":tr("misc.refine.outbox.reorder","Reorder")})[kind] || kind
+
 
 /**
  * Which sizes get an upcharge box.
@@ -119,24 +122,24 @@ export async function outboxView(showNeeds = false) {
       <strong style="font-size:13px">${live ? settingT("settings-extra.misc.k1982684471c1","✉ Delivery is live") : settingT("settings-extra.misc.k2c0b05cd79e5","▤ Logging only")}</strong>
       <p class="muted" style="font-size:12.5px;margin-top:5px;line-height:1.6">${live
         ? (lite
-          ? `Mail is going out from <strong>${esc(notif.shop_email_from || 'your address')}</strong> and logged here. Each row shows whether it actually left the building.`
-          : `Messages are being delivered over your ${[notif.shop_email && 'SMTP', notif.sms && 'Twilio'].filter(Boolean).join(' + ')} connection and logged here. Each row shows whether it actually left the building.`)
+          ? trh("misc.refine.mailLive","Mail is going out from {address} and logged here. Each row shows whether it was delivered.",{address:notif.shop_email_from || tr("misc.refine.yourAddress","your address")})
+          : trh("misc.refine.messagesLive","Messages are delivered via {connection} and logged here. Each row shows whether it was delivered.",{connection:[notif.shop_email && 'SMTP', notif.sms && 'Twilio'].filter(Boolean).join(' + ')}))
         : (lite
           ? ("Your email isn't connected yet, so what you send is saved here with a shareable link instead of reaching the customer — nothing vanishes. Connect it under <strong>" + trh("misc.settingsSendingEmail","Settings → Sending Email") + "</strong> and it goes out from your own address.")
           : settingT("settings-extra.misc.k19e8ec04f462","Your shop email and texting are not connected yet, so messages are saved here instead of going to customers. Nothing is lost. Connect email (and texting, if you want it) in Settings → Message delivery and they go out for real."))}</p>
     </div></div>
     <div class="row" style="gap:8px;align-items:center;margin-bottom:10px">
       <button class="btn ${showNeeds ? 'ghost' : ''} sm" type="button" id="ob-all" aria-pressed="${!showNeeds}">${trh("misc.recent","Recent")}</button>
-      <button class="btn ${showNeeds ? '' : 'ghost'} sm" type="button" id="ob-needs" aria-pressed="${showNeeds}">Needs sending${needs ? ` (${needs})` : ''}</button>
+      <button class="btn ${showNeeds ? '' : 'ghost'} sm" type="button" id="ob-needs" aria-pressed="${showNeeds}">${trh("misc.refine.needsSending","Needs sending")}${needs ? ` (${needs})` : ''}</button>
       ${!showNeeds && needs > rows.filter(sendable).length
-        ? `<span class="dim" style="font-size:12px">${needs} message${needs === 1 ? '' : 's'} still waiting — not all of them fit in this list.</span>`
+        ? `<span class="dim" style="font-size:12px">${trh("misc.refine.waitingCount","Messages still waiting: {count}. Not all of them fit in this list.",{count:needs})}</span>`
         : ''}
     </div>
     <div class="card" id="outbox-list">${rows.length ? `<div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>${trh("misc.to","To")}</th><th>${trh("misc.subject","Subject")}</th><th>${trh("misc.type","Type")}</th><th>${trh("misc.status","Status")}</th><th class="num">${trh("misc.sent","Sent")}</th></tr></thead>
       <tbody>${rows.map((m) => `<tr class="click" data-id="${m.id}">
         <td>${esc(m.to_email || '—')}</td><td style="font-weight:600">${esc(m.subject)}</td>
-        <td><span class="tag">${esc(m.kind)}</span></td>
+        <td><span class="tag">${trh("misc.refine.kindUnknown","{kind}",{kind:outboxKind(m.kind)})}</span></td>
         <td>${status(m)}</td>
         <td class="num dim" style="font-size:12px">${relTime(m.created_at)}</td>
       </tr>`).join('')}</tbody></table></div>`
@@ -192,7 +195,7 @@ function staffCard(d, me, esc) {
   const roleCell = (m) => {
     const editable = canManage && (isOwner || m.role !== 'owner') && m.email !== myEmail
     if (!editable) return `<span class="pill ${ROLE_PILL[m.role] || 'gray'}">${esc(roleLabel(m.role))}</span>`
-    return `<select class="input role-sel" data-mid="${m.id}" aria-label="Role for ${esc(m.name || m.email)}" style="width:120px;padding:5px 8px;font-size:12px">
+    return `<select class="input role-sel" data-mid="${m.id}" aria-label="${trh("misc.refine.roleFor","Role for {name}",{name:m.name||m.email})}" style="width:120px;padding:5px 8px;font-size:12px">
       ${['owner', 'manager', 'staff'].map((r) => `<option value="${r}" ${m.role === r ? 'selected' : ''} ${r === 'owner' && !isOwner ? 'disabled' : ''}>${esc(roleLabel(r))}</option>`).join('')}</select>`
   }
   // The roster lives behind a disclosure: a shop sets its crew up once and then comes to Settings
@@ -200,7 +203,7 @@ function staffCard(d, me, esc) {
   // answer to "who can get in?" is on screen without opening anything.
   const byRole = (r) => members.filter((m) => m.role === r).length
   const roster = members.length
-    ? `${members.length} ${members.length === 1 ? 'login' : 'logins'} — ${['owner', 'manager', 'staff'].filter((r) => byRole(r)).map((r) => `${byRole(r)} ${r}`).join(' · ')}`
+    ? tr("misc.refine.rosterCount","Accounts: {count}",{count:members.length}) + ' — ' + ['owner','manager','staff'].filter(r=>byRole(r)).map(r=>roleLabel(r)+': '+byRole(r)).join(' · ')
     : settingT("settings-extra.misc.k7b08c18d6816","No logins yet")
   return `<div class="card">
     <div class="card-h"><h3>${trh("misc.staffLoginsTitle","Staff & Logins")}</h3><span class="pill green">${trh("misc.unlimitedSeats","unlimited seats")}</span><div class="spacer"></div>
@@ -213,7 +216,7 @@ function staffCard(d, me, esc) {
             <td><div style="font-weight:600">${esc(m.name || '')}${m.email === myEmail ? (" <span class=\"dim\" style=\"font-weight:400\">" + trh("misc.you","(you)") + "</span>") : ''}</div>
               <div class="dim" style="font-size:12px">${esc(m.email)}${m.status !== 'active' ? ' · <span style="color:var(--amber)">' + esc(m.status) + '</span>' : ''}</div></td>
             <td>${roleCell(m)}</td>
-            <td class="num" style="width:40px">${canManage && m.email !== myEmail && (isOwner || m.role !== 'owner') ? `<button class="btn danger sm" data-du="${m.id}" title="${trh("misc.remove","Remove")}" aria-label="Remove ${esc(m.name || m.email)} from this shop">&times;</button>` : ''}</td>
+            <td class="num" style="width:40px">${canManage && m.email !== myEmail && (isOwner || m.role !== 'owner') ? `<button class="btn danger sm" data-du="${m.id}" title="${trh("misc.remove","Remove")}" aria-label="${trh("misc.refine.removeMember","Remove {name} from this shop",{name:m.name||m.email})}">&times;</button>` : ''}</td>
           </tr>`).join('')}</tbody></table>` : ("<div class=\"dim\">" + trh("misc.noStaff","No staff yet.") + "</div>")}
           <p class="dim" style="font-size:12px;line-height:1.6"><strong style="color:var(--txt-2)">${trh("misc.owner","Owner")}</strong> ${settingH("settings-extra.misc.role.owner",ROLE_DESC.owner)}. <strong style="color:var(--txt-2)">${trh("misc.manager","Manager")}</strong> ${settingH("settings-extra.misc.role.manager",ROLE_DESC.manager).toLowerCase()}. <strong style="color:var(--txt-2)">${trh("misc.staff","Staff")}</strong> ${settingH("settings-extra.misc.role.staff",ROLE_DESC.staff).toLowerCase()}. ${settingH("settings-extra.misc.role.free","Printavo bills per seat — here your whole crew is free.")}</p>
         </div></details>
@@ -300,7 +303,7 @@ function slackCard(esc) {
     <div class="card-h"><h3>Slack</h3><span class="pill" id="slack-pill">${trh("misc.checking","checking…")}</span>
       <div class="spacer"></div><span class="dim" style="font-size:11px">${trh("misc.yourSlack","your workspace, your bot")}</span></div>
     <div class="card-b" id="slack"><p><a class="btn ghost" href="#/slack-assistant">${trh("misc.assistantModes","Shop assistant · modes & employees")}</a></p>
-      <p class="dim" style="font-size:12.5px;margin-bottom:16px;line-height:1.6">${settingH("settings-extra.misc.kae3dc75240f6","Paste a customer's message in Slack — get a priced draft estimate back in the thread. Type")} <code>/quote</code> ${settingH("settings-extra.misc.kabbe658001fb","and paste what the customer sent, or @-mention the bot in any channel. Runs on")} <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> ${settingH("settings-extra.misc.kcc42ba7e45ea","Slack app in")} <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> ${settingH("settings-extra.misc.k163821847edd","workspace; nothing is ever sent to the customer.")}</p>
+      <p class="dim" style="font-size:12.5px;margin-bottom:16px;line-height:1.6">${trh("misc.refine.slackExplanation","Paste a customer message in Slack and get a priced draft estimate in the thread. Use {command} or mention the bot in any channel. It runs in your Slack workspace; nothing is sent to customers.",{command:'/quote'})}</p>
 
       <ol class="steps">
         <li>
@@ -367,6 +370,8 @@ export async function settingsView() {
   // The shop's money settings, for the currency picker and for every "($/hr)" style label below —
   // a shop that invoices in pounds should not be told its screen fee is in dollars.
   const cur = String(s.currency || 'USD'), loc = String(s.locale || 'en-US')
+  const U=unitsFor({locale:loc})
+  const measureKinds={dtf_price_per_inch:"linearRate",dtf_sheet_width:"length"}
   // "Today" on the server is the shop's date in this zone. Blank (never chosen) prefills from this
   // browser, which is almost always sitting in the shop; the current value is kept even if this
   // browser's list lacks it, so saving an unrelated field never silently changes the zone.
@@ -375,7 +380,7 @@ export async function settingsView() {
   const zoneChoices = (() => { let list = []; try { list = Intl.supportedValuesOf('timeZone') } catch { /* older browser */ } return [...new Set([zone, ...list])].sort() })()
   const sym = shopSymbol()
   const f = (name, label, hint = '', type = 'text') => `<div class="field"><label for="fs-${name}">${label}</label>
-    <input class="input" id="fs-${name}" name="${name}" type="${type}" value="${esc(s[name] || '')}">${hint ? `<div class="dim" style="font-size:11px;margin-top:4px">${hint}</div>` : ''}</div>`
+    <input class="input" id="fs-${name}" name="${name}" type="${type}"${measureKinds[name]?' step="any"':''} value="${esc(measureKinds[name]?U.input(s[name],measureKinds[name]):s[name]||'')}">${hint ? `<div class="dim" style="font-size:11px;margin-top:4px">${hint}</div>` : ''}</div>`
   // Secret field: never prefills the stored value (it's redacted server-side). Shows a "saved"
   // affordance when one is on file; blank on save means "keep what's stored".
   const sf = (name, label, hint = '') => { const set = !!s[`${name}_set`]; return `<div class="field"><label for="fs-${name}">${label}${set ? (" <span class=\"pill green\" style=\"font-size:9.5px;padding:1px 6px\">" + trh("misc.saved","saved") + "</span>") : ''}</label>
@@ -478,11 +483,10 @@ export async function settingsView() {
           <a class="btn ghost sm" href="#/welcome" aria-describedby="svc-mult-lbl">${trh("misc.editServicePrices","Edit service pricing →")}</a>
         </div>
 
-        <details class="disc"><summary>Advanced costing — ${esc(cv('utilization_pct', '30'))}% utilization · ${esc(cv('spoilage_pct', '2'))}% spoilage · ${esc(cv('target_margin_pct', '45'))}% target margin</summary>
+        <details class="disc"><summary>${trh("misc.refine.costSummary","Advanced costing — {utilization}% utilization · {spoilage}% spoilage · {margin}% target margin",{utilization:cv('utilization_pct','30'),spoilage:cv('spoilage_pct','2'),margin:cv('target_margin_pct','45')})}</summary>
           <div class="disc-b">
             <p class="dim" style="font-size:12px;line-height:1.6">${settingH("settings-extra.misc.kc61437a18a1d","These are set to what the industry actually measures, so you can leave them alone.")}
-              <strong style="color:var(--txt-2)">${trh("misc.utilization","Utilization")}</strong> is the one shops get wrong: presses only actually print 24–33% of the clock —
-              the rest is setup, breaks, approvals and packing. Costing at your raw hourly rate understates labor by about 3×.</p>
+              ${trh("misc.refine.utilizationExplanation","Utilization is often overestimated: presses actually print 24–33% of the time; the rest is setup, breaks, approvals and packing. Costing at the raw hourly rate understates labor by about three times.")}</p>
             <div class="grid2">
               ${f('utilization_pct', trh("misc.utilizationPct","Press utilization (%)"), settingT("settings-extra.misc.ka99ce412290a","Industry measured range: 24–33%"), 'number')}
               ${f('spoilage_pct', trh("misc.spoilagePct","Spoilage (%)"), settingT("settings-extra.misc.k4f81bc40f639","Industry standard is 1–3%"), 'number')}
@@ -530,31 +534,31 @@ export async function settingsView() {
     ${window.__EDITION === 'lite' ? emailCard(s, notif, esc) : `
     <div class="card">
       <div class="card-h"><h3>${trh("misc.messageDelivery","Message Delivery")}</h3>
-        <span class="deliv ${notif.shop_email ? 'ok' : ''}" title="${trh("misc.emailCustomers","Email to customers")}"><span class="dot"></span>Email ${notif.shop_email ? 'on' : 'off'}</span>
-        <span class="deliv ${notif.sms ? 'ok' : ''}" title="${trh("misc.textMessages","Text messages")}" style="margin-left:10px"><span class="dot"></span>SMS ${notif.sms ? 'on' : 'off'}</span></div>
+        <span class="deliv ${notif.shop_email ? 'ok' : ''}" title="${trh("misc.emailCustomers","Email to customers")}"><span class="dot"></span>${trh("misc.refine.emailStatus","Email: {status}",{status:notif.shop_email?tr("misc.refine.enabled","on"):tr("misc.refine.disabled","off")})}</span>
+        <span class="deliv ${notif.sms ? 'ok' : ''}" title="${trh("misc.textMessages","Text messages")}" style="margin-left:10px"><span class="dot"></span>${trh("misc.refine.smsStatus","SMS: {status}",{status:notif.sms?tr("misc.refine.enabled","on"):tr("misc.refine.disabled","off")})}</span></div>
       <div class="card-b" id="delivery">
         <p class="dim" style="font-size:12.5px;margin-bottom:2px;line-height:1.6">${trh("misc.deliveryHint","Wire your own email + text and estimates, proofs, and reminders actually go out. Left blank, messages still record to the Outbox (nothing vanishes) — they just aren't delivered. Your credentials stay on your server.")}</p>
 
-        <details class="disc"><summary>Email settings — ${notif.shop_email ? `sending as ${esc(notif.shop_email_from || 'your address')}` : settingT("settings-extra.misc.kced168b0f4bd","not connected, add your SMTP details")}</summary>
+        <details class="disc"><summary>${trh("misc.refine.emailSettings","Email settings")} — ${notif.shop_email ? trh("misc.refine.sendingAs","sending as {address}",{address:notif.shop_email_from||tr("misc.refine.yourAddress","your address")}) : settingT("settings-extra.misc.kced168b0f4bd","not connected, add your SMTP details")}</summary>
           <div class="disc-b">
             <div class="grid2">${f('smtp_host', trh("misc.smtpHost","SMTP host"), 'e.g. smtp.postmarkapp.com, email-smtp.us-east-1.amazonaws.com')}${f('smtp_port', trh("misc.port","Port"), '587 (TLS) or 465 (SSL)', 'number')}</div>
             <div class="grid2">${f('smtp_user', trh("misc.smtpUsername","SMTP username"))}${sf('smtp_pass', trh("misc.smtpPassword","SMTP password / API token"))}</div>
             ${f('smtp_from', trh("misc.fromAddress","From address"), trh("misc.fromAddressHint","The address customers see. Defaults to your shop email."))}
-            <div class="row" style="gap:8px"><button class="btn ghost sm" id="verify-email">${trh("misc.verifySmtp","Verify SMTP")}</button><button class="btn ghost sm" id="test-email">${trh("misc.testEmail","Send test email")}</button>${disconnectBtn('smtp', 'email sending')}<span class="dim" id="email-test-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span></div>
+            <div class="row" style="gap:8px"><button class="btn ghost sm" id="verify-email">${trh("misc.verifySmtp","Verify SMTP")}</button><button class="btn ghost sm" id="test-email">${trh("misc.testEmail","Send test email")}</button>${disconnectBtn('smtp', trh("misc.refine.emailSending","email sending"))}<span class="dim" id="email-test-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span></div>
           </div></details>
 
-        <details class="disc"><summary>Text-message settings — ${notif.sms ? `texting from ${esc(notif.sms_from || 'your number')}` : settingT("settings-extra.misc.k1011136c8a1e","not connected, add your Twilio details")}</summary>
+        <details class="disc"><summary>${trh("misc.refine.smsSettings","Text-message settings")} — ${notif.sms ? trh("misc.refine.textingFrom","texting from {number}",{number:notif.sms_from||tr("misc.refine.yourNumber","your number")}) : settingT("settings-extra.misc.k1011136c8a1e","not connected, add your Twilio details")}</summary>
           <div class="disc-b">
             <div class="grid2">${f('twilio_sid', trh("misc.twilioSid","Twilio Account SID"), 'ACxxxxxxxx')}${sf('twilio_token', trh("misc.twilioToken","Twilio Auth Token"))}</div>
             ${f('twilio_from', trh("misc.fromNumber","From number or Messaging Service SID"), '+1XXXXXXXXXX or MGxxxxxxxx')}
-            <div class="row" style="gap:8px"><button class="btn ghost sm" id="test-sms">${trh("misc.testSms","Send test SMS")}</button>${disconnectBtn('twilio', 'text messaging')}<span class="dim" id="sms-test-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span></div>
+            <div class="row" style="gap:8px"><button class="btn ghost sm" id="test-sms">${trh("misc.testSms","Send test SMS")}</button>${disconnectBtn('twilio', trh("misc.refine.smsSending","text messaging"))}<span class="dim" id="sms-test-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span></div>
           </div></details>
       </div>
     </div>`}
 
     ${window.__EDITION === 'lite' ? `
     <div class="card">
-      <div class="card-h"><h3>${trh("misc.takePayments","Take Payments")}</h3><span class="pill ${s.stripe_charges_enabled ? 'green' : ''}" id="pay-pill">${s.stripe_charges_enabled ? settingT("settings-extra.misc.k14e04b702731","Stripe connected") : (s.stripe_account_id ? 'finish setup' : 'not connected')}</span></div>
+      <div class="card-h"><h3>${trh("misc.takePayments","Take Payments")}</h3><span class="pill ${s.stripe_charges_enabled ? 'green' : ''}" id="pay-pill">${s.stripe_charges_enabled ? settingT("settings-extra.misc.k14e04b702731","Stripe connected") : (s.stripe_account_id ? trh("misc.refine.finishSetup","finish setup") : trh("misc.refine.notConnected","not connected"))}</span></div>
       <div class="card-b" id="online">
         <p class="dim" style="font-size:12.5px;margin-bottom:14px;line-height:1.6">${settingH("settings-extra.misc.k6dd7e06ea54e","Connect Stripe to accept card payments on your invoices — customers pay online and payouts go straight to your bank. A flat")} <strong style="color:var(--txt-2)">${trh("misc.stripeFee","4% fee")}</strong> ${settingH("settings-extra.misc.k83024e47df24","on collected payments covers card processing and the platform, so there's nothing else to set up or pay.")}</p>
         <div class="row" style="gap:8px">
@@ -566,18 +570,18 @@ export async function settingsView() {
     <div class="card">
       <div class="card-h"><h3>${trh("misc.onlinePayments","Online ordering & payments")}</h3><span class="pill ${s.stripe_secret_set ? 'green' : ''}">${s.payment_provider==='authorize_net' ? settingT("settings-extra.misc.kb2d0b10b1c41","Authorize.net selected") : s.payment_provider==='off' ? settingT("settings-extra.misc.ka0c937297862","Manual payments") : s.stripe_secret_set ? settingT("settings-extra.misc.kd9d5fb791692","Stripe key saved") : settingT("settings-extra.misc.ka2313fd7ba08","Configure payments")}</span></div>
       <div class="card-b" id="online">
-        <p class="dim" style="font-size:12.5px;margin-bottom:14px;line-height:1.6">${settingH("settings-extra.misc.k1fe5b58b30d8","Let your customers build their own DTF gang sheets on")} <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> ${settingH("settings-extra.misc.k89350428ca5c","website and pay through")} <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> ${settingH("settings-extra.misc.k4600dbd5ba9a","payment provider — the money lands in your account, we never touch it. Without online payments, orders still come in as quotes you follow up on.")}</p>
+        <p class="dim" style="font-size:12.5px;margin-bottom:14px;line-height:1.6">${trh("misc.refine.onlineExplanation","Customers build DTF gang sheets on your website and pay through your payment provider. Funds arrive in your account; we never handle them. Without online payments, orders arrive as quotes for you to follow up.")}</p>
         <div class="grid2">
-          ${f('dtf_price_per_inch', settingT("settings-extra.misc.kc866ac859295","DTF price per linear inch ($)"), trh("misc.dtfChargeHint","What you charge per inch of roll used"), 'number')}
+          ${f('dtf_price_per_inch', trh("units.linear-rate","DTF price per {unit} ({currency})",{unit:U.unit("linearRate"),currency:sym}), trh("units.linear-rate-help","What you charge per {unit} of roll used",{unit:U.unit("linearRate")}), 'number')}
           ${f('dtf_min_charge', settingT("settings-extra.misc.k4ca473d4a119","Minimum charge ($)"), trh("misc.dtfMinimumHint","Floor price for any sheet"), 'number')}
         </div>
-        ${f('dtf_sheet_width', trh("misc.rollWidth","Roll width (in)"), settingT("settings-extra.misc.kd9a67863d565","Your DTF printer roll width — usually 22\""), 'number')}
+        ${f('dtf_sheet_width', esc(U.label("units.roll-width-input","Roll width ({unit})")), trh("units.roll-width-help","Your DTF printer roll width, typically {width}",{width:U.show(22)}), 'number')}
 
-        <p><a class="btn ghost" href="#/payments">${trh("misc.paymentConnections","Payment connections — Stripe or Authorize.net")}</a></p><details class="disc"><summary>Stripe keys — ${s.stripe_secret_set ? 'connected, replace the key' : 'take card payment on the builder'}</summary>
+        <p><a class="btn ghost" href="#/payments">${trh("misc.paymentConnections","Payment connections — Stripe or Authorize.net")}</a></p><details class="disc"><summary>${trh("misc.refine.stripeKeys","Stripe keys")} — ${s.stripe_secret_set ? trh("misc.refine.stripeReplace","connected, replace the key") : trh("misc.refine.stripeBuilder","take card payment on the builder")}</summary>
           <div class="disc-b">
             <div class="grid2">
-              ${sf('stripe_secret', trh("misc.stripeSecret","Your Stripe secret key"), ("In Stripe: Developers → API keys → Secret key → Reveal. Starts <code>sk_live_</code> "+settingH("settings-extra.misc.k7175517a370b","or")+" <code>sk_test_</code> "+settingH("settings-extra.misc.kdb51a6f60862","— not the publishable")+" <code>pk_</code> one. Stays on your server."))}
-              ${f('stripe_publishable', trh("misc.stripePublishable","Your Stripe publishable key (optional)"), 'Same page, starts <code>pk_live_</code> — not required for checkout')}
+              ${sf('stripe_secret', trh("misc.stripeSecret","Your Stripe secret key"), trh("misc.refine.stripeSecretHelp","In Stripe: Developers → API keys → Secret key → Reveal. Starts with sk_live_ or sk_test_, not pk_. Stays on your server."))}
+              ${f('stripe_publishable', trh("misc.stripePublishable","Your Stripe publishable key (optional)"), trh("misc.refine.stripePublicHelp","On the same page, starts with pk_live_ — optional for checkout"))}
             </div>
             <div class="row" style="gap:8px;margin-top:8px">${disconnectBtn('stripe', 'Stripe')}</div>
             <div id="stripe-err" style="font-size:11.5px;line-height:1.6;color:var(--red)"></div>
@@ -598,7 +602,7 @@ export async function settingsView() {
     </div>`}
 
     <div class="card">
-      <div class="card-h"><h3>${trh("misc.driveStorage","Google Drive (art storage)")}</h3><span class="pill ${s.gdrive_connected ? 'green' : ''}">${s.gdrive_connected ? 'connected' : 'optional'}</span></div>
+      <div class="card-h"><h3>${trh("misc.driveStorage","Google Drive (art storage)")}</h3><span class="pill ${s.gdrive_connected ? 'green' : ''}">${s.gdrive_connected ? trh("misc.refine.connected","connected") : trh("misc.refine.optional","optional")}</span></div>
       <div class="card-b" id="gdrive">
         <p class="dim" style="font-size:12.5px;margin-bottom:2px;line-height:1.6">${trh("misc.storeArtwork","Store artwork in")} <strong style="color:var(--txt-2)">${trh("misc.ownDrive","your own Google Drive")}</strong> ${trh("misc.driveHint","on your own Google account, so there's no storage cap and you keep every file. You bring your own Google app, the same way you bring your own email and Stripe.")}</p>
         <details class="disc"><summary>${trh("misc.googleCredentials","Your Google Client ID & Secret + setup steps")}</summary>
@@ -612,13 +616,13 @@ export async function settingsView() {
         <div class="row" style="gap:10px;align-items:center;margin-top:10px">
           <button class="btn sm" type="button" id="gdrive-connect" ${s.gdrive_client_id && s.gdrive_client_secret_set ? '' : 'disabled title="Save your Client ID and secret first"'}>${s.gdrive_connected ? settingT("settings-extra.misc.k29982c53b4ee","Reconnect Drive") : settingT("settings-extra.misc.k6c51d50b7a4b","Connect Drive")}</button>
           ${s.gdrive_connected ? ("<button class=\"btn ghost sm\" type=\"button\" id=\"gdrive-disconnect\">" + trh("misc.disconnect","Disconnect") + "</button>") : ''}
-          <span class="dim" id="gdrive-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px">${s.gdrive_connected ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} Art saves to your Drive</span>` : ''}</span>
+          <span class="dim" id="gdrive-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px">${s.gdrive_connected ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} ${trh("misc.refine.driveSaved","Art saves to your Drive")}</span>` : ''}</span>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-h"><h3>${trh("misc.wholesaleSuppliers","Wholesale Suppliers")}</h3><span class="pill ${(s.ss_account && s.ss_api_key_set) || (s.sanmar_user && s.sanmar_pass_set) || (s.alpha_account && s.alpha_pass_set) ? 'green' : ''}">${(s.ss_account && s.ss_api_key_set) || (s.sanmar_user && s.sanmar_pass_set) || (s.alpha_account && s.alpha_pass_set) ? 'connected' : 'optional'}</span></div>
+      <div class="card-h"><h3>${trh("misc.wholesaleSuppliers","Wholesale Suppliers")}</h3><span class="pill ${(s.ss_account && s.ss_api_key_set) || (s.sanmar_user && s.sanmar_pass_set) || (s.alpha_account && s.alpha_pass_set) ? 'green' : ''}">${(s.ss_account && s.ss_api_key_set) || (s.sanmar_user && s.sanmar_pass_set) || (s.alpha_account && s.alpha_pass_set) ? trh("misc.refine.connected","connected") : trh("misc.refine.optional","optional")}</span></div>
       <div class="card-b" id="suppliers">
         <p class="dim" style="font-size:12.5px;margin-bottom:2px;line-height:1.6">${trh("misc.distributorConnect","Connect a distributor to pull")} <strong style="color:var(--txt-2)">${trh("misc.liveBlankCosts","live blank costs + inventory")}</strong> ${trh("misc.distributorHint","into job ROI, the Products lookup, and consolidated purchase orders. Left blank, the built-in catalog answers instantly — nothing breaks.")}</p>
         <details class="disc"><summary>${trh("misc.distributorLogins","Distributor logins — S&S Activewear, SanMar")}</summary>
@@ -654,14 +658,14 @@ export async function settingsView() {
       <div class="card-h"><h3>${trh("misc.yourData","Your Data")}</h3><span class="pill green">${trh("misc.noLockin","no lock-in")}</span></div>
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;margin-bottom:12px;line-height:1.6">${trh("misc.dataComplete","Everything is yours, complete, right now —")} <strong style="color:var(--txt-2)">${trh("misc.lineItemsSizes","including line items and size breakdowns")}</strong>.
-          No support ticket, no fee, no waiting. The database is a single file you can copy.</p>
+          ${trh("misc.refine.dataFreedom","No support ticket, no fee, no waiting. The database is a single file you can copy.")}</p>
         ${me.can_manage === false
           ? `<p class="dim" style="font-size:12.5px;margin:0">${trh("misc.exportsRestricted","Exporting is limited to owners and managers. Ask one of them for a copy — it is the whole database, and it is yours.")}</p>`
           : `<a class="btn ghost sm" href="/api/export/all.json" download>${trh("misc.downloadJson","Download everything (JSON)")}</a>
         <details class="disc"><summary>${trh("misc.downloadCsv","One table at a time (CSV)")}</summary>
           <div class="disc-b"><div class="wrap-row">
             ${['contacts', 'estimates', 'line_items', 'invoices', 'payments', 'jobs', 'shipments', 'shipment_events', 'activities']
-              .map((t) => `<a class="btn ghost sm" href="/api/export/${t}.csv" download>${t.replace('_', ' ')}.csv</a>`).join('')}
+              .map((t) => `<a class="btn ghost sm" href="/api/export/${t}.csv" download>${({"contacts":trh("misc.refine.export.contacts","Contacts"),"estimates":trh("misc.refine.export.estimates","Estimates"),"line_items":trh("misc.refine.export.line_items","Line items"),"invoices":trh("misc.refine.export.invoices","Invoices"),"payments":trh("misc.refine.export.payments","Payments"),"jobs":trh("misc.refine.export.jobs","Jobs"),"shipments":trh("misc.refine.export.shipments","Shipments"),"shipment_events":trh("misc.refine.export.shipment_events","Shipment events"),"activities":trh("misc.refine.export.activities","Activities")})[t]} (CSV)</a>`).join('')}
           </div></div></details>`}
       </div>
     </div>
@@ -896,6 +900,7 @@ export async function settingsView() {
     // missing container is skipped rather than throwing.
     const CARDS = ['#shop', '#costing', '#ai', '#slack', '#online', '#suppliers', '#gdrive', '#modes', '#delivery', '#terms', '#tpl']
     const payload = Object.assign({}, ...CARDS.map((sel) => ($(sel) ? formData($(sel)) : {})))
+    for(const [key,kind] of Object.entries(measureKinds))if(key in payload)payload[key]=U.read(payload[key],kind,s[key])
     // The upcharge inputs deliberately carry no `name`, so formData ignores them: they are one
     // setting, not four. applySettingsPatch serialises a JSON-shaped setting given as an object.
     const upBoxes = $$('[data-up]')
@@ -987,7 +992,7 @@ export async function settingsView() {
       const ev = $('#slack-url-events'), cm = $('#slack-url-cmd')
       if (ev) ev.textContent = d.events_url
       if (cm) cm.textContent = d.command_url
-      pill.textContent = d.connected ? 'connected' : (d.has_token || d.has_secret) ? 'finish setup' : 'not connected'
+      pill.textContent = d.connected ? tr("misc.refine.connected","connected") : (d.has_token || d.has_secret) ? tr("misc.refine.finishSetup","finish setup") : tr("misc.refine.notConnected","not connected")
       pill.className = `pill ${d.connected ? 'green' : (d.has_token || d.has_secret) ? 'amber' : ''}`
       if (d.has_token) $('#slack-token').placeholder = '•••••••• saved — leave blank to keep'
       if (d.has_secret) $('#slack-secret').placeholder = '•••••••• saved — leave blank to keep'
@@ -1203,7 +1208,7 @@ function emailCard(s, notif, esc) {
   const from = notif.shop_email_from || s.smtp_from || s.shop_email || ''
   return `<div class="card">
     <div class="card-h"><h3>${trh("misc.sendingEmail","Sending Email")}</h3>
-      <span class="pill ${live ? 'green' : ''}">${live ? 'sending as ' + esc(from) : 'not set up'}</span></div>
+      <span class="pill ${live ? 'green' : ''}">${live ? trh("misc.refine.sendingAs","sending as {address}",{address:from}) : trh("misc.refine.notConnected","not connected")}</span></div>
     <div class="card-b" id="delivery">
       <p class="dim" style="font-size:12.5px;margin-bottom:15px;line-height:1.6">${trh("misc.sendingEmailHint","Connect your shop's email and estimates, invoices and reminders go out")} <strong style="color:var(--txt-2)">${trh("misc.ownAddress","from your own address")}</strong> — your customers see ${esc(from || 'you@yourshop.com')}, reply straight to you, and it lands in their inbox like any other email from you.
         ${live ? '' : ("<br><span style=\"color:var(--txt-3)\">" + trh("misc.emailNotConnectedHint","Until this is connected, what you send is saved to your Outbox with a shareable link, but not emailed.") + "</span>")}</p>
@@ -1218,7 +1223,7 @@ function emailCard(s, notif, esc) {
       <div class="grid2" style="margin-top:10px">
         <div class="field"><label>${trh("misc.yourEmail","Your email address")}</label>
           <input class="input" id="mail-user" type="email" value="${esc(s.smtp_user || s.shop_email || '')}" placeholder="orders@yourshop.com"></div>
-        <div class="field"><label>Password${s.smtp_pass_set ? (" <span class=\"pill green\" style=\"font-size:9.5px;padding:1px 6px\">" + trh("misc.saved","saved") + "</span>") : ''}</label>
+        <div class="field"><label>${trh("misc.refine.password","Password")}${s.smtp_pass_set ? (" <span class=\"pill green\" style=\"font-size:9.5px;padding:1px 6px\">" + trh("misc.saved","saved") + "</span>") : ''}</label>
           <input class="input" id="mail-pass" type="password" autocomplete="off" placeholder="${s.smtp_pass_set ? '•••••••• saved — leave blank to keep' : 'app password'}"></div>
       </div>
 
@@ -1232,7 +1237,7 @@ function emailCard(s, notif, esc) {
       <div class="row" style="gap:8px;margin-top:16px;align-items:center">
         <button class="btn" id="mail-save">${live ? trh("misc.saveChanges","Save changes") : trh("misc.connectEmail","Connect email")}</button>
         <button class="btn ghost sm" id="mail-test">${trh("misc.sendMyselfTest","Send myself a test")}</button>
-        ${disconnectBtn('smtp', 'email sending')}
+        ${disconnectBtn('smtp', trh("misc.refine.emailSending","email sending"))}
         <span class="dim" id="mail-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span>
       </div>
     </div>

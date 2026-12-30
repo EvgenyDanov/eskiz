@@ -462,8 +462,8 @@ function pasteModal() {
   const id = m.id, active = captureImportContext($('#mx-table'))
   modal({
     title: settingT("settings-extra.matrices.k8aba6e769bf6","Paste a price grid"), wide: true,
-    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${settingH("settings-extra.matrices.ke55d90ef9487","Copy the grid straight out of your spreadsheet and paste it here. First row = your column headings, first column = your row headings. Headings can be anything — “11 oz Mug”, “Both sides”, “1-11”.")}</p>
-      <textarea class="input" id="mx-paste-text" rows="10" style="font-family:var(--mono,monospace);font-size:12px" placeholder="Quantity,11 oz Mug,15 oz Mug&#10;1-11,18.00,20.00&#10;12-23,13.00,14.50"></textarea>
+    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${settingH("units.matrix-example","Copy a grid from your spreadsheet: first row = column headings, first column = row headings. Headings can be any names, e.g. mug sizes, both sides, or 1-11.")}</p>
+      <textarea class="input" id="mx-paste-text" rows="10" style="font-family:var(--mono,monospace);font-size:12px" placeholder="${settingH("units.matrix-placeholder","Quantity,11 oz Mug,15 oz Mug\n1-11,18.00,20.00\n12-23,13.00,14.50")}"></textarea>
       <p class="dim" style="font-size:11.5px;margin-top:8px">${esc(replacementWarning())}</p>
       <div class="dim" id="mx-paste-err" role="alert" style="color:var(--red);font-size:12px;display:none;margin-top:6px"></div>`,
     footer: `<button class="btn ghost" data-close>${th("matrices.cancel","Cancel")}</button><button class="btn" id="mx-paste-go">${settingH("settings-extra.matrices.kd8b26562f44d","Replace saved grid")}</button>`,

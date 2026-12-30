@@ -10,6 +10,8 @@ let rows = [], saved = '', data = null
 const shape = () => JSON.stringify(rows.map(({ id, name, color, stage }) => [id || 0, name.trim(), color, stage]))
 const dirty = () => data && shape() !== saved
 const stageText=(k,fallback)=>i18nText("board."+({new:"newStage",art_approval:"approvalStage",prepress:"prepressStage",production:"productionStage",qc:"qcStage",shipping:"shippingStage",complete:"completeStage"}[k]||"unknown"),fallback)
+const suggestedNames=Object.freeze({"Waiting on blanks": "display-labels.job-statuses.waiting","Screens to burn": "display-labels.job-statuses.screens","Ready to print": "display-labels.job-statuses.ready","On press": "display-labels.job-statuses.press","Ready for pickup": "display-labels.job-statuses.pickup"})
+const suggestionName=name=>Object.hasOwn(suggestedNames,name)?i18nText(suggestedNames[name],name):name
 const COLOR_NAMES = { gray: 'Gray', blue: 'Blue', teal: 'Teal', green: 'Green', amber: 'Yellow', orange: 'Orange', red: 'Red', pink: 'Pink', violet: 'Purple' }
 
 export async function jobStatusesView() {
@@ -28,11 +30,11 @@ export async function jobStatusesView() {
 
 function draw(focus) {
   const d = data, can = d.can_manage
-  const missing = d.suggestions.filter((s) => !rows.some((r) => r.name.trim().toLowerCase() === s.name.toLowerCase()))
+  const missing = d.suggestions.filter((s) => !rows.some((r) => [s.name,suggestionName(s.name)].some(name=>r.name.trim().toLowerCase() === name.toLowerCase())))
   $('#view').innerHTML = `<div class="js">
     <div class="js-top"><h1>${i18nHtml("release210.job-statuses.label0","Your own job statuses")}</h1>
       <p>${i18nHtml("release210.job-statuses.intro","Add the steps your shop really uses, like “Screens to burn” or “Ready for pickup”. Each one sits inside a board column and shows as a color on the job, the board and the calendar.")}</p>
-      ${can && !rows.length && missing.length ? `<div class="js-start"><p><strong>${i18nHtml("release210.job-statuses.suggest","Start with these?")}</strong> ${missing.map((s) => esc(s.name)).join(', ')}.</p><button type="button" class="btn" id="js-suggest">${i18nHtml("release210.job-statuses.add-these","Add these {count}",{count:missing.length})}</button></div>` : ''}
+      ${can && !rows.length && missing.length ? `<div class="js-start"><p><strong>${i18nHtml("release210.job-statuses.suggest","Start with these?")}</strong> ${missing.map((s) => esc(suggestionName(s.name))).join(', ')}.</p><button type="button" class="btn" id="js-suggest">${i18nHtml("release210.job-statuses.add-these","Add these {count}",{count:missing.length})}</button></div>` : ''}
       ${can ? '' : `<p class="dim">${i18nHtml("release210.job-statuses.manager","A manager can change this list.")}</p>`}
     </div>
     <div id="js-list">${d.stages.map((st) => {
@@ -46,7 +48,7 @@ function draw(focus) {
           ${can ? `<button type="button" class="btn ghost sm" data-up="${i}" aria-label="${i18nHtml("release210.job-statuses.move","Move {name} up",{name:r.name||i18nText("release210.job-statuses.name","Status")})}" ${n ? '' : 'disabled'}>↑</button>
           <button type="button" class="btn ghost sm" data-del="${i}" aria-label="${i18nHtml("release210.job-statuses.remove-label","Remove {name}",{name:r.name||i18nText("release210.job-statuses.name","Status")})}">${i18nHtml("release210.job-statuses.remove",i18nText("release210.job-statuses.remove","Remove"))}</button>` : ''}
         </div>`).join('')}
-        ${can ? `<button type="button" class="btn ghost sm js-add" data-add="${st.key}" aria-label="Add a status in ${esc(st.label)}">${i18nHtml("release210.job-statuses.label3","+ Add a status")}</button>` : own.length ? '' : `<p class="dim">${i18nHtml("release210.job-statuses.none","None")}</p>`}
+        ${can ? `<button type="button" class="btn ghost sm js-add" data-add="${st.key}" aria-label="${i18nHtml("display-labels.job-statuses.add-in","Add a status in {stage}",{stage:stageText(st.key,st.label)})}">${i18nHtml("release210.job-statuses.label3","+ Add a status")}</button>` : own.length ? '' : `<p class="dim">${i18nHtml("release210.job-statuses.none","None")}</p>`}
       </div></section>`
     }).join('')}</div>
     ${can ? `<div class="js-save"><button type="button" class="btn primary" id="js-save">${i18nHtml("release210.job-statuses.save","Save statuses")}</button>
@@ -70,7 +72,7 @@ function draw(focus) {
     if (k < 0) return
     ;[rows[k], rows[i]] = [rows[i], rows[k]]; draw(k)
   })
-  $('#js-suggest')?.addEventListener('click', () => { rows.push(...missing.map((s) => ({ ...s, jobs: 0 }))); draw() })
+  $('#js-suggest')?.addEventListener('click', () => { rows.push(...missing.map((s) => ({ ...s, name:suggestionName(s.name), jobs: 0 }))); draw() })
   $('#js-save').onclick = async (e) => {
     const btn = e.currentTarget; btn.disabled = true
     try {

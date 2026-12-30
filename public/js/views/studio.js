@@ -1,6 +1,7 @@
 import { t as px, th as pxh } from '../i18n.js'
 import { t as i18nText, th as i18nHtml } from '../i18n.js'
-import { api, $, $$, esc, setPage, toast, go, guardLeave, confirmModal, money } from '../core.js'
+import { unitsFor } from '../shared/units.js'
+import { api, $, $$, esc, setPage, toast, go, guardLeave, confirmModal, money, shopLocale } from '../core.js'
 import { readBackground, removeBackground, cleanEdges, artBounds, crop, mainColors, printCheck } from '../shared/artlab.js'
 import { pack } from '../shared/packer.js'
 import { pngFromBands } from '../shared/pngstream.js'
@@ -14,6 +15,7 @@ import { garmentCatalog, garmentSearch } from '../shared/garment-picker.js'
  * roll, save it to the job. It replaces four separate tools, which all still work at their old
  * addresses. Art stays on this device until it is saved to a job.
  */
+const U=()=>unitsFor({locale:shopLocale()})
 const MAX_PIXELS = 24e6
 const DPI = 300
 const catalog = garmentCatalog('/api/garments')
@@ -106,7 +108,7 @@ function fixAll() {
   if (!did.length) return toast(S.bg.transparent ? px("prod-extra.studio.nothing-to-fix-this-file-is-already-clean","Nothing to fix. This file is already clean.") : px("prod-extra.studio.nothing-was-changed-this-one-needs-a-person-to-look-at-it","Nothing was changed. This one needs a person to look at it."))
   apply(`Fixed: ${did.join(', ')}`, img, { interior, widthIn, cleared }); toast(`Fixed: ${did.join(', ')}`)
 }
-const check = () => printCheck({ widthPx: S.art.width, heightPx: S.art.height, widthIn: S.widthIn, colors: S.colors, garment: S.color, background: S.bg, faint: S.faint, interior: S.interior })
+const check = () => printCheck({ widthPx: S.art.width, heightPx: S.art.height, widthIn: S.widthIn, colors: S.colors, garment: S.color, background: S.bg, faint: S.faint, interior: S.interior, units:U() })
 const source = () => (S.preview ||= toCanvas(S.art))
 
 /* ---------- screen ---------- */
@@ -199,13 +201,13 @@ function drawMock(stage) {
   stage.replaceChildren(c); stage.ondrop = null
 }
 const verdict = () => { const v = check(); return `<section class="st-sec" aria-live="polite"><div class="st-verdict ${v.level}">${v.label}</div><ul class="st-lines">${v.lines.map((l) => `<li class="${l.level}"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-${ICON[l.level]}"></use></svg><span>${esc(l.text)}</span></li>`).join('')}</ul></section>` }
-const sizeBox = () => `<div class="st-two"><div class="field"><label for="st-w">${i18nHtml("release210.studio.label21","Print width (in)")}</label><input class="input" id="st-w" type="number" min="0.5" max="60" step="0.25" value="${S.widthIn}"></div><div class="field"><label for="st-h">${i18nHtml("release210.studio.label22","Height (in)")}</label><input class="input" id="st-h" type="number" min="0.5" max="100" step="0.25" value="${heightIn()}"></div></div>`
+const sizeBox = () => `<div class="st-two"><div class="field"><label for="st-w">${esc(U().label("units.print-width","Print width ({unit})"))}</label><input class="input" id="st-w" type="number" min="${U().input(0.5)}" max="${U().input(60)}" step="${U().input(0.25)}" value="${U().input(S.widthIn)}"></div><div class="field"><label for="st-h">${esc(U().label("units.height","Height ({unit})"))}</label><input class="input" id="st-h" type="number" min="${U().input(0.5)}" max="${U().input(100)}" step="${U().input(0.25)}" value="${U().input(heightIn())}"></div></div>`
 const swatches = () => S.item?.colors
   ? `<p class="st-note" style="margin:0 0 var(--sp-4)">${pxh("prod-extra.studio.color-count","{name}, available colors: {count}",{name:S.item.colors[S.colorway].name,count:S.item.colors.length})}</p><div class="st-row st-colors" role="group" aria-label="${pxh("prod-extra.studio.garment-color","Garment color")}">${S.item.colors.map((c, i) => `<button type="button" class="st-sw" style="${c.hex ? `background:${c.hex}` : c.swatch ? `background:center/cover url('${esc(catalog.src(c.swatch))}')` : ''}" data-color="${i}" title="${esc(c.name)}" aria-label="${esc(c.name)}" aria-pressed="${i === S.colorway}"></button>`).join('')}</div>`
   : S.item ? '' : `<div class="st-row" role="group" aria-label="${pxh("prod-extra.studio.shirt-color-to-check-against","Shirt color to check against")}">${CHECK_COLORS.map(([n, c]) => `<button type="button" class="st-sw" style="background:${c}" data-color="${c}" title="${n}" aria-label="${n}" aria-pressed="${c === S.color}"></button>`).join('')}<label class="btn ghost sm">${pxh("prod-extra.studio.other","Other")}<input type="color" class="sr-only" id="st-color" value="${S.color}"></label></div>`
 function wireSize() {
-  $('#st-w').onchange = (e) => { S.widthIn = Math.min(60, Math.max(0.5, Number(e.target.value) || S.widthIn)); S.dirty = true; draw() }
-  $('#st-h').onchange = (e) => { const h = Math.min(100, Math.max(0.5, Number(e.target.value) || heightIn())); S.widthIn = r2(h * S.art.width / S.art.height); S.dirty = true; draw() }
+  $('#st-w').onchange = (e) => { S.widthIn = Math.min(60, Math.max(0.5, Number(U().read(e.target.value,"length",S.widthIn)) || S.widthIn)); S.dirty = true; draw() }
+  $('#st-h').onchange = (e) => { const h = Math.min(100, Math.max(0.5, Number(U().read(e.target.value,"length",heightIn())) || heightIn())); S.widthIn = r2(h * S.art.width / S.art.height); S.dirty = true; draw() }
   for (const b of $$('.st-sw')) b.onclick = () => { if (S.item?.colors) setColorway(+b.dataset.color); else { S.color = b.dataset.color; draw() } }
   if ($('#st-color')) $('#st-color').onchange = (e) => { S.color = e.target.value; draw() }
 }
@@ -260,14 +262,14 @@ function sideMock() {
   el.innerHTML = `<section class="st-sec"><h3>${esc([S.item.brand, S.item.style].filter(Boolean).join(' ') || i18nText("release210.studio.your-photo","Your photo"))}</h3>${S.item.supplier ? `<p class="st-note" style="margin:0 0 var(--sp-5)">${esc(S.item.title)}<br>Photo from ${esc(S.item.supplier_name)}</p>` : ''}
       <div class="field"><label for="st-spot">${i18nHtml("release210.studio.label27","Where it prints")}</label><select class="input" id="st-spot">${Object.entries(g.spots).map(([k, v]) => `<option value="${k}"${k === S.spot ? ' selected' : ''}>${v.name}</option>`).join('')}</select></div><div style="height:var(--sp-5)"></div>${swatches()}
       <div class="st-row" style="margin-top:var(--sp-5)"><button class="btn ghost sm" id="st-change">${i18nHtml("release210.studio.label29","Change garment")}</button></div></section>
-    <section class="st-sec"><h3>${i18nHtml("release210.studio.label18","Real size")}</h3>${sizeBox()}${sc ? `<p class="st-note">${sc.byHand ? `Scaled from your line, at ${sc.width}" across.` : sc.sure && sc.listed ? `Scaled to a size ${esc(sc.size)}, ${sc.width}" across on the supplier's size chart.` : `Size on the garment is an estimate, based on ${sc.width}" across. Measure it to be exact.`}</p>
-      <div class="st-two" style="margin-top:var(--sp-5)"><div class="field"><label for="st-bw">${i18nHtml("release210.studio.body-width","Body width (in)")}</label><input class="input" id="st-bw" type="number" min="3" max="45" step="0.25" value="${sc.width}"></div><div class="field" style="align-self:end"><button class="btn ghost" id="st-rule" aria-pressed="${S.measuring}">${S.measuring ? i18nHtml("release210.studio.drag-body","Drag across the body") : i18nHtml("release210.studio.measure-it","Measure it")}</button></div></div>` : ''}
+    <section class="st-sec"><h3>${i18nHtml("release210.studio.label18","Real size")}</h3>${sizeBox()}${sc ? `<p class="st-note">${sc.byHand ? pxh("units.scale-manual","Scaled from your line, at {width} across.",{width:U().show(sc.width)}) : sc.sure && sc.listed ? pxh("units.scale-supplier","Scaled to size {size}, {width} across on the supplier size chart.",{size:sc.size,width:U().show(sc.width)}) : pxh("units.scale-estimated","Estimated size, based on {width} across. Measure it to be exact.",{width:U().show(sc.width)})}</p>
+      <div class="st-two" style="margin-top:var(--sp-5)"><div class="field"><label for="st-bw">${esc(U().label("units.body-width","Body width ({unit})"))}</label><input class="input" id="st-bw" type="number" min="${U().input(3)}" max="${U().input(45)}" step="${U().input(0.25)}" value="${U().input(sc.width)}"></div><div class="field" style="align-self:end"><button class="btn ghost" id="st-rule" aria-pressed="${S.measuring}">${S.measuring ? i18nHtml("release210.studio.drag-body","Drag across the body") : i18nHtml("release210.studio.measure-it","Measure it")}</button></div></div>` : ''}
       <div class="st-row"><button class="btn ghost sm" id="st-center">${i18nHtml("release210.studio.label28","Center the art")}</button></div></section>${verdict()}${saveBox()}`
   $('#st-spot').onchange = (e) => { S.spot = e.target.value; S.widthIn = spotWidth(); S.dx = S.dy = 0; S.dirty = true; loadSide() }
   $('#st-change').onclick = () => { S.picking = true; draw() }
   $('#st-center').onclick = () => { S.dx = S.dy = 0; draw() }
   if (sc) {
-    $('#st-bw').onchange = (e) => { const w = Math.min(45, Math.max(3, Number(e.target.value) || sc.width)); sc.ppi *= sc.width / w; sc.width = w; sc.byHand = true; S.dirty = true; draw() }
+    $('#st-bw').onchange = (e) => { const w = Math.min(45, Math.max(3, Number(U().read(e.target.value,"length",sc.width)) || sc.width)); sc.ppi *= sc.width / w; sc.width = w; sc.byHand = true; S.dirty = true; draw() }
     $('#st-rule').onclick = () => { S.measuring = !S.measuring; draw() }
   }
   wireSize(); wireSave()
@@ -289,7 +291,7 @@ function drawRoll() {
   const p = plan(), W = Math.min(720, Math.max(260, stage.clientWidth - 40)), k = W / S.width
   for (const [n, s] of p.sheets.entries()) {
     const c = document.createElement('canvas'), H = Math.max(24, s.length * k), dpr = H < 7000 ? Math.min(2, devicePixelRatio || 1) : 1
-    c.width = W * dpr; c.height = H * dpr; c.style.cssText = `width:${W}px;height:${H}px;background:#8b93a1;border-radius:4px;margin-bottom:20px`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', px("prod-extra.studio.sheet-aria","Sheet {index}: {count} pieces, {length} inches long",{index:n+1,count:s.placements.length,length:s.length}))
+    c.width = W * dpr; c.height = H * dpr; c.style.cssText = `width:${W}px;height:${H}px;background:#8b93a1;border-radius:4px;margin-bottom:20px`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', px("units.sheet-aria","Sheet {index}: {count} pieces, {length} long",{index:n+1,count:s.placements.length,length:U().show(s.length)}))
     const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; for (const q of s.placements) paint(x, q, k * dpr); stage.append(c)
   }
 }
@@ -301,19 +303,19 @@ async function addFiles(files) {
 }
 function sideRoll() {
   const p = plan(), cost = S.rate ? Math.max(S.min, Math.ceil(p.length) * S.rate) : 0, spare = Math.max(0, S.width * p.length * (1 - p.used))
-  $('#st-side').innerHTML = `<section class="st-sec"><h3>${i18nHtml("release210.studio.label19","On this sheet")}</h3><div class="st-items">${S.roll.map((d) => `<div class="st-item"><img src="${d.thumb}" alt=""><div><b title="${esc(d.name)}">${esc(d.name)}</b><div class="f"><label>${pxh("prod-extra.studio.wide","Wide")} <input class="input" type="number" min="0.5" max="${S.width}" step="0.25" value="${d.widthIn}" data-w="${d.id}"></label><label>${pxh("prod-extra.studio.copies","Copies")} <input class="input" type="number" min="1" max="2000" value="${d.qty}" data-q="${d.id}"></label></div></div><button class="btn ghost sm" data-x="${d.id}" aria-label="${pxh("prod-extra.studio.remove-design","Remove {name}",{name:d.name})}">${i18nHtml("release210.studio.remove","Remove")}</button></div>`).join('') || `<p class="dim">${i18nHtml("release210.studio.nothing","Nothing yet.")}</p>`}</div>
+  $('#st-side').innerHTML = `<section class="st-sec"><h3>${i18nHtml("release210.studio.label19","On this sheet")}</h3><div class="st-items">${S.roll.map((d) => `<div class="st-item"><img src="${d.thumb}" alt=""><div><b title="${esc(d.name)}">${esc(d.name)}</b><div class="f"><label>${esc(U().label("units.width","Width ({unit})"))} <input class="input" type="number" min="${U().input(0.5)}" max="${U().input(S.width)}" step="${U().input(0.25)}" value="${U().input(d.widthIn)}" data-w="${d.id}"></label><label>${pxh("prod-extra.studio.copies","Copies")} <input class="input" type="number" min="1" max="2000" value="${d.qty}" data-q="${d.id}"></label></div></div><button class="btn ghost sm" data-x="${d.id}" aria-label="${pxh("prod-extra.studio.remove-design","Remove {name}",{name:d.name})}">${i18nHtml("release210.studio.remove","Remove")}</button></div>`).join('') || `<p class="dim">${i18nHtml("release210.studio.nothing","Nothing yet.")}</p>`}</div>
       <div class="st-row"><label class="btn ghost sm">${pxh("prod-extra.studio.add-pngs","Add PNGs")}<input type="file" class="sr-only" id="st-more" multiple accept="image/png,image/webp"></label><button class="btn ghost sm" id="st-pull">${i18nHtml("release210.studio.pull","Fill from open jobs")}</button></div></section>
-    <section class="st-sec"><h3>${i18nHtml("release210.studio.roll","Roll")}</h3>${S.roll.length ? `<div class="st-big">${pxh("prod-extra.studio.film-length","{length}\" of film",{length:r2(p.length)})}</div><p class="st-note" style="margin-top:0">${pxh("prod-extra.studio.film-summary","Pieces: {count} on {sheets} sheets. Artwork covers {percent}% of the film",{count:p.count,sheets:p.sheets.length,percent:Math.round(p.used*100)})}${cost ? '. '+pxh("prod-extra.studio.film-cost","{money} at your rate",{money:money(cost)}) : ''}.${spare > 60 && p.used < 0.8 ? ' '+pxh("prod-extra.studio.spare-film","There is room to add more without using more film.") : ''}</p>${p.left ? `<p style="color:var(--red);font-size:var(--fs-sm)">${pxh("prod-extra.studio.sheet-limit","Only the first 4,000 pieces fit in one go. {left} are not on these sheets.",{left:p.left})}</p>` : ''}${p.tooBig.length ? `<p style="color:var(--red);font-size:var(--fs-sm)">${pxh("prod-extra.studio.pieces-too-big","{names} will not fit on this roll. Make it smaller.",{names:p.tooBig.map(i=>S.roll[i].name).join(', ')})}</p>` : ''}` : ''}
-      <div class="st-two" style="margin-top:var(--sp-5)"><div class="field"><label for="st-rw">${i18nHtml("release210.studio.label23","Roll width (in)")}</label><input class="input" id="st-rw" type="number" min="6" max="64" step="0.5" value="${S.width}"></div><div class="field"><label for="st-ml">${i18nHtml("release210.studio.label24","Longest sheet (in)")}</label><input class="input" id="st-ml" type="number" min="12" max="240" value="${S.maxLen}"></div>
-      <div class="field"><label for="st-gap">${i18nHtml("release210.studio.label25","Gap (in)")}</label><input class="input" id="st-gap" type="number" min="0" max="3" step="0.05" value="${S.gap}"></div><div class="field"><label for="st-rot">${i18nHtml("release210.studio.label26","Turn to fit")}</label><select class="input" id="st-rot"><option value="1"${S.rotate ? ' selected' : ''}>${i18nHtml("release210.studio.yes","Yes")}</option><option value=""${S.rotate ? '' : ' selected'}>${i18nHtml("release210.studio.no","No")}</option></select></div></div>
+    <section class="st-sec"><h3>${i18nHtml("release210.studio.roll","Roll")}</h3>${S.roll.length ? `<div class="st-big">${pxh("units.film-length","{length} of film",{length:U().show(r2(p.length))})}</div><p class="st-note" style="margin-top:0">${pxh("prod-extra.studio.film-summary","Pieces: {count} on {sheets} sheets. Artwork covers {percent}% of the film",{count:p.count,sheets:p.sheets.length,percent:Math.round(p.used*100)})}${cost ? '. '+pxh("prod-extra.studio.film-cost","{money} at your rate",{money:money(cost)}) : ''}.${spare > 60 && p.used < 0.8 ? ' '+pxh("prod-extra.studio.spare-film","There is room to add more without using more film.") : ''}</p>${p.left ? `<p style="color:var(--red);font-size:var(--fs-sm)">${pxh("prod-extra.studio.sheet-limit","Only the first 4,000 pieces fit in one go. {left} are not on these sheets.",{left:p.left})}</p>` : ''}${p.tooBig.length ? `<p style="color:var(--red);font-size:var(--fs-sm)">${pxh("prod-extra.studio.pieces-too-big","{names} will not fit on this roll. Make it smaller.",{names:p.tooBig.map(i=>S.roll[i].name).join(', ')})}</p>` : ''}` : ''}
+      <div class="st-two" style="margin-top:var(--sp-5)"><div class="field"><label for="st-rw">${esc(U().label("units.roll-width-input","Roll width ({unit})"))}</label><input class="input" id="st-rw" type="number" min="${U().input(6)}" max="${U().input(64)}" step="${U().input(0.5)}" value="${U().input(S.width)}"></div><div class="field"><label for="st-ml">${esc(U().label("units.longest-sheet","Longest sheet ({unit})"))}</label><input class="input" id="st-ml" type="number" min="${U().input(12)}" max="${U().input(240)}" step="any" value="${U().input(S.maxLen)}"></div>
+      <div class="field"><label for="st-gap">${esc(U().label("units.gap","Gap ({unit})"))}</label><input class="input" id="st-gap" type="number" min="${U().input(0)}" max="${U().input(3)}" step="${U().input(0.05)}" value="${U().input(S.gap)}"></div><div class="field"><label for="st-rot">${i18nHtml("release210.studio.label26","Turn to fit")}</label><select class="input" id="st-rot"><option value="1"${S.rotate ? ' selected' : ''}>${i18nHtml("release210.studio.yes","Yes")}</option><option value=""${S.rotate ? '' : ' selected'}>${i18nHtml("release210.studio.no","No")}</option></select></div></div>
       <div class="st-row" style="margin-top:var(--sp-6)"><button class="btn primary big" id="st-out" style="width:100%"${p.count && !p.tooBig.length && !p.left ? '' : ' disabled'}>${pxh("prod-extra.studio.download-sheets","Download sheets ({count}) at 300 DPI",{count:p.sheets.length})}</button></div><div class="st-bar" hidden><i></i></div></section>`
   const by = (id) => S.roll.find((d) => d.id === id)
-  for (const i of $$('[data-w]')) i.onchange = () => { by(i.dataset.w).widthIn = Math.max(0.5, Number(i.value) || 1); draw() }
+  for (const i of $$('[data-w]')) i.onchange = () => { by(i.dataset.w).widthIn = Math.max(0.5, Number(U().read(i.value,"length",by(i.dataset.w).widthIn)) || 1); draw() }
   for (const i of $$('[data-q]')) i.onchange = () => { by(i.dataset.q).qty = Math.min(2000, Math.max(1, Math.floor(Number(i.value) || 1))); draw() }
   for (const b of $$('[data-x]')) b.onclick = () => { S.roll = S.roll.filter((d) => d.id !== b.dataset.x); draw() }
   $('#st-more').onchange = (e) => addFiles([...e.target.files])
   $('#st-pull').onclick = pullJobs
-  const num = (id, key, lo, hi) => { $(id).onchange = (e) => { S[key] = Math.min(hi, Math.max(lo, Number(e.target.value) || lo)); draw() } }
+  const num = (id, key, lo, hi) => { $(id).onchange = (e) => { S[key] = Math.min(hi, Math.max(lo, Number(U().read(e.target.value,"length",S[key])) || lo)); draw() } }
   num('#st-rw', 'width', 6, 64); num('#st-ml', 'maxLen', 12, 240); num('#st-gap', 'gap', 0, 3); $('#st-rot').onchange = (e) => { S.rotate = !!e.target.value; draw() }
   $('#st-out').onclick = () => exportSheets(p)
 }

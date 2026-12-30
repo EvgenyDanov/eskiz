@@ -1,6 +1,7 @@
 import { t as px, th as pxh } from '../i18n.js'
 const qualityMessages={"good":["prod-extra.dtfresize.quality-good","Sharp — full print quality"],"ok":["prod-extra.dtfresize.quality-ok","Good for apparel — slightly under 300 DPI but prints clean on fabric"],"warn":["prod-extra.dtfresize.quality-warn","Soft — usable on a large back print, not on a left chest"],"bad":["prod-extra.dtfresize.quality-bad","Too low — this will print blurry. Ask for the original file."]}
-import { api, $, esc, money, setPage, toast, on } from '../core.js'
+import { unitsFor } from '../shared/units.js'
+import { api, $, esc, money, setPage, toast, on, shopLocale } from '../core.js'
 import { readPngDpi, addPngDpi, canvasToPngBlob, analyzeTrim, resizeToPrint, loadImage,
   printQuality, maxPrintSize, upscale, gangSheetLayout, gangSheetPrice, SHEET_SIZES, fitSheet } from '../shared/dtftrim.js'
 
@@ -15,6 +16,7 @@ const reset = () => { st = { img: null, file: null, url: null, srcDpi: null, cro
 
 export async function dtfResizeView() {
   reset()
+  const U=unitsFor({locale:shopLocale()})
   const lite = window.__EDITION === 'lite'
   setPage(lite ? px("prod-extra.dtfresize.art-tools","Art Tools") : px("prod-extra.dtfresize.dtf-resize","DTF Resize"), '', lite ? '' : ("<span class=\"dim\">" + pxh("prod-extra.dtfresize.production","Production") + "</span>"))
   // The planner quotes off the shop's own roll rate, so the number it shows is the number it charges.
@@ -31,8 +33,8 @@ export async function dtfResizeView() {
           <div id="dtf-drop-txt">${pxh("prod-extra.dtfresize.choose-a-transparent-png-we-trim-the-empty-space-automatically","Choose a transparent PNG — we trim the empty space automatically")}</div></label>
         <div class="dtf-controls" id="dtf-controls" hidden>
           <div class="grid4">
-            <div class="field"><label>${pxh("prod-extra.dtfresize.width-in","Width (in)")}</label><input class="input" id="dtf-w" type="number" step="0.05" min="0.2"></div>
-            <div class="field"><label>${pxh("prod-extra.dtfresize.height-in","Height (in)")}</label><input class="input" id="dtf-h" type="number" step="0.05" min="0.2"></div>
+            <div class="field"><label>${esc(U.label("units.width","Width ({unit})"))}</label><input class="input" id="dtf-w" type="number" step="${U.input(0.05)}" min="${U.input(0.2)}"></div>
+            <div class="field"><label>${esc(U.label("units.height","Height ({unit})"))}</label><input class="input" id="dtf-h" type="number" step="${U.input(0.05)}" min="${U.input(0.2)}"></div>
             <div class="field"><label>${pxh("prod-extra.dtfresize.dpi","DPI")}</label><input class="input" id="dtf-dpi" type="number" value="300" min="72" max="1200"></div>
             <div class="field"><label>${pxh("prod-extra.dtfresize.alpha-threshold","Alpha threshold")}</label><input class="input" id="dtf-alpha" type="number" value="1" min="0" max="254"></div>
           </div>
@@ -72,14 +74,14 @@ export async function dtfResizeView() {
 
     <div class="card" style="margin-top:16px">
       <div class="card-h"><h3>${pxh("prod-extra.dtfresize.gang-sheet-planner","Gang sheet planner")}</h3><div class="spacer"></div>
-        <span class="dim" style="font-size:11.5px">${pxh("prod-extra.dtfresize.roll-rate","{width}\" roll · {rate}/inch",{width:rollW,rate:money(perInch)})}</span></div>
+        <span class="dim" style="font-size:11.5px">${pxh("units.roll-rate","{width} roll · {rate}/{unit}",{width:U.show(rollW),rate:money(Number(U.input(perInch,"linearRate"))),unit:U.unit("linearRate")})}</span></div>
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${pxh("prod-extra.dtfresize.how-many-of-this-design-fit-across-the-roll-how-far-down-the-roll-th","How many of this design fit across the roll, how far down the roll the run pushes you, which standard sheet it needs, and what that costs.")}</p>
         <div class="grid4">
-          <div class="field"><label>${pxh("prod-extra.dtfresize.piece-width-in","Piece width (in)")}</label><input class="input" id="gs-w" type="number" step="0.25" value="10"></div>
-          <div class="field"><label>${pxh("prod-extra.dtfresize.piece-height-in","Piece height (in)")}</label><input class="input" id="gs-h" type="number" step="0.25" value="12"></div>
+          <div class="field"><label>${esc(U.label("units.piece-width","Piece width ({unit})"))}</label><input class="input" id="gs-w" type="number" step="${U.input(0.25)}" value="${U.input(10)}"></div>
+          <div class="field"><label>${esc(U.label("units.piece-height","Piece height ({unit})"))}</label><input class="input" id="gs-h" type="number" step="${U.input(0.25)}" value="${U.input(12)}"></div>
           <div class="field"><label>${pxh("prod-extra.dtfresize.quantity","Quantity")}</label><input class="input" id="gs-q" type="number" step="1" min="1" value="48"></div>
-          <div class="field"><label>${pxh("prod-extra.dtfresize.gap-in","Gap (in)")}</label><input class="input" id="gs-g" type="number" step="0.05" min="0" value="0.25"></div>
+          <div class="field"><label>${esc(U.label("units.gap","Gap ({unit})"))}</label><input class="input" id="gs-g" type="number" step="${U.input(0.05)}" min="${U.input(0)}" value="${U.input(0.25)}"></div>
         </div>
         <div class="row" style="gap:8px;margin-top:4px">
           <button class="btn ghost sm" id="gs-fromart" hidden>${pxh("prod-extra.dtfresize.use-the-size-above","Use the size above")}</button>
@@ -108,18 +110,18 @@ export async function dtfResizeView() {
   function quality() {
     const box = $('#dtf-quality'), pill = $('#dtf-q-pill')
     if (!st.crop) { box.innerHTML = ''; pill.textContent = px("prod-extra.dtfresize.load-art-to-check","load art to check"); return }
-    const wIn = +$('#dtf-w').value, hIn = +$('#dtf-h').value
+    const wIn = Number(U.read($('#dtf-w').value)), hIn = Number(U.read($('#dtf-h').value))
     const q = printQuality(st.crop.w, st.crop.h, wIn, hIn)
     if (!q) { box.innerHTML = ''; return }
     const max = maxPrintSize(st.crop.w, st.crop.h, 300)
     const TONE = { good: 'green', ok: 'green', warn: 'amber', bad: 'red' }
     pill.innerHTML = `<span class="pill ${TONE[q.level]}">${q.dpi} DPI</span>`
     box.innerHTML = `<div class="dtf-q-row ${q.level}">
-        <strong>${pxh("prod-extra.dtfresize.dpi-at-size","{dpi} DPI at {width}\" × {height}\"",{dpi:q.dpi,width:wIn,height:hIn})}</strong>
+        <strong>${pxh("units.dpi-at-size","{dpi} DPI at {size}",{dpi:q.dpi,size:U.size(wIn,hIn)})}</strong>
         <span>${esc(qualityMessages[q.level]?px(...qualityMessages[q.level]):q.label)}</span>
       </div>
       <div class="dim" style="font-size:11.5px;margin-top:8px;line-height:1.6">
-        ${pxh("prod-extra.dtfresize.quality-limit","This art holds full 300 DPI quality up to {width}\" × {height}\".",{width:max.widthIn,height:max.heightIn})}
+        ${pxh("units.quality-limit","This art holds full 300 DPI quality up to {size}.",{size:U.size(max.widthIn,max.heightIn)})}
         ${q.level === 'bad' ? ' '+pxh("prod-extra.dtfresize.upscale-warning","Upscaling will smooth the edges but will not bring back detail — the honest fix is a better source file.") : ''}
       </div>`
   }
@@ -145,20 +147,20 @@ export async function dtfResizeView() {
   function plan() {
     const out = $('#gs-out')
     const layout = gangSheetLayout({
-      pieceW: +$('#gs-w').value, pieceH: +$('#gs-h').value,
-      qty: +$('#gs-q').value, sheetWidth: rollW, gap: +$('#gs-g').value,
+      pieceW: Number(U.read($('#gs-w').value)), pieceH: Number(U.read($('#gs-h').value)),
+      qty: +$('#gs-q').value, sheetWidth: rollW, gap: Number(U.read($('#gs-g').value)),
     })
     if (!layout) { out.innerHTML = ("<span class=\"dim\">" + pxh("prod-extra.dtfresize.enter-a-size-and-quantity","Enter a size and quantity.") + "</span>"); return }
-    if (layout.error) { out.innerHTML = `<div class="dtf-q-row bad"><strong>${pxh("prod-extra.dtfresize.won-t-fit","Won't fit")}</strong><span>${esc(layout.error)}</span></div>`; return }
+    if (layout.error) { out.innerHTML = `<div class="dtf-q-row bad"><strong>${pxh("prod-extra.dtfresize.won-t-fit","Won't fit")}</strong><span>${pxh("units.roll-overflow","A {piece} wide piece does not fit on a {roll} roll. Rotate it or reduce its size.",{piece:U.show(Number(U.read($("#gs-w").value))),roll:U.show(rollW)})}</span></div>`; return }
     const price = gangSheetPrice(layout.lengthIn, perInch, minChg)
     const sheet = fitSheet(layout.lengthIn)
     out.innerHTML = `<div class="dtf-q-row ${layout.efficiency >= 75 ? 'good' : 'warn'}">
-        <strong>${pxh("prod-extra.dtfresize.layout-summary","{across} across · {rows} rows · {length}\" of roll ({feet} ft)",{across:layout.perRow,rows:layout.rows,length:layout.lengthIn,feet:layout.lengthFt})}</strong>
+        <strong>${pxh("units.layout-summary","{across} across · {rows} rows · {length} of roll",{across:layout.perRow,rows:layout.rows,length:U.show(layout.lengthIn)})}</strong>
         <span>${pxh("prod-extra.dtfresize.sheet-efficiency","{percent}% of the sheet is printed",{percent:layout.efficiency})}${layout.slotsUnused ? ' · '+pxh("prod-extra.dtfresize.empty-slots","Empty spaces for another design: {count}",{count:layout.slotsUnused}) : ''}</span>
       </div>
       <div class="gs-facts">
-        <div><span class="dim">${pxh("prod-extra.dtfresize.standard-sheet","Standard sheet")}</span><strong>${sheet ? esc(sheet.label) : pxh("prod-extra.dtfresize.custom-sheet","custom — over {length}\"",{length:SHEET_SIZES[SHEET_SIZES.length-1].h})}</strong></div>
-        <div><span class="dim">${pxh("prod-extra.dtfresize.roll-used","Roll used")}</span><strong>${layout.lengthIn}&quot;</strong></div>
+        <div><span class="dim">${pxh("prod-extra.dtfresize.standard-sheet","Standard sheet")}</span><strong>${sheet ? esc(U.size(sheet.w,sheet.h)) : pxh("units.custom-sheet","custom - over {length}",{length:U.show(SHEET_SIZES[SHEET_SIZES.length-1].h)})}</strong></div>
+        <div><span class="dim">${pxh("prod-extra.dtfresize.roll-used","Roll used")}</span><strong>${esc(U.show(layout.lengthIn))}</strong></div>
         <div><span class="dim">${pxh("prod-extra.dtfresize.sheet-cost","Sheet cost")}</span><strong>${money(price)}</strong></div>
         <div><span class="dim">${pxh("prod-extra.dtfresize.per-piece","Per piece")}</span><strong>${money(price / Math.max(1, +$('#gs-q').value))}</strong></div>
       </div>`
@@ -189,8 +191,8 @@ export async function dtfResizeView() {
       const dpi = Math.round(st.srcDpi?.x || 300)
       $('#dtf-dpi').value = dpi
       const wIn = Math.min(12, +(st.crop.w / dpi).toFixed(2)) || 10
-      $('#dtf-w').value = wIn
-      $('#dtf-h').value = +(wIn * st.crop.h / st.crop.w).toFixed(2)
+      $('#dtf-w').value = U.input(wIn)
+      $('#dtf-h').value = U.input(+(wIn * st.crop.h / st.crop.w).toFixed(2))
       drawPreview('dtf-before', img, st.crop)
       stats()
       quality()
@@ -201,17 +203,17 @@ export async function dtfResizeView() {
   function syncSize(changed) {
     if (!$('#dtf-lock').checked || !st.crop) return
     const ratio = st.crop.h / st.crop.w
-    if (changed === 'width' && +$('#dtf-w').value > 0) $('#dtf-h').value = +(+$('#dtf-w').value * ratio).toFixed(2)
-    if (changed === 'height' && +$('#dtf-h').value > 0) $('#dtf-w').value = +(+$('#dtf-h').value / ratio).toFixed(2)
+    if (changed === 'width' && +$('#dtf-w').value > 0) $('#dtf-h').value = U.input(+(Number(U.read($('#dtf-w').value))*ratio).toFixed(2))
+    if (changed === 'height' && +$('#dtf-h').value > 0) $('#dtf-w').value = U.input(+(Number(U.read($('#dtf-h').value))/ratio).toFixed(2))
   }
 
   async function apply() {
     try {
-      const { canvas, outW, outH, dpi } = resizeToPrint(st.img, st.crop, { widthIn: +$('#dtf-w').value, heightIn: +$('#dtf-h').value, dpi: +$('#dtf-dpi').value })
+      const { canvas, outW, outH, dpi } = resizeToPrint(st.img, st.crop, { widthIn: Number(U.read($('#dtf-w').value)), heightIn: Number(U.read($('#dtf-h').value)), dpi: +$('#dtf-dpi').value })
       const blob = await addPngDpi(await canvasToPngBlob(canvas), dpi)
       if (st.outUrl) URL.revokeObjectURL(st.outUrl)
       st.outUrl = URL.createObjectURL(blob)
-      st.outName = `${(st.file?.name || 'art').replace(/\.png$/i, '')}-${$('#dtf-w').value}in-${dpi}dpi.png`
+      st.outName = `${(st.file?.name || 'art').replace(/\.png$/i, '')}-${Number(Number(U.read($('#dtf-w').value)).toPrecision(10))}in-${dpi}dpi.png`
       const dl = $('#dtf-dl'); dl.hidden = false; dl.href = st.outUrl; dl.download = st.outName
       drawPreview('dtf-after', canvas)
       stats({ outW, outH, dpi })
@@ -223,7 +225,7 @@ export async function dtfResizeView() {
     const parts = []
     if (st.crop) parts.push(pxh("prod-extra.dtfresize.trimmed","Trimmed {sourceW}×{sourceH} → {width}×{height}px ({percent}% empty space removed)",{sourceW:st.crop.sourceW,sourceH:st.crop.sourceH,width:st.crop.w,height:st.crop.h,percent:Math.round(100-(st.crop.w*st.crop.h)/(st.crop.sourceW*st.crop.sourceH)*100)}))
     if (st.srcDpi) parts.push(pxh("prod-extra.dtfresize.source-dpi","Source DPI: {dpi}",{dpi:Math.round(st.srcDpi.x)}))
-    if (out) parts.push(pxh("prod-extra.dtfresize.output","Output: {width}″ × {height}″ at {dpi} DPI ({outW}×{outH}px, DPI embedded)",{width:$('#dtf-w').value,height:$('#dtf-h').value,dpi:out.dpi,outW:out.outW,outH:out.outH}))
+    if (out) parts.push(pxh("units.resize-output","Output: {size} at {dpi} DPI ({outW}×{outH}px, DPI embedded)",{size:U.size(Number(U.read($("#dtf-w").value)),Number(U.read($("#dtf-h").value))),dpi:out.dpi,outW:out.outW,outH:out.outH}))
     $('#dtf-stats').innerHTML = parts.join(' · ')
   }
 

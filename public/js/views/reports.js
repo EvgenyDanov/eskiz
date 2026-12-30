@@ -1,3 +1,4 @@
+import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, esc, money, money0, moneyShort, setPage, empty, skeleton, shopLocale } from '../core.js'
 
@@ -91,17 +92,17 @@ function render(d, customOpen) {
       <section class="card rpt-card">
         <div class="card-h"><h3>${settingH("settings-extra.reports.k67eaa5427811","Sales by decoration")}</h3><div class="spacer"></div>${csv('sales-by-decoration')}</div>
         ${d.sales_by_decoration.length ? `<div class="card-b rpt-deco">${d.sales_by_decoration.map((x) => `<div class="rpt-deco-row">
-            <div class="rpt-deco-t"><span>${esc(x.decoration)}</span><span class="num">${money(x.sales)}</span></div>
-            <div class="rpt-meter" role="img" aria-label="${esc(x.decoration)}: ${x.share}% of sales"><i style="width:${Math.max(0, Math.min(100, x.share))}%"></i></div>
+            <div class="rpt-deco-t"><span>${enumHtml("decoration",x.decoration,x.decoration)}</span><span class="num">${money(x.sales)}</span></div>
+            <div class="rpt-meter" role="img" aria-label="${settingH("display-labels.reports.share-aria","{name}: {percent}% of sales",{name:enumText("decoration",x.decoration,x.decoration),percent:x.share})}"><i style="width:${Math.max(0, Math.min(100, x.share))}%"></i></div>
             <div class="rpt-sub">${settingH("settings-extra.reports.share","{percent}% of sales before tax",{percent:x.share})}</div></div>`).join('')}</div>` : none(settingT("settings-extra.reports.k10fcf77e48be","Nothing invoiced in this range."))}
       </section>
     </div>
 
     <section class="card rpt-card">
-      <div class="card-h"><h3>${settingH("settings-extra.reports.k602c7e9c8768","A/R aging")}</h3><span class="rpt-sub rpt-asof">as of ${fmtDay(d.ar_aging.as_of)}</span><div class="spacer"></div>${csv('ar-aging')}</div>
-      <div class="rpt-aging">${d.ar_aging.buckets.map((b, i) => `<div class="rpt-bucket${b.total > 0 && i >= 3 ? ' bad' : b.total > 0 && i >= 1 ? ' warn' : ''}"><div class="rpt-bucket-l">${esc(b.label)}</div><div class="rpt-bucket-v">${money0(b.total)}</div><div class="rpt-sub">${b.count} invoice${b.count === 1 ? '' : 's'}</div></div>`).join('')}</div>
+      <div class="card-h"><h3>${settingH("settings-extra.reports.k602c7e9c8768","A/R aging")}</h3><span class="rpt-sub rpt-asof">${settingH("display-labels.common.as-of","As of {date}",{date:fmtDay(d.ar_aging.as_of)})}</span><div class="spacer"></div>${csv('ar-aging')}</div>
+      <div class="rpt-aging">${d.ar_aging.buckets.map((b, i) => `<div class="rpt-bucket${b.total > 0 && i >= 3 ? ' bad' : b.total > 0 && i >= 1 ? ' warn' : ''}"><div class="rpt-bucket-l">${enumHtml("aging",b.label,b.label)}</div><div class="rpt-bucket-v">${money0(b.total)}</div><div class="rpt-sub">${settingH("display-labels.common.invoice-count","Invoices: {count}",{count:b.count})}</div></div>`).join('')}</div>
       ${d.ar_aging.total > 0 ? `<div class="rpt-aging-lists">${d.ar_aging.buckets.filter((b) => b.count).map((b) => `<details class="rpt-details"${b.key === 'd90p' || b.key === 'd90' ? ' open' : ''}>
-        <summary><span>${esc(b.label)}</span><span class="num">${money(b.total)} · ${b.count}</span></summary>
+        <summary><span>${enumHtml("aging",b.label,b.label)}</span><span class="num">${money(b.total)} · ${b.count}</span></summary>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${settingH("settings-extra.reports.kb832002da297","Invoice")}</th><th scope="col">${settingH("settings-extra.reports.kbf3763383aaf","Customer")}</th><th scope="col">${settingH("settings-extra.reports.k9071738f1459","Due")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k3a0f67d010ff","Days late")}</th><th scope="col" class="num">${settingH("settings-extra.reports.kd05e07b7c14e","Balance")}</th></tr></thead><tbody>
         ${b.invoices.map((i) => `<tr><td><a href="#/invoices/${i.id}">${esc(i.number || '#' + i.id)}</a></td><td>${i.contact_id ? `<a href="#/contacts/${i.contact_id}">${esc(i.customer)}</a>` : esc(i.customer)}</td><td>${fmtDay(i.due_date)}</td><td class="num">${i.days_past || '—'}</td><td class="num">${money(i.balance)}</td></tr>`).join('')}
         </tbody></table></div></details>`).join('')}</div>` : none(settingT("settings-extra.reports.k93c62281b4a0","Every invoice is paid. Nobody owes you anything right now."))}

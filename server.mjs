@@ -1,5 +1,6 @@
-import { customerLanguage, customerText as pt, customerStage } from './lib/customer-language.mjs'
+import { customerLanguage, customerText as pt, customerStage, customerTemplate } from './lib/customer-language.mjs'
 import { usageEligible, USAGE_KINDS } from './lib/usage.mjs'
+import { ownProfileAllowed, profileWriteAllowed, validateProfileName, profilePublic } from './lib/profile.mjs'
 import { contactSearchFilter } from './lib/contact-filters.mjs'
 import { normalizeLocationItem } from './public/js/shared/location-pricing.js'
 import { INVOICE_TERM_FIELDS, invoiceTermsConflicts } from './public/js/shared/invoice-terms.js'
@@ -105,6 +106,7 @@ import { sanitizeLineSkus } from './lib/stock.mjs'
 import { jobRoi, shopRoi, laborActualMinutes } from './lib/roi.mjs'
 import { code128Svg } from './lib/barcode.mjs'
 import { nest, priceSheet } from './public/js/shared/gangnest.js'
+import { unitsFor } from './public/js/shared/units.js'
 import { createCheckout, stripeConfigured, retrieveSession, retrieveStripeRefund, createStripeCollectionClient } from './lib/stripe.mjs'
 import { recordReversal, recentReversals } from './lib/payment-reversals.mjs'
 import { addInvoiceCredit, cancelInvoiceCredit, invoiceCreditSummary, creditRemaining } from './lib/invoice-credits.mjs'
@@ -981,7 +983,7 @@ const mailOrigin = () => String(process.env.PSC_PUBLIC_URL || '').replace(/\/$/,
  */
 const withDocumentLink = (body, link) => {
   if (!link || body.includes(link)) return body
-  const line = `View it here: ${link}`
+  const line = pt(`View it here: ${link}`,`Открыть документ: ${link}`)
   const sign = body.lastIndexOf('\n\n— ')
   return sign > 0 ? `${body.slice(0, sign)}\n\n${line}${body.slice(sign)}` : `${body.replace(/\s+$/, '')}\n\n${line}`
 }
@@ -998,7 +1000,8 @@ function queueEmail({ contact, subject, template, vars, kind, invoice_id=null, e
   if(doc && (recipient.blocked || (recipient_revision!==undefined && recipient_revision!==recipient.revision)))
     throw Object.assign(new Error(recipient.blocked || 'Document recipients changed. Create a fresh message.'),{status:409,expose:true,code:'recipient_review'})
   const merged = { ...vars, link, first_name: String(recipient.name).split(' ')[0], recipient_name:recipient.name, recipient_first_name:String(recipient.name).split(' ')[0] }
-  const body = withDocumentLink(String(template || '').replace(/\{\{(\w+)\}\}/g, (_, k) => templateValue(k, merged, s)), kind === 'reply' || kind === 'chat' ? '' : link)
+  const builtIn = !['reply','chat','automation'].includes(kind) ? customerTemplate(template) : template
+  const body = withDocumentLink(String(builtIn || '').replace(/\{\{(\w+)\}\}/g, (_, k) => templateValue(k, merged, s)), kind === 'reply' || kind === 'chat' ? '' : link)
   const to = recipient.email
   const rowId = Number(run('INSERT INTO email_log (contact_id,to_email,subject,body,kind,via,created_at,invoice_id,estimate_id,recipient_name,recipient_revision,sending_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
     contact?.id ?? null,to,subject,body,kind,deliver?'logged':'draft',now(),invoice_id,estimate_id,recipient.name,doc?recipient.revision:null,deliver&&to?now():null).lastInsertRowid)
@@ -1714,17 +1717,42 @@ app.post('/api/auth/signup', ipLimit(6), wrap(async (req, res) => {
  *
  * Requires the current password so a borrowed/stolen session can't lock the real owner out.
  */
+// Граница личного профиля общая для имени и пароля: никаких ключей API или сеансов поддержки.
+const genuineProfile = req => ownProfileAllowed({
+  authEnabled: AUTH_ENABLED, req,
+  sessionSource: AUTH_ENABLED && req.member ? usage.sessionSource(parseCookies(req).psc_session) : null,
+})
+function profileGuard(req, res, write = false) {
+  if (!AUTH_ENABLED || !req.member) { res.status(401).json({ error: 'Sign in first.', code: 'profile_sign_in' }); return false }
+  if (!genuineProfile(req)) { res.status(403).json({ error: 'Sign in to your own member account to edit your profile.', code: 'profile_forbidden' }); return false }
+  if (write && !profileWriteAllowed(req)) { res.status(403).json({ error: 'This profile request was refused. Open the app and try again.', code: 'profile_cross_site' }); return false }
+  return true
+}
+app.get('/api/auth/profile', wrap((req, res) => {
+  if (!profileGuard(req,res)) return
+  res.setHeader('Cache-Control','no-store')
+  res.json({ profile: profilePublic(req.member,req.tenant), min_password: MIN_PASSWORD })
+}))
+app.patch('/api/auth/profile', rateLimit({ max: 30 }), wrap((req, res) => {
+  if (!profileGuard(req,res,true)) return
+  const name = validateProfileName(req.body)
+  if (name === null) return res.status(400).json({ error:'Enter a name between 1 and 80 characters. Only the name may be changed here.',code:'profile_invalid_name' })
+  const member = updateMember(req.tenant.id,req.member.id,{name})
+  res.setHeader('Cache-Control','no-store')
+  res.json({ profile:profilePublic(member,req.tenant),min_password:MIN_PASSWORD })
+}))
+
 app.post('/api/auth/password', rateLimit({ max: 10 }), wrap(async (req, res) => {
-  if (!AUTH_ENABLED || !req.member) return res.status(401).json({ error: 'Sign in first.' })
-  const cur = String(req.body?.current_password || '')
-  const next = String(req.body?.new_password || '')
-  if (!cur || !next) return res.status(400).json({ error: 'Enter your current password and a new one.' })
-  if (next.length < MIN_PASSWORD) return res.status(400).json({ error: `Your new password needs at least ${MIN_PASSWORD} characters.` })
-  if (!await verifyMemberPassword(req.member.id, cur)) return res.status(401).json({ error: "That current password isn't right." })
+  if (!profileGuard(req,res,true)) return
+  const cur = req.body?.current_password
+  const next = req.body?.new_password
+  if (typeof cur !== 'string' || typeof next !== 'string' || !cur || !next) return res.status(400).json({ error: 'Enter your current password and a new one.', code: 'profile_password_missing' })
+  if (next.length < MIN_PASSWORD || next.length > 256) return res.status(400).json({ error: 'Your new password must be between '+MIN_PASSWORD+' and 256 characters.', code: 'profile_password_length', min_password:MIN_PASSWORD })
+  if (!await verifyMemberPassword(req.member.id, cur)) return res.status(401).json({ error: "That current password isn't right.", code: 'profile_password_wrong' })
   await setMemberPassword(req.member.id, next)
   // Owners also carry a legacy hash on the tenant row; leaving it stale would keep the old
   // password working through authTenant.
-  if (req.role === 'owner' && req.tenant) await setPassword(req.tenant.id, next)
+  if (req.role === 'owner' && req.tenant && String(req.member.email).toLowerCase() === String(req.tenant.owner_email).toLowerCase()) await setPassword(req.tenant.id, next)
   // setMemberPassword just signed out every session for this member, including this one. Mint a
   // fresh session for the device that made the change, so the person changing their password stays
   // signed in here while any other logged-in session — the one they are worried about — is dropped.
@@ -1777,7 +1805,7 @@ app.post('/api/auth/forgot', ipLimit(6), rateLimit({ max: 4 }), wrap((req, res) 
   // and only falls back to this request's Host on an install where neither exists yet.
   const origin = trustedOrigin(req, r.tenant)
   const link = `${origin}/reset?token=${encodeURIComponent(r.token)}`
-  const body = `Hi${r.member.name ? ' ' + r.member.name : ''},
+  const body = pt(`Hi${r.member.name ? ' ' + r.member.name : ''},
 
 Someone asked to reset the password for your ${BRAND_NAME} account (${r.member.email}).
 
@@ -1785,8 +1813,16 @@ Set a new password: ${link}
 
 This link works once and expires in 60 minutes. If you didn't ask for it you can ignore this email — your password stays as it is.
 
-— The ${BRAND_NAME} team`
-  sendEmail({ to: r.member.email, toName: r.member.name, subject: `Reset your ${BRAND_NAME} password`, body, settings: { shop_name: BRAND_NAME }, platform: true })
+— The ${BRAND_NAME} team`,`Здравствуйте${r.member.name ? `, ${r.member.name}` : ""}!
+
+Получен запрос на сброс пароля вашей учётной записи ${BRAND_NAME} (${r.member.email}).
+
+Установить новый пароль: ${link}
+
+Ссылка одноразовая и действует 60 минут. Если вы не запрашивали сброс, просто проигнорируйте письмо — ваш пароль не изменится.
+
+- Команда ${BRAND_NAME}`)
+  sendEmail({ to: r.member.email, toName: r.member.name, subject: pt(`Reset your ${BRAND_NAME} password`,`Сброс пароля ${BRAND_NAME}`), body, settings: { shop_name: BRAND_NAME }, platform: true })
     .then((d) => {
       if (d.delivered) return console.log('reset email sent via', d.via, 'to', r.member.email)
       // No mail configured — the user is staring at "a reset link is on its way" and nothing is
@@ -1881,9 +1917,9 @@ function sendWelcomeEmail(tenant, origin) {
   // with no distributor/AI/Stripe-key steps — promising those would send a new shop looking for
   // screens that its edition doesn't have.
   const setupLine = EDITION === 'lite'
-    ? 'When you sign in, a one-screen setup asks for your shop name and logo, and your pricing is already built in. It takes about a minute.'
-    : 'When you sign in, a short guided setup walks you through your pricing, your own Stripe and AI keys, distributor accounts, and importing your customers from a CSV. Every step is optional and you can finish it later.'
-  const body = `Hi${tenant.owner_name ? ' ' + tenant.owner_name : ''},
+    ? pt('When you sign in, a one-screen setup asks for your shop name and logo, and your pricing is already built in. It takes about a minute.',"После входа укажите название и логотип организации. Цены уже настроены; это займёт около минуты.")
+    : pt('When you sign in, a short guided setup walks you through your pricing, your own Stripe and AI keys, distributor accounts, and importing your customers from a CSV. Every step is optional and you can finish it later.',"После входа мастер настройки поможет заполнить цены, подключить Stripe и ИИ, аккаунты поставщиков и импортировать клиентов из CSV. Все шаги необязательны, к ним можно вернуться позже.")
+  const body = pt(`Hi${tenant.owner_name ? ' ' + tenant.owner_name : ''},
 
 Welcome to ${BRAND_NAME} — your ${tenant.shop_name} account is ready.
 
@@ -1894,8 +1930,19 @@ ${setupLine}
 
 Anything you need, just reply.
 
-— The ${BRAND_NAME} team`
-  sendEmail({ to, toName: tenant.owner_name, subject: `Welcome to ${BRAND_NAME} — ${tenant.shop_name} is ready`, body, settings: { shop_name: BRAND_NAME }, platform: true })
+— The ${BRAND_NAME} team`,`Здравствуйте${tenant.owner_name ? `, ${tenant.owner_name}` : ""}!
+
+Добро пожаловать в ${BRAND_NAME}! Учётная запись организации ${tenant.shop_name} готова.
+
+Вход: ${origin}/login
+Ваша электронная почта: ${to}
+
+${setupLine}
+
+Если нужна помощь, ответьте на это письмо.
+
+- Команда ${BRAND_NAME}`)
+  sendEmail({ to, toName: tenant.owner_name, subject: pt(`Welcome to ${BRAND_NAME} — ${tenant.shop_name} is ready`,`Добро пожаловать в ${BRAND_NAME} — организация ${tenant.shop_name} готова`), body, settings: { shop_name: BRAND_NAME }, platform: true })
     .then((r) => { if (!r.delivered) console.log('welcome email not delivered (no platform relay):', to, r.error || ''); else console.log('welcome email sent via', r.via, 'to', to) })
     .catch((e) => console.error('welcome email:', e.message))
 }
@@ -1909,7 +1956,7 @@ function sendStaffInviteEmail({ tenant, member, tempPassword, inviterName, origi
   const to = member.email
   if (!to) return
   const roleWord = member.role === 'manager' ? 'a manager' : member.role === 'owner' ? 'an owner' : 'a team member'
-  const body = `Hi${member.name ? ' ' + member.name : ''},
+  const body = pt(`Hi${member.name ? ' ' + member.name : ''},
 
 ${inviterName ? inviterName + ' added you' : "You've been added"} to ${tenant.shop_name} on ${BRAND_NAME} as ${roleWord}.
 
@@ -1918,8 +1965,17 @@ Web address: ${origin}/login
 Email: ${to}
 Temporary password: ${tempPassword}
 
-Please sign in and change your password from your profile the first time you're in. If you weren't expecting this, you can ignore this email.`
-  sendEmail({ to, toName: member.name, subject: `You've been added to ${tenant.shop_name} on ${BRAND_NAME}`, body, settings: { shop_name: BRAND_NAME }, platform: true })
+Please sign in and change your password from your profile the first time you're in. If you weren't expecting this, you can ignore this email.`,`Здравствуйте${member.name ? `, ${member.name}` : ""}!
+
+${inviterName ? `${inviterName} добавил(а) вас` : "Вас добавили"} в организацию ${tenant.shop_name} в ${BRAND_NAME}. Роль: ${member.role === "manager" ? "менеджер" : member.role === "owner" ? "владелец" : "сотрудник"}.
+
+ВХОД
+Адрес: ${origin}/login
+Электронная почта: ${to}
+Временный пароль: ${tempPassword}
+
+Войдите и смените пароль в профиле. Если вы не ожидали приглашения, проигнорируйте это письмо.`)
+  sendEmail({ to, toName: member.name, subject: pt(`You've been added to ${tenant.shop_name} on ${BRAND_NAME}`,`Вас добавили в ${tenant.shop_name} в ${BRAND_NAME}`), body, settings: { shop_name: BRAND_NAME }, platform: true })
     .then((r) => { if (!r.delivered) console.log('staff invite not delivered (no platform relay):', to, r.error || ''); else console.log('staff invite sent via', r.via, 'to', to) })
     .catch((e) => console.error('staff invite email:', e.message))
 }
@@ -1996,6 +2052,7 @@ app.get('/api/auth/me', wrap((req, res) => {
     // Who's signed in + what they may do — the client hides controls it isn't allowed to use.
     member: req.member ? { name: req.member.name, email: req.member.email, role: req.member.role } : null,
     role: req.role, is_owner: req.role === 'owner', can_manage: hasRole(req, 'manager'),
+    can_edit_profile: genuineProfile(req),
     // The department queue this member opens to. Boot used to fetch the whole /api/production
     // queue on every cold load only to read this one field.
     preferred_department: req.member ? (get('SELECT department FROM production_preferences WHERE member_id=?', req.member.id)?.department || '') : '',
@@ -2757,8 +2814,8 @@ app.post('/api/reorders/:id/nudge', outboundLimit, wrap((req, res) => {
   const s = getSettings()
   const last = get('SELECT title FROM jobs WHERE contact_id = ? ORDER BY created_at DESC LIMIT 1', c.id)
   const deliver = s.mode_followups !== 'manual'
-  queueEmail({ contact: c, kind: 'reorder', subject: `Time for a reorder from ${s.shop_name}?`,
-    template: s.email_template_reorder, vars: { last_order: last?.title || 'your last order', shop_name: s.shop_name }, deliver })
+  queueEmail({ contact: c, kind: 'reorder', subject: pt(`Time for a reorder from ${s.shop_name}?`,`Повторный заказ от ${s.shop_name}`),
+    template: s.email_template_reorder, vars: { last_order: last?.title || pt('your last order','предыдущий заказ'), shop_name: s.shop_name }, deliver })
   logActivity('note', `Reorder nudge ${deliver ? 'sent' : 'drafted'} to ${c.name}`, { contact_id: c.id })
   res.json({ ok: true, delivered: deliver })
 }))
@@ -3603,7 +3660,7 @@ app.post('/api/estimates/:id/send', outboundLimit, wrap((req, res) => {
   const settled = ['approved', 'declined', 'invoiced'].includes(e.status)
   if (settled) run('UPDATE estimates SET sent_at=? WHERE id=?', now(), id)
   else run(`UPDATE estimates SET status='sent', sent_at=? WHERE id=?`, now(), id)
-  queueEmail({ contact: c, estimate_id:e.id,recipient_revision:e.recipient_revision,kind: 'estimate', subject: `Estimate ${e.estimate_number} from ${s.shop_name}`,
+  queueEmail({ contact: c, estimate_id:e.id,recipient_revision:e.recipient_revision,kind: 'estimate', subject: pt(`Estimate ${e.estimate_number} from ${s.shop_name}`,`Предложение ${e.estimate_number} от ${s.shop_name}`),
     template: s.email_template_estimate,
     vars: { contact_name: c?.name || '', estimate_number: e.estimate_number, total: money(e.total) }, origin: publicOrigin(req) })
   const sentTo=documentRecipient(e,'estimate').email
@@ -3929,8 +3986,8 @@ app.post('/api/mockups/:id/send', outboundLimit, wrap((req, res) => {
   // with no email yet still gets a durable record plus the link to send by hand.
   if (c?.email) {
     queueEmail({
-      contact: c, kind: 'art', subject: `Mockup for approval — ${e.estimate_number}`,
-      template: `Hi {{first_name}},\n\nYour mockup for {{estimate_number}} is ready to look over:\n\n{{link}}\n\nCheck the spelling, placement, sizing and colors. Once you approve it, that is exactly what we print.\n\n— {{shop_name}}`,
+      contact: c, kind: 'art', subject: pt(`Mockup for approval — ${e.estimate_number}`,`Макет на согласование — ${e.estimate_number}`),
+      template: pt(`Hi {{first_name}},\n\nYour mockup for {{estimate_number}} is ready to look over:\n\n{{link}}\n\nCheck the spelling, placement, sizing and colors. Once you approve it, that is exactly what we print.\n\n— {{shop_name}}`,`Здравствуйте, {{first_name}}!\n\nМакет к предложению {{estimate_number}} готов к согласованию:\n\n{{link}}\n\nПроверьте текст, расположение, размер и цвета. После согласования напечатаем именно этот макет.\n\n— {{shop_name}}`),
       vars: { estimate_number: e.estimate_number, link, shop_name: s.shop_name },
     })
   }
@@ -4282,8 +4339,8 @@ app.post('/api/invoices/:id/request-payment', outboundLimit, wrap((req, res) => 
   const link = origin + shareUrl('pay', id)
   const deliver = s.mode_followups !== 'manual', cards = paymentsReady(s)
   // Only promise online payment when the page behind the link can take one.
-  queueEmail({ contact: c, invoice_id:id,recipient_revision:inv.recipient_revision,kind: 'payment', subject: cards ? `Payment link for invoice ${inv.invoice_number}` : `Balance due on invoice ${inv.invoice_number}`,
-    template: `Hi {{first_name}},\n\n${cards ? `You can pay invoice ${inv.invoice_number} (balance ${money(balance)}) securely online here:` : `Invoice ${inv.invoice_number} has a balance of ${money(balance)}. You can see it here:`}\n\n${link}\n\n${cards ? '' : 'Reply to this email to arrange payment.\n\n'}Thank you,\n{{shop_name}}`,
+  queueEmail({ contact: c, invoice_id:id,recipient_revision:inv.recipient_revision,kind: 'payment', subject: cards ? pt(`Payment link for invoice ${inv.invoice_number}`,`Ссылка для оплаты счёта ${inv.invoice_number}`) : pt(`Balance due on invoice ${inv.invoice_number}`,`Остаток к оплате по счёту ${inv.invoice_number}`),
+    template: pt(`Hi {{first_name}},\n\n${cards ? `You can pay invoice ${inv.invoice_number} (balance ${money(balance)}) securely online here:` : `Invoice ${inv.invoice_number} has a balance of ${money(balance)}. You can see it here:`}\n\n${link}\n\n${cards ? '' : 'Reply to this email to arrange payment.\n\n'}Thank you,\n{{shop_name}}`,`Здравствуйте, {{first_name}}!\n\n${cards ? `Оплатите счёт ${inv.invoice_number} (остаток ${money(balance)}) через безопасную форму:` : `По счёту ${inv.invoice_number} осталось оплатить ${money(balance)}. Посмотреть счёт:`}\n\n${link}\n\n${cards ? "" : "Ответьте на это письмо, чтобы согласовать оплату.\n\n"}Спасибо!\n{{shop_name}}`),
     vars: { shop_name: s.shop_name }, deliver })
   logActivity('note', `Payment link ${deliver ? 'sent' : 'drafted'} for ${inv.invoice_number}`, { contact_id: inv.contact_id })
   res.json({ ok: true, delivered: deliver, link, emailed_to:documentRecipient(inv).email,email_live: notifyStatus(s).shop_email,stripe_ready: cards })
@@ -4443,7 +4500,7 @@ app.post('/api/invoices/:id/send', outboundLimit, wrap((req, res) => {
   const c = get('SELECT * FROM contacts WHERE id = ?', inv.contact_id)
   if (refuseVoided(inv, res) || requireDocumentEmail(inv,'invoice',res,req.body)) return
   const s = getSettings()
-  queueEmail({ contact: c, invoice_id:inv.id,recipient_revision:inv.recipient_revision,kind: 'invoice', subject: `Invoice ${inv.invoice_number} from ${s.shop_name}`,
+  queueEmail({ contact: c, invoice_id:inv.id,recipient_revision:inv.recipient_revision,kind: 'invoice', subject: pt(`Invoice ${inv.invoice_number} from ${s.shop_name}`,`Счёт ${inv.invoice_number} от ${s.shop_name}`),
     template: s.email_template_invoice,
     vars: { contact_name: c?.name || '', invoice_number: inv.invoice_number, total: money(inv.amount_due), due_date: inv.due_date }, origin: publicOrigin(req) })
   const sentTo=documentRecipient(inv).email
@@ -5331,7 +5388,7 @@ app.post('/api/art/:id/send', outboundLimit, wrap((req, res) => {
     touchProofWorkflow(j.id,req.member?.name,`Proof v${a.version} sent for approval`)
   })
   run(`UPDATE jobs SET stage='art_approval', updated_at=? WHERE id=? AND stage IN ('new','prepress') AND NOT EXISTS(SELECT 1 FROM production_tasks WHERE job_id=jobs.id)`, now(), j.id)
-  queueEmail({ contact: c, kind: 'art', subject: `Proof v${a.version} for ${j.title} — approval needed`,
+  queueEmail({ contact: c, kind: 'art', subject: pt(`Proof v${a.version} for ${j.title} — approval needed`,`Макет v${a.version} для ${j.title} — необходимо согласование`),
     template: s.email_template_art, vars: { contact_name: c?.name || '', version: a.version, job_title: j.title, link: publicOrigin(req) + shareUrl('art', a.id) } })
   logActivity('art', `Proof v${a.version} sent to ${c?.email || 'customer'}`, { contact_id: j.contact_id, job_id: j.id })
   fireAuto('art.sent', { job: get('SELECT * FROM jobs WHERE id = ?', j.id), contact: c, version: a.version })
@@ -5530,7 +5587,7 @@ app.post('/api/estimates/:id/nudge', outboundLimit, wrap((req, res) => {
   // shop that set it to Manual still had a live customer email leave the building from a 24px
   // button in a table row.
   const deliver = s.mode_followups !== 'manual'
-  queueEmail({ contact: c,estimate_id:e.id,recipient_revision:e.recipient_revision,kind: 'nudge', subject: `Following up — estimate ${e.estimate_number}`,
+  queueEmail({ contact: c,estimate_id:e.id,recipient_revision:e.recipient_revision,kind: 'nudge', subject: pt(`Following up — estimate ${e.estimate_number}`,`Уточнение по предложению ${e.estimate_number}`),
     template: s.email_template_nudge,
     vars: { estimate_number: e.estimate_number, total: money(e.total) }, origin: publicOrigin(req), deliver })
   const sentTo=documentRecipient(e,'estimate').email
@@ -5546,7 +5603,7 @@ app.post('/api/invoices/:id/nudge', outboundLimit, wrap((req, res) => {
   if (refuseVoided(i, res) || requireDocumentEmail(i,'invoice',res,req.body)) return
   const s = getSettings()
   const deliver = s.mode_followups !== 'manual'   // the same switch, for the same reason as above
-  queueEmail({ contact: c, invoice_id:i.id,recipient_revision:i.recipient_revision,kind: 'nudge', subject: `Past due — invoice ${i.invoice_number}`,
+  queueEmail({ contact: c, invoice_id:i.id,recipient_revision:i.recipient_revision,kind: 'nudge', subject: pt(`Past due — invoice ${i.invoice_number}`,`Просрочен срок оплаты счёта ${i.invoice_number}`),
     template: s.email_template_overdue,
     vars: { invoice_number: i.invoice_number, total: money(round2(i.amount_due - i.amount_paid)), due_date: i.due_date }, origin: publicOrigin(req), deliver })
   const sentTo=documentRecipient(i).email
@@ -5928,7 +5985,7 @@ app.post('/api/conversations/:contactId/reply', outboundLimit, wrap((req, res) =
   if (channel === 'sms' && !c.phone) {
     return res.status(400).json({ error: `${c.name || 'This customer'} has no mobile number on file, so the reply could not be sent. Add one on their record and try again.`, code: 'no_phone' })
   }
-  const subject = channel === 'sms' ? 'SMS' : (req.body?.subject || 'Re: your order')
+  const subject = channel === 'sms' ? 'SMS' : (req.body?.subject || pt('Re: your order','Ответ по вашему заказу'))
   if (channel === 'sms') queueSms({ contact: c, body })
   else queueEmail({ contact: c, subject, template: body, vars: {}, kind: 'reply' })
   // Name the sender. A shop with staff had no way to tell WHO mailed a customer from its account.
@@ -5946,7 +6003,7 @@ app.post('/api/conversations/:contactId/simulate', wrap((req, res) => {
   const c = get('SELECT * FROM contacts WHERE id = ?', +req.params.contactId)
   if (!c) return res.status(404).json({ error: 'Customer not found' })
   recordMessage({ contact_id: c.id, direction: 'in', channel: req.body?.channel || 'email',
-    subject: req.body?.subject || 'Re: your order', body: String(req.body?.body || 'Sounds good, thanks!').slice(0, 1000), kind: 'inbound' })
+    subject: req.body?.subject || pt('Re: your order','Ответ по вашему заказу'), body: String(req.body?.body || 'Sounds good, thanks!').slice(0, 1000), kind: 'inbound' })
   fireAuto('conversation.received', { contact: c })
   res.json({ ok: true })
 }))
@@ -6130,7 +6187,7 @@ function commitAutopilot(estId, contact, { steps, jobId } = {}) {
   // Status and the outbox row together: a quote is 'sent' exactly when its email was queued.
   tx(() => {
     run(`UPDATE estimates SET status='sent', sent_at=COALESCE(sent_at,?) WHERE id=?`, now(), estId)
-    queueEmail({ contact,estimate_id:e.id,recipient_revision:e.recipient_revision,kind: 'estimate', subject: `Estimate ${e.estimate_number} from ${s.shop_name}`, template: s.email_template_estimate,
+    queueEmail({ contact,estimate_id:e.id,recipient_revision:e.recipient_revision,kind: 'estimate', subject: pt(`Estimate ${e.estimate_number} from ${s.shop_name}`,`Предложение ${e.estimate_number} от ${s.shop_name}`), template: s.email_template_estimate,
       vars: { estimate_number: e.estimate_number, total: money(e.total) } })
   })
   syncPipeline(get('SELECT * FROM estimates WHERE id = ?', estId), 'sent')
@@ -6315,7 +6372,7 @@ app.post('/api/agent/sessions/:pid/reply', outboundLimit, wrap((req, res) => {
   agentReply(s, text)
   const contact = s.contact_id ? get('SELECT * FROM contacts WHERE id = ?', s.contact_id) : null
   // If the visitor left an email/phone, actually reach them; otherwise it waits in the live chat.
-  if (contact?.email) queueEmail({ contact, subject: `Re: your message to ${getSettings().shop_name}`, template: text, vars: {}, kind: 'chat' })
+  if (contact?.email) queueEmail({ contact, subject: pt(`Re: your message to ${getSettings().shop_name}`,`Ответ на ваше сообщение в ${getSettings().shop_name}`), template: text, vars: {}, kind: 'chat' })
   else if (contact?.phone) queueSms({ contact, body: text })
   rtBroadcast('chat', { session: s.public_id })
   res.json({ ok: true, messages: sessionMessages(s.id) })
@@ -6388,7 +6445,7 @@ app.post('/api/notify/test', requireRole('manager'), async (req, res) => {
     }
     const r = channel === 'sms'
       ? await sendSms({ to, body: `Тестовое сообщение от ${s.shop_name} через ${BRAND_NAME}. SMS настроены.`, settings: s })
-      : await sendEmail({ to, subject: `Test from ${s.shop_name}`, body: `Тестовое письмо от ${s.shop_name} через ${BRAND_NAME}. Если письмо получено, доставка настроена.`, settings: s })
+      : await sendEmail({ to, subject: pt(`Test from ${s.shop_name}`,`Тестовое письмо от ${s.shop_name}`), body: `Тестовое письмо от ${s.shop_name} через ${BRAND_NAME}. Если письмо получено, доставка настроена.`, settings: s })
     res.json(r)
   } catch (e) { res.status(500).json({ error: e.message }) }
 })
@@ -9642,7 +9699,7 @@ app.post('/api/embed/gangsheet/order', embedLimit(20, 'Too many orders from this
       return res.status(400).json({ error: `A design is wider than the ${rollW}" roll. Make it ${rollW}" wide or narrower.` })
     const { usedHeight } = nest(items, { sheetWidth: rollW })
     const price = priceSheet(usedHeight, { pricePerInch: Number(s.dtf_price_per_inch) || 0.95, minCharge: Number(s.dtf_min_charge) || 10 })
-    const name = (String(b.name || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 120)) || 'Website order'
+    const name = (String(b.name || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 120)) || pt('Website order','Заказ с сайта')
     const email = String(b.email || '').trim().slice(0, 254)
     // This address receives the shop's "your estimate" mail. Anything that is not one plain address
     // is refused rather than stored and mailed.
@@ -9663,18 +9720,22 @@ app.post('/api/embed/gangsheet/order', embedLimit(20, 'Too many orders from this
       const id = Number(run('INSERT INTO contacts (name, email, tags, created_at, updated_at) VALUES (?,?,?,?,?)', name, email, 'website,gang-sheet', now(), now()).lastInsertRowid)
       contact = get('SELECT * FROM contacts WHERE id = ?', id)
     }
-    const desc = `DTF gang sheet — ${items.reduce((n, i) => n + (Number(i.qty) || 0), 0)} design${items.length === 1 ? '' : 's'}, ${Math.ceil(usedHeight)}" of ${s.dtf_sheet_width}" roll`
+    const embedUnits = unitsFor({locale:s.locale,language:customerLanguage()})
+    const rollLength = embedUnits.metric ? embedUnits.show(Math.ceil(usedHeight)) : `${Math.ceil(usedHeight)}"`
+    const rollWidth = embedUnits.metric ? embedUnits.show(s.dtf_sheet_width) : `${s.dtf_sheet_width}"`
+    const designCount = items.reduce((n, i) => n + (Number(i.qty) || 0), 0)
+    const desc = pt(`DTF gang sheet — ${designCount} design${items.length === 1 ? "" : "s"}, ${rollLength} of ${rollWidth} roll`,`Раскладка DTF — ${designCount} принт(ов), ${rollLength} на рулоне шириной ${rollWidth}`)
     // The public builder prices the sheet client-side from /api/embed/config, which carries no tax
     // rate — so the button on the shop's own website says $11.40 while adding tax here charged the
     // card $12.28. The quoted sheet price is what gets charged; tax stays out of the embed flow.
-    const estItems = freezeUpcharges([{ description: desc, detail: `Built on ${s.shop_name}'s website`, decoration: 'DTF Transfer', qty: 1, unit_price: price.subtotal, taxable: false }])
+    const estItems = freezeUpcharges([{ description: desc, detail: pt(`Built on ${s.shop_name}'s website`,`Создано на сайте ${s.shop_name}`), decoration: 'DTF Transfer', qty: 1, unit_price: price.subtotal, taxable: false }])
     const t = computeTotals(estItems, s.tax_rate, getUpcharges())
     const num = nextEstimateNumber()
     const estId = Number(run('INSERT INTO estimates (contact_id, estimate_number, status, items, subtotal, tax, total, notes, sent_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
       contact.id, num, unverified ? 'draft' : 'sent', JSON.stringify(estItems), t.subtotal, t.tax, t.total,
       unverified
-        ? '⚠ UNVERIFIED — a website visitor gave this customer’s email address; nobody has confirmed they are them. Gang sheet from the website'
-        : 'Gang sheet from the website',
+        ? pt('⚠ UNVERIFIED — a website visitor gave this customer’s email address; nobody has confirmed they are them. Gang sheet from the website','⚠ UNVERIFIED — личность посетителя сайта не подтверждена; он указал электронную почту этого клиента. Раскладка с сайта')
+        : pt('Gang sheet from the website','Раскладка с сайта'),
       unverified ? null : now(), now()).lastInsertRowid)
     logActivity('estimate', `Gang-sheet order ${num} from the website${unverified ? ' — UNVERIFIED, the visitor supplied only this customer’s email' : ''} — ${money(t.total)}`, { contact_id: contact.id })
     // 'created' is what an ordinary DRAFT quote does (see POST /api/estimates), which lands the
@@ -9691,7 +9752,7 @@ app.post('/api/embed/gangsheet/order', embedLimit(20, 'Too many orders from this
       try {
         const co = await startCheckout(s, {
           customerEmail: email,
-          lineItems: [{ name: `DTF Gang Sheet (${Math.ceil(usedHeight)}" × ${s.dtf_sheet_width}")`, amountCents: Math.round(t.total * 100), qty: 1 }],
+          lineItems: [{ name: pt(`DTF Gang Sheet (${rollLength} × ${rollWidth})`,`Раскладка DTF (${rollLength} × ${rollWidth})`), amountCents: Math.round(t.total * 100), qty: 1 }],
           successUrl: `${origin}/embed/gangsheet?paid=1${shopQ}`, cancelUrl: `${origin}/embed/gangsheet?canceled=1${shopQ}`,
           metadata: { estimate: num, shop: s.shop_name },
         })
@@ -10029,7 +10090,7 @@ const dueHero = (inv, balance) => {
 // Customer share links carry the shop slug (?s=) so they resolve to the right shop's database.
 const sQ = (req) => (req.query.s ? `&s=${encodeURIComponent(req.query.s)}` : '')
 const pPage = (fn) => (req, res) => {
-  const go = () => { try { return fn(req, res) } catch (e) { console.error('p-page:', e); if (!res.headersSent) res.status(500).send('Error') } }
+  const go = () => { try { return fn(req, res) } catch (e) { console.error('p-page:', e); if (!res.headersSent) res.status(500).send(pt('Error','Ошибка')) } }
   if (!AUTH_ENABLED || !req.query.s) return go()   // authed staff are already in tenant context via the gate
   const t = getTenantBySlug(String(req.query.s))
   // Same rule as the embed routes: a suspended shop's public documents close with it. A pay button
@@ -10105,7 +10166,7 @@ app.get('/p/estimate/:id', pPage((req, res) => {
  * email somewhere else and start a thread the quote knew nothing about. This lands their words on
  * the customer's own conversation, unread, where the shop already answers messages.
  */
-app.post('/p/estimate/:id/question', ipLimit(10, 'That is a lot of messages. Please call or email the shop instead.'), express.urlencoded({ extended: false, limit: '16kb' }), pPage((req, res) => {
+app.post('/p/estimate/:id/question', ipLimit(10, pt('That is a lot of messages. Please call or email the shop instead.','Слишком много сообщений. Свяжитесь с организацией по телефону или электронной почте.')), express.urlencoded({ extended: false, limit: '16kb' }), pPage((req, res) => {
   const id = +req.params.id
   if (!checkToken('estimate', id, req.query.k)) return res.status(403).send(pt("Forbidden","Доступ запрещён"))
   const e = get('SELECT * FROM estimates WHERE id = ?', id)
@@ -10804,7 +10865,7 @@ app.get('/p/art/:id', pPage((req, res) => {
         // "Moving this to production" is only true when a job exists. On an estimate-attached mockup
         // there is no production floor yet, so promising one would be a lie to the customer.
         ? (j ? pt("✓ Approved — thank you! We are moving this to production.","✓ Макет согласован. Спасибо! Передаём заказ в производство.") : pt("✓ Approved — thank you! The shop has your sign-off and will take it from here.","✓ Макет согласован. Спасибо! Организация получила подтверждение."))
-        : '↺ Changes requested. The shop is on it — a new proof is coming.'}</div>`
+        : pt("↺ Changes requested. The shop is on it — a new proof is coming.","✗ Изменения запрошены. Организация подготовит новый макет.")}</div>`
       : `<form method="POST" action="/p/art/${id}/decide?k=${req.query.k}${sQ(req)}">
           <textarea name="notes" placeholder="${pt("Changes needed? Tell us here (optional if approving)","Укажите необходимые изменения (необязательно при согласовании)")}"></textarea>
           <div class="row"><button class="btn" name="decision" value="approved">${pt("Approve proof","Согласовать макет")}</button>

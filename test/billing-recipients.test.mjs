@@ -48,9 +48,9 @@ test('real sends use saved buyer/AP identities, stale outbox is held, revisions 
   const dir=mkdtempSync(join(tmpdir(),'psc-recipients-')),dest=join(dir,'demo'),capture=join(dir,'smtp.jsonl'),hold=join(dir,'hold'),preload=join(dest,'smtp-fixture.mjs')
   const server=await createHttpTestServer();let db,control
   try {
-    const built=spawnSync(process.execPath,['bin/demo.mjs',dest,String(server.port)],{cwd:new URL('..',import.meta.url),encoding:'utf8',timeout:90000})
+    const built=spawnSync(process.execPath,['bin/demo.mjs',dest,String(server.port)],{cwd:new URL('..',import.meta.url),encoding:'utf8',timeout:90000,env:{...process.env,PSC_CUSTOMER_LANGUAGE:'ru'}})
     assert.equal(built.status,0,built.stderr)
-    const env=JSON.parse(readFileSync(join(dest,'demo-env.json'),'utf8'))
+    const env=JSON.parse(readFileSync(join(dest,'demo-env.json'),'utf8'));assert.equal(env.PSC_CUSTOMER_LANGUAGE,'ru');env.PSC_CUSTOMER_LANGUAGE='en' // Exercise a real seed created before the installation language changed.
     writeFileSync(capture,'')
     // Replace only the final SMTP transport. The demo's complete network guard stays installed;
     // real sendEmail/template/queue/outbox code runs, without making even a loopback SMTP call.
@@ -126,7 +126,7 @@ test('real sends use saved buyer/AP identities, stale outbox is held, revisions 
     assert.equal(db.prepare("SELECT count(*) n FROM email_log WHERE invoice_id=? AND kind='automation'").get(invoice.id).n,0)
     await json(ipath+'/payments',{amount:75,method:'check',note:'Remainder'})
     const thank=db.prepare("SELECT * FROM email_log WHERE invoice_id=? AND kind='automation' ORDER BY id DESC LIMIT 1").get(invoice.id)
-    assert.equal(thank.to_email,'ap@example.test');assert.equal(thank.contact_id,buyer.id);assert.match(thank.body,/Hi Pat,/)
+    assert.equal(thank.to_email,'ap@example.test');assert.equal(thank.contact_id,buyer.id);assert.match(thank.body,/Hi Pat,/);assert.match(thank.body,/View it here:/)
     assert.equal((await json(ipath)).amount_paid,100)
     const thread=await json('/api/conversations/'+buyer.id)
     assert(thread.messages.some(m=>m.recipient_email==='ap@example.test'))

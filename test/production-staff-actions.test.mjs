@@ -8,12 +8,13 @@ import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import vm from 'node:vm'
 import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+import { enumText, enumHtml } from '../public/js/shared/display-labels.js'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
 
 // Run the actual view against an actual HTTP response. Only the DOM/event boundary is stubbed;
 // the template is not copied into the test and this does not need a browser or provider account.
 async function taskPage(data, language = 'en') {
-  const catalog = lang => Object.assign({}, ...['production','prod-extra'].map(module => parseLanguageIni(readFileSync(new URL('../public/lang/' + lang + '/' + module + '.ini', import.meta.url), 'utf8'))))
+  const catalog = lang => Object.assign({}, ...['production','prod-extra','display-labels'].map(module => parseLanguageIni(readFileSync(new URL('../public/lang/' + lang + '/' + module + '.ini', import.meta.url), 'utf8'))))
   const messages = catalog(language)
   const english = catalog('en')
   const translator = createTranslator({ language, messages, english })
@@ -25,7 +26,9 @@ async function taskPage(data, language = 'en') {
   const context = vm.createContext({
     api: { get: async path => { assert.equal(path, '/api/production/jobs/' + data.job.id); return data } },
     $, $$: () => [], esc: v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'),
-    setPage() {}, mountShipments() {}, mountLabels() {}, fmtDate: v => v, tr: translator.t, trh: translator.th, window: { addEventListener() {} },
+    setPage() {}, mountShipments() {}, mountLabels() {}, fmtDate: v => v, tr: translator.t, trh: translator.th,
+        enumText: (group,value,fallback=value) => enumText(group,value,fallback,translator.t),
+        enumHtml: (group,value,fallback=value) => enumHtml(group,value,fallback,translator.t), window: { addEventListener() {} },
     location: { hash: '#/production/jobs/' + data.job.id }, document: { body: { classList: { contains: () => false } } },
   })
   const source = readFileSync(new URL('../public/js/views/production.js', import.meta.url), 'utf8')

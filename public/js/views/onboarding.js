@@ -1,6 +1,7 @@
 import { t as settingT, th as settingH } from '../i18n.js'
 import { t, th } from '../i18n.js'
-import { api, $, $$, esc, icon, money, setPage, on, go, toast, announce, empty, confirmModal, promptModal, guardLeave, onOnce } from '../core.js'
+import { unitsFor } from '../shared/units.js'
+import { api, $, $$, esc, icon, money, setPage, on, go, toast, announce, empty, confirmModal, promptModal, guardLeave, onOnce, shopLocale, shopSymbol } from '../core.js'
 import { importContacts, importOrders } from './contacts.js'
 
 /**
@@ -207,6 +208,7 @@ const sf = (name, label, isSet, { hint = '', ph = '' } = {}) => `<div class="fie
 /* ---------- panels ---------- */
 function panel(key) {
   const s = state.data.settings
+  const U=unitsFor({locale:shopLocale()})
   const foot = (next = t("onboarding.save-continue","Save & continue"), skip = true) => `<div class="ob-foot">
     ${state.i > 1 ? `<button class="btn ghost" id="ob-back">${th("onboarding.back","Back")}</button>` : '<span></span>'}
     <div class="row" style="gap:8px">
@@ -217,7 +219,7 @@ function panel(key) {
   if (key === 'welcome') return `<div class="ob-head"><h1>${th("onboarding.wizard-title","Let's set up your shop")}</h1>
       <p>${th("onboarding.wizard-hint","Takes about five minutes — or skip any part and finish it later from your dashboard. Start by telling us about your shop in a sentence and we'll configure your pricing automatically, or step through it yourself.")}</p></div>
     <div class="ob-describe">
-      <textarea id="ob-desc" placeholder="e.g. 4-person screen print and embroidery shop, one auto press and one manual, we charge about $65/hr, DTF on a 22 inch roll at a dollar an inch, tax is 8.25%."></textarea>
+      <textarea id="ob-desc" placeholder="${th("units.onboarding-example","e.g. A screen print and embroidery shop with an automatic and manual press; we also print DTF.")}"></textarea>
       <div class="row" style="gap:10px;margin-top:10px;align-items:center">
         <button class="btn" id="ob-configure">${th("onboarding.config","Configure from this")}</button>
         <button class="btn ghost" id="ob-step">${th("onboarding.step-by-step","Step through it instead →")}</button>
@@ -266,7 +268,7 @@ function panel(key) {
       <div id="ob-form" class="ob-form">
         <div class="grid2">${f('default_markup', th("onboarding.field-default-markup","Blank markup (×)"), s.default_markup, { type: 'number', hint: 'e.g. 2.0 doubles garment cost.' })}${f('screen_fee', th("onboarding.field-screen-fee","Screen fee ($)"), s.screen_fee, { type: 'number', hint: settingT("settings-extra.onboarding.ke93c28792c88","Charged per screen/color.") })}</div>
         <div class="ob-svc"><div class="ob-svc-h">${settingH("settings-extra.onboarding.k3fbcee7f9a96","Per-service pricing (multiplier vs. screen print)")}</div>${rows}</div>
-        <div class="grid2">${f('dtf_price_per_inch', th("onboarding.field-dtf-price-per-inch","DTF price / inch ($)"), s.dtf_price_per_inch, { type: 'number' })}${f('dtf_min_charge', th("onboarding.field-dtf-min-charge","DTF minimum ($)"), s.dtf_min_charge, { type: 'number' })}</div>
+        <div class="grid2">${f('dtf_price_per_inch', th("units.linear-rate","DTF price per {unit} ({currency})",{unit:U.unit("linearRate"),currency:shopSymbol()}), U.input(s.dtf_price_per_inch,"linearRate"), { type: 'number' })}${f('dtf_min_charge', th("onboarding.field-dtf-min-charge","DTF minimum ($)"), s.dtf_min_charge, { type: 'number' })}</div>
       </div>${foot()}`
   }
 
@@ -403,6 +405,7 @@ function markStep(key, status) {
 function saveSettings(root) {
   const out = {}
   for (const el of $$('[name]', root)) out[el.name] = el.type === 'number' && el.value === '' ? '' : el.value
+  if('dtf_price_per_inch' in out)out.dtf_price_per_inch=unitsFor({locale:shopLocale()}).read(out.dtf_price_per_inch,'linearRate',state.data.settings.dtf_price_per_inch)
   return api.put('/api/settings', out)
 }
 async function advance() { state.i = Math.min(state.i + 1, FLOW.length - 1); state.data = await api.get('/api/onboarding').catch(() => state.data); render() }

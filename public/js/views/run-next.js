@@ -1,5 +1,5 @@
 import { t as i18nText, th as i18nHtml } from '../i18n.js'
-import { api, $, esc, setPage, fmtDate, empty, routeToken, routeIsCurrent } from '../core.js'
+import { api, $, esc, setPage, fmtDate, empty, routeToken, routeIsCurrent, shopNumber } from '../core.js'
 
 /** Run Next: the press list. Ready jobs in order, and one plain reason beside every job that is not. */
 const time = (m) => (m >= 60 ? `${Math.floor(m / 60)}${i18nText("release210.run-next.hours","h")}${m % 60 ? ` ${m % 60}${i18nText("release210.run-next.minutes","m")}` : ''}` : `${m}${i18nText("release210.run-next.minutes","m")}`)
@@ -9,7 +9,14 @@ const due = (r) => {
   return [r.days_left <= 2 ? 'soon' : '', r.days_left === 0 ? i18nText("release210.run-next.today","Due today") : r.days_left === 1 ? i18nText("release210.run-next.tomorrow","Due tomorrow") : i18nText("release210.run-next.due-date","Due {date}",{date:fmtDate(r.due_date)})]
 }
 const meta = (r) => [r.customer, i18nText("release210.run-next.pieces","{count} pcs",{count:r.pieces}), r.garment, r.decoration ? i18nText("board."+({"Screen Print":"press","DTF Transfer":"dtf","DTF":"dtf","Embroidery":"embroidery","UV DTF":"uvdtf","Vinyl":"vinyl","Patch":"patch","Laser":"laser","Promo":"promo"}[r.decoration]||"unknown"),r.decoration):"", r.minutes ? i18nText("release210.run-next.press-time","about {time} on press",{time:time(r.minutes)}) : ''].filter(Boolean).map(esc).join(' · ')
-const gateMessages = Object.freeze({"Art approved": ["release210.run-next.gate0","Art approved"],
+const gateMessages = Object.freeze({"Finished, but the invoice is still open": ["display-labels.next.finished-open","Finished, but the invoice is still open"],
+"Open the invoice": ["display-labels.next.open-invoice","Open the invoice"],
+"Ready to go out. Record the shipment or the pickup": ["display-labels.next.shipping","Ready to go out. Record the shipment or the pickup"],
+"Record it": ["display-labels.next.record","Record it"],
+"Count and check it, then move it to Shipping": ["display-labels.next.qc","Count and check it, then move it to Shipping"],
+"On the press. Move it to QC when it is printed": ["display-labels.next.press","On the press. Move it to QC when it is printed"],
+"Cleared to print. Move it to Production when it goes on the press": ["display-labels.next.cleared","Cleared to print. Move it to Production when it goes on the press"],
+"Art approved": ["release210.run-next.gate0","Art approved"],
 "Approved, but no proof is on file": ["release210.run-next.gate1","Approved, but no proof is on file"],
 "No art yet": ["release210.run-next.gate2","No art yet"],
 "Add the art": ["release210.run-next.gate3","Add the art"],
@@ -56,7 +63,7 @@ export async function runNextView() {
   }
   $('#view').innerHTML = `<header class="rn-top"><div>
       <h1>${t.ready ? i18nHtml("release210.run-next.ready-count","Ready to print: {count} jobs",{count:t.ready}) : i18nHtml("release210.run-next.not-ready","Nothing is ready to print yet")}</h1>
-      <p>${t.ready ? i18nHtml("release210.run-next.summary","{pieces} pieces. In order by date, with matching garments kept together when there is room.",{pieces:t.ready_pieces.toLocaleString()}) + (t.ready_minutes ? ' '+i18nHtml("release210.run-next.summary-time","Estimated press time: {time}.",{time:time(t.ready_minutes)}) : '') + (t.confirm_blanks ? ' '+i18nHtml("release210.run-next.summary-confirm","Check the blanks for {count} jobs: they are not recorded as in.",{count:t.confirm_blanks}) : '') : i18nHtml("release210.run-next.summary-empty","Every open job is waiting on something. The list below says what.")}</p></div></header>
+      <p>${t.ready ? i18nHtml("release210.run-next.summary","{pieces} pieces. In order by date, with matching garments kept together when there is room.",{pieces:shopNumber(t.ready_pieces)}) + (t.ready_minutes ? ' '+i18nHtml("release210.run-next.summary-time","Estimated press time: {time}.",{time:time(t.ready_minutes)}) : '') + (t.confirm_blanks ? ' '+i18nHtml("release210.run-next.summary-confirm","Check the blanks for {count} jobs: they are not recorded as in.",{count:t.confirm_blanks}) : '') : i18nHtml("release210.run-next.summary-empty","Every open job is waiting on something. The list below says what.")}</p></div></header>
     <div class="rn">
       <section aria-labelledby="rn-ready"><h2 id="rn-ready">${i18nHtml("release210.run-next.label0","Print these, in this order")}</h2>
         ${d.ready.length ? `<ol class="rn-list">${d.ready.map((r, i) => job(r, i + 1, false)).join('')}</ol>` : empty('run', i18nText("release210.run-next.nothing-ready","Nothing ready"), i18nText("release210.run-next.nothing-ready-help","Approve art and check blanks in, and jobs move here by themselves."))}

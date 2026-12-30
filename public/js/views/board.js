@@ -1,3 +1,4 @@
+import { enumText, enumHtml } from '../shared/display-labels.js'
 import { gateText } from './run-next.js'
 import { t as tr, th as trh, tp as trp, tph as trph } from '../i18n.js'
 import { api, store, $, $$, el, esc, icon, money, fmtDate, relTime, pill, setPage, empty, toast, undoable, go, on, modal, closeModal, confirmModal, formData, dueClass, dueLabel, daysOut, initials, onceClick, routeToken, routeIsCurrent } from '../core.js'
@@ -539,7 +540,7 @@ export async function jobDetailView(id) {
         const vc = { good: 'var(--accent)', warn: 'var(--amber)', bad: 'var(--red)' }[roi.verdict.level] || 'var(--txt-2)'
         const row = (k, v, sub) => `<div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="dim" style="font-size:12.5px">${k}${sub ? ` <span style="opacity:.6">${sub}</span>` : ''}</span><span>${v}</span></div>`
         return `<div class="card"><div class="card-h"><h3>${trh("board.profitability","Profitability")}</h3><div class="spacer"></div>
-          <span class="pill" style="background:${vc}22;color:${vc}">${esc(roi.verdict.label)}</span></div>
+          <span class="pill" style="background:${vc}22;color:${vc}">${enumHtml("margin",roi.verdict.label,roi.verdict.label)}</span></div>
           <div class="card-b">
             <div class="row" style="align-items:baseline;gap:10px;margin-bottom:12px">
               <div style="font-size:26px;font-weight:800;letter-spacing:-.5px;color:${vc}">${money(roi.profit)}</div>

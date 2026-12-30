@@ -102,7 +102,7 @@ export function analyzeTrim(img, threshold = 1) {
 export function resizeToPrint(img, crop, { widthIn, heightIn, dpi = 300 }) {
   if (!crop) throw new Error(px("prod-extra.dtftrim.trim-the-art-first","Trim the art first"))
   const d = Math.max(72, Math.min(1200, Math.round(Number(dpi) || 300)))
-  if (!(widthIn > 0) || !(heightIn > 0)) throw new Error(px("prod-extra.dtftrim.enter-a-width-and-height-in-inches","Enter a width and height in inches"))
+  if (!(widthIn > 0) || !(heightIn > 0)) throw new Error(px("units.enter-size","Enter a width and height"))
   const outW = Math.max(1, Math.round(widthIn * d)), outH = Math.max(1, Math.round(heightIn * d))
   if (outW > 12000 || outH > 12000 || outW * outH > 90_000_000) throw new Error('That output is too large — lower the size or DPI')
   const c = document.createElement('canvas'); c.width = outW; c.height = outH

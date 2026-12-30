@@ -1,3 +1,4 @@
+import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as salesT, th as salesH } from '../i18n.js'
 import { t, th, tph } from '../i18n.js'
 import { api, $, esc, money0, setPage, empty, skeleton, shopLocale } from '../core.js'
@@ -32,6 +33,7 @@ if(a.kind==="reply" && field==="title" && (m=new RegExp("^(\\d+) unread customer
 if(a.kind==="reply" && field==="sub" && (m=new RegExp("^Reply from the inbox$").exec(raw)))return salesT("sales-extra.today.reply-from-the-inbox","Reply from the inbox",{});
 if(a.kind==="followup" && field==="title" && (m=new RegExp("^Follow up: (.+) quote to (.+)$").exec(raw)))return salesT("sales-extra.today.follow-up-amount-quote-to-name","Follow up: {amount} quote to {name}",{amount:m[1],name:m[2]});
 if(a.kind==="followup" && field==="sub" && (m=new RegExp("^(.+) · sent, gone quiet$").exec(raw)))return salesT("sales-extra.today.number-sent-gone-quiet","{number} · sent, gone quiet",{number:m[1]});
+if(a.kind==="floor" && field==="sub" && (m=/^(.*?) · (new|art approval|prepress|production|qc|shipping|complete)(?: · (RUSH))?$/.exec(raw)))return m[1]+" · "+enumText("job-stage",m[2].replace(" ","_"))+(m[3]?" · "+enumText("rush",m[3]):"");
 return raw}
 const KIND_TINT = { collect: 'var(--red)', risk: 'var(--amber)', approval: 'var(--violet)', floor: 'var(--blue)', reply: 'var(--accent)', followup: 'var(--accent)', bill: 'var(--accent)' }
 

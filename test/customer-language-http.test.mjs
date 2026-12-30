@@ -24,12 +24,22 @@ test('customer pages use their independent RU/EN language without changing docum
   const person=await json('/api/contacts',{name:'Fixture & <Customer>',email:'customer-language@example.test'})
   const quote=await json('/api/estimates',{contact_id:person.id,items:[{description:'User-owned description',qty:5,unit_price:12.5,taxable:false}],tax_rate:0,notes:'Fixture notes & <text>'})
   await json('/api/estimates/'+quote.id+'/send',{})
+  const ruMail=db.prepare('SELECT subject,body FROM email_log WHERE estimate_id=? ORDER BY id DESC LIMIT 1').get(quote.id)
+  assert.match(ruMail.subject,/Предложение/);assert.match(ruMail.body,/После согласования поставим заказ/);assert.match(ruMail.body,/\$62\.50/);assert.match(ruMail.body,/\/p\/estimate\//)
+  const beforeCustom=await json('/api/settings');const originalTemplate=beforeCustom.settings.email_template_estimate
+  const customTemplate='Custom English text {{estimate_number}} for {{total}}: {{link}}'
+  await json('/api/settings',{email_template_estimate:customTemplate},'PUT')
+  const customQuote=await json('/api/estimates',{contact_id:person.id,items:[{description:'Custom text quote',qty:1,unit_price:9,taxable:false}],tax_rate:0});await json('/api/estimates/'+customQuote.id+'/send',{})
+  const customMail=db.prepare('SELECT subject,body FROM email_log WHERE estimate_id=? ORDER BY id DESC LIMIT 1').get(customQuote.id)
+  assert.match(customMail.body,/^Custom English text /);assert.match(customMail.body,/\$9\.00/);assert.doesNotMatch(customMail.body,/Здравствуйте/);assert.equal((await json('/api/settings')).settings.email_template_estimate,customTemplate)
+  await json('/api/settings',{email_template_estimate:originalTemplate},'PUT')
+
   const job=await json('/api/jobs',{contact_id:person.id,title:'Fixture job'});const upload=new FormData();upload.append('file',new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'],{type:'image/svg+xml'}),'fixture.svg');const uploaded=await fetch(server.base+'/api/jobs/'+job.id+'/art',{method:'POST',headers:{Cookie:cookie},body:upload});assert.equal(uploaded.status,200);const proof=await uploaded.json();await json('/api/art/'+proof.id+'/send',{})
   const invoiceDraft=await json('/api/estimates',{contact_id:person.id,items:[{description:'Invoice fixture',qty:5,unit_price:12.5,taxable:false}],tax_rate:0});const invoiceId=(await json('/api/estimates/'+invoiceDraft.id+'/convert',{payment_due_date:'2099-12-31'})).invoice_id
   const portal=(await json('/api/contacts/'+person.id+'/portal-link')).url,ticket=(await json('/api/jobs/'+job.id)).ticket_url
   const store=await json('/api/stores',{name:'Fixture store',contact_id:person.id,close_date:'2099-12-31',products:[{name:'Shirt & <Size>',price:15,sizes:['S','M']}]})
   const first=await anon(portal);assert.equal(first.status,200);const links=[...first.html.matchAll(/href="(\/p\/(?:estimate|art|pay)\/\d+\?k=[0-9a-f]{16}(?:&amp;s=[^"]+)?)"/g)].map(m=>m[1].replaceAll('&amp;','&'))
-  const get=(kind)=>links.find(l=>l.startsWith('/p/'+kind+'/'));assert(get('estimate')&&get('art')&&get('pay'))
+  const get=(kind)=>links.find(l=>kind==='estimate'?l.startsWith('/p/estimate/'+quote.id+'?'):l.startsWith('/p/'+kind+'/'));assert(get('estimate')&&get('art')&&get('pay'))
   const readAll=async()=>Promise.all([anon(portal),anon(get('estimate')),anon(get('art')),anon(get('pay')),anon(ticket),anon(store.share_url),anon('/p/checkout/expired'+`?s=${slug}`)])
   const ru=await readAll();assert.deepEqual(ru.map(x=>x.status),[200,200,200,200,200,200,410]);for(const x of ru)assert.match(x.html,/<html lang="ru"/)
   for(const [index,phrase] of [[0,'ВАШИ ЗАКАЗЫ'],[1,'Подтвердить предложение'],[2,'Согласовать макет'],[3,'К оплате'],[4,'Распределение по размерам'],[5,'Выберите размеры'],[6,'Срок действия оплаты истёк']])assert(ru[index].html.includes(phrase),phrase)
@@ -38,10 +48,12 @@ test('customer pages use their independent RU/EN language without changing docum
   db.prepare('UPDATE invoices SET payment_review=? WHERE id=?').run(originalReview,invoiceId)
   const invalid=await anon(store.share_url.replace('?', '/order?'),{name:'',email:''});assert.equal(invalid.status,400);assert.match(invalid.html,/Укажите имя/)
   await server.stop();env.PSC_CUSTOMER_LANGUAGE='en';await start()
-  const en=await readAll();assert.deepEqual(en.map(x=>x.status),[200,200,200,200,200,200,410]);for(const x of en)assert.match(x.html,/<html lang="en"/)
+  const enQuote=await json('/api/estimates',{contact_id:person.id,items:[{description:'English test',qty:1,unit_price:11,taxable:false}],tax_rate:0});await json('/api/estimates/'+enQuote.id+'/send',{})
+  const enMail=db.prepare('SELECT subject,body FROM email_log WHERE estimate_id=? ORDER BY id DESC LIMIT 1').get(enQuote.id);assert.match(enMail.subject,/^Estimate /);assert.match(enMail.body,/Thanks for the opportunity to quote/);assert.deepEqual(db.prepare('SELECT subject,body FROM email_log WHERE estimate_id=? ORDER BY id DESC LIMIT 1').get(quote.id),ruMail)
+    const en=await readAll();assert.deepEqual(en.map(x=>x.status),[200,200,200,200,200,200,410]);for(const x of en)assert.match(x.html,/<html lang="en"/)
   for(const [i,phrase] of [[0,'YOUR ORDERS'],[1,'Approve this estimate'],[2,'Approve proof'],[3,'Balance due'],[4,'Size Breakdown'],[5,'Pick your sizes'],[6,'Checkout expired']])assert(en[i].html.includes(phrase),phrase)
   assert.match(en[1].html,/User-owned description/);assert.match(en[1].html,/\$62\.50/);assert.match(en[1].html,/Fixture notes &amp; &lt;text&gt;/);assert.match(en[0].html,/Fixture &amp; &lt;Customer&gt;/)
-  assert.deepEqual([...en[0].html.matchAll(/href="(\/p\/(?:estimate|art|pay)\/\d+\?k=[0-9a-f]{16}(?:&amp;s=[^"]+)?)"/g)].map(m=>m[1].replaceAll('&amp;','&')),links)
+  assert.deepEqual([...en[0].html.matchAll(/href="(\/p\/(?:estimate|art|pay)\/\d+\?k=[0-9a-f]{16}(?:&amp;s=[^"]+)?)"/g)].map(m=>m[1].replaceAll('&amp;','&')).filter(l=>!l.startsWith('/p/estimate/'+enQuote.id+'?')),links)
   assert.equal(db.prepare('SELECT amount_due,amount_paid FROM invoices WHERE id=?').get(invoiceId).amount_due,62.5)
   assert.equal(db.prepare('SELECT amount_paid FROM invoices WHERE id=?').get(invoiceId).amount_paid,0)
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM payments WHERE invoice_id=?').get(invoiceId).n,0)
