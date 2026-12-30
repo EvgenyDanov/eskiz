@@ -23,7 +23,7 @@ export async function openJobLineEditor(id,{after,rest={}}={}){
  try{data=await api.get('/api/jobs/'+id+'/line-editor')}catch(e){if(routeIsCurrent(token))toast(e.status===403?T('forbidden'):T('error'),true);return}
  if(!routeIsCurrent(token))return
  const draft=data.rows.map(fromSource);if(!draft.length)draft.push(makeRow())
- modal({title:T('title'),wide:true,body:`<section class="jle"><p class="jle-intro">${H('intro')}</p>${data.source!=='stored'?`<p class="jle-notice">${H('legacy')}</p>`:''}<div id="jle-rows"></div><div class="jle-toolbar"><button type="button" class="btn ghost" id="jle-add">+ ${H('add')}</button><strong id="jle-total" role="status"></strong></div><p id="jle-removed" class="jle-notice" hidden></p><p id="jle-error" role="alert" hidden></p></section>`,footer:`<button class="btn ghost" data-close>${H('cancel')}</button><button type="button" class="btn primary" id="jle-save">${H('save')}</button>`,onMount:bg=>{
+ modal({title:T('title'),wide:true,body:`<section class="jle"><p class="jle-intro">${H('intro')}</p><p class="dim">${H('catalogHint')}</p>${data.source!=='stored'?`<p class="jle-notice">${H('legacy')}</p>`:''}<div id="jle-rows"></div><div class="jle-toolbar"><button type="button" class="btn ghost" id="jle-add">+ ${H('add')}</button><strong id="jle-total" role="status"></strong></div><p id="jle-removed" class="jle-notice" hidden></p><p id="jle-error" role="alert" hidden></p></section>`,footer:`<button class="btn ghost" data-close>${H('cancel')}</button><button type="button" class="btn primary" id="jle-save">${H('save')}</button>`,onMount:bg=>{
   const hash=location.hash,alive=()=>bg.isConnected&&location.hash===hash,root=$('#jle-rows',bg),save=$('#jle-save',bg),error=$('#jle-error',bg)
   let busy=false
   const tell=(text)=>{error.textContent=text;error.hidden=!text}
@@ -42,14 +42,14 @@ export async function openJobLineEditor(id,{after,rest={}}={}){
   }
   function render(){
    root.innerHTML=draft.map((r,i)=>{
-    const more=techKeys.slice(1).some(k=>r[k]!==''),counts=r.counts.length?r.counts:[{size:'',quantity:''}]
+    const summary=[r.style,r.color,r.garment_color!==r.color?r.garment_color:'',r.decoration].filter(Boolean).join(' · '),counts=r.counts.length?r.counts:[{size:'',quantity:''}]
     return `<article class="jle-row" data-jle-row="${i}"><div class="jle-row-head"><strong>${H('line',{n:i+1})}</strong><button type="button" class="btn ghost sm" data-action="remove-line" ${draft.length===1?'disabled':''}>${H('remove')}</button></div>
      <div class="jle-fields">${helperInput(i,'description',r.description)}${helperInput(i,'garment',r.garment)}</div>
      <div class="jle-sku"><label class="jle-field" for="jle-${i}-sku"><span>${H('sku')}</span><input id="jle-${i}-sku" class="input" maxlength="100" data-jle-field="sku" value="${E(r.sku)}" ${r.catalog_variant_id?'readonly':''}></label>
      <div class="jle-toolbar"><span class="dim">${r.catalog_variant_id?H('linked',{id:r.catalog_variant_id}):H('manual')}</span>${r.catalog_variant_id?`<button type="button" class="btn ghost sm" data-action="unlink">${H('unlink')}</button>`:''}<button class="btn ghost sm" type="button" data-action="lookup">${H('select')}</button></div>
-     <p class="dim">${H('catalogHint')}</p><div data-picker hidden><label class="jle-field" for="jle-query-${i}"><span>${H('query')}</span><input id="jle-query-${i}" class="input" maxlength="120" type="search" value="${E(r.sku)}"></label><button class="btn ghost" type="button" data-action="search">${H('find')}</button><div class="jle-results" aria-live="polite"></div></div></div>
+     <div data-picker hidden><label class="jle-field" for="jle-query-${i}"><span>${H('query')}</span><input id="jle-query-${i}" class="input" maxlength="120" type="search" value="${E(r.sku)}"></label><button class="btn ghost" type="button" data-action="search">${H('find')}</button><div class="jle-results" aria-live="polite"></div></div></div>
      <fieldset class="jle-sizes"><legend>${H('sizes')}</legend>${counts.map((x,j)=>`<div class="jle-size-row" data-jle-size="${j}"><label for="jle-size-${i}-${j}"><span>${H('size')}</span><input class="input" data-size-name id="jle-size-${i}-${j}" maxlength="16" value="${E(x.size)}" placeholder="M"></label><label for="jle-qty-${i}-${j}"><span>${H('quantity')}</span><input class="input" type="number" min="1" max="1000000" step="1" inputmode="numeric" id="jle-qty-${i}-${j}" data-size-count value="${E(x.quantity)}"></label><button type="button" class="btn ghost sm" data-action="remove-size" ${counts.length===1?'disabled':''} aria-label="${H('removeSize')}">×</button></div>`).join('')}<button type="button" class="btn ghost sm" data-action="add-size">+ ${H('addSize')}</button></fieldset>
-     <details ${more?'open':''}><summary>${H('more')}</summary><div class="jle-fields">${techKeys.slice(1).map(k=>helperInput(i,k,r[k])).join('')}</div></details>
+     <details><summary>${H('more')}${summary?`<span class="jle-technical-summary">${E(summary)}</span>`:''}</summary><div class="jle-fields">${techKeys.slice(1).map(k=>helperInput(i,k,r[k])).join('')}</div></details>
      ${r.supplier_metadata?`<p class="jle-notice">${H('supplier')}</p>`:r.protected_metadata?`<p class="dim">${H('protected')}</p>`:''}</article>`
    }).join('')
    totals()
