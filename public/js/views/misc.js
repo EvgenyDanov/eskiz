@@ -5,6 +5,8 @@ import { t as tr, th as trh } from '../i18n.js'
 import { api, $, $$, esc, icon, fmtDate, relTime, pill, setPage, empty, toast, go, on, modal, closeModal, confirmModal, formData, onOnce, copyText, guardLeave, promptModal, announce, setShopFormat, shopSymbol } from '../core.js'
 import { DEFAULT_UPCHARGES, SIZES } from '../shared/pricing.js'
 import { CURRENCY_CHOICES, LOCALE_CHOICES, moneyFormatter } from '../shared/format.js'
+const savedSecret=()=>tr('misc.locale.savedSecret','•••••••• saved — leave blank to keep')
+const savedSecretHtml=()=>esc(savedSecret())
 
 // Lives out here, not inside settingsView(), because the beforeunload listener that reads it is
 // bound once per page load and would otherwise capture only the first render's copy. See the note
@@ -214,16 +216,16 @@ function aiCard(aiInfo, esc) {
     const p = providers.find((x) => x.id === provId)
     const list = p?.models || []
     const opts = list.map((m) => `<option value="${esc(m)}" ${m === selected ? 'selected' : ''}>${esc(m)}</option>`)
-    if (selected && !list.includes(selected)) opts.unshift(`<option value="${esc(selected)}" selected>${esc(selected)} (custom)</option>`)
+    if (selected && !list.includes(selected)) opts.unshift(`<option value="${esc(selected)}" selected>${esc(selected)} (${trh('misc.locale.customModel','custom')})</option>`)
     if (!list.length) opts.unshift(("<option value=\"\">" + trh("misc.chooseProviderFirst","— pick a provider first —") + "</option>"))
     return opts.join('')
   }
   const configured = cur.provider && (keySet || cur.provider === 'cli')
   const statusNote = configured
-    ? `<span class="dim">${esc(cur.provider)} · ${esc(cur.model || '')} — click Test to verify.</span>`
+    ? `<span class="dim">${trh('misc.locale.testConfigured','{provider} · {model} — click Test to verify.',{provider:cur.provider,model:cur.model||''})}</span>`
     : cur.provider ? ("<span style=\"color:var(--amber)\">" + trh("misc.addKeyTest","Add your API key, then Test.") + "</span>") : ("<span class=\"dim\">" + trh("misc.aiOffDeterministic","Off — deterministic parser only.") + "</span>")
   return `<div class="card">
-    <div class="card-h"><h3>${trh("misc.aiModelTitle","AI Model")}</h3><span class="pill ${configured ? 'green' : cur.provider ? 'amber' : ''}">${configured ? 'configured' : cur.provider ? 'needs key' : 'off'}</span>
+    <div class="card-h"><h3>${trh("misc.aiModelTitle","AI Model")}</h3><span class="pill ${configured ? 'green' : cur.provider ? 'amber' : ''}">${configured?trh('misc.locale.configured','configured'):cur.provider?trh('misc.locale.needsKey','needs key'):trh('misc.off','Off')}</span>
       <div class="spacer"></div><span class="dim" style="font-size:11px">${trh("misc.ownKey","bring your own key")}</span></div>
     <div class="card-b" id="ai">
       <p class="dim" style="font-size:12.5px;margin-bottom:12px;line-height:1.6">${trh("misc.aiFeatures","AI features run on")} <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> ${trh("misc.aiBilling","account and bill to you, never to us. Leave it")} <strong style="color:var(--txt-2)">${trh("misc.off","Off")}</strong> ${trh("misc.aiOffHint","and the shop still works: the built-in parser reads size runs and colors without a model.")}</p>
@@ -244,8 +246,8 @@ function aiCard(aiInfo, esc) {
             <div class="field"><label>${trh("misc.model","Model")}</label>
               <select class="input" name="ai_model" id="ai-model">${modelOpts(cur.provider, cur.model)}</select></div>
           </div>
-          <div class="field"><label>API key${keySet ? (" <span class=\"pill green\" style=\"font-size:9.5px;padding:1px 6px\">" + trh("misc.saved","saved") + "</span>") : ''}</label>
-            <input class="input" name="ai_api_key" id="ai-key" type="password" autocomplete="off" placeholder="${keySet ? '•••••••• saved — leave blank to keep' : 'sk-ant-… or sk-…'}" value="">
+          <div class="field"><label>${trh('misc.locale.apiKey','API key')}${keySet ? (" <span class=\"pill green\" style=\"font-size:9.5px;padding:1px 6px\">" + trh("misc.saved","saved") + "</span>") : ''}</label>
+            <input class="input" name="ai_api_key" id="ai-key" type="password" autocomplete="off" placeholder="${keySet ? savedSecretHtml() : trh('misc.locale.aiKeyExample','sk-ant-… or sk-…')}" value="">
             <div class="dim" style="font-size:11px;margin-top:4px">${trh("misc.apiKeyHint","Stored on your server, never shown again. Get one at console.anthropic.com (Anthropic) or platform.openai.com (OpenAI).")}</div>
           </div>
         </div></details>
@@ -346,7 +348,7 @@ export async function settingsView() {
   // Secret field: never prefills the stored value (it's redacted server-side). Shows a "saved"
   // affordance when one is on file; blank on save means "keep what's stored".
   const sf = (name, label, hint = '') => { const set = !!s[`${name}_set`]; return `<div class="field"><label for="fs-${name}">${label}${set ? (" <span class=\"pill green\" style=\"font-size:9.5px;padding:1px 6px\">" + trh("misc.saved","saved") + "</span>") : ''}</label>
-    <input class="input" id="fs-${name}" name="${name}" type="password" autocomplete="off" placeholder="${set ? '•••••••• saved — leave blank to keep' : ''}" value="">${hint ? `<div class="dim" style="font-size:11px;margin-top:4px">${hint}</div>` : ''}</div>` }
+    <input class="input" id="fs-${name}" name="${name}" type="password" autocomplete="off" placeholder="${set ? savedSecretHtml() : ''}" value="">${hint ? `<div class="dim" style="font-size:11px;margin-top:4px">${hint}</div>` : ''}</div>` }
   const ta = (name, label, hint) => `<div class="field"><label for="fs-${name}">${label}</label>
     <textarea class="input" id="fs-${name}" name="${name}" style="min-height:100px">${esc(s[name] || '')}</textarea>
     ${hint ? `<div class="dim" style="font-size:11px;margin-top:4px">${hint}</div>` : ''}</div>`
@@ -407,11 +409,11 @@ export async function settingsView() {
       <div class="card-b" id="costing">
         <p class="dim" style="font-size:12px;margin-bottom:13px;line-height:1.6">${settingH("settings-extra.misc.k7f001c00f26e","Your shop rate and screen fee are the two numbers you actually revisit — a raise, a rent hike, a new screen price. The three behind")} <strong style="color:var(--txt-2)">${trh("misc.advancedCosting","Advanced costing")}</strong> ${settingH("settings-extra.misc.kec1279137a9e","already hold working defaults; they're what lets the calculator tell you a job loses money.")}</p>
         <div class="grid2">
-          ${f('shop_hourly_rate', `Shop rate (${esc(sym)}/hr)`, settingT("settings-extra.misc.k260d3d351e6f","Wages + rent + equipment ÷ productive hours"), 'number')}
-          ${f('screen_fee', `Screen fee charged (${esc(sym)})`, trh("misc.screenBillHint","What you bill per screen"), 'number')}
+          ${f('shop_hourly_rate', trh('misc.locale.shopRate','Shop rate ({currency}/hr)',{currency:sym}), settingT("settings-extra.misc.k260d3d351e6f","Wages + rent + equipment ÷ productive hours"), 'number')}
+          ${f('screen_fee', trh('misc.locale.screenFee','Screen fee charged ({currency})',{currency:sym}), trh("misc.screenBillHint","What you bill per screen"), 'number')}
         </div>
         <div class="field">
-          <div class="lbl" id="up-lbl">Extended-size upcharges (${esc(sym)} per piece)</div>
+          <div class="lbl" id="up-lbl">${trh('misc.locale.upcharges','Extended-size upcharges ({currency} per piece)',{currency:sym})}</div>
           <div class="dim" style="font-size:11px;margin-bottom:6px">${trh("misc.upchargesHint","Added on top of the base rate for big garments. Every estimate, invoice, PDF and export bills these.")}</div>
           <div class="grid4" role="group" aria-labelledby="up-lbl">
             ${UPCHARGE_SIZES(upNow).map((key) => {
@@ -503,7 +505,7 @@ export async function settingsView() {
 
         <details class="disc"><summary>${trh("misc.refine.emailSettings","Email settings")} — ${notif.shop_email ? trh("misc.refine.sendingAs","sending as {address}",{address:notif.shop_email_from||tr("misc.refine.yourAddress","your address")}) : settingT("settings-extra.misc.kced168b0f4bd","not connected, add your SMTP details")}</summary>
           <div class="disc-b">
-            <div class="grid2">${f('smtp_host', trh("misc.smtpHost","SMTP host"), 'e.g. smtp.postmarkapp.com, email-smtp.us-east-1.amazonaws.com')}${f('smtp_port', trh("misc.port","Port"), '587 (TLS) or 465 (SSL)', 'number')}</div>
+            <div class="grid2">${f('smtp_host', trh("misc.smtpHost","SMTP host"), trh('misc.locale.smtpExample','e.g. smtp.postmarkapp.com, email-smtp.us-east-1.amazonaws.com'))}${f('smtp_port', trh("misc.port","Port"), trh('misc.locale.smtpPorts','587 (TLS) or 465 (SSL)'), 'number')}</div>
             <div class="grid2">${f('smtp_user', trh("misc.smtpUsername","SMTP username"))}${sf('smtp_pass', trh("misc.smtpPassword","SMTP password / API token"))}</div>
             ${f('smtp_from', trh("misc.fromAddress","From address"), trh("misc.fromAddressHint","The address customers see. Defaults to your shop email."))}
             <div class="row" style="gap:8px"><button class="btn ghost sm" id="verify-email">${trh("misc.verifySmtp","Verify SMTP")}</button><button class="btn ghost sm" id="test-email">${trh("misc.testEmail","Send test email")}</button>${disconnectBtn('smtp', trh("misc.refine.emailSending","email sending"))}<span class="dim" id="email-test-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span></div>
@@ -512,7 +514,7 @@ export async function settingsView() {
         <details class="disc"><summary>${trh("misc.refine.smsSettings","Text-message settings")} — ${notif.sms ? trh("misc.refine.textingFrom","texting from {number}",{number:notif.sms_from||tr("misc.refine.yourNumber","your number")}) : settingT("settings-extra.misc.k1011136c8a1e","not connected, add your Twilio details")}</summary>
           <div class="disc-b">
             <div class="grid2">${f('twilio_sid', trh("misc.twilioSid","Twilio Account SID"), 'ACxxxxxxxx')}${sf('twilio_token', trh("misc.twilioToken","Twilio Auth Token"))}</div>
-            ${f('twilio_from', trh("misc.fromNumber","From number or Messaging Service SID"), '+1XXXXXXXXXX or MGxxxxxxxx')}
+            ${f('twilio_from', trh("misc.fromNumber","From number or Messaging Service SID"), trh('misc.locale.twilioExample','+1XXXXXXXXXX or MGxxxxxxxx'))}
             <div class="row" style="gap:8px"><button class="btn ghost sm" id="test-sms">${trh("misc.testSms","Send test SMS")}</button>${disconnectBtn('twilio', trh("misc.refine.smsSending","text messaging"))}<span class="dim" id="sms-test-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span></div>
           </div></details>
       </div>
@@ -535,7 +537,7 @@ export async function settingsView() {
         <p class="dim" style="font-size:12.5px;margin-bottom:14px;line-height:1.6">${trh("misc.refine.onlineExplanation","Customers build DTF gang sheets on your website and pay through your payment provider. Funds arrive in your account; we never handle them. Without online payments, orders arrive as quotes for you to follow up.")}</p>
         <div class="grid2">
           ${f('dtf_price_per_inch', trh("units.linear-rate","DTF price per {unit} ({currency})",{unit:U.unit("linearRate"),currency:sym}), trh("units.linear-rate-help","What you charge per {unit} of roll used",{unit:U.unit("linearRate")}), 'number')}
-          ${f('dtf_min_charge', settingT("settings-extra.misc.k4ca473d4a119","Minimum charge ($)"), trh("misc.dtfMinimumHint","Floor price for any sheet"), 'number')}
+          ${f('dtf_min_charge', trh('misc.locale.dtfMinimum','Minimum charge ({currency})',{currency:sym}), trh("misc.dtfMinimumHint","Floor price for any sheet"), 'number')}
         </div>
         ${f('dtf_sheet_width', esc(U.label("units.roll-width-input","Roll width ({unit})")), trh("units.roll-width-help","Your DTF printer roll width, typically {width}",{width:U.show(22)}), 'number')}
 
@@ -592,7 +594,7 @@ export async function settingsView() {
             <p class="dim" style="font-size:11.5px;line-height:1.6">${trh("misc.ssAcquisition","Since S&S acquired AlphaBroder, one S&S key now covers both catalogs.")}</p>
             <div class="grid2">
               ${f('ss_account', settingT("settings-extra.misc.k640d7a7f8e9a","S&S Activewear account #"))}
-              ${sf('ss_api_key', settingT("settings-extra.misc.kd42c008614af","S&S API key"), 'ssactivewear.com → My Account → API, or api@ssactivewear.com')}
+              ${sf('ss_api_key', settingT("settings-extra.misc.kd42c008614af","S&S API key"), trh('misc.locale.ssExample','ssactivewear.com → My Account → API, or api@ssactivewear.com'))}
             </div>
             <div class="grid2">
               ${f('sanmar_user', trh("misc.sanmarUsername","SanMar username"))}
@@ -924,7 +926,7 @@ export async function settingsView() {
     const p = aiProviders.find((x) => x.id === $('#ai-prov').value)
     const models = p?.models || []
     $('#ai-model').innerHTML = models.length ? models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('') : ("<option value=\"\">" + trh("misc.chooseProviderFirst","— pick a provider first —") + "</option>")
-    if (p) $('#ai-key').placeholder = p.keyHint || 'API key'
+    if (p) $('#ai-key').placeholder = p.keyHint || tr('misc.locale.apiKey','API key')
   }
   $('#ai-test').onclick = async () => {
     const provider = $('#ai-prov').value
@@ -935,9 +937,9 @@ export async function settingsView() {
     try {
       const r = await api.post('/api/ai/test', { provider, model: $('#ai-model').value, api_key: key, use_saved: !key })
       note.innerHTML = r.available
-        ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} Connected — ${esc(r.via || '')} · ${esc(r.model || '')}</span>`
+        ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} ${trh('misc.locale.aiConnected','Connected — {via} · {model}',{via:r.via||'',model:r.model||''})}</span>`
         : `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(r.reason || settingT("settings-extra.misc.k031a8f0f659d","Failed"))}</span>`
-      announce(r.available ? `AI connected — ${r.via || ''} ${r.model || ''}` : `AI test failed. ${r.reason || settingT("settings-extra.misc.k031a8f0f659d","Failed")}`, !r.available)
+      announce(r.available ? tr('misc.locale.aiConnected','Connected — {via} · {model}',{via:r.via||'',model:r.model||''}) : tr('misc.locale.aiFailed','AI connection test failed: {reason}',{reason:r.reason||tr('misc.locale.checkCredentials','Check credentials')}), !r.available)
     } catch (e) { note.innerHTML = `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(e.message)}</span>`; announce(e.message, true) }
   }
 
@@ -947,16 +949,16 @@ export async function settingsView() {
     if (!pill) return
     try {
       const d = await api.get('/api/slack-setup')
-      if (d.unavailable) { pill.textContent = 'unavailable'; note.textContent = d.reason; return }
+      if (d.unavailable) { pill.textContent = tr('misc.locale.unavailable','unavailable'); note.textContent = d.reason; return }
       box.value = d.manifest
       const ev = $('#slack-url-events'), cm = $('#slack-url-cmd')
       if (ev) ev.textContent = d.events_url
       if (cm) cm.textContent = d.command_url
       pill.textContent = d.connected ? tr("misc.refine.connected","connected") : (d.has_token || d.has_secret) ? tr("misc.refine.finishSetup","finish setup") : tr("misc.refine.notConnected","not connected")
       pill.className = `pill ${d.connected ? 'green' : (d.has_token || d.has_secret) ? 'amber' : ''}`
-      if (d.has_token) $('#slack-token').placeholder = '•••••••• saved — leave blank to keep'
-      if (d.has_secret) $('#slack-secret').placeholder = '•••••••• saved — leave blank to keep'
-    } catch (e) { pill.textContent = 'unavailable'; note.textContent = e.message }
+      if (d.has_token) $('#slack-token').placeholder = savedSecret()
+      if (d.has_secret) $('#slack-secret').placeholder = savedSecret()
+    } catch (e) { pill.textContent = tr('misc.locale.unavailable','unavailable'); note.textContent = e.message }
   })()
   if ($('#slack-copy')) $('#slack-copy').onclick = () => copyText($('#slack-manifest').value, settingT("settings-extra.misc.kfbaedd335f52","Manifest copied — paste it into Slack"))
   if ($('#slack-test')) $('#slack-test').onclick = async () => {
@@ -967,9 +969,9 @@ export async function settingsView() {
       await api.put('/api/settings', { ...formData($('#slack')) })
       const r = await api.post('/api/slack-test', {})
       note.innerHTML = r.ok
-        ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} Connected to ${esc(r.team || 'your workspace')} as ${esc(r.bot || 'the bot')}</span>`
+        ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} ${trh('misc.locale.slackConnected','Connected to {team} as {bot}',{team:r.team||tr('misc.locale.yourWorkspace','your workspace'),bot:r.bot||tr('misc.locale.theBot','the bot')})}</span>`
         : `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(r.error || settingT("settings-extra.misc.k031a8f0f659d","Failed"))}</span>`
-      announce(r.ok ? `Slack connected to ${r.team || 'your workspace'}.` : `Slack test failed. ${r.error || settingT("settings-extra.misc.k031a8f0f659d","Failed")}`, !r.ok)
+      announce(r.ok ? tr('misc.locale.slackConnected','Connected to {team} as {bot}',{team:r.team||tr('misc.locale.yourWorkspace','your workspace'),bot:r.bot||tr('misc.locale.theBot','the bot')}) : tr('misc.locale.testFailed','Failed: {reason}',{reason:r.error||tr('misc.locale.checkCredentials','Check credentials')}), !r.ok)
     } catch (e) { note.innerHTML = `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(e.message)}</span>`; announce(e.message, true) }
   }
 
@@ -990,10 +992,10 @@ export async function settingsView() {
   for (const btn of document.querySelectorAll('[data-disconnect]')) {
     btn.onclick = () => {
       const { disconnect: group, label, note } = btn.dataset
-      confirmModal(`Disconnect ${label}?`,
+      confirmModal(tr('misc.locale.disconnectTitle','Disconnect {label}?',{label}),
         note || settingT("settings-extra.misc.kb92386c4be03","Its saved credentials are removed from this shop. Nothing else is deleted, and you can connect it again by pasting the keys back in."),
         async () => {
-          try { await api.post(`/api/settings/disconnect/${group}`, {}); toast(`${label} disconnected`); repaintChrome() }
+          try { await api.post(`/api/settings/disconnect/${group}`, {}); toast(tr('misc.locale.disconnected','{label} disconnected',{label})); repaintChrome() }
           catch (e) { toast(e.message, true) }
         }, tr("misc.disconnect","Disconnect"))
     }
@@ -1019,25 +1021,25 @@ export async function settingsView() {
   if ($('#verify-email')) $('#verify-email').onclick = async () => {
     $('#email-test-note').textContent = settingT("settings-extra.misc.kec963ffc911b","Checking…"); await saveDelivery()
     const r = await api.post('/api/notify/verify-email').catch((e) => ({ ok: false, error: e.message }))
-    $('#email-test-note').textContent = r.ok ? settingT("settings-extra.misc.kc948350bb782","SMTP connection OK") : `Failed: ${r.error || 'check credentials'}`
+    $('#email-test-note').textContent = r.ok ? settingT("settings-extra.misc.kc948350bb782","SMTP connection OK") : tr('misc.locale.testFailed','Failed: {reason}',{reason:r.error||tr('misc.locale.checkCredentials','Check credentials')})
     // Spoken as well as shown. These spans sit beside the button they answer for, deliberately —
     // the fix is to make them audible, not to move them into a toast. A refusal interrupts,
     // because "will my customer actually receive this estimate?" has no other answer in the app.
-    announce(r.ok ? tr("misc.smtpOkText","SMTP connection OK.") : `SMTP check failed. ${r.error || 'check credentials'}`, !r.ok)
+    announce(r.ok ? tr("misc.smtpOkText","SMTP connection OK.") : tr('misc.locale.testFailed','Failed: {reason}',{reason:r.error||tr('misc.locale.checkCredentials','Check credentials')}), !r.ok)
   }
   if ($('#test-email')) $('#test-email').onclick = async () => {
     const to = await promptModal({ title: tr("misc.sendTestEmail","Send a test email"), label: tr("misc.sendTo","Send it to"), type: 'email', value: s.shop_email || me.owner_email || '', okLabel: settingT("settings-extra.misc.k22d7b11d40c9","Send test") }); if (!to) return
     $('#email-test-note').textContent = settingT("settings-extra.misc.kb8ed5279e897","Sending…"); await saveDelivery()
     const r = await api.post('/api/notify/test', { to, channel: 'email' }).catch((e) => ({ delivered: false, error: e.message }))
-    $('#email-test-note').textContent = r.delivered ? settingT("settings-extra.misc.k348bda0eb01e","Sent. Check the inbox") : `Not sent: ${r.error || settingT("settings-extra.misc.kdaf27b7358e5","add SMTP credentials")}`
-    announce(r.delivered ? settingT("settings-extra.misc.kf32962719bb7","Test email sent — check the inbox.") : `Test email not sent. ${r.error || settingT("settings-extra.misc.kdaf27b7358e5","add SMTP credentials")}`, !r.delivered)
+    $('#email-test-note').textContent = r.delivered ? settingT("settings-extra.misc.k348bda0eb01e","Sent. Check the inbox") : tr('misc.locale.notSent','Not sent: {reason}',{reason:r.error||settingT('settings-extra.misc.kdaf27b7358e5','add SMTP credentials')})
+    announce(r.delivered ? settingT("settings-extra.misc.kf32962719bb7","Test email sent — check the inbox.") : tr('misc.locale.notSent','Not sent: {reason}',{reason:r.error||settingT('settings-extra.misc.kdaf27b7358e5','add SMTP credentials')}), !r.delivered)
   }
   if ($('#test-sms')) $('#test-sms').onclick = async () => {
     const to = await promptModal({ title: tr("misc.sendTestText","Send a test text"), label: tr("misc.sendTo","Send it to"), type: 'tel', value: s.shop_phone || '', placeholder: '+17145551234', hint: settingT("settings-extra.misc.kb9194e00bd75","Use the full international format, e.g. +17145551234."), okLabel: settingT("settings-extra.misc.k22d7b11d40c9","Send test") }); if (!to) return
     $('#sms-test-note').textContent = settingT("settings-extra.misc.kb8ed5279e897","Sending…"); await saveDelivery()
     const r = await api.post('/api/notify/test', { to, channel: 'sms' }).catch((e) => ({ delivered: false, error: e.message }))
-    $('#sms-test-note').textContent = r.delivered ? settingT("settings-extra.misc.kc16bc82bf1f0","Sent") : `Not sent: ${r.error || settingT("settings-extra.misc.kb1aae3d31475","add Twilio credentials")}`
-    announce(r.delivered ? tr("misc.testTextSent","Test text sent.") : `Test text not sent. ${r.error || settingT("settings-extra.misc.kb1aae3d31475","add Twilio credentials")}`, !r.delivered)
+    $('#sms-test-note').textContent = r.delivered ? settingT("settings-extra.misc.kc16bc82bf1f0","Sent") : tr('misc.locale.notSent','Not sent: {reason}',{reason:r.error||settingT('settings-extra.misc.kb1aae3d31475','add Twilio credentials')})
+    announce(r.delivered ? tr("misc.testTextSent","Test text sent.") : tr('misc.locale.notSent','Not sent: {reason}',{reason:r.error||settingT('settings-extra.misc.kb1aae3d31475','add Twilio credentials')}), !r.delivered)
   }
 
 
@@ -1099,7 +1101,7 @@ function emailCard(s, notif, esc) {
     <div class="card-h"><h3>${trh("misc.sendingEmail","Sending Email")}</h3>
       <span class="pill ${live ? 'green' : ''}">${live ? trh("misc.refine.sendingAs","sending as {address}",{address:from}) : trh("misc.refine.notConnected","not connected")}</span></div>
     <div class="card-b" id="delivery">
-      <p class="dim" style="font-size:12.5px;margin-bottom:15px;line-height:1.6">${trh("misc.sendingEmailHint","Connect your shop's email and estimates, invoices and reminders go out")} <strong style="color:var(--txt-2)">${trh("misc.ownAddress","from your own address")}</strong> — your customers see ${esc(from || 'you@yourshop.com')}, reply straight to you, and it lands in their inbox like any other email from you.
+      <p class="dim" style="font-size:12.5px;margin-bottom:15px;line-height:1.6">${trh("misc.sendingEmailHint","Connect your shop's email and estimates, invoices and reminders go out")} <strong style="color:var(--txt-2)">${trh("misc.ownAddress","from your own address")}</strong> — ${trh('misc.locale.mailAddressHelp','your customers see {address}, reply straight to you, and receive it in their inbox like any other email from you.',{address:from||'you@yourshop.com'})}
         ${live ? '' : ("<br><span style=\"color:var(--txt-3)\">" + trh("misc.emailNotConnectedHint","Until this is connected, what you send is saved to your Outbox with a shareable link, but not emailed.") + "</span>")}</p>
 
       <div class="field"><label>${trh("misc.emailHost","Who hosts your email?")}</label>
@@ -1113,7 +1115,7 @@ function emailCard(s, notif, esc) {
         <div class="field"><label>${trh("misc.yourEmail","Your email address")}</label>
           <input class="input" id="mail-user" type="email" value="${esc(s.smtp_user || s.shop_email || '')}" placeholder="orders@yourshop.com"></div>
         <div class="field"><label>${trh("misc.refine.password","Password")}${s.smtp_pass_set ? (" <span class=\"pill green\" style=\"font-size:9.5px;padding:1px 6px\">" + trh("misc.saved","saved") + "</span>") : ''}</label>
-          <input class="input" id="mail-pass" type="password" autocomplete="off" placeholder="${s.smtp_pass_set ? '•••••••• saved — leave blank to keep' : 'app password'}"></div>
+          <input class="input" id="mail-pass" type="password" autocomplete="off" placeholder="${s.smtp_pass_set ? savedSecretHtml() : trh('misc.locale.appPassword','app password')}"></div>
       </div>
 
       <div class="dim" id="mail-hint" style="font-size:11.5px;line-height:1.6;margin-top:2px">${cur && MAIL_PRESETS[cur]?.appPw ? MAIL_PRESETS[cur].appPw : ''}</div>

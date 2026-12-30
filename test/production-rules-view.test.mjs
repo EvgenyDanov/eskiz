@@ -33,6 +33,10 @@ test('preview renders dependency modes, quantity bound, safe labels, warnings an
  const out=renderRoutePreview({mode:'preview_only',approved_spec:false,ruleset_revision:1,plan,readiness})
  assert.match(out,/Предлагаемый маршрут \(не запущен\)/)
  assert.match(out,/Верхняя граница по зависимостям/)
+ assert.match(out,/шт\./)
+ const custom=structuredClone(plan);custom.nodes[0].quantity.unit='custom-fixture-unit'
+ assert.match(renderRoutePreview({mode:'preview_only',approved_spec:false,ruleset_revision:1,plan:custom,readiness}),/custom-fixture-unit/)
+ await initLanguage({language:'en',fetcher});assert.match(renderRoutePreview({mode:'preview_only',approved_spec:false,ruleset_revision:1,plan,readiness}),/pcs/)
  assert.match(out,/Допускается частичная передача/)
  assert.match(out,/Полностью завершить весь объём/)
  assert.match(out,/&lt;script&gt;no&lt;\/script&gt;/)
