@@ -35,7 +35,7 @@ const en={
  shipping:'Review shipping',shippingHint:'The saved order stage is shipping. Review shipment records and actual delivery information before closing.',
  review:'Review recorded information',reviewHint:'The checked records do not establish another automatic step. Open the order and review the remaining work.',
  specFact:'Specification v{version}: {state}',specNone:'Specification not saved',draft:'draft',submitted:'submission marked',rejected:'changes requested',recorded:'approval recorded',specSourceUnknown:'Current source not verified',
- demandFact:'Material requirements: {count}',demandUnknown:'Material requirements not verified',demandSource:'Exact approved-source check',invoiceFact:'Invoices with a recorded balance: {count}',invoiceNone:'No invoice recorded',invoiceNoBalance:'No positive balance in checked invoices',invoiceUnknown:'Invoice balance not established',
+ demandFact:'Material requirements: {count}',demandUnknown:'Material requirements not verified',demandSource:'Exact approved-source check',invoiceFact:'Invoices with a recorded balance: {count}',invoiceNone:'No active invoice recorded',invoiceNoBalance:'No positive balance in checked invoices',invoiceUnknown:'Invoice balance not established',
  trackAbsent:'Customer link not created',trackActive:'Customer status link active',trackExpired:'Customer status link expired',trackRevoked:'Customer status link revoked',trackChanged:'Customer status link needs review',trackUnknown:'Customer status link not verified',
 }
 const T=(k,p)=>t('order-workspace.next.'+k,en[k]||k,p),H=(k,p)=>esc(T(k,p))
@@ -80,6 +80,7 @@ function pickCheck(d,p){
  if(!p.rows.length)return decision('reserve',picks(d),'reserveHint',{sku:d.sku})
  const picked=p.rows.reduce((n,r)=>n+r.picked_minor,0),reserved=p.rows.reduce((n,r)=>n+r.reserved_minor,0),open=p.rows.filter(r=>r.status==='open')
  if(!Number.isSafeInteger(picked)||!Number.isSafeInteger(reserved)||!safeCount(d.effective_quantity_minor))return decision('pick',picks(d),'pickUnknown',{sku:d.sku})
+ if(open.some(x=>x.source_open===false))return decision('pick',picks(d),'pickUnknown',{sku:d.sku})
  if(open.length)return decision('pick',open.length===1?'#/warehouse-picks/'+open[0].uid:picks(d),'pickHint',{sku:d.sku,picked:fixed(picked,d),reserved:fixed(reserved,d)})
  if(p.rows.some(r=>r.status!=='closed')||picked!==d.effective_quantity_minor)return decision('pick',picks(d),'pickShort',{sku:d.sku,picked:fixed(picked,d),quantity:fixed(d.effective_quantity_minor,d)})
  return null
