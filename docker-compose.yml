@@ -7,17 +7,17 @@
 # Журнал:              docker compose logs -f
 # Обновление:          git pull && docker compose up -d --build
 # Резервное копирование: docker compose exec app node -e "…" — либо скопируйте
-# том printshopcrm-data: в нём все данные организации. См. INSTALL.md.
+# том eskiz-data: в нём все данные организации. См. INSTALL.md.
 
 services:
   app:
     build: .
-    # Вместо сборки можно указать опубликованный образ исходного проекта:
-    # image: ghcr.io/colelundstrom/printshopcrm:latest
-    container_name: printshopcrm
+    # При наличии собственного проверенного образа можно использовать image вместо build.
+    # image: eskiz:local
+    container_name: ${ESKIZ_CONTAINER_NAME:-eskiz}
     restart: unless-stopped
 
-    # Соответствует LimitNOFILE в deploy/printshopcrm.service: около 4 дескрипторов
+    # Соответствует LimitNOFILE в deploy/eskiz.service: около 4 дескрипторов
     # на организацию, открываемых при запуске.
     ulimits:
       nofile:
@@ -28,7 +28,7 @@ services:
 
     environment:
       # Базы хранятся в томе, а не в файловой системе контейнера.
-      PSC_DB: /data/printshop.db
+      PSC_DB: ${PSC_CONTAINER_DB:-/data/eskiz.db}
 
       # Проброс порта выше и проверка ниже используют порт 3333 контейнера.
       # Поэтому он обязан слушать 3333 независимо от .env. Иначе env_file передаёт PORT
@@ -65,7 +65,7 @@ services:
       - .env
 
     volumes:
-      - printshopcrm-data:/data
+      - eskiz-data:/data
 
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/health"]
@@ -77,4 +77,5 @@ services:
 volumes:
   # Именованные тома сохраняются при docker compose down. Команда docker compose down -v
   # всё же удаляет данные: этот флаг прямо означает удаление томов.
-  printshopcrm-data:
+  eskiz-data:
+    name: "${ESKIZ_DATA_VOLUME:-${COMPOSE_PROJECT_NAME:-eskiz}_eskiz-data}"

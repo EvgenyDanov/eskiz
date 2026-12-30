@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readDemoEmail } from '../helpers/demo-credentials.mjs'
 /** Public proof forms, with synthetic data and only explicitly registered local redirects. */
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -31,7 +32,7 @@ try {
   await server.start({ cwd: destination, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
   const password = readFileSync(join(destination, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1]
   secrets.push(password, env.PSC_SECRET)
-  const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'dylan@example.test', password }) })
+  const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: readDemoEmail(destination), password }) })
   assert.equal(login.status, 200)
   const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
   secrets.push(cookie, ...cookie.split('; ').map(value => value.slice(value.indexOf('=') + 1)))

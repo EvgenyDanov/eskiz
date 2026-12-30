@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -27,10 +28,10 @@ test('a removed member id is never re-issued, the shop forgets their links, and 
       assert.equal(r.status, 200, await r.clone().text())
       return r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
     }
-    const owner = await login('dylan@example.test', readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1])
+    const owner = await login(readDemoEmail(dest), readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1])
     const call = (cookie, method, path, body) => fetch(base + path, { method, headers: { Cookie: cookie, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
     const slug = readdirSync(join(dest, 'data/tenants'))[0]
-    db = new DatabaseSync(join(dest, 'data/tenants', slug, 'printshop.db'))
+    db = new DatabaseSync(join(dest, 'data/tenants', slug, 'eskiz.db'))
     control = new DatabaseSync(join(dest, 'data/control.db'))
 
     // ---- member ids come from a sequence that never goes backwards ----
@@ -64,7 +65,7 @@ test('a removed member id is never re-issued, the shop forgets their links, and 
     await call(owner, 'DELETE', '/api/members/' + hire)
     await httpServer.stop()
     await httpServer.start({ cwd: dest, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'], onOutput: (t) => { log += t } })
-    const owner2 = await login('dylan@example.test', readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1])
+    const owner2 = await login(readDemoEmail(dest), readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1])
     const r2 = await call(owner2, 'POST', '/api/members', { name: 'Third', email: 'third@example.test', password: 'fixture-pass-123', role: 'staff' })
     assert.equal(r2.status, 200)
     assert.ok((await r2.json()).id > hire)

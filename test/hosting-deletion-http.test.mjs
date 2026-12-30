@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from 'node:fs'
@@ -93,18 +94,18 @@ test('admin HTTP deletion verifies recorded hosting before removing any shop dat
     const created = await request('/api/admin/shops', { method: 'POST', body: { shop_name: `Deletion fixture ${number}`, owner_name: 'Deletion fixture', owner_email: email, password } })
     assert.equal(created.status, 200, JSON.stringify(created.json))
     const shop = created.json.shop, dir = join(demo, 'data', 'tenants', shop.slug)
-    assert.ok(existsSync(join(dir, 'printshop.db')))
+    assert.ok(existsSync(join(dir, 'eskiz.db')))
     const marker = `Retain artwork for shop ${shop.id}`
     writeFileSync(join(dir, 'deletion-artwork-fixture.txt'), marker)
-    const db = new DatabaseSync(join(dir, 'printshop.db'))
+    const db = new DatabaseSync(join(dir, 'eskiz.db'))
     try { db.prepare('INSERT INTO contacts(name,email) VALUES(?,?)').run(`Keep customer ${shop.id}`, `customer-${shop.id}@example.test`) } finally { db.close() }
     const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
     assert.equal(login.status, 200)
     return { ...shop, dir, marker, cookie: cookies(login) }
   }
   const snapshot = shop => {
-    assert.ok(existsSync(join(shop.dir, 'printshop.db')), 'the protected database must still exist before opening it')
-    const db = new DatabaseSync(join(shop.dir, 'printshop.db'), { readOnly: true })
+    assert.ok(existsSync(join(shop.dir, 'eskiz.db')), 'the protected database must still exist before opening it')
+    const db = new DatabaseSync(join(shop.dir, 'eskiz.db'), { readOnly: true })
     try {
       return {
         tenant: control.prepare('SELECT id,slug,status,plan_tier,subscription_status,stripe_customer_id,stripe_subscription_id,hosting_revision FROM tenants WHERE id=?').get(shop.id),
@@ -155,7 +156,7 @@ test('admin HTTP deletion verifies recorded hosting before removing any shop dat
     const built = spawnSync(process.execPath, ['bin/demo.mjs', demo, String(port)], { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 90000 })
     assert.equal(built.status, 0, built.stderr)
     env = JSON.parse(readFileSync(join(demo, 'demo-env.json'), 'utf8'))
-    Object.assign(env, { PSC_TICK_MS: '3600000', PSC_PLATFORM_STRIPE_SECRET: SECRET, PSC_STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, PSC_ADMIN_EMAIL: 'dylan@example.test', PSC_HOSTING_DELETION_FIXTURE: fixture })
+    Object.assign(env, { PSC_TICK_MS: '3600000', PSC_PLATFORM_STRIPE_SECRET: SECRET, PSC_STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, PSC_ADMIN_EMAIL: readDemoEmail(demo), PSC_HOSTING_DELETION_FIXTURE: fixture })
     mkdirSync(fixture + '.requests')
     writeFixtureJson(fixture, { account_id: 'acct_deletionFixture', subscriptions: {}, sessions: {}, failures: {}, defer_subscription: null, release_read: false })
     writeFileSync(join(demo, 'hosting-json-fixture.mjs'), readFileSync(new URL('./helpers/json-fixture.mjs', import.meta.url)))
@@ -163,9 +164,9 @@ test('admin HTTP deletion verifies recorded hosting before removing any shop dat
     control = new DatabaseSync(join(demo, 'data', 'control.db')); control.exec('PRAGMA busy_timeout=5000')
     await server.start({cwd:demo,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','--import','./hosting-deletion-provider.mjs','server.mjs'],onOutput:text=>{logs+=text}})
     await server.assertPortOwned()
-    const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(demo, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+    const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: readDemoEmail(demo), password: readFileSync(join(demo, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
     assert.equal(login.status, 200); ownerCookie = cookies(login)
-    const owner = control.prepare("SELECT * FROM members WHERE email='dylan@example.test'").get()
+    const owner = control.prepare("SELECT * FROM members WHERE email=?").get(readDemoEmail(demo))
 
     await t.test('admin-only deletion keeps self-deletion blocked and unbilled deletion compatible', async () => {
       const shop = await makeShop(), before = snapshot(shop)

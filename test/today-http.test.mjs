@@ -17,7 +17,7 @@ test('Today reports complete tenant counts and truthful overdue work without cha
     })
     assert.equal(built.status, 0, built.stderr)
     const env = JSON.parse(readFileSync(join(dest, 'demo-env.json'), 'utf8')); env.PSC_TICK_MS = '3600000'
-    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'printshop.db'))
+    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'eskiz.db'))
     db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON')
     db.exec("UPDATE jobs SET status='complete'; UPDATE invoices SET status='void'")
     // Shop-local (the server's zone for a shop with no timezone set), as /api/today counts it.

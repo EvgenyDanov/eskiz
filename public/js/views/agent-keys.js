@@ -6,7 +6,7 @@ async function downloadAgentTools(scopes) {
   if(!response.ok)throw Error('Could not load agent tool definitions')
   const schema=scopedAgentSchema(await response.json(),scopes,location.origin)
   const url=URL.createObjectURL(new Blob([JSON.stringify(schema,null,2)+'\n'],{type:'application/json'}))
-  const a=document.createElement('a');a.href=url;a.download='printshopcrm-agent-tools.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+  const a=document.createElement('a');a.href=url;a.download='eskiz-agent-tools.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 
 export async function agentKeysView(){
@@ -21,7 +21,7 @@ export async function agentKeysView(){
   catch(e){if(e.status===400 && /signed-in shop account/i.test(e.message||''))return unavailable();throw e}
   const defaults=['pricing:read','customers:read','estimates:read','invoices:read','payments:read','jobs:read','production:read']
   $('#view').innerHTML=`<div class="stack production-page">
-    <section class="card card-b"><h2>Give each agent its own access</h2><p>Connect the agent you already use in Slack or another app. It keeps its existing model and messaging setup. Create a named PrintShopCRM key, choose what it can do, then paste the key into your agent’s secret storage.</p><p>Keys belong to the manager who creates them. Disabling or demoting that account stops its agent access. Revoking one key leaves other integrations working. No AI is required to use the CRM.</p></section>
+    <section class="card card-b"><h2>Give each agent its own access</h2><p>Connect the agent you already use in Slack or another app. It keeps its existing model and messaging setup. Create a named ЭСКИЗ key, choose what it can do, then paste the key into your agent’s secret storage.</p><p>Keys belong to the manager who creates them. Disabling or demoting that account stops its agent access. Revoking one key leaves other integrations working. No AI is required to use the CRM.</p></section>
     <form class="card card-b" id="agent-key-form"><h3>New connection</h3><div class="prod-fields"><label class="field">Agent name<input class="input" name="name" required maxlength="80" placeholder="Shop assistant"></label><label class="field">Expires in days<input class="input" name="expires_days" type="number" min="1" max="365" value="90" required></label></div><p>Start with read access. Add only the changes you want this agent to perform. Expiry starts when you create the key.</p><fieldset class="agent-permissions"><legend>Permissions</legend>${Object.entries(d.scopes).map(([scope,label])=>`<p><label><input type="checkbox" name="scope" value="${esc(scope)}" ${defaults.includes(scope)?'checked':''}> ${esc(label)}</label></p>`).join('')}</fieldset><p class="dim">Write permissions perform changes immediately through the API. Your agent must provide its own approval flow. Customer creation and stage changes can trigger your configured automations. Production completion still follows task order and receiving, artwork and payment holds.</p><button class="btn" id="agent-key-create">Create connection key</button><p role="status" id="agent-key-status"></p></form>
     <section id="agent-key-secret" class="card card-b" hidden></section>
     <section class="card card-b"><h3>Your connections</h3><p>Keys are shown only once when created. To replace a key, create a new connection, update the agent, test it, then revoke the old key.</p><div id="agent-key-list">${d.keys.length?d.keys.map(k=>{

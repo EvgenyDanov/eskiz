@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -17,7 +18,7 @@ test('replacement proofs revoke old release, obsolete links cannot decide, and d
   await httpServer.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs'],onOutput:text=>{log+=text}});child=httpServer.child
   for(let i=0;i<600&&child.exitCode===null&&!log.includes('(ws /ws live');i++)await new Promise(r=>setTimeout(r,50));assert.match(log,/ws \/ws live/)
   const base=httpServer.base
-  const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'dylan@example.test',password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})});assert.equal(login.status,200)
+  const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})});assert.equal(login.status,200)
   const cookie=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
   const request=(path,body,method='POST')=>fetch(base+path,{method,headers:{Cookie:cookie,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)})
   const json=async(path,body,method='POST')=>{const r=await request(path,body,method);assert.equal(r.status,200,await r.clone().text());return r.json()}
@@ -42,7 +43,7 @@ test('replacement proofs revoke old release, obsolete links cannot decide, and d
   await json('/api/jobs/'+job.id+'/art/'+third.id,undefined,'DELETE');assert.equal((await pkg()).ready,false,'deletion must not reactivate an older approval')
   const fourth=await upload('/api/jobs/'+job.id+'/art','fourth.svg'),fifth=await upload('/api/jobs/'+job.id+'/art','fifth.svg')
   const obsolete=await request('/api/art/'+fourth.id+'/decide',{decision:'approved'});assert.equal(obsolete.status,409);assert.equal((await obsolete.json()).code,'proof_superseded')
-  const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'printshop.db'));db.exec('PRAGMA busy_timeout=5000')
+  const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'eskiz.db'));db.exec('PRAGMA busy_timeout=5000')
   db.prepare("UPDATE jobs SET art_approved_at='2026-01-01 12:00:00' WHERE id=?").run(job.id)
   const template=await json('/api/production/templates',{name:'Proof QC',steps:[{title:'Quality check',department:'Proof QC',stage:'qc'}]})
   const workflow=await json('/api/production/jobs/'+job.id+'/workflow',{revision:0,template_ids:[template.id]})

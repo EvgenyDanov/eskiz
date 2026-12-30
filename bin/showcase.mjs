@@ -8,7 +8,7 @@
  * (so Profitability, revenue trends and the wallboard sparkline have something to draw), open
  * quotes in the pipeline, and a morning's worth of stage moves for the ticker.
  *
- * It only ever runs on top of the demo shop ("Rebel Ink Press", the name `npm run seed` writes)
+ * It only ever runs on top of the demo shop ("ЭСКИЗ — Демо", the name `npm run seed` writes)
  * and refuses anything else, for the same reason seed.mjs does: a real shop's database is not a
  * canvas. Everything is fictional and uses reserved example domains. It is deterministic — the
  * same day produces the same shop — so a demo can be rehearsed.
@@ -19,7 +19,7 @@ import { run, get, computeTotals, freezeUpcharges, syncInvoiceStatus, getSetting
 import { dealValue } from '../lib/pipeline.mjs'
 
 const S = getSettings()
-if (String(S.shop_name || '').trim() !== 'Rebel Ink Press') {
+if (!['ЭСКИЗ — Демо', 'Rebel Ink Press'].includes(String(S.shop_name || '').trim())) {
   console.error(`\n  Refusing: ${DB_PATH} is not the demo shop. Run \`npm run seed\` against a demo database first,`)
   console.error('  or use `npm run showcase`, which does both.\n')
   process.exit(1)

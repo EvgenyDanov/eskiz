@@ -1,3 +1,4 @@
+import { t as tr, th as trh, tp as trp, tph as trph } from '../i18n.js'
 import { api, store, $, $$, el, esc, icon, money, fmtDate, relTime, pill, setPage, empty, toast, undoable, go, on, modal, closeModal, confirmModal, formData, dueClass, dueLabel, daysOut, initials, onceClick, routeToken, routeIsCurrent } from '../core.js'
 import { SIZES, sizeSummary, sizeKeys } from '../shared/pricing.js'
 import { contactForm } from './contacts.js'
@@ -25,13 +26,18 @@ const DECORATIONS = ['Screen Print', 'DTF Transfer', 'Embroidery', 'UV DTF', 'Vi
  */
 const decoOptions = (cur) => {
   const list = cur && !DECORATIONS.includes(cur) ? [cur, ...DECORATIONS] : DECORATIONS
-  return list.map((d) => `<option ${d === (cur || 'Screen Print') ? 'selected' : ''}>${esc(d)}</option>`).join('')
+  return list.map((d) => `<option value="${esc(d)}" ${d === (cur || 'Screen Print') ? 'selected' : ''}>${esc(decorationLabel(d))}</option>`).join('')
 }
+
+const stageLabels = {"new": ["board.newStage","New"],"art_approval": ["board.approvalStage","Art Approval"],"prepress": ["board.prepressStage","Prepress"],"production": ["board.productionStage","Production"],"qc": ["board.qcStage","QC"],"shipping": ["board.shippingStage","Shipping"],"complete": ["board.completeStage","Complete"]}
+const decorationLabels = {"Screen Print": "board.press","DTF Transfer": "board.dtf","Embroidery": "board.embroidery","UV DTF": "board.uvdtf","Vinyl": "board.vinyl","Patch": "board.patch","Laser": "board.laser","Promo": "board.promo"}
+const stageLabel = (key, fallback) => stageLabels[key] ? tr(...stageLabels[key]) : fallback
+const decorationLabel = (value) => decorationLabels[value] ? tr(decorationLabels[value], value) : value
 
 const boardState = { filter: 'all', assignee: 'all' }
 
 export async function boardView() {
-  setPage('Job Board', `<a class="btn ghost" href="#/calendar">Calendar</a><button class="btn primary" id="new-job">+ New job</button>`)
+  setPage(tr("board.jobBoard","Job Board"), `<a class="btn ghost" href="#/calendar">${trh("board.calendar","Calendar")}</a><button class="btn primary" id="new-job">${trh("board.newJobButton","+ New job")}</button>`)
   // Производственная доска — общий экран. Событие board в реальном времени
   // (handleRealtime в app.js), изменение фильтра или исполнителя повторно
   // запускают функцию. Рендер заменяет innerHTML у #view, уничтожая элемент
@@ -53,24 +59,24 @@ export async function boardView() {
   const chip = (k, label, n) => `<button type="button" data-f="${k}" class="${boardState.filter === k ? 'on' : ''}" aria-pressed="${boardState.filter === k}">${label}${n != null ? ` <span>${n}</span>` : ''}</button>`
 
   $('#view').innerHTML = `<div class="boardbar">
-      <div class="tabs" id="bfilter" role="group" aria-label="Filter the board">
-        ${chip('all', 'All', d.counts.all)}${chip('week', 'This week')}${chip('rush', 'Rush', d.counts.rush)}
-        ${chip('late', 'Late', d.counts.late)}${chip('unpaid', 'Unpaid', d.counts.unpaid)}
+      <div class="tabs" id="bfilter" role="group" aria-label="${trh("board.filterBoard","Filter the board")}">
+        ${chip('all', trh('board.all','All'), d.counts.all)}${chip('week', trh("board.week","This week"))}${chip('rush', trh("board.rush","Rush"), d.counts.rush)}
+        ${chip('late', trh("board.late","Late"), d.counts.late)}${chip('unpaid', trh("board.unpaid","Unpaid"), d.counts.unpaid)}
       </div>
-      <select class="input" id="bassign" aria-label="Show jobs assigned to" style="max-width:170px">
-        <option value="all">Everyone</option>
+      <select class="input" id="bassign" aria-label="${trh("board.assigneeFilter","Show jobs assigned to")}" style="max-width:170px">
+        <option value="all">${trh("board.everyone","Everyone")}</option>
         ${d.assignees.map((a) => `<option ${a === boardState.assignee ? 'selected' : ''}>${esc(a)}</option>`).join('')}
       </select>
       <div class="sp"></div>
-      <span class="dim" style="font-size:12px">${d.columns.reduce((t, c) => t + c.pieces, 0)} pieces on the floor</span>
+      <span class="dim" style="font-size:12px">${trph("board.floorPieces",d.columns.reduce((n,c)=>n+c.pieces,0),{"one":"{count} piece on the floor","other":"{count} pieces on the floor"})}</span>
     </div>
     <div class="board" id="board">
     ${d.columns.map((c) => `<div class="col" data-stage="${c.key}">
       <div class="col-h"><div class="bar" style="background:${STAGE_COLOR[c.key]}"></div>
-        <div class="nm">${esc(c.label)}</div>
-        ${c.pieces ? `<span class="pcs" title="${c.pieces} pieces in this stage">${c.pieces >= 1000 ? `${(c.pieces / 1000).toFixed(1)}k` : c.pieces} pc</span>` : ''}
+        <div class="nm">${esc(stageLabel(c.key,c.label))}</div>
+        ${c.pieces ? `<span class="pcs" title="${trph("board.stagePieces",c.pieces,{"one":"{count} piece in this stage","other":"{count} pieces in this stage"})}">${c.pieces >= 1000 ? `${(c.pieces / 1000).toFixed(1)}k` : c.pieces} ${trh("board.unitShort","pc")}</span>` : ''}
         <div class="ct">${c.jobs.length}</div></div>
-      <div class="col-b" data-drop="${c.key}">${c.jobs.map(card).join('') || '<div class="col-empty">Drop a job here</div>'}</div>
+      <div class="col-b" data-drop="${c.key}">${c.jobs.map(card).join('') || ("<div class=\"col-empty\">" + trh("board.dropJob","Drop a job here") + "</div>")}</div>
     </div>`).join('')}
   </div>`
 
@@ -89,21 +95,21 @@ export async function boardView() {
 
 function card(j) {
   const late = daysOut(j.due_date) < 0
-  const artPill = j.art_status === 'sent' ? '<span class="pill amber">proof sent</span>'
-    : j.art_status === 'approved' ? '<span class="pill green">art ok</span>'
-    : j.art_status === 'rejected' ? '<span class="pill red">changes</span>'
-    : j.art_count ? '<span class="pill gray">art</span>' : ''
+  const artPill = j.art_status === 'sent' ? ("<span class=\"pill amber\">" + trh("board.proofSent","proof sent") + "</span>")
+    : j.art_status === 'approved' ? ("<span class=\"pill green\">" + trh("board.artOk","art ok") + "</span>")
+    : j.art_status === 'rejected' ? ("<span class=\"pill red\">" + trh("board.changes","changes") + "</span>")
+    : j.art_count ? ("<span class=\"pill gray\">" + trh("board.art","art") + "</span>") : ''
   return `<div class="jcard ${j.rush ? 'rush' : ''}" data-id="${j.id}">
-    ${j.rush ? '<div class="rushb">RUSH</div>' : ''}
+    ${j.rush ? ("<div class=\"rushb\">" + trh("board.rushBadge","RUSH") + "</div>") : ''}
     <div class="jn">${esc(j.job_number)}</div>
     <div class="ti">${esc(j.title)}</div>
     <div class="cn">${esc(j.contact_name || '—')}</div>
-    ${j.pieces ? `<div class="jpc"><strong>${j.pieces}</strong> pc${j.garment ? ` · ${esc(String(j.garment).split('—')[0].trim())}` : ''}</div>` : ''}
+    ${j.pieces ? `<div class="jpc"><strong>${j.pieces}</strong> ${trh("board.unitShort","pc")}${j.garment ? ` · ${esc(String(j.garment).split('—')[0].trim())}` : ''}</div>` : ''}
     <div class="ft">
       <span class="due ${dueClass(j.due_date)}">${late ? `${icon('alert', 'ico ico-inline')} ` : ''}${esc(dueLabel(j.due_date))}</span>
       <div class="sp"></div>
       ${artPill}
-      ${j.invoice_status === 'paid' ? '<span class="pill green">paid</span>' : j.invoice_status === 'partial' ? '<span class="pill blue">part</span>' : j.invoice_status ? '<span class="pill gray">unpaid</span>' : ''}
+      ${j.invoice_status === 'paid' ? ("<span class=\"pill green\">" + trh("board.paid","paid") + "</span>") : j.invoice_status === 'partial' ? ("<span class=\"pill blue\">" + trh("board.partial","part") + "</span>") : j.invoice_status ? ("<span class=\"pill gray\">" + trh("board.unpaidBadge","unpaid") + "</span>") : ''}
       ${j.assigned_to ? `<span class="jassign">${esc(j.assigned_to)}</span>` : ''}
     </div>
   </div>`
@@ -204,7 +210,7 @@ function wireDnd() {
     api.patch(`/api/jobs/${s.id}/stage`, { stage })
       .then(() => { if (stage === 'complete') boardView() })
       .catch((err) => { toast(err.message, true); boardView() })
-    undoable(`Moved to ${col.querySelector('.nm').textContent}`, {
+    undoable(tr("board.moved","Moved to {v0}",{v0:col.querySelector('.nm').textContent}), {
       undo: async () => {
         const live = fromCol.isConnected && s.card.isConnected
         if (live) { fromCol.querySelector('.col-b').appendChild(s.card); recount() }
@@ -222,7 +228,7 @@ export const recount = () => $$('.col').forEach((c) => {
   c.querySelector('.ct').textContent = n
   const body = c.querySelector('.col-b'), hint = body?.querySelector('.col-empty')
   if (n && hint) hint.remove()
-  else if (!n && body && !hint) body.insertAdjacentHTML('beforeend', '<div class="col-empty">Drop a job here</div>')
+  else if (!n && body && !hint) body.insertAdjacentHTML('beforeend', ("<div class=\"col-empty\">" + trh("board.dropJob","Drop a job here") + "</div>"))
 })
 
 /* ---------- Форма заказа ---------- */
@@ -235,33 +241,33 @@ export async function jobForm(job, after) {
   // должен оставаться до первого длинного тире: его читает costFor().
   const { garments = [] } = await api.get('/api/products').catch(() => ({ garments: [] }))
   modal({
-    title: job ? `Edit ${job.job_number}` : 'New job',
-    body: `<div class="field"><label>Customer *</label>${job || contacts.length
+    title: job ? tr("board.editJob","Edit {v0}",{v0:job.job_number}) : tr("board.newJob","New job"),
+    body: `<div class="field"><label>${trh("board.customerRequired","Customer *")}</label>${job || contacts.length
         ? `<select class="input" name="contact_id" ${job ? 'disabled' : ''}>
-            ${job ? '' : '<option value="">Choose a customer…</option>'}
+            ${job ? '' : ("<option value=\"\">" + trh("board.customerChoose","Choose a customer…") + "</option>")}
             ${contacts.map((c) => `<option value="${c.id}" ${c.id === job?.contact_id ? 'selected' : ''}>${esc(c.name)}${c.company ? ` — ${esc(c.company)}` : ''}</option>`).join('')}</select>`
-        : `<div class="dim" style="font-size:13px">No customers yet — every job belongs to one.</div>
-          <button class="btn ghost sm" id="add-contact" style="margin-top:7px">+ Add your first customer</button>`}</div>
-      <div class="field"><label>Job title *</label><input class="input" name="title" value="${esc(job?.title || '')}" placeholder="200 tees — 2 color front"></div>
+        : `<div class="dim" style="font-size:13px">${trh("board.noCustomers","No customers yet — every job belongs to one.")}</div>
+          <button class="btn ghost sm" id="add-contact" style="margin-top:7px">${trh("board.addFirstCustomer","+ Add your first customer")}</button>`}</div>
+      <div class="field"><label>${trh("board.jobTitleRequired","Job title *")}</label><input class="input" name="title" value="${esc(job?.title || '')}" placeholder="${trh("board.jobPlaceholder","200 tees — 2 color front")}"></div>
       <div class="grid2">
-        <div class="field"><label>Decoration</label><select class="input" name="decoration">
+        <div class="field"><label>${trh("board.decoration","Decoration")}</label><select class="input" name="decoration">
           ${decoOptions(job?.decoration)}</select></div>
-        <div class="field"><label>Quantities</label><input class="input" name="quantities" value="${esc(job?.quantities || '')}" placeholder="24 S / 60 M / 80 L / 36 XL"></div>
+        <div class="field"><label>${trh("board.quantityLong","Quantities")}</label><input class="input" name="quantities" value="${esc(job?.quantities || '')}" placeholder="${trh("board.quantityExample","24 S / 60 M / 80 L / 36 XL")}"></div>
       </div>
-      <div class="field"><label>Garment</label>
+      <div class="field"><label>${trh("board.garment","Garment")}</label>
         <input class="input" name="garment" list="garment-styles" value="${esc(job?.garment || '')}"
-               placeholder="Gildan 5000 Heavy Cotton Tee — Black">
+               placeholder="${trh("board.garmentExample","Gildan 5000 Heavy Cotton Tee — Black")}">
         <datalist id="garment-styles">${garments.map((g) => `<option value="${esc([g.brand, g.style, g.name].filter(Boolean).join(' '))}">`).join('')}</datalist>
-        <div class="dim" style="font-size:11.5px;margin-top:4px">What the purchase order buys. Keep the style number first.</div></div>
+        <div class="dim" style="font-size:11.5px;margin-top:4px">${trh("board.garmentHint","What the purchase order buys. Keep the style number first.")}</div></div>
       <div class="grid2">
-        <div class="field"><label>Due date</label><input class="input" name="due_date" type="date" value="${esc(job?.due_date || '')}"></div>
-        <div class="field"><label>Assigned to</label><input class="input" name="assigned_to" value="${esc(job?.assigned_to || '')}" placeholder="Press 1 / Marco"></div>
+        <div class="field"><label>${trh("board.dueDate","Due date")}</label><input class="input" name="due_date" type="date" value="${esc(job?.due_date || '')}"></div>
+        <div class="field"><label>${trh("board.assignedTo","Assigned to")}</label><input class="input" name="assigned_to" value="${esc(job?.assigned_to || '')}" placeholder="${trh("board.assigneePlaceholder","Press 1 / Marco")}"></div>
       </div>
-      <div class="field"><label for="job-shipping-address">Shipping address</label><textarea class="input" id="job-shipping-address" name="shipping_address" rows="4" maxlength="600">${esc(job?.shipping_address || '')}</textarea>
-        <div class="dim" style="font-size:12px;margin-top:4px">Up to 8 lines. Prints on the packing slip. Saved for this job; invoice addresses are edited separately.</div></div>
-      <div class="field"><label>Notes</label><textarea class="input" name="notes" placeholder="Ink colors, placement, packing…">${esc(job?.notes || '')}</textarea></div>
-      <label class="row" style="gap:7px;cursor:pointer"><input type="checkbox" name="rush" ${job?.rush ? 'checked' : ''}> <span style="font-size:13px">Rush job</span></label>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="save">${job ? 'Save' : 'Create job'}</button>`,
+      <div class="field"><label for="job-shipping-address">${trh("board.shippingAddress","Shipping address")}</label><textarea class="input" id="job-shipping-address" name="shipping_address" rows="4" maxlength="600">${esc(job?.shipping_address || '')}</textarea>
+        <div class="dim" style="font-size:12px;margin-top:4px">${trh("board.shippingHint","Up to 8 lines. Prints on the packing slip. Saved for this job; invoice addresses are edited separately.")}</div></div>
+      <div class="field"><label>${trh("board.notes","Notes")}</label><textarea class="input" name="notes" placeholder="${trh("board.notesPlaceholder","Ink colors, placement, packing…")}">${esc(job?.notes || '')}</textarea></div>
+      <label class="row" style="gap:7px;cursor:pointer"><input type="checkbox" name="rush" ${job?.rush ? 'checked' : ''}> <span style="font-size:13px">${trh("board.rushJob","Rush job")}</span></label>`,
+    footer: `<button class="btn ghost" data-close>${trh("board.cancel","Cancel")}</button><button class="btn" id="save">${job ? trh("board.save","Save") : trh("board.createJob","Create job")}</button>`,
     onMount: (bg) => {
       if (!job) $('[name="contact_id"]', bg)?.addEventListener('change', event => {
         const contact = contacts.find(c => c.id === +event.target.value)
@@ -270,15 +276,15 @@ export async function jobForm(job, after) {
       // Форма клиента закрывает этот диалог; после её сохранения повторно открываем форму
       // заказа, которая загрузит контакты, включая только что созданного клиента.
       $('#add-contact', bg)?.addEventListener('click', () => contactForm(null, () => jobForm(job, after)))
-      onceClick($('#save', bg), job ? 'Saving…' : 'Creating…', async () => {
+      onceClick($('#save', bg), job ? tr("board.saveBusy","Saving…") : tr("board.createBusy","Creating…"), async () => {
         const d = formData(bg)
-        if (!d.title?.trim()) return toast('Job title is required', true)
-        if (!job && !d.contact_id) return toast(contacts.length ? 'Choose a customer for this job first' : 'Add a customer first', true)
+        if (!d.title?.trim()) return toast(tr("board.titleNeeded","Job title is required"), true)
+        if (!job && !d.contact_id) return toast(contacts.length ? tr("board.chooseCustomer","Choose a customer for this job first") : tr("board.addCustomer","Add a customer first"), true)
         if (job) d.contact_id = job.contact_id
         try {
           const saved = job ? await api.put(`/api/jobs/${job.id}`, d) : await api.post('/api/jobs', d)
           closeModal()
-          toast(job ? 'Job saved' : `Job ${saved.job_number} created`)
+          toast(job ? tr("board.jobSaved","Job saved") : tr("board.jobCreated","Job {v0} created",{v0:saved.job_number}))
           after?.(saved)
         } catch (e) {
           // Общие 24 S / 60 M невозможно восстановить по двум моделям, а предположение отнесло бы
@@ -314,21 +320,21 @@ function splitForm(job, lines, rest, after) {
   // из двух видов одежды, которую оплатит закупка. Клиенту в
   // предложении достаточно Tee, поставщику нужен Gildan 5000.
   const rowOf = (l, i) => `<tr><td style="padding:4px 8px"><input class="input" data-garment="${i}"
-        value="${esc(l.garment || l.description || '')}" placeholder="Gildan 5000 Heavy Cotton"
+        value="${esc(l.garment || l.description || '')}" placeholder="${trh("board.garmentModel","Gildan 5000 Heavy Cotton")}"
         style="width:190px;padding:5px;font-size:12.5px"></td>
       ${cols.map((sz) => `<td style="padding:4px"><input class="input" data-line="${i}" data-size="${esc(sz)}" type="number" min="0" step="1"
         style="width:64px;padding:5px;text-align:center" value="${Number(l.sizes?.[sz]) > 0 ? Number(l.sizes[sz]) : ''}"></td>`).join('')}</tr>`
   modal({
-    title: `Size split — ${job?.job_number || 'job'}`,
+    title: tr("board.splitTitle","Size split — {v0}",{v0:job?.job_number || 'job'}),
     body: `<div class="dim" style="font-size:12.5px;margin-bottom:9px">
         This order covers ${lines.length} garments, so one combined grid cannot say which pieces belong to which style.
         Set each garment's own counts — this is what the purchase order buys and what the work ticket prints.</div>
       <div style="overflow:auto"><table style="width:100%;border-collapse:collapse">
-        <thead><tr><th style="text-align:left;padding:6px 8px;font-size:11.5px" class="dim">Garment</th>
+        <thead><tr><th style="text-align:left;padding:6px 8px;font-size:11.5px" class="dim">${trh("board.garment","Garment")}</th>
           ${cols.map((sz) => `<th class="dim" style="padding:6px 4px;font-size:11.5px">${esc(sz)}</th>`).join('')}</tr></thead>
         <tbody>${lines.map(rowOf).join('')}</tbody></table></div>
       <div class="dim" style="font-size:12px;margin-top:9px" id="split-total"></div>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="split-save">Save split</button>`,
+    footer: `<button class="btn ghost" data-close>${trh("board.cancel","Cancel")}</button><button class="btn" id="split-save">${trh("board.saveSplit","Save split")}</button>`,
     onMount: (bg) => {
       const read = () => lines.map((l, i) => {
         const style = $(`[data-garment="${i}"]`, bg)?.value?.trim() || l.garment || l.description || ''
@@ -341,19 +347,19 @@ function splitForm(job, lines, rest, after) {
         }
       })
       const total = () => read().reduce((t, l) => t + Object.values(l.sizes).reduce((a, n) => a + n, 0), 0)
-      const paint = () => { $('#split-total', bg).textContent = `${total()} pieces across ${lines.length} garments` }
+      const paint = () => { $('#split-total', bg).textContent = tr("board.splitTotal","{v0} pieces across {v1} garments",{v0:total(),v1:lines.length}) }
       $$('input[data-line]', bg).forEach((inp) => inp.addEventListener('input', paint))
       paint()
       $('#split-save', bg).onclick = async () => {
         const line_sizes = read()
-        if (!total()) return toast('Every garment came to zero pieces — a job has to make something', true)
+        if (!total()) return toast(tr("board.zeroGarments","Every garment came to zero pieces — a job has to make something"), true)
         try {
           // rest несёт остальные поля формы (название, срок, заметки), чтобы исходное изменение не
           // потерялось. quantities исключаем, потому что его заменяет разбивка.
           const { quantities, ...keep } = rest || {}
           const saved = await api.put(`/api/jobs/${job.id}`, { ...keep, line_sizes })
           closeModal()
-          toast('Size split saved')
+          toast(tr("board.splitSaved","Size split saved"))
           after?.(saved)
         } catch (e) { toast(e.message, true) }
       }
@@ -379,22 +385,22 @@ export async function jobDetailView(id) {
   // обещанной клиенту — самая полезная информация на странице.
   const sc = j.schedule || {}
   const slip = sc.slip || 0
-  const sched = !sc.gated ? `<div class="schednote"><span class="dim">Fixed due date — not gated on art approval.</span></div>`
+  const sched = !sc.gated ? `<div class="schednote"><span class="dim">${trh("board.fixedDue","Fixed due date — not gated on art approval.")}</span></div>`
     : sc.projected ? `<div class="schednote ${slip > 0 ? 'risk' : ''}">
-        <div><strong>${j.turnaround_days} working days from art approval</strong></div>
-        <div class="dim">Proof isn't approved yet. Approve today and it lands <strong style="color:var(--amber)">${fmtDate(sc.due)}</strong>${slip > 0
-          ? ` — <span style="color:var(--red)">${slip} working day${slip === 1 ? '' : 's'} past the promised ${fmtDate(j.due_date)}</span>` : ''}.</div>
+        <div><strong>${trph("board.turnaroundFromArt",j.turnaround_days,{"one":"{count} working day from art approval","other":"{count} working days from art approval"})}</strong></div>
+        <div class="dim">${trh("board.projectedApproval","Proof isn't approved yet. Approve today and it lands on {date}",{date:fmtDate(sc.due)})}${slip > 0
+          ? ` — <span style="color:var(--red)">${trph("board.scheduleSlip",slip,{"one":"{count} working day past the promised {date}","other":"{count} working days past the promised {date}"},{date:fmtDate(j.due_date)})}</span>` : ''}.</div>
       </div>`
     : !sc.approvedOn
       // Заказ перешёл дальше согласования макета без единой версии. Отсутствуют согласование и его
       // дата; прежде это отображалось как Art approved — рядом с 0 versions.
-      ? `<div class="schednote"><div><strong>No approved proof on this job</strong></div>
-        <div class="dim">${j.art?.length ? 'The proof has not been approved yet.' : 'No proof has been uploaded.'} ${sc.due ? `Due ${fmtDate(sc.due)}.` : ''}</div></div>`
-      : `<div class="schednote ok"><div><strong>Art approved ${fmtDate(sc.approvedOn)}</strong></div>
-        <div class="dim">${j.turnaround_days} working days from approval → due ${fmtDate(sc.due)}.</div></div>`
+      ? `<div class="schednote"><div><strong>${trh("board.noApprovedProof","No approved proof on this job")}</strong></div>
+        <div class="dim">${j.art?.length ? trh("board.noProofApproved","The proof has not been approved yet.") : trh("board.noProof","No proof has been uploaded.")} ${sc.due ? trh("board.dueOn","Due {v0}.",{v0:fmtDate(sc.due)}) : ''}</div></div>`
+      : `<div class="schednote ok"><div><strong>${trh("board.approvedDate","Art approved {date}",{date:fmtDate(sc.approvedOn)})}</strong></div>
+        <div class="dim">${trph("board.approvedTurnaround",j.turnaround_days,{"one":"{count} working day from approval → due {date}.","other":"{count} working days from approval → due {date}."},{date:fmtDate(sc.due)})}</div></div>`
 
-  setPage(j.title, `<a class="btn ghost" href="#/production/jobs/${id}">Production tasks</a>${window.__me?.can_manage===false?'':`<a class="btn ghost" href="#/costing/jobs/${id}">Job margin</a>`}<button class="btn ghost" id="edit">Edit</button><button class="btn" id="upload-btn">+ Upload art</button>`,
-    `<a href="#/board">Board</a> /`)
+  setPage(j.title, `<a class="btn ghost" href="#/production/jobs/${id}">${trh("board.productionTasks","Production tasks")}</a>${window.__me?.can_manage===false?'':`<a class="btn ghost" href="#/costing/jobs/${id}">${trh("board.jobMargin","Job margin")}</a>`}<button class="btn ghost" id="edit">${trh("board.edit","Edit")}</button><button class="btn" id="upload-btn">${trh("board.uploadArt","+ Upload art")}</button>`,
+    `<a href="#/board">${trh("board.board","Board")}</a> /`)
 
   $('#view').innerHTML = `<div class="cols">
     <div class="stack">
@@ -404,24 +410,24 @@ export async function jobDetailView(id) {
             <div style="font-size:19px;font-weight:700;letter-spacing:-.3px;margin:2px 0 4px">${esc(j.title)}</div>
             <a class="muted" href="#/contacts/${j.contact_id}" style="font-size:13px">${esc(j.contact_name || '')}${j.company ? ` · ${esc(j.company)}` : ''} →</a></div>
           <div class="sp"></div>
-          ${j.rush ? '<span class="pill red">RUSH</span>' : ''}
+          ${j.rush ? ("<span class=\"pill red\">" + trh("board.rushBadge","RUSH") + "</span>") : ''}
         </div>
-        <div class="field" style="margin:0"><label>Stage</label>
-          <select class="input" id="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${j.stage === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="field" style="margin:0"><label>${trh("board.stage","Stage")}</label>
+          <select class="input" id="stage">${STAGES.map(([k, l]) => `<option value="${k}" ${j.stage === k ? 'selected' : ''}>${esc(stageLabel(k,l))}</option>`).join('')}</select></div>
         ${sched}
       </div></div>
 
-      <div class="card"><div class="card-h"><h3>Art & Proofs</h3><div class="spacer"></div>
-        <span class="dim" style="font-size:12px">${j.art.length} version${j.art.length === 1 ? '' : 's'}</span><a class="btn ghost sm" href="#/jobs/${id}/mockup">Create mockup</a></div>
+      <div class="card"><div class="card-h"><h3>${trh("board.artProofs","Art & Proofs")}</h3><div class="spacer"></div>
+        <span class="dim" style="font-size:12px">${trph("board.versions",j.art.length,{"one":"{count} version","other":"{count} versions"})}</span><a class="btn ghost sm" href="#/jobs/${id}/mockup">${trh("board.mockupCreate","Create mockup")}</a></div>
         <div class="card-b" id="art-list">
-          <div class="drop" id="drop">Drop a new customer proof here or click to upload — PNG, JPG, WebP, SVG or PDF. A new version requires a new approval. Keep machine files in Prepared production files.</div>
+          <div class="drop" id="drop">${trh("board.dropProof","Drop a new customer proof here or click to upload — PNG, JPG, WebP, SVG or PDF. A new version requires a new approval. Keep machine files in Prepared production files.")}</div>
           <input type="file" id="file" hidden accept="image/png,image/jpeg,image/webp,image/svg+xml,application/pdf">
           ${j.art.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:14px">
             ${j.art.map((a) => `<div class="card" style="background:var(--panel-2)">
               ${(a.mime || '').startsWith('image/') ? `<img class="art-thumb" src="${esc(a.url || `/uploads/${a.filename}`)}" alt="v${a.version}">`
                 : `<div class="art-thumb" style="display:grid;place-items:center;font-size:26px">◈</div>`}
               <div style="padding:10px">
-                <div class="row"><strong style="font-size:12.5px">v${a.version}</strong><div class="sp"></div>${pill(a.status)}${a.id!==j.art[0]?.id?'<span class="tag">Superseded</span>':''}</div>
+                <div class="row"><strong style="font-size:12.5px">v${a.version}</strong><div class="sp"></div>${pill(a.status)}${a.id!==j.art[0]?.id?("<span class=\"tag\">" + trh("board.superseded","Superseded") + "</span>"):''}</div>
                 <div class="dim" style="font-size:11px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.original_name || '')}</div>
                 ${a.notes ? `<div class="muted" style="font-size:11.5px;margin-top:5px;font-style:italic">"${esc(a.notes)}"</div>` : ''}
                 <div class="wrap-row" style="margin-top:8px">
@@ -432,94 +438,94 @@ export async function jobDetailView(id) {
                         * отклонении на мобильном. Нельзя было повторно показать макет ни на одном экране.
                         * Сервер всегда разрешал оба действия, мешали только эти условия.
                         */''}
-                  ${a.id===j.art[0]?.id && (a.status === 'draft' || a.status === 'rejected') ? `<button class="btn sm" data-send="${a.id}">${a.status === 'rejected' ? 'Send it again' : 'Send for approval'}</button>` : ''}
-                  ${a.status !== 'draft' ? `<a class="btn ghost sm" href="${esc(a.share_url)}" target="_blank">Proof link</a>` : ''}
-                  ${a.id===j.art[0]?.id && a.status === 'sent' ? `<button class="btn ghost sm" data-decide="${a.id}" data-v="${a.version}">Approved by phone</button>` : ''}
-                  <a class="btn ghost sm" href="${esc(a.url || `/uploads/${a.filename}`)}" target="_blank">Open</a>
-                  <button class="btn ghost sm" data-delart="${a.id}" data-v="${a.version}" data-st="${a.status}">Delete</button>
+                  ${a.id===j.art[0]?.id && (a.status === 'draft' || a.status === 'rejected') ? `<button class="btn sm" data-send="${a.id}">${a.status === 'rejected' ? trh("board.sendAgain","Send it again") : trh("board.sendApproval","Send for approval")}</button>` : ''}
+                  ${a.status !== 'draft' ? `<a class="btn ghost sm" href="${esc(a.share_url)}" target="_blank">${trh("board.proofLink","Proof link")}</a>` : ''}
+                  ${a.id===j.art[0]?.id && a.status === 'sent' ? `<button class="btn ghost sm" data-decide="${a.id}" data-v="${a.version}">${trh("board.approvedByPhone","Approved by phone")}</button>` : ''}
+                  <a class="btn ghost sm" href="${esc(a.url || `/uploads/${a.filename}`)}" target="_blank">${trh("board.open","Open")}</a>
+                  <button class="btn ghost sm" data-delart="${a.id}" data-v="${a.version}" data-st="${a.status}">${trh("board.delete","Delete")}</button>
                 </div>
               </div></div>`).join('')}</div>` : ''}
         </div>
       </div>
 
       <details id="job-advanced"${store.get('psc-job-advanced') === '1' ? ' open' : ''}>
-        <summary class="fold-sum fold-bar">Advanced: production files &amp; technical review</summary>
+        <summary class="fold-sum fold-bar">${trh("board.advanced","Advanced: production files & technical review")}</summary>
         <div style="margin-top:var(--sp-5)">
-      <section id="art-production" class="card" aria-label="Production files and review"><div class="card-h"><h3>Production files & review</h3></div><div class="card-b" role="status">Loading file review…</div></section>
+      <section id="art-production" class="card" aria-label="${trh("board.filesReviewAria","Production files and review")}"><div class="card-h"><h3>${trh("board.filesReview","Production files & review")}</h3></div><div class="card-b" role="status">${trh("board.reviewLoading","Loading file review…")}</div></section>
         </div>
       </details>
 
-      <div class="card"><div class="card-h"><h3>Job Details</h3><div class="spacer"></div>
-        <button class="btn ghost sm" id="print-ticket">Work ticket</button></div><div class="card-b">
+      <div class="card"><div class="card-h"><h3>${trh("board.jobDetails","Job Details")}</h3><div class="spacer"></div>
+        <button class="btn ghost sm" id="print-ticket">${trh("board.workTicket","Work ticket")}</button></div><div class="card-b">
         <div class="grid2" style="gap:14px">
-          ${[['Decoration', j.decoration], ['Garment', j.garment], ['Due date', fmtDate(j.due_date)], ['Assigned to', j.assigned_to || '—']]
+          ${[[trh("board.decoration","Decoration"), decorationLabel(j.decoration)], [trh("board.garment","Garment"), j.garment], [trh("board.dueDate","Due date"), fmtDate(j.due_date)], [trh("board.assignedTo","Assigned to"), j.assigned_to || '—']]
             .map(([k, v]) => `<div><div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px">${k}</div><div>${esc(v || '—')}</div></div>`).join('')}
         </div>
         ${sizes.length ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
-          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px">Size breakdown — ${total} pieces</div>
+          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px">${trph("board.sizeBreakdown",total,{"one":"Size breakdown — {count} piece","other":"Size breakdown — {count} pieces"})}</div>
           <div class="sizebar">${sizes.map(([s, n]) => `<div class="sizebox"><span>${esc(s)}</span><strong>${n}</strong></div>`).join('')}
-            <div class="sizebox tot"><span>TOTAL</span><strong>${total}</strong></div></div>
+            <div class="sizebox tot"><span>${trh("board.totalUpper","TOTAL")}</span><strong>${total}</strong></div></div>
         </div>` : ''}
         ${sep ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
-          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px">Screens &amp; inks — ${sep.screens} screen${sep.screens === 1 ? '' : 's'} · ${esc(sep.mode === 'process' ? 'sim process' : 'spot color')}</div>
+          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px">${trph("board.screensCount",sep.screens,{"one":"Screens & inks — {count} screen","other":"Screens & inks — {count} screens"})} · ${esc(sep.mode === 'process' ? tr("board.simProcess","sim process") : tr("board.spotColor","spot color"))}</div>
           <div class="wrap-row">${(sep.inks || []).map((ink) => `<span class="inkchip"><span class="sw" style="background:${esc(ink.hex)}"></span>${esc(ink.name)}</span>`).join('')}
-            ${sep.dark ? '<span class="inkchip"><span class="sw" style="background:#f5f5f5"></span>underbase</span>' : ''}</div>
+            ${sep.dark ? ("<span class=\"inkchip\"><span class=\"sw\" style=\"background:#f5f5f5\"></span>" + trh("board.underbase","underbase") + "</span>") : ''}</div>
         </div>` : ''}
         ${j.notes ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
-          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Notes</div>
+          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">${trh("board.notes","Notes")}</div>
           <div class="muted" style="font-size:13px;white-space:pre-wrap">${esc(j.notes)}</div></div>` : ''}
       </div></div>
     </div>
 
     <div class="stack">
-      ${j.invoice_number ? `<div class="card"><div class="card-h"><h3>Money</h3></div><div class="card-b">
+      ${j.invoice_number ? `<div class="card"><div class="card-h"><h3>${trh("board.money","Money")}</h3></div><div class="card-b">
         <div class="row" style="justify-content:space-between;margin-bottom:7px">
           <a href="#/invoices/${j.invoice_id}" class="mono" style="color:var(--accent)">${esc(j.invoice_number)} →</a>${pill(j.invoice_status)}</div>
-        <div class="row" style="justify-content:space-between"><span class="dim" style="font-size:12.5px">Total</span><strong>${money(j.amount_due)}</strong></div>
-        <div class="row" style="justify-content:space-between"><span class="dim" style="font-size:12.5px">Balance</span>
+        <div class="row" style="justify-content:space-between"><span class="dim" style="font-size:12.5px">${trh("board.total","Total")}</span><strong>${money(j.amount_due)}</strong></div>
+        <div class="row" style="justify-content:space-between"><span class="dim" style="font-size:12.5px">${trh("board.balance","Balance")}</span>
           <strong style="color:${j.amount_due - j.amount_paid > 0 ? 'var(--amber)' : 'var(--accent)'}">${money(j.amount_due - j.amount_paid)}</strong></div>
-        ${j.estimate_number ? `<a href="#/estimates/${j.estimate_id}" class="dim" style="font-size:12px;display:block;margin-top:9px">From ${esc(j.estimate_number)} →</a>` : ''}
+        ${j.estimate_number ? `<a href="#/estimates/${j.estimate_id}" class="dim" style="font-size:12px;display:block;margin-top:9px">${trh("board.fromEstimate","From {number}",{number:j.estimate_number})} →</a>` : ''}
       </div></div>` : ''}
 
       ${roi && roi.revenue ? (() => {
         const vc = { good: 'var(--accent)', warn: 'var(--amber)', bad: 'var(--red)' }[roi.verdict.level] || 'var(--txt-2)'
         const row = (k, v, sub) => `<div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="dim" style="font-size:12.5px">${k}${sub ? ` <span style="opacity:.6">${sub}</span>` : ''}</span><span>${v}</span></div>`
-        return `<div class="card"><div class="card-h"><h3>Profitability</h3><div class="spacer"></div>
+        return `<div class="card"><div class="card-h"><h3>${trh("board.profitability","Profitability")}</h3><div class="spacer"></div>
           <span class="pill" style="background:${vc}22;color:${vc}">${esc(roi.verdict.label)}</span></div>
           <div class="card-b">
             <div class="row" style="align-items:baseline;gap:10px;margin-bottom:12px">
               <div style="font-size:26px;font-weight:800;letter-spacing:-.5px;color:${vc}">${money(roi.profit)}</div>
-              <div class="dim" style="font-size:13px">profit · <strong style="color:${vc}">${roi.margin}%</strong> margin</div>
+              <div class="dim" style="font-size:13px">${trh("board.profitSmall","profit ·")} <strong style="color:${vc}">${roi.margin}%</strong> ${trh("board.margin","margin")}</div>
             </div>
-            ${row('Revenue', money(roi.revenue))}
-            ${row('Blanks', '−' + money(roi.breakdown.garment), ({ live: 'live distributor cost', yours: 'your price', catalog: 'catalog estimate', approximate: 'approximate — blank not in your catalog', default: 'estimated — blank not in your catalog' })[roi.blank_basis] || (roi.blank_matched ? 'catalog estimate' : 'estimated'))}
-            ${row('Labor', '−' + money(roi.breakdown.labor), 'real press time')}
-            ${roi.breakdown.screens ? row('Screens', '−' + money(roi.breakdown.screens)) : ''}
+            ${row(trh("board.revenue","Revenue"), money(roi.revenue))}
+            ${row(trh("board.blanks","Blanks"), '−' + money(roi.breakdown.garment), ({ live: trh("board.liveCost","live distributor cost"), yours: trh("board.yourPrice","your price"), catalog: trh("board.catalogEstimate","catalog estimate"), approximate: trh("board.approximateCost","approximate — blank not in your catalog"), default: trh("board.estimatedCost","estimated — blank not in your catalog") })[roi.blank_basis] || (roi.blank_matched ? trh("board.catalogEstimate","catalog estimate") : 'estimated'))}
+            ${row(trh("board.labor","Labor"), '−' + money(roi.breakdown.labor), trh("board.pressTime","real press time"))}
+            ${roi.breakdown.screens ? row(trh("board.screens","Screens"), '−' + money(roi.breakdown.screens)) : ''}
             <div style="border-top:1px solid var(--line);margin:8px 0 8px"></div>
-            ${row('<strong>Profit</strong>', `<strong style="color:${vc}">${money(roi.profit)}</strong>`)}
-            ${roi.value_per_hour ? `<div class="dim" style="font-size:11.5px;margin-top:8px">Earns <strong style="color:var(--txt-2)">${money(roi.value_per_hour)}/productive hour</strong> on the press.</div>` : ''}
-            <a class="btn ghost sm" href="#/roi" style="margin-top:12px;width:100%">See all jobs →</a>
+            ${row(("<strong>" + trh("board.profit","Profit") + "</strong>"), `<strong style="color:${vc}">${money(roi.profit)}</strong>`)}
+            ${roi.value_per_hour ? `<div class="dim" style="font-size:11.5px;margin-top:8px">${trh("board.pressEarnings","Earns {amount} per productive hour on the press.",{amount:money(roi.value_per_hour)})}</div>` : ''}
+            <a class="btn ghost sm" href="#/roi" style="margin-top:12px;width:100%">${trh("board.seeJobs","See all jobs →")}</a>
           </div></div>`
       })() : ''}
 
-      <div class="card"><div class="card-h"><h3>Blank garments</h3></div>
+      <div class="card"><div class="card-h"><h3>${trh("board.blankGarments","Blank garments")}</h3></div>
         <div class="card-b">
           <div class="stack" style="gap:8px">
-            <button class="btn ghost sm" id="po-order" style="width:100%">Review purchase order</button>
-            <a class="dim" href="/api/jobs/${id}/po?download=1" style="font-size:12px;text-align:center">Download the order as a data file (JSON)</a>
+            <button class="btn ghost sm" id="po-order" style="width:100%">${trh("board.reviewPO","Review purchase order")}</button>
+            <a class="dim" href="/api/jobs/${id}/po?download=1" style="font-size:12px;text-align:center">${trh("board.downloadPOJson","Download the order as a data file (JSON)")}</a>
           </div>
         </div></div>
 
-      <div class="card" id="po-recv-card" style="display:none"><div class="card-h"><h3>Blanks &amp; Receiving</h3></div>
+      <div class="card" id="po-recv-card" style="display:none"><div class="card-h"><h3>${trh("board.receivingBlanks","Blanks & Receiving")}</h3></div>
         <div class="card-b" id="po-recv-body"></div></div>
 
-      <div class="card"><div class="card-h"><h3>History</h3></div><div class="card-b">
+      <div class="card"><div class="card-h"><h3>${trh("board.history","History")}</h3></div><div class="card-b">
         ${j.activities.length ? `<div class="tl">${j.activities.map((a) => `<div class="tl-i ${a.type === 'stage' ? 'gray' : ''}">
           <div class="tx">${esc(a.description)}</div><div class="dt">${relTime(a.created_at)}</div></div>`).join('')}</div>`
-          : '<div class="dim">No history yet.</div>'}
+          : ("<div class=\"dim\">" + trh("board.noHistory","No history yet.") + "</div>")}
       </div></div>
 
-      <div class="card"><div class="card-b"><button class="btn danger sm" id="del" style="width:100%">Delete job</button></div></div>
+      <div class="card"><div class="card-b"><button class="btn danger sm" id="del" style="width:100%">${trh("board.deleteJob","Delete job")}</button></div></div>
     </div>
   </div>`
 
@@ -537,11 +543,11 @@ export async function jobDetailView(id) {
     const approved = (j.art || []).some((a) => a.status === 'approved') || !!sc.approvedOn
     const owed = j.invoice_id ? Math.round(((Number(j.amount_due) || 0) - (Number(j.amount_paid) || 0)) * 100) / 100 : 0
     if (to >= order.indexOf('production') && was < order.indexOf('production') && !approved)
-      return ['No approved proof yet', (j.art || []).length
-        ? 'The customer has not approved the proof on this job. If they approved by phone or email, use “Approved by phone” on the proof first so it is on record. Move it to the press anyway?'
-        : 'Nothing has been uploaded for the customer to approve. Move it to the press anyway?', 'Move it anyway']
+      return [tr("board.noApproved","No approved proof yet"), (j.art || []).length
+        ? tr("board.approveWarning","The customer has not approved the proof on this job. If they approved by phone or email, use “Approved by phone” on the proof first so it is on record. Move it to the press anyway?")
+        : tr("board.noUploadWarning","Nothing has been uploaded for the customer to approve. Move it to the press anyway?"), tr("board.moveAnyway","Move it anyway")]
     if (stage === 'complete' && j.stage !== 'complete' && owed > 0)
-      return ['This job is not paid yet', `${money(owed)} is still owed on its invoice. Mark the job complete anyway? The invoice stays open either way.`, 'Mark complete']
+      return [tr("board.jobNotPaid","This job is not paid yet"), tr("board.unpaidCompleteWarning","{v0} is still owed on its invoice. Mark the job complete anyway? The invoice stays open either way.",{v0:money(owed)}), tr("board.markComplete","Mark complete")]
     return null
   }
   // Выбор уже изменился до запуска обработчика. При отказе это хуже тихого бездействия: до
@@ -550,7 +556,7 @@ export async function jobDetailView(id) {
   $('#stage').onchange = (e) => {
     const stage = e.target.value
     const move = async () => {
-      try { await api.patch(`/api/jobs/${id}/stage`, { stage }); toast('Stage updated') }
+      try { await api.patch(`/api/jobs/${id}/stage`, { stage }); toast(tr("board.stageUpdated","Stage updated")) }
       catch (err) { toast(err.message, true) }
       jobDetailView(id)
     }
@@ -567,7 +573,7 @@ export async function jobDetailView(id) {
     fd.append('file', file)
     try {
       await api.post(`/api/jobs/${id}/art`, fd)
-      toast(`Uploaded ${file.name}`)
+      toast(tr("board.uploaded","Uploaded {v0}",{v0:file.name}))
       jobDetailView(id)
     } catch (e) { toast(e.message, true) }
   }
@@ -585,7 +591,7 @@ export async function jobDetailView(id) {
     t.disabled = true
     try {
       await api.post(`/api/art/${t.dataset.send}/send`)
-      toast('Proof emailed to customer')
+      toast(tr("board.proofEmailed","Proof emailed to customer"))
       jobDetailView(id)
     } catch (e) { toast(e.message, true); t.disabled = false }
   })
@@ -593,34 +599,34 @@ export async function jobDetailView(id) {
    * Альтернативный выход из отклонения: клиент согласовал макет по телефону или ответом на письмо, а не кнопкой страницы. Так происходит примерно половина
    * согласований. Без этой возможности решение, принятое другим способом, не фиксировалось, заказ бесконечно оставался в art_approval. Маршрут уже существовал.
    */
-  on($('#art-list'), '[data-decide]', (_e, t) => confirmModal(`Record approval of v${t.dataset.v}?`,
-    'Use this when the customer approved by phone or email instead of clicking Approve on the proof page. The job releases to prepress and the approval is logged against you.',
+  on($('#art-list'), '[data-decide]', (_e, t) => confirmModal(tr("board.recordVersion","Record approval of v{v0}?",{v0:t.dataset.v}),
+    tr("board.phoneApprovalHint","Use this when the customer approved by phone or email instead of clicking Approve on the proof page. The job releases to prepress and the approval is logged against you."),
     async () => {
       try {
         await api.post(`/api/art/${t.dataset.decide}/decide`, { decision: 'approved', by: 'recorded by the shop' })
-        toast('Approval recorded')
+        toast(tr("board.approvalRecorded","Approval recorded"))
         jobDetailView(id)
       } catch (e) { toast(e.message, true) }
-    }, 'Record approval'))
+    }, tr("board.recordApproval","Record approval")))
   // Удаление макета из заказа. Прежде ошибочно загруженный к другому заказу макет нельзя было
   // убрать: страница и исходный файл продолжали открываться по отправленной ссылке, а
   // единственный маршрут удаления намеренно не позволял удалять макеты заказа.
   on($('#art-list'), '[data-delart]', (_e, t) => {
     const approved = t.dataset.st === 'approved'
-    confirmModal(`Delete proof v${t.dataset.v}?`, approved
-      ? 'This version was APPROVED by the customer. Deleting it revokes the link they were sent and removes the file; the approval stays in the job\'s activity log.'
-      : 'The link the customer was sent stops working and the file is removed. This cannot be undone.',
+    confirmModal(tr("board.deleteVersion","Delete proof v{v0}?",{v0:t.dataset.v}), approved
+      ? tr("board.approvedDeleteWarning","This version was APPROVED by the customer. Deleting it revokes the link they were sent and removes the file; the approval stays in the job's activity log.")
+      : tr("board.deleteProofWarning","The link the customer was sent stops working and the file is removed. This cannot be undone."),
       async () => {
         try {
           await api.del(`/api/jobs/${id}/art/${t.dataset.delart}`)
-          toast('Proof deleted — the customer\'s link no longer works')
+          toast(tr("board.proofDeleted","Proof deleted — the customer's link no longer works"))
           jobDetailView(id)
         } catch (e) { toast(e.message, true) }
       })
   })
-  $('#del').onclick = () => confirmModal('Delete job?', `${j.job_number} and its art versions will be removed.`, async () => {
+  $('#del').onclick = () => confirmModal(tr("board.deleteJobQuestion","Delete job?"), tr("board.deleteJobDetail","{v0} and its art versions will be removed.",{v0:j.job_number}), async () => {
     await api.del(`/api/jobs/${id}`)
-    toast('Job deleted')
+    toast(tr("board.jobDeleted","Job deleted"))
     go('/board')
   })
 }
@@ -641,31 +647,31 @@ async function openPO(id, jobNumber) {
   const warn = (po.warnings || []).length
     ? `<div class="card-b" style="border:1px solid rgba(247,185,85,.4);border-radius:8px;background:rgba(247,185,85,.08);font-size:12px;margin-bottom:12px">⚠ ${po.warnings.map(esc).join('<br>⚠ ')}</div>` : ''
   modal({
-    title: `Purchase order — ${esc(jobNumber || po.job || '')}`,
+    title: tr("board.purchaseOrderTitle","Purchase order — {v0}",{v0:jobNumber || po.job || ''}),
     wide: true,
     body: `${warn}
       <p class="dim" style="font-size:12.5px;margin-bottom:10px">${recorded
         ? `Supplier confirmation recorded${confirmation ? ` by ${esc(confirmation.recorded_by)} — ${esc(confirmation.supplier)}, reference ${esc(confirmation.reference)}` : ` — ${esc(po.purchase_order.order_id)}`}. Nothing new will be ordered.`
-        : uncertain ? 'Placement has not been verified in this software. Check the supplier order history first so you do not order the same garments twice. Record the existing supplier confirmation below.'
+        : uncertain ? trh("board.placementWarning","Placement has not been verified in this software. Check the supplier order history first so you do not order the same garments twice. Record the existing supplier confirmation below.")
         : esc(po.submission_note)}</p>
-      ${po.purchase_order ? '<p class="dim" style="font-size:12px">These are the quantities on the saved PO. Later edits to the job do not change this record.</p>' : ''}
-      <table class="tbl"><thead><tr><th>SKU / Style</th><th>Color</th><th>Size</th><th class="num">Qty</th><th class="num">Cost</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="5" class="dim">No sized lines on this job.</td></tr>'}</tbody></table>
+      ${po.purchase_order ? ("<p class=\"dim\" style=\"font-size:12px\">" + trh("board.savedPOQuantity","These are the quantities on the saved PO. Later edits to the job do not change this record.") + "</p>") : ''}
+      <table class="tbl"><thead><tr><th>${trh("board.skuStyle","SKU / Style")}</th><th>${trh("board.color","Color")}</th><th>${trh("board.size","Size")}</th><th class="num">${trh("board.quantity","Qty")}</th><th class="num">${trh("board.cost","Cost")}</th></tr></thead>
+        <tbody>${rows || ("<tr><td colspan=\"5\" class=\"dim\">" + trh("board.noSizedLines","No sized lines on this job.") + "</td></tr>")}</tbody></table>
       <div class="row" style="justify-content:space-between;margin-top:12px;font-size:13px">
-        <span class="dim">${po.total_units} units${po.color ? ` · ${esc(po.color)}` : ''}</span>
+        <span class="dim">${trh("board.poUnits","{count} units",{count:po.total_units})}${po.color ? ` · ${esc(po.color)}` : ''}</span>
         <strong>${po.est_cost ? money(po.est_cost) + ' est.' : ''}</strong></div>
-      ${recorded ? '' : `<div class="grid2" style="margin-top:16px"><div class="field"><label for="po-supplier">Supplier</label><input class="input" id="po-supplier" maxlength="100" value="${esc(po.supplier || '')}" placeholder="Supplier name"></div><div class="field"><label for="po-reference">Supplier order / confirmation reference</label><input class="input" id="po-reference" maxlength="120" placeholder="From the supplier confirmation"></div></div><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="po-confirmed" style="width:auto"><span>I checked the supplier confirmation and it matches these garments, colors, sizes and quantities.</span></label><p class="dim" style="font-size:12px;margin-top:8px">Recording this acknowledgement does not place an order or receive any garments.</p>`}
+      ${recorded ? '' : `<div class="grid2" style="margin-top:16px"><div class="field"><label for="po-supplier">${trh("board.supplier","Supplier")}</label><input class="input" id="po-supplier" maxlength="100" value="${esc(po.supplier || '')}" placeholder="${trh("board.supplierName","Supplier name")}"></div><div class="field"><label for="po-reference">${trh("board.supplierReference","Supplier order / confirmation reference")}</label><input class="input" id="po-reference" maxlength="120" placeholder="${trh("board.supplierConfirmation","From the supplier confirmation")}"></div></div><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="po-confirmed" style="width:auto"><span>${trh("board.supplierCheck","I checked the supplier confirmation and it matches these garments, colors, sizes and quantities.")}</span></label><p class="dim" style="font-size:12px;margin-top:8px">${trh("board.ackHint","Recording this acknowledgement does not place an order or receive any garments.")}</p>`}
       <div id="po-note" class="dim" role="status" style="font-size:12px;margin-top:10px"></div>`,
-    footer: `<button class="btn ghost" data-close>Close</button><a class="btn ghost" href="/api/jobs/${id}/po?download=1">Download PO</a>${recorded || !po.lines?.length ? '' : '<button class="btn" id="po-confirm">Record supplier confirmation</button>'}`,
+    footer: `<button class="btn ghost" data-close>${trh("board.close","Close")}</button><a class="btn ghost" href="/api/jobs/${id}/po?download=1">${trh("board.downloadPO","Download PO")}</a>${recorded || !po.lines?.length ? '' : ("<button class=\"btn\" id=\"po-confirm\">" + trh("board.recordSupplier","Record supplier confirmation") + "</button>")}`,
     onMount: (bg) => {
       const btn = $('#po-confirm', bg); if (!btn) return
       btn.onclick = async () => {
-        if (!$('#po-confirmed',bg).checked) { $('#po-note',bg).textContent='Check the supplier confirmation and acknowledge the quantities first.'; return }
-        btn.disabled = true; btn.textContent = 'Recording…'
+        if (!$('#po-confirmed',bg).checked) { $('#po-note',bg).textContent=tr("board.checkSupplierFirst","Check the supplier confirmation and acknowledge the quantities first."); return }
+        btn.disabled = true; btn.textContent = tr("board.recording","Recording…")
         try {
           await api.post(`/api/jobs/${id}/po/manual`, {confirmed:true,supplier:$('#po-supplier',bg).value,reference:$('#po-reference',bg).value,review_key:po.review_key})
-          toast('Supplier confirmation recorded'); closeModal(); jobDetailView(id)
-        } catch (e) { $('#po-note',bg).textContent=e.message; toast(e.message,true); btn.disabled=false; btn.textContent='Record supplier confirmation' }
+          toast(tr("board.supplierRecorded","Supplier confirmation recorded")); closeModal(); jobDetailView(id)
+        } catch (e) { $('#po-note',bg).textContent=e.message; toast(e.message,true); btn.disabled=false; btn.textContent=tr("board.recordSupplier","Record supplier confirmation") }
       }
     },
   })
@@ -685,11 +691,11 @@ async function loadReceiving(jobId) {
 }
 
 function poStatusPill(po) {
-  if (po.placement_state === 'unverified_legacy') return '<span class="pill amber">Placement unverified</span>'
-  if (po.placement_state === 'unknown' || po.placement_state === 'submitting') return '<span class="pill amber">Check supplier outcome</span>'
-  if (po.status === 'manual_required' || po.status === 'draft') return '<span class="pill amber">Awaiting supplier confirmation</span>'
+  if (po.placement_state === 'unverified_legacy') return ("<span class=\"pill amber\">" + trh("board.placementUnknown","Placement unverified") + "</span>")
+  if (po.placement_state === 'unknown' || po.placement_state === 'submitting') return ("<span class=\"pill amber\">" + trh("board.checkSupplier","Check supplier outcome") + "</span>")
+  if (po.status === 'manual_required' || po.status === 'draft') return ("<span class=\"pill amber\">" + trh("board.awaitSupplier","Awaiting supplier confirmation") + "</span>")
   const map = { received: 'green', partial: 'amber', submitted: '', placed_manually: '', draft: '' }
-  const label = po.status === 'placed_manually' ? 'placed by hand' : po.status
+  const label = po.status === 'placed_manually' ? tr("board.placedByHand","placed by hand") : po.status
   return `<span class="pill ${map[po.status] || ''}">${esc(label)}</span>`
 }
 
@@ -700,29 +706,29 @@ function renderReceiving(jobId, pos) {
     return `<div class="po-recv" data-po="${po.id}" style="border:1px solid var(--line);border-radius:8px;padding:11px;margin-bottom:10px">
       <div class="row" style="justify-content:space-between;align-items:center">
         <div><strong style="font-size:12.5px">${esc(po.po_number || 'PO')}</strong> ${poStatusPill(po)}</div>
-        <div class="dim" style="font-size:12px">${po.received}/${po.ordered} received${po.short > 0 ? ` · <span style="color:var(--amber)">${po.short} short</span>` : ''}</div>
+        <div class="dim" style="font-size:12px">${trh("board.receivedRatio","Received {received}/{ordered}",{received:po.received,ordered:po.ordered})}${po.short > 0 ? ` · <span style="color:var(--amber)">${trh("board.shortCount","Short: {count}",{count:po.short})}</span>` : ''}</div>
       </div>
-      ${shortLines.length ? `<div class="dim" style="font-size:11.5px;margin-top:5px">Short: ${shortLines.map((l) => `${l.short} ${esc(l.size)}`).join(', ')}</div>` : ''}
+      ${shortLines.length ? `<div class="dim" style="font-size:11.5px;margin-top:5px">${trh("board.shortPrefix","Short:")} ${shortLines.map((l) => `${l.short} ${esc(l.size)}`).join(', ')}</div>` : ''}
       ${po.status === 'closed'
         // У closed прежде не было ни одной кнопки, а Short-close находится в девяти
         // пикселях от Receive: случайный клик обычен, как и поставщик, который
         // через неделю отправляет отменённый остаток. Повторное открытие
         // возвращает заказ в предыдущее состояние, как сделал бы /receive, но
         // в интерфейсе до этого не было доступа к нему.
-        ? `<div class="dim" style="font-size:11.5px;margin-top:7px">${icon('check', 'ico ico-inline')} Short-closed — ${po.short} never arrived</div>
-           <button class="btn ghost sm" data-reopenpo="${po.id}" style="margin-top:7px">Reopen order</button>`
+        ? `<div class="dim" style="font-size:11.5px;margin-top:7px">${icon('check', 'ico ico-inline')} ${trh("board.shortClosedCount","Short-closed — {count} never arrived",{count:po.short})}</div>
+           <button class="btn ghost sm" data-reopenpo="${po.id}" style="margin-top:7px">${trh("board.reopenOrder","Reopen order")}</button>`
         : po.fully_received
           // Полная приёмка раньше была необратимой веткой. Диалог подставляет весь
           // ожидаемый остаток, один клик регистрирует его полностью. Затем не было кнопки
           // повторного открытия, Short-close возвращал 409 po_fully_received,
           // повторная отправка — already:true, DELETE отсутствует. Сервер всегда
           // поддерживал исправление; добавляем доступный элемент.
-          ? `<div class="dim" style="font-size:11.5px;margin-top:7px">${icon('check', 'ico ico-inline')} Fully received</div>
-             <button class="btn ghost sm" data-recv="${po.id}" style="margin-top:7px">Correct receipt</button>`
+          ? `<div class="dim" style="font-size:11.5px;margin-top:7px">${icon('check', 'ico ico-inline')} ${trh("board.fullyReceived","Fully received")}</div>
+             <button class="btn ghost sm" data-recv="${po.id}" style="margin-top:7px">${trh("board.correctReceipt","Correct receipt")}</button>`
           // Досрочное закрытие нужно, если поставщик отменил остаток. Раньше для снятия задолженности
           // приходилось регистрировать заготовки, которые никогда не поступали.
-          : `<button class="btn ghost sm" data-recv="${po.id}" style="margin-top:9px">Receive blanks</button>
-             <button class="btn ghost sm" data-closepo="${po.id}" style="margin-top:9px">Short-close</button>`}
+          : `<button class="btn ghost sm" data-recv="${po.id}" style="margin-top:9px">${trh("board.receiveBlanks","Receive blanks")}</button>
+             <button class="btn ghost sm" data-closepo="${po.id}" style="margin-top:9px">${trh("board.shortClose","Short-close")}</button>`}
     </div>`
   }).join('')
   body.querySelectorAll('[data-recv]').forEach((b) => {
@@ -734,18 +740,18 @@ function renderReceiving(jobId, pos) {
       b.disabled = true
       try {
         await api.post(`/api/purchase-orders/${b.dataset.reopenpo}/reopen`, {})
-        toast('Order reopened — you can receive the balance or short-close it again')
+        toast(tr("board.reopened","Order reopened — you can receive the balance or short-close it again"))
         jobDetailView(jobId)
       } catch (e) { b.disabled = false; toast(e.message, true) }
     })
   })
   body.querySelectorAll('[data-closepo]').forEach((b) => {
-    b.addEventListener('click', () => confirmModal('Short-close this order?',
-      'The outstanding pieces are recorded as never arriving. The order stays on the job so the shortage is still visible, and the job can then be closed or deleted.',
+    b.addEventListener('click', () => confirmModal(tr("board.shortCloseQuestion","Short-close this order?"),
+      tr("board.shortCloseHint","The outstanding pieces are recorded as never arriving. The order stays on the job so the shortage is still visible, and the job can then be closed or deleted."),
       async () => {
         try {
           await api.post(`/api/purchase-orders/${b.dataset.closepo}/close`, {})
-          toast('Order short-closed')
+          toast(tr("board.shortClosed","Order short-closed"))
           jobDetailView(jobId)
         } catch (e) { toast(e.message, true) }
       }))
@@ -760,16 +766,16 @@ function openReceive(jobId, po) {
     <td class="num">${l.qty_ordered}</td>
     <td class="num">${l.qty_received}</td>
     <td class="num" style="color:${l.short > 0 ? 'var(--amber)' : 'var(--txt-3)'}">${l.short}</td>
-    <td><input class="input" type="number" min="-${l.qty_received}" max="${l.short}" value="${l.short}" data-line="${l.id}" aria-label="Received, ${esc([l.style, l.color].filter(Boolean).join(' ') || l.sku || 'line')} size ${esc(l.size)}" style="width:70px;text-align:right"></td>
+    <td><input class="input" type="number" min="-${l.qty_received}" max="${l.short}" value="${l.short}" data-line="${l.id}" aria-label="${trh("board.receivedAria","Received, {model} size {size}",{model:[l.style,l.color].filter(Boolean).join(' ')||l.sku||'—',size:l.size})}" style="width:70px;text-align:right"></td>
   </tr>`).join('')
   modal({
-    title: po.fully_received ? `Correct receipt — ${esc(po.po_number || '')}` : `Receive blanks — ${esc(po.po_number || '')}`,
+    title: po.fully_received ? tr("board.correctReceiptTitle","Correct receipt — {v0}",{v0:po.po_number || ''}) : tr("board.receiveTitle","Receive blanks — {v0}",{v0:po.po_number || ''}),
     wide: true,
-    body: `<p class="dim" style="font-size:12.5px;margin-bottom:10px">Enter how many of each size actually arrived. Defaults to the outstanding count; lower it when a box comes up short. <strong>To undo a receipt entered by mistake, enter a negative number</strong> — −40 takes 40 back off what is recorded as received.</p>
-      <table class="tbl"><thead><tr><th>Blank</th><th>Size</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Short</th><th>Receiving now</th></tr></thead>
+    body: `<p class="dim" style="font-size:12.5px;margin-bottom:10px">${trh("board.receiveHint","Enter how many of each size actually arrived. Defaults to the outstanding count; lower it when a box comes up short.")} <strong>${trh("board.undoReceipt","To undo a receipt entered by mistake, enter a negative number")}</strong> ${trh("board.undoReceiptExample","— −40 takes 40 back off what is recorded as received.")}</p>
+      <table class="tbl"><thead><tr><th>${trh("board.blank","Blank")}</th><th>${trh("board.size","Size")}</th><th class="num">${trh("board.ordered","Ordered")}</th><th class="num">${trh("board.received","Received")}</th><th class="num">${trh("board.short","Short")}</th><th>${trh("board.receivingNow","Receiving now")}</th></tr></thead>
         <tbody>${rows}</tbody></table>
       <div id="recv-note" class="dim" style="font-size:12px;margin-top:10px"></div>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="recv-save">Receive</button>`,
+    footer: `<button class="btn ghost" data-close>${trh("board.cancel","Cancel")}</button><button class="btn" id="recv-save">${trh("board.receive","Receive")}</button>`,
     onMount: (bg) => {
       const save = $('#recv-save', bg)
       save.onclick = async () => {
@@ -782,15 +788,15 @@ function openReceive(jobId, po) {
           // Проверка > 0 отбрасывала каждую корректировку при отправке. Отрицательное значение в поле превращалось в
           // пустой массив receipts, и мастерская получала требование ввести хотя бы одно количество.
           .filter((r) => r.qty !== 0)
-        if (!receipts.length) { $('#recv-note', bg).textContent = 'Enter at least one quantity, or a negative number to take back a receipt.'; return }
+        if (!receipts.length) { $('#recv-note', bg).textContent = tr("board.receiptQuantityRequired","Enter at least one quantity, or a negative number to take back a receipt."); return }
         const post = async (confirm) => {
           const updated = await api.post(`/api/purchase-orders/${po.id}/receive`, confirm ? { receipts, confirm: true } : { receipts })
-          toast(updated.fully_received ? 'All blanks received' : `Received — ${updated.received}/${updated.ordered}${updated.short ? `, ${updated.short} still short` : ''}`)
+          toast(updated.fully_received ? tr("board.allReceived","All blanks received") : `Received — ${updated.received}/${updated.ordered}${updated.short ? tr("board.remainingShort",", {v0} still short",{v0:updated.short}) : ''}`)
           closeModal(); loadReceiving(jobId)
         }
         save.disabled = true
         const label = save.textContent
-        save.textContent = 'Receiving…'
+        save.textContent = tr("board.receiving","Receiving…")
         try {
           await post(false)
         } catch (e) {
@@ -799,7 +805,7 @@ function openReceive(jobId, po) {
           // разобранного тела ответа, как при подтверждении повторного платежа.
           if (e.data?.code === 'duplicate_receipt') {
             save.disabled = false; save.textContent = label
-            confirmModal('Record this delivery again?', e.message,
+            confirmModal(tr("board.receiptAgain","Record this delivery again?"), e.message,
               async () => { try { await post(true) } catch (e2) { toast(e2.message, true) } })
             return
           }

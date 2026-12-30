@@ -1,0 +1,141 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {createUpdateController,isUpdateOperator,isUpdateCandidate,verifyUpdateOperator,normalizeUpdateStatus,canStartUpdate} from '../public/js/views/updates.js'
+const old='1'.repeat(40), target='2'.repeat(40), newer='3'.repeat(40)
+const base={enabled:true,pending:false,state:'idle',current_sha:old,repository:'https://github.com/EvgenyDanov/eskiz',branch:'main'}
+const available={...base,latest_sha:target,available:true}
+const pending={...base,state:'queued',pending:true,target_sha:target,request_id:'synthetic-request'}
+const failure=(status,code)=>Object.assign(new Error('synthetic error'),{status,data:{code}})
+function fixture(overrides={}){
+  const events=[], jobs=new Map(), rendered=[]
+  let next=0, clock=0, allowed=true, confirms=0
+  let response=base, checkResponse=available, startResponse=pending, agree=true
+  const get=async (name,value)=>{events.push(name);if(value instanceof Error)throw value;return value}
+  const controller=createUpdateController({
+    transport:{
+      getStatus:()=>get('GET status',response),
+      check:()=>get('GET check',checkResponse),
+      start:body=>get(['POST start',body],startResponse),
+      ...overrides
+    },
+    publish:model=>rendered.push(model),
+    confirm:({target:sha,repository,branch})=>{confirms++;assert.equal(sha,target);assert.equal(repository,base.repository);assert.equal(branch,'main');return agree},
+    active:()=>allowed,now:()=>clock,
+    schedule:(fn,delay)=>{assert.equal(delay,3000);jobs.set(++next,fn);return next},
+    cancel:id=>jobs.delete(id)
+  })
+  return {controller,events,rendered,jobs,confirmCount:()=>confirms,setAgree:v=>agree=v, status:v=>response=v,check:v=>checkResponse=v,start:v=>startResponse=v,advance:n=>clock+=n,leave:()=>allowed=false,
+    tick:async()=>{const first=[...jobs][0];assert(first,'Expected polling');jobs.delete(first[0]);first[1]();await new Promise(r=>setImmediate(r))}}
+}
+test('право на интерфейс только у подтверждённого оператора; маршрут и кнопка сохраняют проверку',async()=>{
+  const admin={is_admin:true,is_owner:true,single_tenant:false}
+  assert.equal(isUpdateCandidate(admin),true)
+  assert.equal(isUpdateOperator(admin),false,'candidate is not verified operator')
+  const denied=[{is_admin:true,is_owner:false},{is_admin:false,is_owner:true},{is_admin:true,is_owner:true,single_tenant:true},{is_admin:1,is_owner:true},null]
+  for(const me of denied){assert.equal(isUpdateCandidate(me),false);assert.equal(isUpdateOperator(me),false);assert.equal(await verifyUpdateOperator(me,()=>assert.fail('GET probe for ordinary shop')),false)}
+  assert.equal(await verifyUpdateOperator(admin,async()=>base),true)
+  assert.equal(await verifyUpdateOperator(admin,async()=>{throw failure(403,'operator_only')}),false)
+  assert.equal(await verifyUpdateOperator(admin,async()=>{throw failure(503,'update_maintenance')}),null)
+  assert.equal(isUpdateOperator({...admin,update_access:true}),true)
+  assert.equal(isUpdateOperator({...admin,update_access:false}),false)
+  assert.equal(isUpdateOperator({...admin,update_access:null}),false)
+  const app=readFileSync(new URL('../public/js/app.js',import.meta.url),'utf8')
+  assert.match(app,/href: '\/admin\/updates'[^\n]*admin: true, operator: true/)
+  assert.match(app,/!\(n\.operator && !isUpdateOperator\(me\)\)/)
+  assert.match(app,/route\(\/\^\\\/admin\\\/updates\$\/, updatesView\)/)
+  assert.throws(()=>normalizeUpdateStatus({enabled:true,pending:'no'}),/Invalid/)
+  assert.equal(canStartUpdate(normalizeUpdateStatus({...base,state:'something'}),normalizeUpdateStatus(available)),false)
+  assert.equal(canStartUpdate(normalizeUpdateStatus(base),normalizeUpdateStatus({...available,latest_sha:'; rm -rf /'})),false)
+})
+test('явное подтверждение, один точный target_sha, GET poll во время 503 и завершение',async()=>{
+  const f=fixture(), c=f.controller
+  await c.load()
+  assert.equal(c.model().canCheck,true)
+  assert.equal(c.model().canInstall,false)
+  await c.check()
+  assert.equal(c.model().canInstall,true)
+  f.setAgree(false);await c.start()
+  assert.equal(f.confirmCount(),1)
+  assert.deepEqual(f.events,['GET status','GET check'])
+  assert.equal(c.model().canInstall,true)
+  f.setAgree(true)
+  await c.start()
+  assert.deepEqual(f.events.at(-1),['POST start',{target_sha:target}])
+  assert.equal(c.model().waiting,true);assert.equal(c.model().canInstall,false);assert.equal(f.jobs.size,1)
+  await c.start()
+  assert.equal(f.events.filter(Array.isArray).length,1)
+  f.status({...pending,state:'restarting'})
+  await f.tick()
+  assert.equal(c.model().status.state,'restarting');assert.equal(f.jobs.size,1)
+  f.status(failure(503,'update_maintenance'));await f.tick()
+  assert.equal(c.model().notice,'reconnecting');assert.equal(f.jobs.size,1)
+  f.status({...base,current_sha:target,target_sha:target,state:'succeeded'})
+  await f.tick()
+  assert.equal(c.model().status.current_sha,target);assert.equal(c.model().status.state,'succeeded');assert.equal(c.model().waiting,false)
+  assert.equal(c.model().canInstall,false);assert.equal(f.jobs.size,0)
+})
+test('выключенная или неуправляемая установка и ошибка GitHub не дают запустить обновление',async()=>{
+  for(const reason of ['disabled','unmanaged','configuration_invalid','worker_unavailable']){
+    const f=fixture();f.status({enabled:false,pending:false,state:'disabled',reason})
+    await f.controller.load();assert.equal(f.controller.model().status.reason,reason)
+    await f.controller.check();await f.controller.start()
+    assert.deepEqual(f.events,['GET status'])
+  }
+  const f=fixture();await f.controller.load();f.check(failure(502,'remote_unavailable'))
+  await f.controller.check()
+  assert.equal(f.controller.model().error.status,502);assert.equal(f.controller.model().canInstall,false)
+  f.check(failure(409,'unmanaged'));await f.controller.check()
+  assert.equal(f.controller.model().status.enabled,false);assert.equal(f.controller.model().waiting,false)
+})
+test('устаревший SHA, гонка и неизвестный ответ не приводят к повторному POST',async()=>{
+  let f=fixture();await f.controller.load();await f.controller.check()
+  f.start(failure(409,'target_changed'));await f.controller.start()
+  assert.equal(f.controller.model().notice,'refresh_required');assert.equal(f.controller.model().canInstall,false);assert.equal(f.jobs.size,0)
+  await f.controller.start();assert.equal(f.events.filter(Array.isArray).length,1)
+  f.status({...base,current_sha:newer});await f.controller.load()
+  assert.equal(f.controller.model().canInstall,false)
+  f=fixture();await f.controller.load();await f.controller.check()
+  f.start(failure(409,'update_in_progress'));await f.controller.start()
+  assert.equal(f.controller.model().waiting,true)
+  f.status(pending);await f.tick();assert.equal(f.controller.model().status.state,'queued')
+  assert.equal(f.events.filter(Array.isArray).length,1)
+})
+test('потерянный ответ POST: неизвестный запуск проверяем только GET, не повторяем и не выдаём за успех',async()=>{
+  const f=fixture(),c=f.controller;await c.load();await c.check()
+  f.start(new TypeError('network disconnected'));await c.start()
+  assert.equal(c.model().notice,'start_uncertain');assert.equal(c.model().waiting,true)
+  f.status(failure(503,'update_maintenance'));await f.tick()
+  assert.equal(c.model().notice,'start_uncertain')
+  f.status(base);await f.tick()
+  assert.equal(c.model().notice,'start_uncertain');assert.equal(c.model().waiting,false);assert.equal(c.model().canInstall,false)
+  assert.equal(f.events.filter(Array.isArray).length,1)
+  await c.start();assert.equal(f.events.filter(Array.isArray).length,1)
+})
+test('ошибка/откат не становятся успехом, polling прекращается при уходе и таймауте',async()=>{
+  for(const state of ['failed','reverted']){
+    const f=fixture();f.status(pending);await f.controller.load()
+    f.status({...base,state,target_sha:target});await f.tick()
+    assert.equal(f.controller.model().status.state,state)
+    assert.equal(f.controller.model().waiting,false);assert.equal(f.jobs.size,0)
+  }
+  const f=fixture();f.status(pending);await f.controller.load()
+  f.leave();await f.tick();assert.deepEqual(f.events,['GET status']);assert.equal(f.jobs.size,0)
+  const g=fixture();g.status(pending);await g.controller.load()
+  g.advance(26*60*1000);await g.tick()
+  assert.equal(g.controller.model().notice,'poll_timeout')
+  assert.equal(g.controller.model().status,null);assert.equal(g.controller.model().canInstall,false)
+  assert.equal(g.jobs.size,0)
+})
+test('двойной клик, закрытый экран и некорректный результат проверки блокируют запуск',async()=>{
+  let resolve
+  const slow=new Promise(r=>resolve=r)
+  const f=fixture({start:()=>slow}),c=f.controller
+  await c.load();await c.check()
+  const started=c.start();assert.equal(c.model().busy,'start')
+  await c.start();assert.equal(f.confirmCount(),1)
+  c.dispose();resolve(pending);await started
+  assert.equal(f.jobs.size,0)
+  const g=fixture();await g.controller.load();g.check({...base,available:true})
+  await g.controller.check();assert.equal(g.controller.model().canInstall,false);assert(g.controller.model().error)
+})

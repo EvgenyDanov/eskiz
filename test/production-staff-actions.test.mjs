@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -6,11 +7,15 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import vm from 'node:vm'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
 
 // Run the actual view against an actual HTTP response. Only the DOM/event boundary is stubbed;
 // the template is not copied into the test and this does not need a browser or provider account.
-async function taskPage(data) {
+async function taskPage(data, language = 'en') {
+  const messages = parseLanguageIni(readFileSync(new URL('../public/lang/' + language + '/production.ini', import.meta.url), 'utf8'))
+  const english = parseLanguageIni(readFileSync(new URL('../public/lang/en/production.ini', import.meta.url), 'utf8'))
+  const translator = createTranslator({ language, messages, english })
   const elements = new Map()
   const $ = key => {
     if (!elements.has(key)) elements.set(key, { innerHTML: '', style: {}, classList: { contains: () => false } })
@@ -19,7 +24,7 @@ async function taskPage(data) {
   const context = vm.createContext({
     api: { get: async path => { assert.equal(path, '/api/production/jobs/' + data.job.id); return data } },
     $, $$: () => [], esc: v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'),
-    setPage() {}, mountShipments() {}, mountLabels() {}, fmtDate: v => v, window: { addEventListener() {} },
+    setPage() {}, mountShipments() {}, mountLabels() {}, fmtDate: v => v, tr: translator.t, trh: translator.th, window: { addEventListener() {} },
     location: { hash: '#/production/jobs/' + data.job.id }, document: { body: { classList: { contains: () => false } } },
   })
   const source = readFileSync(new URL('../public/js/views/production.js', import.meta.url), 'utf8')
@@ -53,7 +58,7 @@ test('staff task page matches live assignment and gates; managers and unassigned
     }
     await server.start({ cwd: dest, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
     const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+      body: JSON.stringify({ email: readDemoEmail(dest), password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
     assert.equal(login.status, 200)
     const ownerCookie = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
     const req = (path, { cookie = ownerCookie, method = 'GET', body } = {}) => fetch(server.base + path, {
@@ -80,6 +85,11 @@ test('staff task page matches live assignment and gates; managers and unassigned
     assert.equal((await complete('Alex', d)).status, 409)
     assert.doesNotMatch(await taskPage(d), /data-task-action="complete"/)
     assert.match(await taskPage(d), /Record the received garment counts first/)
+    const russianHeld = await taskPage(d, 'ru')
+    assert.match(russianHeld, /Сначала зафиксируйте количество принятых изделий/)
+    assert.match(russianHeld, /Приёмка и количество изделий/)
+    assert.match(russianHeld, /Count the sample garment/, 'user-authored title remains unchanged')
+    assert.doesNotMatch(russianHeld, /data-task-action="complete"/)
     const managerHeld = await details('Manager')
     assert.equal(managerHeld.manager, true)
     assert.equal(managerHeld.tasks[0].can_complete, false)
@@ -90,11 +100,16 @@ test('staff task page matches live assignment and gates; managers and unassigned
     assert.equal(d.tasks[0].completion_blocked, '')
     assert.equal(d.tasks[1].can_complete, false)
     assert.match(await taskPage(d), /data-task-action="complete"/)
+    const ruReady = await taskPage(d, 'ru')
+    assert.match(ruReady, /Завершить задачу/)
+    assert.match(ruReady, /data-task-action="complete"/)
     const other = await details('Sam')
     assert.equal(other.tasks[0].blocked, '')
     assert.equal(other.tasks[0].can_complete, false)
     assert.match(other.tasks[0].completion_blocked, /Assigned to another employee/)
     assert.match(await taskPage(other), /That employee or a manager can complete this task/)
+    assert.match(await taskPage(other, 'ru'), /Задача назначена другому сотруднику/)
+    assert.doesNotMatch(await taskPage(other, 'ru'), /data-task-action="complete"/)
     assert.doesNotMatch(await taskPage(other), /data-task-action="complete"/)
     assert.equal((await complete('Sam', other)).status, 403)
     assert.deepEqual(await details('Sam'), other, 'A refused click cannot change the task or revision')

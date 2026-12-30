@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -91,7 +92,7 @@ test('tenant deletion preserves the complete shop while any overlapping import l
           assert.equal(importCheckpointActive(db), true)
           assert.throws(() => deleteTenantFully(tenant.id), error => error.status === 409 && error.code === 'import_in_progress')
           assert.equal(JSON.stringify({ tenant: getTenantById(tenant.id), members: listMembers(tenant.id), session: getSession(token) }), registryBefore)
-          assert.equal(existsSync(join(dir, 'printshop.db')), true)
+          assert.equal(existsSync(join(dir, 'eskiz.db')), true)
           assert.equal(db.prepare('SELECT count(*) n FROM contacts').get().n, 1, 'refused deletion leaves the open database usable')
           assert.equal(getTenantById(untouched.id).owner_email, 'other@example.test')
         }
@@ -208,7 +209,7 @@ test('order import HTTP receipts survive activity failures and checkpoint interr
     })
     assert.equal(built.status, 0, built.stderr)
     const slug = readdirSync(join(dest, 'data/tenants'))[0]
-    const path = join(dest, 'data/tenants', slug, 'printshop.db')
+    const path = join(dest, 'data/tenants', slug, 'eskiz.db')
     db = new DatabaseSync(path)
     db.exec(`PRAGMA busy_timeout=5000;
       CREATE TRIGGER checkpoint_test_activity BEFORE INSERT ON activities
@@ -226,7 +227,7 @@ test('order import HTTP receipts survive activity failures and checkpoint interr
     assert.match(log, /ws \/ws live/)
     const base = httpServer.base
     const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+      body: JSON.stringify({ email: readDemoEmail(dest), password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
     assert.equal(login.status, 200)
     const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
     const submit = text => fetch(base + '/api/import/orders', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' },

@@ -1,0 +1,35 @@
+# Управляемая установка: install-managed.sh копирует как eskiz.service.
+[Unit]
+Description=ЭСКИЗ (управляемая установка)
+Documentation=https://github.com/EvgenyDanov/eskiz
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=eskiz
+Group=eskiz
+WorkingDirectory=/opt/eskiz/current
+EnvironmentFile=/opt/eskiz/.env
+ExecStart=/opt/eskiz/node/bin/node --no-warnings server.mjs
+Restart=always
+RestartSec=3
+LimitNOFILE=524288
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=eskiz
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+ReadWritePaths=/var/lib/eskiz /var/lib/eskiz-update/requests
+
+[Install]
+WantedBy=multi-user.target

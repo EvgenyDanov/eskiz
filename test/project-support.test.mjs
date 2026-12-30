@@ -13,8 +13,8 @@ const fields = {
 }
 const empty = {
   version: 1, enabled: false, one_time_url: null, monthly_url: null, manage_url: null, github_url: null,
-  community_url: 'https://github.com/ColeLundstrom/printshopcrm/discussions',
-  source_url: 'https://github.com/ColeLundstrom/printshopcrm',
+  community_url: 'https://github.com/EvgenyDanov/eskiz/discussions',
+  source_url: 'https://github.com/EvgenyDanov/eskiz',
 }
 
 test('unset configuration exposes community links and no payment choices or automatic Sponsors default', () => {

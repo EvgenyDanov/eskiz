@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs'
@@ -12,8 +13,11 @@ const read = path => readFileSync(join(root, path), 'utf8')
 
 test('first-job guide has working local links, source-backed controls and safe entry points', () => {
   const guide = read('docs/FIRST-JOB.md')
-  const headingIds = text => new Set([...text.matchAll(/^#{1,6} (.+)$/gm)].map(([, label]) =>
-    label.toLowerCase().replace(/[`*_]/g, '').replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/ /g, '-')))
+  const headingIds = text => new Set([
+    ...[...text.matchAll(/^#{1,6} (.+)$/gm)].map(([, label]) =>
+      label.toLowerCase().replace(/[`*_]/g, '').replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/ /g, '-')),
+    ...[...text.matchAll(/<a id="([^"]+)"><\/a>/g)].map(([, id]) => id),
+  ])
   for (const [, target] of guide.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
     if (/^https:\/\//.test(target)) continue
     const [path, fragment] = target.split('#')
@@ -27,21 +31,34 @@ test('first-job guide has working local links, source-backed controls and safe e
     assert(estimates.includes(label), `Guide control changed: ${label}`)
     assert(guide.includes(label), `Guide should use the real control: ${label}`)
   }
+  // Both entry points remain explicit, with a manual path retained by the quick-start below.
+  for (const doc of ['README.md', 'INSTALL.md']) {
+    assert.match(read(doc), /powershell\.exe -NoProfile -File \.\\install\.ps1/)
+    assert.match(read(doc), /bash \.\/install\.sh/)
+    assert.match(read(doc), /-DryRun/)
+    assert.match(read(doc), /--dry-run/)
+    assert.match(read(doc), /-NoInstall/)
+    assert.match(read(doc), /--no-install/)
+  }
+  for (const installer of ['install.ps1', 'install.sh']) assert(existsSync(join(root, installer)), `Missing installer: ${installer}`)
   const install = read('INSTALL.md')
-  const quickStart = install.split('## Try it locally')[1].split('### Start a blank local shop')[0]
+  const localStart = install.indexOf('<a id="try-it-locally"></a>')
+  const blankStart = install.indexOf('<a id="start-a-blank-local-shop"></a>')
+  assert.ok(localStart >= 0 && blankStart > localStart, 'Localized install keeps ordered quick-start anchors')
+  const quickStart = install.slice(localStart, blankStart)
   assert.match(quickStart, /npm ci/)
-  assert.match(quickStart, /npm run demo -- \.\.\/printshopcrm-evaluation 4380/)
-  assert.match(quickStart, /node \.\.\/printshopcrm-evaluation\/start\.mjs/)
+  assert.match(quickStart, /npm run demo -- \.\.\/eskiz-evaluation 4380/)
+  assert.match(quickStart, /node \.\.\/eskiz-evaluation\/start\.mjs/)
   assert.doesNotMatch(quickStart, /npm run (?:seed|reset)|PSC_SEED_FORCE/)
   for (const path of ['README.md', 'INSTALL.md', 'docs/DEMO.md']) assert.match(read(path), /\]\((?:docs\/)?FIRST-JOB\.md\)/)
   const pkg = JSON.parse(read('package.json'))
   assert.equal(pkg.license, 'AGPL-3.0-or-later')
   assert.equal(pkg.scripts.demo, 'node bin/demo.mjs')
-  assert.match(guide, /fictional/i)
-  assert.match(guide, /not evidence of email delivery/)
-  assert.match(guide, /does not collect money/)
-  assert.match(guide, /technical release/)
-  assert.match(guide, /paid hosting.*optional/)
+  assert.match(guide, /вымышленные данные|данные вымышлены/i)
+  assert.match(guide, /не подтверждает доставку письма/)
+  assert.match(guide, /не списывает деньги/)
+  assert.match(guide, /технический выпуск сотрудником — отдельный этап/)
+  assert.match(guide, /Размещение на собственном сервере не требует подписки/)
 })
 
 test('documented 48-shirt walkthrough reconciles approval, proof, payments, restart and a fresh repeat draft', { timeout: 120000 }, async () => {
@@ -61,7 +78,7 @@ test('documented 48-shirt walkthrough reconciles approval, proof, payments, rest
     const password = readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1]
     const login = await fetch(server.base + '/api/auth/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'dylan@example.test', password }),
+      body: JSON.stringify({ email: readDemoEmail(dest), password }),
     })
     assert.equal(login.status, 200)
     const cookie = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')

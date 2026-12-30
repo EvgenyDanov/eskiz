@@ -11,8 +11,8 @@
 # Env:
 #   APP_HOST      user@host of the server            (default: none, skips the server checks)
 #   SSH_KEY       identity file for that host
-#   APP_PATH      /opt/printshopcrm-pro/current
-#   SITE_PATH     /opt/printshopcrm/current
+#   APP_PATH      /opt/eskiz/current
+#   SITE_PATH     отдельный путь сайта (необязательно)
 #   SLACK_WEBHOOK incoming-webhook URL for the alert
 #   SLACK_TOKEN + SLACK_CHANNEL   bot-token alternative to the webhook
 
@@ -21,8 +21,8 @@ cd "$(dirname "$0")/.."
 
 APP_HOST="${APP_HOST:-}"
 SSH_KEY="${SSH_KEY:-}"
-APP_PATH="${APP_PATH:-/opt/printshopcrm-pro/current}"
-SITE_PATH="${SITE_PATH:-/opt/printshopcrm/current}"
+APP_PATH="${APP_PATH:-/opt/eskiz/current}"
+SITE_PATH="${SITE_PATH:-}"
 
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=10)
 [ -n "$SSH_KEY" ] && SSH=(ssh -i "$SSH_KEY" -o BatchMode=yes -o ConnectTimeout=10)
@@ -40,7 +40,7 @@ bad()  { printf '  ✗ %s\n' "$1"; problems+=("$1"); }
 good() { printf '  ✓ %s\n' "$1"; }
 
 echo
-echo "PrintShopCRM — release drift check"
+echo "ЭСКИЗ — release drift check"
 echo
 
 # ---------------------------------------------------------------- git / GitHub
@@ -60,7 +60,7 @@ note "origin/main   $REMOTE"
 # These were `$(git rev-parse … || echo '?')`, so when git refused the repo BOTH sides became '?',
 # '?' = '?' compared equal, and the drift check printed "✓ GitHub matches this working tree". That
 # is what was happening in production: root ran this against a repo git rejected for dubious
-# ownership, and /var/log/printshopcrm-drift.log shows `local HEAD ?` / `origin/main ?` followed by
+# ownership, and /var/log/eskiz-drift.log shows `local HEAD ?` / `origin/main ?` followed by
 # two green ticks every night. The only monitoring in the repo was reporting success by failing.
 if [ "$LOCAL" = "?" ] || [ "$REMOTE" = "?" ]; then
   bad "could not read git here — this check did not run (dubious ownership? not a clone? no origin?)"
@@ -95,9 +95,11 @@ if [ -n "$APP_HOST" ]; then
   REL="$(readlink_rel "$APP_PATH")"
   note "app release   $REL"
 
-  SITE_REL="$(readlink_rel "$SITE_PATH")"
-  note "site release  $SITE_REL"
-  [ "$SITE_REL" = "?" ] && bad "could not read the website release" || good "website is serving a named release"
+  if [ -n "$SITE_PATH" ]; then
+    SITE_REL="$(readlink_rel "$SITE_PATH")"
+    note "site release  $SITE_REL"
+    [ "$SITE_REL" = "?" ] && bad "could not read the website release" || good "website is serving a named release"
+  fi
 else
   echo
   note "APP_HOST not set — skipped the server and website checks"
@@ -106,17 +108,17 @@ fi
 # ---------------------------------------------------------------- report
 echo
 if [ ${#problems[@]} -eq 0 ]; then
-  echo "  In step: GitHub, the app server and the website agree."
+  echo "  In step: all configured release checks agree."
   exit 0
 fi
 
 echo "  DRIFT — ${#problems[@]} problem(s):"
 for p in "${problems[@]}"; do echo "    · $p"; done
 echo
-echo "  See RELEASING.md. Ship with deploy/ship.sh so all three move together."
+echo "  See RELEASING.md. Ship with deploy/ship.sh so the configured release stays in sync."
 
 # Alert, but only on drift — a nightly "all fine" message trains you to ignore the channel.
-TEXT=":warning: *PrintShopCRM release drift*\\n$(printf '• %s\\n' "${problems[@]}")\\n_See RELEASING.md_"
+TEXT=":warning: *ЭСКИЗ release drift*\\n$(printf '• %s\\n' "${problems[@]}")\\n_See RELEASING.md_"
 if [ -n "${SLACK_WEBHOOK:-}" ]; then
   curl -sf -X POST -H 'Content-Type: application/json' \
     -d "{\"text\":\"$TEXT\"}" "$SLACK_WEBHOOK" >/dev/null || echo "  (slack webhook post failed)"

@@ -61,7 +61,7 @@ self.addEventListener('fetch', (e) => {
     return res
   }).catch(async () => {
     const hit=await caches.match(req)
-    return hit || new Response('Offline. Reconnect to load PrintShopCRM. Your shop data remains on the server.', {status:503,headers:{'Content-Type':'text/plain'}})
+    return hit || new Response('Нет сети. Подключитесь, чтобы загрузить ЭСКИЗ. Данные вашей организации остаются на сервере.', {status:503,headers:{'Content-Type':'text/plain'}})
   })
   e.respondWith(response)
 })

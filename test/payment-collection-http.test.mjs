@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -86,11 +87,11 @@ async function fixture(t, { lite = false } = {}) {
   writeFileSync(stateFile,JSON.stringify({seq:0,anet_seq:0,sessions:{},transactions:{},idempotency:{},posts:[],reads:[],expirations:[],hosted:[],anet_calls:[],accounts:{sk_live_collect_fixture:'acct_fixture_primary',sk_live_rotated_fixture:'acct_fixture_other',sk_test_collect_fixture:'acct_fixture_primary',sk_live_platform_fixture:'acct_fixture_platform'}}),{mode:0o600})
   const start=()=>server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','--import',pathToFileURL(preload).href,'server.mjs'],onOutput:s=>{logs+=s}})
   await start()
-  const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'dylan@example.test',password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})})
+  const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})})
   assert.equal(login.status,200)
   const cookie=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
-  db=new DatabaseSync(join(dest,'data/tenants',readdirSync(join(dest,'data/tenants'))[0],'printshop.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
-  const f={server,db,start,env,controlPath:join(dest,'data/control.db'),state:()=>JSON.parse(readFileSync(stateFile,'utf8')),log:()=>logs}
+  db=new DatabaseSync(join(dest,'data/tenants',readdirSync(join(dest,'data/tenants'))[0],'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
+  const f={server,db,start,env,slug:readdirSync(join(dest,'data/tenants'))[0],controlPath:join(dest,'data/control.db'),state:()=>JSON.parse(readFileSync(stateFile,'utf8')),log:()=>logs}
   f.mutate=fn=>{const s=f.state();fn(s);writeFixtureJson(stateFile,s)}
   f.request=async(path,{body,method='GET',auth=true}={})=>{
     const r=await fetch(new URL(path,server.base),{method,headers:{'Content-Type':'application/json',...(auth?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual',signal:AbortSignal.timeout(15000)})
@@ -280,7 +281,7 @@ test('Stripe collection never attributes another account or mode and ignores cal
   await f.stripeHook(id)
   assert.equal(f.paid(inv).amount_paid,0);assert.equal(f.paymentRows(inv).length,0)
   assert.equal((await f.receipts(inv)).length,0)
-  f.mutate(s=>s.sessions[id].metadata.slug='dylan-demo-shop')
+  f.mutate(s=>s.sessions[id].metadata.slug=f.slug)
   const actual=await f.stripeHook(id,{amount_total:999999,currency:'eur',payment_status:'paid'})
   assert.equal(actual.status,200,actual.text);assert.equal(f.paid(inv).amount_paid,100)
   assert.equal(f.paymentRows(inv).length,1)

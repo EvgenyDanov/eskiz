@@ -17,7 +17,7 @@ test('customer tag filtering preserves records, authentication and tenant bounda
     })
     assert.equal(built.status, 0, built.stderr)
     const env = JSON.parse(readFileSync(join(dest, 'demo-env.json'), 'utf8')); env.PSC_TICK_MS = '3600000'
-    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'printshop.db'))
+    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'eskiz.db'))
     db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON')
     db.exec("INSERT INTO contacts(name,tags) VALUES('Filter Alpha','school,repeat'),('Filter Beta','school'),('Filter Gamma','repeat,overdue'),('Filter Untagged',''),('Filter Wildcard','100%,a_b')")
     control = new DatabaseSync(join(dest,'data/control.db')); control.exec('PRAGMA busy_timeout=5000')

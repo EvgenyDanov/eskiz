@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -103,7 +104,7 @@ test('QuickBooks Online: owner connects, invoices and payments push, credits par
       const r = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: pw }) })
       assert.equal(r.status, 200, email); return r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
     }
-    const owner = await signIn('dylan@example.test', password)
+    const owner = await signIn(readDemoEmail(dest), password)
     const request = async (path, body, method = body === undefined ? 'GET' : 'POST', auth = owner) => {
       const r = await fetch(new URL(path, server.base), { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', Cookie: auth }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20000) })
       const text = await r.text(); let json; try { json = JSON.parse(text) } catch { json = text }
@@ -114,7 +115,7 @@ test('QuickBooks Online: owner connects, invoices and payments push, credits par
     const api = () => calls().filter((c) => c.kind === 'api')
     const flag = (name, on = '1') => (on ? writeFileSync(join(fake, name), on) : rmSync(join(fake, name), { force: true }))
     const tenant = readdirSync(join(dest, 'data/tenants'))[0]
-    db = new DatabaseSync(join(dest, 'data/tenants', tenant, 'printshop.db'))
+    db = new DatabaseSync(join(dest, 'data/tenants', tenant, 'eskiz.db'))
     db.exec("PRAGMA busy_timeout=5000; UPDATE automations SET enabled=0; DELETE FROM qbo_sync")
     const queue = async () => Object.fromEntries((await ok('/api/qbo/queue')).rows.map((r) => [r.invoice_number, r]))
     await ok('/api/settings', { tax_rate: 8.25, timezone: 'America/Los_Angeles' }, 'PUT')
@@ -250,7 +251,7 @@ test('QuickBooks Online: owner connects, invoices and payments push, credits par
 
     // --- Xero: a file, in Xero's columns, manager-only
     const csv = await fetch(new URL(`/api/xero/invoices.csv?from=${localDay.slice(0, 8)}01&to=2099-01-01`, server.base), { headers: { Cookie: owner } })
-    assert.equal(csv.status, 200); assert.match(csv.headers.get('content-disposition'), /attachment; filename="printshopcrm-xero-invoices-/)
+    assert.equal(csv.status, 200); assert.match(csv.headers.get('content-disposition'), /attachment; filename="eskiz-xero-invoices-/)
     const lines = (await csv.text()).trim().split('\r\n')
     assert.match(lines[0], /^\*ContactName,EmailAddress,.*\*InvoiceNumber,Reference,\*InvoiceDate,\*DueDate,Total,InventoryItemCode,\*Description,\*Quantity,\*UnitAmount,Discount,\*AccountCode,\*TaxType,TaxAmount,/)
     assert.ok(lines.some((l) => l.includes(first.invoice_number) && l.includes(',Tax on Sales,8.25,')), 'the taxed invoice carries its tax in TaxAmount')

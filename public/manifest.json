@@ -1,7 +1,7 @@
 {
-  "name": "The Print Shop CRM",
-  "short_name": "PrintShopCRM",
-  "description": "Run the whole shop — quotes, proofs, production, invoices, floor scanning.",
+  "name": "ЭСКИЗ — Электронная система контроля исполнения заказа",
+  "short_name": "ЭСКИЗ",
+  "description": "Управление заказами: сметы, макеты, производство, счета и учёт операций.",
   "start_url": "/#/scan",
   "scope": "/",
   "display": "standalone",

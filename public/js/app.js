@@ -1,3 +1,4 @@
+import { initLanguage, getLanguage, requestLanguageChange, t, th, tph } from './i18n.js'
 import { cmlDispatchView } from './views/cml-dispatch.js'
 import { mountDesktopNavigation } from './shared/desktop-navigation.js'
 import { agentKeysView } from './views/agent-keys.js'
@@ -22,6 +23,7 @@ import { boardView, jobDetailView } from './views/board.js'
 import { mockupComposerView } from './views/mockup-composer.js'
 import { artView, activityView, outboxView, settingsView } from './views/misc.js'
 import { adminView } from './views/admin.js'
+import { updatesView, isUpdateOperator, verifyUpdateOperator } from './views/updates.js'
 import { openSearch, closeSearch, wireSearchHotkey } from './views/search.js'
 import { wireKeys } from './keys.js'
 import { openAssistant, closeAssistant } from './views/assistant.js'
@@ -64,60 +66,61 @@ import { taskTiles } from './shared/tasks.js'
 // «Создать макет» вынесены на главную и в кнопку создания
 // верхней панели (shared/tasks.js).
 const NAV = [
-  { href: '/cml-dispatch', ico: 'board', name: 'Диспетчерская' },
-  { href: '/', ico: 'today', name: 'Home' },
-  { href: '/contacts', ico: 'customers', name: 'Customers' },
-  { href: '/estimates', ico: 'estimates', name: 'Estimates' },
-  { href: '/board', ico: 'board', name: 'Jobs', badge: 'active_jobs' },
-  { href: '/invoices', ico: 'invoices', name: 'Invoices', badge: 'open_invoices' },
-  { href: '/conversations', ico: 'conversations', name: 'Messages', badge: 'unread' },
-  { href: '/auto-follow-ups', ico: 'followups', name: 'Auto follow-ups', manage: true },
-  { label: 'Admin', section: true, admin: true },
-  { href: '/admin', ico: 'admin', name: 'Control Room', admin: true },
+  { href: '/cml-dispatch', ico: 'board', name: "Dispatch center", labelKey: 'nav.dispatch' },
+  { href: '/', ico: 'today', name: "Home", labelKey: 'nav.home' },
+  { href: '/contacts', ico: 'customers', name: "Customers", labelKey: 'nav.customers' },
+  { href: '/estimates', ico: 'estimates', name: "Estimates", labelKey: 'nav.estimates' },
+  { href: '/board', ico: 'board', name: "Jobs", labelKey: 'nav.jobs', badge: 'active_jobs' },
+  { href: '/invoices', ico: 'invoices', name: "Invoices", labelKey: 'nav.invoices', badge: 'open_invoices' },
+  { href: '/conversations', ico: 'conversations', name: "Messages", labelKey: 'nav.messages', badge: 'unread' },
+  { href: '/auto-follow-ups', ico: 'followups', name: "Auto follow-ups", labelKey: 'nav.auto_followups', manage: true },
+  { label: 'Admin', labelKey: 'nav.admin', section: true, admin: true },
+  { href: '/admin', ico: 'admin', name: "Control Room", labelKey: 'nav.control_room', admin: true },
+  { href: '/admin/updates', ico: 'settings', name: "System updates", labelKey: 'updates.title', admin: true, operator: true },
 ]
 
 // Остальные инструменты свёрнуты. Все маршруты по-прежнему
 // доступны в один клик, через ⌘K или по адресу.
 const TOOLS = [
-  { label: 'Sales', section: true },
-  { href: '/orders', ico: 'orders', name: 'Orders' },
-  { href: '/stores', ico: 'products', name: 'Merch stores' },
-  { href: '/followups', ico: 'followups', name: 'Who owes you', badge: 'followups' },
-  { href: '/pipeline', ico: 'pipeline', name: 'Deals pipeline' },
-  { href: '/reorders', ico: 'reorders', name: 'Repeat customers' },
-  { href: '/autopilot', ico: 'autopilot', name: 'Email to estimate' },
-  { label: 'Production', section: true },
-  { href: '/art', ico: 'art', name: 'Art & proofs', badge: 'art_pending' },
-  { href: '/production', ico: 'board', name: 'Department queue' },
-  { href: '/purchasing', ico: 'cart', name: 'Purchasing' },
-  { href: '/capacity', ico: 'capacity', name: 'Capacity' },
-  { href: '/scan', ico: 'scan', name: 'Floor Mode' },
-  { href: '/dtf', ico: 'dtf', name: 'DTF Resize' },
-  { href: '/gangsheet', ico: 'gangsheet', name: 'Gang Sheet Builder' },
-  { href: '/costing', ico: 'roi', name: 'Machine & job costs', manage: true },
-  { label: 'Money', section: true },
-  { href: '/reports', ico: 'roi', name: 'Reports', manage: true },
-  { href: '/pricing', ico: 'pricing', name: 'Pricing' },
-  { href: '/profit-planner', ico: 'roi', name: 'Profit planner', manage: true },
-  { href: '/roi', ico: 'roi', name: 'Profitability' },
-  { href: '/books', ico: 'ledger', name: 'Books & A/R' },
-  { label: 'Automate', section: true },
-  { href: '/automations', ico: 'automations', name: 'Custom rules', badge: 'automations' },
-  { href: '/receptionist', ico: 'receptionist', name: 'AI Receptionist' },
-  { label: 'Shop', section: true },
-  { href: '/tv', ico: 'tv', name: 'Shop TV' },
-  { href: '/products', ico: 'products', name: 'Products' },
-  { href: '/activity', ico: 'activity', name: 'Activity' },
-  { href: '/outbox', ico: 'outbox', name: 'Sent mail' },
-  { href: '/developers', ico: 'code', name: 'Developers', manage: true },
-  { href: '/billing', ico: 'billing', name: 'Hosting', owner: true },
-  { href: '/support', ico: 'customers', name: 'Support the project' },
+  { label: 'Sales', labelKey: 'nav.sales', section: true },
+  { href: '/orders', ico: 'orders', name: "Orders", labelKey: 'nav.orders' },
+  { href: '/stores', ico: 'products', name: "Merch stores", labelKey: 'nav.stores' },
+  { href: '/followups', ico: 'followups', name: "Who owes you", labelKey: 'nav.followups', badge: 'followups' },
+  { href: '/pipeline', ico: 'pipeline', name: "Deals pipeline", labelKey: 'nav.pipeline' },
+  { href: '/reorders', ico: 'reorders', name: "Repeat customers", labelKey: 'nav.reorders' },
+  { href: '/autopilot', ico: 'autopilot', name: "Email to estimate", labelKey: 'nav.autopilot' },
+  { label: 'Production', labelKey: 'nav.production', section: true },
+  { href: '/art', ico: 'art', name: "Art & proofs", labelKey: 'nav.art', badge: 'art_pending' },
+  { href: '/production', ico: 'board', name: "Department queue", labelKey: 'nav.department_queue' },
+  { href: '/purchasing', ico: 'cart', name: "Purchasing", labelKey: 'nav.purchasing' },
+  { href: '/capacity', ico: 'capacity', name: "Capacity", labelKey: 'nav.capacity' },
+  { href: '/scan', ico: 'scan', name: "Floor Mode", labelKey: 'nav.scan' },
+  { href: '/dtf', ico: 'dtf', name: "DTF Resize", labelKey: 'nav.dtf' },
+  { href: '/gangsheet', ico: 'gangsheet', name: "Gang Sheet Builder", labelKey: 'nav.gangsheet' },
+  { href: '/costing', ico: 'roi', name: "Machine & job costs", labelKey: 'nav.costing', manage: true },
+  { label: 'Money', labelKey: 'nav.money', section: true },
+  { href: '/reports', ico: 'roi', name: "Reports", labelKey: 'nav.reports', manage: true },
+  { href: '/pricing', ico: 'pricing', name: "Pricing", labelKey: 'nav.pricing' },
+  { href: '/profit-planner', ico: 'roi', name: "Profit planner", labelKey: 'nav.profit_planner', manage: true },
+  { href: '/roi', ico: 'roi', name: "Profitability", labelKey: 'nav.roi' },
+  { href: '/books', ico: 'ledger', name: "Books & A/R", labelKey: 'nav.books' },
+  { label: 'Automate', labelKey: 'nav.automate', section: true },
+  { href: '/automations', ico: 'automations', name: "Custom rules", labelKey: 'nav.automations', badge: 'automations' },
+  { href: '/receptionist', ico: 'receptionist', name: "AI Receptionist", labelKey: 'nav.receptionist' },
+  { label: 'Shop', labelKey: 'nav.shop', section: true },
+  { href: '/tv', ico: 'tv', name: "Shop TV", labelKey: 'nav.tv' },
+  { href: '/products', ico: 'products', name: "Products", labelKey: 'nav.products' },
+  { href: '/activity', ico: 'activity', name: "Activity", labelKey: 'nav.activity' },
+  { href: '/outbox', ico: 'outbox', name: "Sent mail", labelKey: 'nav.outbox' },
+  { href: '/developers', ico: 'code', name: "Developers", labelKey: 'nav.developers', manage: true },
+  { href: '/billing', ico: 'billing', name: "Hosting", labelKey: 'nav.billing', owner: true },
+  { href: '/support', ico: 'customers', name: "Support the project", labelKey: 'nav.support' },
 ]
 
 // Закреплённый внизу боковой панели раздел настроек работы мастерской.
 const FOOT_NAV = [
-  { href: '/setup', ico: 'settings', name: 'Setup & connections', manage: true },
-  { href: '/settings', ico: 'settings', name: 'Settings' },
+  { href: '/setup', ico: 'settings', name: "Setup & connections", labelKey: 'nav.setup', manage: true },
+  { href: '/settings', ico: 'settings', name: "Settings", labelKey: 'nav.settings' },
 ]
 
 /**
@@ -134,7 +137,8 @@ function visibleNav(list = NAV) {
     // обработчик маршрута, превращался в ошибку продукта и
     // бесконечно повторялся кнопкой повторной попытки.
     !(n.manage && me.can_manage === false) &&
-    !(n.admin && !me.is_admin))
+    !(n.admin && !me.is_admin) &&
+    !(n.operator && !isUpdateOperator(me)))
   return items.filter((n, i) => !n.section || items.slice(i + 1).some((x) => !x.section) && !items[i + 1]?.section)
 }
 
@@ -209,6 +213,7 @@ route(/^\/outbox$/, outboxView)
 route(/^\/automations$/, automationsView)
 route(/^\/settings$/, settingsView)
 route(/^\/admin$/, adminView)
+route(/^\/admin\/updates$/, updatesView)
 
 let badges = {}
 
@@ -222,22 +227,22 @@ let badges = {}
  */
 const TABBAR_PREF = {
   pro: [
-    { href: '/', ico: 'today', name: 'Home' },
-    { href: '/estimates', ico: 'estimates', name: 'Estimates' },
-    { href: '/board', ico: 'board', name: 'Jobs', badge: 'active_jobs' },
-    { href: '/conversations', ico: 'conversations', name: 'Messages', badge: 'unread' },
+    { href: '/', ico: 'today', name: "Home", labelKey: 'nav.home' },
+    { href: '/estimates', ico: 'estimates', name: "Estimates", labelKey: 'nav.estimates' },
+    { href: '/board', ico: 'board', name: "Jobs", labelKey: 'nav.jobs', badge: 'active_jobs' },
+    { href: '/conversations', ico: 'conversations', name: "Messages", labelKey: 'nav.messages', badge: 'unread' },
   ],
   lite: [
-    { href: '/', ico: 'today', name: 'Home' },
-    { href: '/orders', ico: 'orders', name: 'Orders' },
-    { href: '/estimates', ico: 'estimates', name: 'Estimates' },
-    { href: '/invoices', ico: 'invoices', name: 'Invoices', badge: 'open_invoices' },
+    { href: '/', ico: 'today', name: "Home", labelKey: 'nav.home' },
+    { href: '/orders', ico: 'orders', name: "Orders", labelKey: 'nav.orders' },
+    { href: '/estimates', ico: 'estimates', name: "Estimates", labelKey: 'nav.estimates' },
+    { href: '/invoices', ico: 'invoices', name: "Invoices", labelKey: 'nav.invoices', badge: 'open_invoices' },
   ],
 }
 function tabbarItems() {
   const allowed = new Set([...visibleNav(NAV), ...visibleNav(TOOLS)].filter((n) => !n.section).map((n) => n.href))
   const pref = TABBAR_PREF[window.__EDITION === 'lite' ? 'lite' : 'pro']
-  return [...pref.filter((t) => allowed.has(t.href)).slice(0, 4), { more: true, ico: 'menu', name: 'More' }]
+  return [...pref.filter((t) => allowed.has(t.href)).slice(0, 4), { more: true, ico: 'menu', name: 'More', labelKey: 'nav.more' }]
 }
 
 /**
@@ -249,7 +254,7 @@ function tabbarItems() {
 const icon = (name, cls) => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`
 
 function isActive(href, path) {
-  return href === '/' ? path === '/' : path.startsWith(href) || (href === '/board' && path.startsWith('/jobs'))
+  return href === '/' || href === '/admin' ? path === href : path.startsWith(href) || (href === '/board' && path.startsWith('/jobs'))
 }
 
 /**
@@ -275,17 +280,28 @@ function drawNav() {
   const link = (n) => {
     const on = isActive(n.href, path)
     const c = badges[n.badge]
-    return `<a href="#${n.href}" class="${on ? 'on' : ''} ${n.hot ? 'hot' : ''}"${on ? ' aria-current="page"' : ''}>${icon(n.ico, 'ico')}${n.name}${n.hot ? '<span class="hotdot"></span>' : ''}${c ? `<span class="count">${c}</span>` : ''}</a>`
+    return `<a href="#${n.href}" class="${on ? 'on' : ''} ${n.hot ? 'hot' : ''}"${on ? ' aria-current="page"' : ''}>${icon(n.ico, 'ico')}${th(n.labelKey, n.name)}${n.hot ? '<span class="hotdot"></span>' : ''}${c ? `<span class="count">${esc(c)}</span>` : ''}</a>`
   }
-  const paint = (list) => list.map((n) => (n.section ? `<div class="nav-label">${n.label}</div>` : link(n))).join('')
+  const paint = (list) => list.map((n) => (n.section ? `<div class="nav-label">${th(n.labelKey,n.label)}</div>` : link(n))).join('')
 
   $('#nav').innerHTML = paint(visibleNav(NAV))
     + (toolCount
       ? `<button type="button" class="nav-more" id="nav-more" aria-expanded="${expanded}" aria-controls="nav-tools">${
-          expanded ? 'Hide extra tools' : 'All tools'}</button>
+          expanded ? th('nav.hide_tools','Hide extra tools') : th('nav.all_tools','All tools')}</button>
          <div id="nav-tools"${expanded ? '' : ' hidden'}>${expanded ? paint(tools) : ''}</div>`
       : '')
-    + `<div class="nav-foot">${paint(visibleNav(FOOT_NAV))}</div>`
+    + `<div class="nav-foot">${paint(visibleNav(FOOT_NAV))}<div class="nav-label"><label for="app-language">${th('language.label','Interface language')}</label></div><select class="input" id="app-language" aria-label="${th('language.label','Interface language')}"><option value="ru"${getLanguage()==='ru'?' selected':''}>Русский</option><option value="en"${getLanguage()==='en'?' selected':''}>English</option></select></div>`
+  const lang = $('#app-language')
+  if (lang) lang.onchange = async () => {
+    const next = lang.value
+    lang.value = getLanguage()
+    lang.disabled = true
+    try {
+      const result = await requestLanguageChange(next, {confirm: () => window.confirm(t('language.confirm', 'Change the interface language and reload this page? Save any unsaved changes before continuing.'))})
+      if (result === 'storage-denied') toast(t('language.storage_denied','The language could not be saved on this device. The page has not been reloaded.'), true)
+      if (result === 'unavailable') toast(t('language.unavailable','This language is unavailable. The page has not been reloaded.'), true)
+    } finally { lang.disabled = false }
+  }
 
   const btn = $('#nav-more')
   if (btn) {
@@ -300,10 +316,10 @@ function drawNav() {
 function drawTabbar(path) {
   const el = $('#tabbar'); if (!el) return
   el.innerHTML = tabbarItems().map((t) => {
-    if (t.more) return `<a href="#" data-more="1" role="button" aria-haspopup="menu" aria-controls="sidebar" aria-expanded="false" aria-label="More">${icon(t.ico, 'tico')}${t.name}</a>`
+    if (t.more) return `<a href="#" data-more="1" role="button" aria-haspopup="menu" aria-controls="sidebar" aria-expanded="false" aria-label="${th('nav.more','More')}">${icon(t.ico, 'tico')}${th(t.labelKey,t.name)}</a>`
     const on = isActive(t.href, path)
     const c = badges[t.badge]
-    return `<a href="#${t.href}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${icon(t.ico, 'tico')}${t.name}${c ? '<span class="tdot"></span>' : ''}</a>`
+    return `<a href="#${t.href}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${icon(t.ico, 'tico')}${th(t.labelKey,t.name)}${c ? '<span class="tdot"></span>' : ''}</a>`
   }).join('')
   const more = el.querySelector('[data-more]')
   if (more) more.onclick = (e) => { e.preventDefault(); toggleDrawer(more) }
@@ -325,7 +341,10 @@ async function drawChrome() {
     }
     $('#shop-name').textContent = settings.shop_name
     const roleLabel = $('#shop-role')
-    if (roleLabel) roleLabel.textContent = ({ owner: 'Owner', manager: 'Manager', staff: 'Team member' }[role] || 'Team member') + ' · unlimited seats'
+    if (roleLabel) {
+      const labels = { owner: ['shell.role.owner','Owner'], manager: ['shell.role.manager','Manager'], staff: ['shell.role.staff','Team member'] }
+      roleLabel.textContent = t(...(Object.hasOwn(labels,role) ? labels[role] : labels.staff)) + ' · ' + t('shell.unlimited_seats','unlimited seats')
+    }
     $('#shop-initials').textContent = initials(settings.shop_name)
     badges = b
     drawNav()
@@ -422,6 +441,7 @@ const sameHash = (e) => {
 }
 document.addEventListener('click', sameHash)
 window.addEventListener('psc:settings', refreshChrome)
+window.addEventListener('psc:update-access', drawNav)
 
 /*
  * Доступность оболочки: клавиатурное управление верхней панелью, мобильным меню и
@@ -510,7 +530,8 @@ menuBtn?.setAttribute('aria-controls', 'sidebar')
 menuBtn?.setAttribute('aria-haspopup', 'menu')
 setToggles(false)
 asButton(menuBtn, 'Menu', () => toggleDrawer(menuBtn))
-mountDesktopNavigation({
+const desktopNav = mountDesktopNavigation({
+  translate: t,
   root: document.documentElement, sidebar, button: $('#desktop-nav-toggle'),
   media: matchMedia('(min-width: 901px)'),
   read: () => store.get('psc-desktop-navigation'),
@@ -537,7 +558,7 @@ $('#asst-trigger').onclick = () => openAssistant()
 /** Кнопка создания верхней панели: те же действия, что на главной, доступны с любого экрана. */
 function openTaskMenu() {
   modal({
-    title: 'What do you want to do?', wide: true,
+    title: t('shell.task_menu','What do you want to do?'), wide: true,
     body: taskTiles(window.__me || {}, window.__EDITION === 'lite' ? 'lite' : 'pro'),
     // Плитка — обычная ссылка; изменение hash закрывает диалог через navigate().
   })
@@ -566,10 +587,10 @@ function updateTrialBar(b) {
   if (!b || b.subscribed) { el.hidden = true; return }
   if (b.status === 'trial_expired' || b.locked) {
     el.hidden = false; el.className = 'trialbar danger'
-    el.innerHTML = 'Your free trial has ended — <strong>choose a plan to keep working →</strong>'
+    el.innerHTML = `${th('shell.trial_ended','Your free trial has ended —')} <strong>${th('shell.trial_choose','choose a plan to keep working →')}</strong>`
   } else if (b.status === 'trialing') {
     el.hidden = false; el.className = 'trialbar'
-    el.innerHTML = `<strong>${b.trial_days_left} day${b.trial_days_left === 1 ? '' : 's'} left</strong> in your free trial — see plans and upgrade →`
+    el.innerHTML = `<strong>${tph('shell.trial_remaining',b.trial_days_left,{one:'{count} day left',other:'{count} days left'})}</strong> ${th('shell.trial_upgrade','in your free trial — see plans and upgrade →')}`
   } else { el.hidden = true }
 }
 
@@ -619,7 +640,7 @@ addEventListener('visibilitychange', () => { if (!document.hidden) { wsTries = 0
 function handleRealtime(m) {
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
   if (m.type === 'notify') {
-    toast(`${m.data?.title || 'Update'}${m.data?.body ? ' — ' + m.data.body : ''}`)
+    toast(`${m.data?.title || t('shell.update','Update')}${m.data?.body ? ' — ' + m.data.body : ''}`)
     refreshBadges()
   } else if (m.type === 'branding') {
     refreshChrome()
@@ -654,11 +675,52 @@ function handleRealtime(m) {
  * При запуске до показа приложения проверяем вход в мастерскую. В однопользовательской разработке проверка всегда
  * проходит. Новая мастерская с незавершённой первичной настройкой попадает в мастер приветствия.
  */
+// Обновляем только известные элементы оболочки, не данные и не произвольное содержимое страниц.
+function applyShellLanguage() {
+  document.documentElement.lang = getLanguage()
+  const label = (id, key, fallback) => {
+    const element = document.getElementById(id)
+    if (element) element.textContent = t(key,fallback)
+  }
+  const attrs = (id, values) => {
+    const element = document.getElementById(id)
+    if (element) for (const [name,key,fallback] of values) element.setAttribute(name,t(key,fallback))
+  }
+  label('page-title','shell.dashboard','Dashboard')
+  label('shop-name','shell.your_shop','Your shop')
+  label('shop-role','shell.team_access','Team access')
+  const newLabel = $('#new-trigger .lbl'), askLabel = $('#asst-trigger .lbl')
+  if (newLabel) newLabel.textContent = t('shell.new','New')
+  if (askLabel) askLabel.textContent = t('shell.ask','Ask')
+  attrs('new-trigger',[['title','shell.new_title','Make an estimate, a mockup, a follow-up…']])
+  attrs('asst-trigger',[['title','shell.ask_title','Ask the assistant (a)']])
+  attrs('search-trigger',[['aria-label','shell.search','Search']])
+  attrs('theme-toggle',[['aria-label','shell.theme','Toggle theme'],['title','shell.theme_title','Toggle light / dark']])
+  attrs('logout-btn',[['title','shell.sign_out','Sign out'],['aria-label','shell.sign_out','Sign out']])
+  attrs('menu-btn',[['title','nav.menu','Menu'],['aria-label','nav.menu','Menu']])
+  attrs('tabbar',[['aria-label','nav.primary','Primary']])
+  const skip = document.querySelector('.skip-link')
+  if (skip) skip.textContent = t('nav.skip_content','Skip to content')
+  const search = $('#search-trigger')
+  if (search) {
+    // Сохраняем SVG, горячую клавишу и обработчики исходного элемента.
+    const text = [...search.childNodes].find(node => node.nodeType === 3 && node.textContent.trim())
+    if (text) text.textContent = ' ' + t('shell.search_placeholder','Search…') + ' '
+  }
+  desktopNav?.render()
+}
+const languageReady = initLanguage().then(result => {
+  applyShellLanguage()
+  if (!result.loaded && result.requested !== 'en') toast(t('language.fallback','The selected language could not be loaded. English is displayed.'), true)
+})
+
 async function boot() {
+  await languageReady
   try {
     const me = await api.get('/api/auth/me')
     if (!me.authed) { location.href = '/login' + (/^#\/production\/jobs\/\d+(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
     window.__me = me
+    me.update_access = await verifyUpdateOperator(me)
     if (!me.single_tenant) $('#logout-btn').hidden = false
     updateTrialBar(me.billing)
     // Предлагаем настройку новой мастерской только на корневой странице. Прямые
@@ -699,19 +761,19 @@ async function boot() {
 /** Не удалось запустить приложение: объясняем причину, сохраняем адрес и предлагаем повторить вход. */
 function bootFailed(e) {
   const view = document.getElementById('view')
-  const why = String(e?.message || 'The server did not answer.')
+  const why = String(e?.message || t('shell.boot_no_answer','The server did not answer.'))
   if (!view) { location.reload(); return }
   view.innerHTML = `<div class="card" style="max-width:520px;margin:60px auto;text-align:center">
-      <h2 style="margin-top:0">Could not reach your shop</h2>
+      <h2 style="margin-top:0">${th('shell.boot_unreachable','Could not reach your shop')}</h2>
       <p class="dim" style="line-height:1.6">${why.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</p>
-      <p class="dim" style="font-size:12px">This page is usually back within a few seconds of a restart. Your link is still in the address bar.</p>
+      <p class="dim" style="font-size:12px">${th('shell.boot_recovery','This page is usually back within a few seconds of a restart. Your link is still in the address bar.')}</p>
       <div class="row" style="gap:8px;justify-content:center;margin-top:14px">
-        <button class="btn" id="boot-retry" type="button">Try again</button>
-        <a class="btn ghost" href="/login">Sign in</a>
+        <button class="btn" id="boot-retry" type="button">${th('common.retry','Try again')}</button>
+        <a class="btn ghost" href="/login">${th('common.sign_in','Sign in')}</a>
       </div>
     </div>`
   view.setAttribute('role', 'alert')
   const btn = document.getElementById('boot-retry')
-  if (btn) { btn.onclick = () => { btn.disabled = true; btn.textContent = 'Trying…'; boot() }; btn.focus() }
+  if (btn) { btn.onclick = () => { btn.disabled = true; btn.textContent = t('common.retrying','Trying…'); boot() }; btn.focus() }
 }
 boot()

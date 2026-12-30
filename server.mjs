@@ -38,6 +38,7 @@ import { mkdirSync, existsSync, readFileSync, statSync, unlinkSync } from 'node:
 import { join, dirname, extname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzip } from 'node:zlib'
+import { installedUpdates, isUpdateOperator, updateMaintenanceMiddleware, updateErrorResponse } from './lib/updates.mjs'
 import {
   all, get, run, iterate, tx, now, round2, getSettings, setSetting, publicSettings, applySettingsPatch, shopFormat, logActivity, computeTotals, getUpcharges,
   freezeUpcharges,
@@ -160,6 +161,8 @@ const UPLOADS = join(ROOT, 'public', 'uploads')
 mkdirSync(UPLOADS, { recursive: true })
 
 const app = express()
+const managedUpdates = installedUpdates()
+const backgroundAllowed = () => !managedUpdates.maintenanceBlocked('POST','/internal/background')
 // Trust X-Forwarded-* so req.protocol says https (customer links) and req.ip is the real client
 // (per-IP rate limiting). "1" means trust exactly one proxy hop — correct behind a single nginx/
 // Caddy/Fly/Render, which is every recommended deployment.
@@ -178,6 +181,8 @@ app.set('trust proxy', /^\d+$/.test(TRUST_PROXY) ? Number(TRUST_PROXY) : TRUST_P
 // and still reach the handler — a full auth + paywall bypass. Make routing case-sensitive so a
 // mangled-case path can never match a route, and (belt + suspenders) the gate normalises too.
 app.set('case sensitive routing', true)
+// Сначала устанавливаем строгую маршрутизацию, затем первый middleware, до побочных эффектов и auth.
+app.use(updateMaintenanceMiddleware(managedUpdates))
 // Hosting responses contain private payment state, including validation and auth failures.
 // The viewer's own zone as a fallback "today" for a shop that has not saved one (see shop-time.mjs).
 // Validated and canonicalised, so the header can only ever name a real IANA zone.
@@ -1087,6 +1092,7 @@ function attemptWebhookDelivery(slug, d) {
  * between the INSERT and the first attempt). Runs inside a tenant context, like the QBO drain.
  */
 function retryDueWebhooks(limit = 20) {
+  if (!backgroundAllowed()) return 0
   const due = all(
     `SELECT d.id, d.attempts, d.payload, s.url, s.secret, d.event
        FROM webhook_deliveries d JOIN webhook_subscriptions s ON s.id = d.subscription_id
@@ -1097,15 +1103,18 @@ function retryDueWebhooks(limit = 20) {
     now(), MAX_WEBHOOK_ATTEMPTS, limit,
   )
   const slug = curSlug()
+  let attempted = 0
   for (const row of due) {
+    if (!backgroundAllowed()) break
     // Claim it so two overlapping ticks can't double-send: bump next_attempt_at forward first.
     const hold = new Date(Date.now() + 60_000).toISOString().replace('T', ' ').slice(0, 19)
     run("UPDATE webhook_deliveries SET next_attempt_at = ? WHERE id = ?", hold, row.id)
     let payload
     try { payload = JSON.parse(row.payload) } catch { payload = { event: row.event } }
     attemptWebhookDelivery(slug, { id: row.id, url: row.url, secret: row.secret, event: row.event, payload, attempts: row.attempts })
+    attempted++
   }
-  return due.length
+  return attempted
 }
 
 // Small, stable event payloads: ids + the human-facing numbers, never whole rows (a webhook
@@ -1352,7 +1361,7 @@ setInterval(() => {
  * Must sit AFTER the multer middleware and BEFORE the handler. Mirrors the gate's store shape.
  */
 /**
- * Lite plan gate. In the Print Shop Control edition, the catalog and the pricing matrix are what the
+ * Lite plan gate. In the lite edition, the catalog and the pricing matrix are what the
  * $40 plan buys, so a Free shop's requests for them are refused with a 402 the client turns into an
  * upgrade prompt. Deliberately narrow: estimates, invoices, customers, payments and settings are
  * never gated, so a Free shop can always do the thing it signed up for — invoice and get paid.
@@ -1797,10 +1806,15 @@ app.post('/api/auth/reset', ipLimit(10), wrap(async (req, res) => {
 
 app.get('/reset', (_req, res) => res.type('html').send(authHtml()))
 
-// CORS for the public capture endpoint — the marketing site (printshopcrm.com) is a different origin
-// than this app (pro.printshopcrm.com), so the browser needs an explicit allow. Scoped to the two
-// marketing origins and this one endpoint; nothing else on the app is cross-origin accessible.
-const CAPTURE_ORIGINS = new Set(['https://printshopcrm.com', 'https://www.printshopcrm.com'])
+// Разрешённые внешние источники формы захвата — только явный список оператора.
+// По умолчанию форма работает на том же origin. Другие маршруты не получают CORS.
+const CAPTURE_ORIGINS = new Set(String(process.env.PSC_CAPTURE_ORIGINS || '').split(',').flatMap(value => {
+  try {
+    const url = new URL(value.trim())
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password &&
+      url.pathname === '/' && !url.search && !url.hash ? [url.origin] : []
+  } catch { return [] }
+}))
 function captureCors(req, res) {
   const origin = req.get('origin')
   if (origin && CAPTURE_ORIGINS.has(origin)) {
@@ -1834,7 +1848,7 @@ app.post('/api/capture', ipLimit(10), wrap(async (req, res) => {
 // One-click unsubscribe from the nurture drip (CAN-SPAM). Public, GET so the email link just works.
 app.get('/unsub', (req, res) => {
   try { stopNurtureByToken(String(req.query.t || '')) } catch { /* ignore — always confirm */ }
-  res.set('Content-Type', 'text/html').send(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${SOURCE_FOOT_CSS}</style><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0"><div style="text-align:center;max-width:420px;padding:24px"><h1 style="font-size:20px;margin:0 0 8px">You're unsubscribed</h1><p style="color:#9aa4b2;line-height:1.6">You won't get any more PrintShopCRM emails. Changed your mind? You can always <a href="https://pro.printshopcrm.com/signup" style="color:#3ba">start a free trial</a>.</p></div>${sourceFooterHtml()}</body></html>`)
+  res.set('Content-Type', 'text/html').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${SOURCE_FOOT_CSS}</style><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1220;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0"><div style="text-align:center;max-width:420px;padding:24px"><h1 style="font-size:20px;margin:0 0 8px">Вы отписались от рассылки</h1><p style="color:#9aa4b2;line-height:1.6">Вы больше не будете получать эти рассылки.</p></div>${sourceFooterHtml()}</body></html>`)
 })
 
 /**
@@ -1844,7 +1858,7 @@ app.get('/unsub', (req, res) => {
  */
 function sendWelcomeEmail(tenant, origin) {
   const to = tenant.owner_email
-  // Edition-aware: lite ships as its own product (Print Shop Control), and its setup is one screen
+  // Edition-aware: lite has a reduced set of features, and its setup is one screen
   // with no distributor/AI/Stripe-key steps — promising those would send a new shop looking for
   // screens that its edition doesn't have.
   const setupLine = EDITION === 'lite'
@@ -1852,7 +1866,7 @@ function sendWelcomeEmail(tenant, origin) {
     : 'When you sign in, a short guided setup walks you through your pricing, your own Stripe and AI keys, distributor accounts, and importing your customers from a CSV. Every step is optional and you can finish it later.'
   const body = `Hi${tenant.owner_name ? ' ' + tenant.owner_name : ''},
 
-Welcome to ${BRAND_NAME} — your ${tenant.shop_name} account is live and your 30-day free trial has started.
+Welcome to ${BRAND_NAME} — your ${tenant.shop_name} account is ready.
 
 Sign in anytime: ${origin}/login
 Your email: ${to}
@@ -2045,7 +2059,7 @@ app.post('/api/onboarding/configure', requireRole('manager'), wrap((req, res) =>
   res.json({ applied, methods, changed: Object.keys(settings).length })
 }))
 
-/* ---- subscription billing (shops pay PrintShopCRM) ---- */
+/* ---- Платежи организаций оператору платформы ---- */
 
 // Public checkout destinations only; no shop data, payment calls or billing state changes.
 app.get('/api/project-support', (_req,res) => {
@@ -2121,7 +2135,7 @@ app.post('/api/billing/free', requireRole('owner'), wrap((req, res) => {
   if (!req.tenant) return res.status(401).json({ error: 'Not signed in' })
   // There is no free tier to switch to any more — one plan, everything included. Kept so an old
   // client build gets a clear answer instead of a confusing 404 from the SPA fallback.
-  if (!LITE_PLAN_ORDER.includes('free')) return res.status(410).json({ error: 'PrintShopCRM is one plan with every feature — there is no separate Free tier to switch to.', code: 'plan_retired' })
+  if (!LITE_PLAN_ORDER.includes('free')) return res.status(410).json({ error: 'Для ЭСКИЗ нет отдельного бесплатного тарифа для переключения.', code: 'plan_retired' })
   const st = billingState(req.tenant)
   if (st.subscribed && st.plan && st.plan !== 'free') {
     return res.status(409).json({ error: 'You have a paid subscription — cancel it from Manage subscription first, then switch to Free.', code: 'has_subscription' })
@@ -2153,6 +2167,25 @@ const requireAdmin = (req, res) => {
   if (!req.tenant || !isAdminEmail(req.tenant.owner_email) || !hasRole(req, 'owner')) { res.status(403).json({ error: 'Admins only' }); return false }
   return true
 }
+
+// Системное обновление доступно только реальному владельцу операторского аккаунта в интерактивном сеансе.
+const requireUpdateOperator = (req,res) => {
+  const source = AUTH_ENABLED && req.member ? usage.sessionSource(parseCookies(req).psc_session) : null
+  if (!isUpdateOperator({authEnabled:AUTH_ENABLED,req,isAdminEmail,sessionSource:source})) {
+    res.status(403).json({error:'Installation operator only. Sign in directly to your operator account.',code:'operator_only'})
+    return false
+  }
+  return true
+}
+const updateRoute = (fn, successStatus=200) => async (req,res) => {
+  res.setHeader('Cache-Control','private, no-store')
+  if (!requireUpdateOperator(req,res)) return
+  try { res.status(successStatus).json(await fn(req)) }
+  catch (error) { const result=updateErrorResponse(error); res.status(result.status).json(result.body) }
+}
+app.get('/api/admin/updates/status',updateRoute(()=>managedUpdates.status()))
+app.get('/api/admin/updates/check',updateRoute(()=>managedUpdates.check()))
+app.post('/api/admin/updates/start',updateRoute(req=>managedUpdates.start(req.body),202))
 
 app.get('/api/admin/billing', wrap((req, res) => {
   if (!requireAdmin(req, res)) return
@@ -2312,7 +2345,7 @@ app.post('/api/admin/shops/:id/signin', wrap((req, res) => {
    */
   const operator = req.member?.email || req.tenant?.owner_email || 'a platform administrator'
   try {
-    withTenant(t.slug, () => logActivity('admin', `Support sign-in — ${operator} (PrintShopCRM) signed in to this shop`))
+    withTenant(t.slug, () => logActivity('admin', `Support sign-in — ${operator} (${BRAND_NAME}) signed in to this shop`))
   } catch (e) { console.error('admin signin audit:', e && e.message) }
   setSessionCookie(res, createSession(t.id, firstOwnerId(t.id), 'support'), req)
   res.json({ ok: true, slug: t.slug })
@@ -4977,7 +5010,7 @@ app.post('/api/jobs/:id/art', upload.single('file'), reTenant, wrap(async (req, 
         },
         op: async (accessToken) => {
           const at = accessToken || s0.gdrive_access_token
-          const root = await gdrive.ensureFolder({ accessToken: at, name: 'PrintShopCRM' })
+          const root = await gdrive.ensureFolder({ accessToken: at, name: 'eskiz', legacyName: 'PrintShopCRM' })
           if (!root.ok) return root
           const sub = await gdrive.ensureFolder({ accessToken: at, name: `Job ${j.job_number || jobId}`, parentId: root.id })
           if (!sub.ok) return sub
@@ -6085,8 +6118,8 @@ app.post('/api/notify/test', requireRole('manager'), async (req, res) => {
       return res.status(403).json({ error: channel === 'sms' ? "A test SMS only goes to the shop's own phone number — set it in Settings first." : "A test email only goes to the shop's own address or your sign-in email." })
     }
     const r = channel === 'sms'
-      ? await sendSms({ to, body: `Test from ${s.shop_name} via PrintShopCRM. SMS is wired.`, settings: s })
-      : await sendEmail({ to, subject: `Test from ${s.shop_name}`, body: `This is a test email from ${s.shop_name}'s PrintShopCRM. If you got this, delivery is wired.`, settings: s })
+      ? await sendSms({ to, body: `Тестовое сообщение от ${s.shop_name} через ${BRAND_NAME}. SMS настроены.`, settings: s })
+      : await sendEmail({ to, subject: `Test from ${s.shop_name}`, body: `Тестовое письмо от ${s.shop_name} через ${BRAND_NAME}. Если письмо получено, доставка настроена.`, settings: s })
     res.json(r)
   } catch (e) { res.status(500).json({ error: e.message }) }
 })
@@ -8137,7 +8170,7 @@ async function syncInvoiceToQboInner(invoiceId) {
 
 /** Work the reconciliation queue: due rows, oldest first, exponential backoff, 6 tries then parked. */
 async function processQboQueue(limit = 5, { force = false } = {}) {
-  if (!qboConnected()) return 0
+  if (!backgroundAllowed() || !qboConnected()) return 0
   // A lapsed sign-in fails every row the same way. Wait for the reconnect instead of burning each
   // row's six attempts on it; Sync now (force) is the owner asking to try anyway.
   if (getSettings().qbo_needs_reconnect && !force) return 0
@@ -8146,6 +8179,7 @@ async function processQboQueue(limit = 5, { force = false } = {}) {
   const due = all("SELECT * FROM qbo_sync WHERE status IN ('pending','retrying') AND (next_attempt_at IS NULL OR next_attempt_at <= ?) ORDER BY id LIMIT ?", now(), limit)
   let done = 0
   for (const row of due) {
+    if (!backgroundAllowed()) break
     // Claim the row before awaiting: two overlapping ticks (or a tick and a manual retry) would
     // otherwise both work the same invoice across a multi-second network call.
     const claim = run("UPDATE qbo_sync SET status = 'syncing', updated_at = ? WHERE id = ? AND status IN ('pending','retrying')", now(), row.id)
@@ -8346,7 +8380,7 @@ app.get('/api/export/:table.csv', requireRole('manager'), wrap(async (req, res) 
   }
   const rows = filter ? iterate(`SELECT c.* FROM contacts c WHERE ${filter.sql} ORDER BY c.name, c.id`, ...filter.params) : fn()
   res.setHeader('Cache-Control', 'private, no-store')
-  res.type('text/csv').setHeader('Content-Disposition', `attachment; filename="printshopcrm-${req.params.table}.csv"`)
+  res.type('text/csv').setHeader('Content-Disposition', `attachment; filename="eskiz-${req.params.table}.csv"`)
   // Same backpressure contract as the JSON export: yield to the event loop when the socket is
   // full, so the copy does not simply move from the heap into the socket's user-space queue.
   const write = async (chunk) => { if (!res.write(chunk)) await drainOnce(res) }
@@ -8446,7 +8480,7 @@ const exportTableNames = () => all("SELECT name FROM sqlite_master WHERE type='t
   .map((r) => r.name).filter((n) => !EXPORT_SKIP.has(n))
 
 app.get('/api/export/all.json', requireRole('manager'), wrap(async (_req, res) => {
-  res.type('application/json').setHeader('Content-Disposition', 'attachment; filename="printshopcrm-export.json"')
+  res.type('application/json').setHeader('Content-Disposition', 'attachment; filename="eskiz-export.json"')
   const write = async (chunk) => { if (!res.write(chunk)) await drainOnce(res) }
 
   const skipped = Object.fromEntries([...EXPORT_SKIP].map(([k, why]) => [k, why]))
@@ -8564,7 +8598,7 @@ app.get('/api/export/quickbooks.iif', requireRole('manager'), wrap((req, res) =>
     if (!inRange(i.created_at) || (i.imported_at && !withImported)) continue
     const name = iif(i.cn || 'Customer')
     const docnum = iif(i.invoice_number, 32)
-    lines.push(`TRNS\tINVOICE\t${d(i.created_at)}\tAccounts Receivable\t${name}\t${money2(i.amount_due)}\t${docnum}\tPrintShopCRM`)
+    lines.push(`TRNS\tINVOICE\t${d(i.created_at)}\tAccounts Receivable\t${name}\t${money2(i.amount_due)}\t${docnum}\teskiz`)
     // Sales tax collected is a liability, not income. The whole amount_due used to post to Sales
     // Income, overstating revenue by the tax on every taxed invoice. Tax is split out only when it
     // is KNOWN — the same rule Reports uses: the frozen credit base, or an estimate whose
@@ -8588,7 +8622,7 @@ app.get('/api/export/quickbooks.iif', requireRole('manager'), wrap((req, res) =>
     lines.push(`SPL\tPAYMENT\t${d(p.created_at)}\tAccounts Receivable\t${name}\t${money2(-p.amount)}\t${docnum}\t`)
     lines.push('ENDTRNS')
   }
-  res.type('text/plain').setHeader('Content-Disposition', 'attachment; filename="printshopcrm-quickbooks.iif"')
+  res.type('text/plain').setHeader('Content-Disposition', 'attachment; filename="eskiz-quickbooks.iif"')
   res.send(lines.join('\n'))
 }))
 
@@ -9340,7 +9374,7 @@ const CHAT_WIDGET_JS = String.raw`(function(){
   var src = new URL(me.src, location.href);
   var ORIGIN = src.origin;
   var KEY = src.searchParams.get('shop') || me.getAttribute('data-shop') || '';
-  if(!KEY) { console.warn('[PrintShopCRM chat] missing shop key'); return; }
+  if(!KEY) { console.warn('[ЭСКИЗ chat] missing shop key'); return; }
   var session=null, accent='#10d39a', botName='Assistant', busy=false, started=false;
 
   var host=document.createElement('div');
@@ -9385,8 +9419,7 @@ const CHAT_WIDGET_JS = String.raw`(function(){
       '<button class="x" id="x">&times;</button></div>'+
       '<div class="body" id="body"></div><div class="quick" id="quick"></div>'+
       '<div class="ft"><input id="in" placeholder="Type a message..." autocomplete="off"><button id="send">Send</button></div>'+
-      '<div class="powered">Powered by <a href="https://printshopcrm.com" target="_blank" rel="noopener">PrintShopCRM</a>'+
-      ' · <a href="__PSC_SOURCE_URL__" target="_blank" rel="noopener noreferrer" class="source-link">Source · AGPL-3.0</a></div></div>';
+      '<div class="powered"><a href="__PSC_SOURCE_URL__" target="_blank" rel="noopener noreferrer" class="source-link">Исходный код · AGPL-3.0</a></div></div>';
 
   var $=function(id){return root.getElementById(id)};
   function api(path,body){return fetch(ORIGIN+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({shop:KEY},body||{}))}).then(function(r){return r.json()})}
@@ -9508,7 +9541,7 @@ app.get('/embed/chatdemo', (req, res) => {
 
 /**
  * Customer documents carry the deployment's brand colour. public.css defaults to the pro green, so
- * without this a Print Shop Control shop sent invoices with a green accent while its whole app was
+ * without this a lite-edition shop sent invoices with a green accent while its whole app was
  * blue — the one place brand consistency matters most, since it's what the customer sees.
  */
 const docAccentCss = () => {
@@ -10672,10 +10705,10 @@ const assetVersion = () => {
 // invoice-only product). Everything below is env-driven, so pro is untouched when PSC_EDITION is
 // unset, and a second deployment becomes a different-looking product with one env block.
 const EDITION = process.env.PSC_EDITION === 'lite' ? 'lite' : 'pro'
-const BRAND_NAME = process.env.PSC_BRAND_NAME || (EDITION === 'lite' ? 'InkVoice' : 'PrintShopCRM')
+const BRAND_NAME = process.env.PSC_BRAND_NAME || 'ЭСКИЗ'
 const BRAND_TAG = process.env.PSC_BRAND_TAG || (EDITION === 'lite'
-  ? 'Estimates & invoices for print shops — no fuss.'
-  : "The print shop management system that doesn't need a separate CRM")
+  ? 'Сметы и счета для печатного производства.'
+  : 'Электронная система контроля исполнения заказа')
 const BRAND_ACCENT = process.env.PSC_BRAND_ACCENT || (EDITION === 'lite' ? '#2563eb' : '')
 // A rounded-square favicon in the brand accent with the brand's first initial.
 const faviconFor = (accent, letter) => `data:image/svg+xml,${encodeURIComponent(
@@ -10693,8 +10726,8 @@ const editionCss = () => {
  *
  * Off unless PSC_HOST_BADGE_TEXT is set, so a self-hosted install shows nothing and carries no
  * third-party branding. Set both vars to credit whoever runs the box:
- *   PSC_HOST_BADGE_TEXT="Hosted by MerchTroop"
- *   PSC_HOST_BADGE_URL="https://printshopcrm.com/hosting"
+ *   PSC_HOST_BADGE_TEXT="Название оператора"
+ *   PSC_HOST_BADGE_URL="https://example.test"
  */
 const htmlEscape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 // Only http(s) — an operator-supplied javascript: or data: URL would be a stored XSS vector.
@@ -10723,10 +10756,10 @@ const hostBadgeHtml = () => {
  * repository containing YOUR modified source. Leaving it pointing at upstream while running
  * patched code does not satisfy §13.
  */
-const SOURCE_URL = safeHttpUrl(process.env.PSC_SOURCE_URL) || 'https://github.com/ColeLundstrom/printshopcrm'
+const SOURCE_URL = safeHttpUrl(process.env.PSC_SOURCE_URL) || managedUpdates.sourceUrl || 'https://github.com/EvgenyDanov/eskiz'
 const sourceLinkHtml = () =>
   `<a class="source-link" href="${htmlEscape(SOURCE_URL)}" target="_blank" rel="noopener noreferrer"
-      title="This software is free and open source (AGPL-3.0). Click for the source code.">Source · AGPL-3.0</a>`
+      title="Исходный код свободного программного обеспечения (AGPL-3.0)">Исходный код · AGPL-3.0</a>`
 
 /**
  * The same offer, on the pages that are NOT the app shell.
@@ -10926,7 +10959,7 @@ const startupAdvice = (err, port) => {
   if (err?.code === 'EADDRINUSE') {
     return (
       `Port ${port} is already in use.\n` +
-      `  Another copy of PrintShopCRM is probably still running — stop it, or start this one\n` +
+      `  Another copy of ${BRAND_NAME} is probably still running — stop it, or start this one\n` +
       `  on a different port:  PORT=8081 npm start`
     )
   }
@@ -10946,7 +10979,7 @@ const startupAdvice = (err, port) => {
   return null
 }
 const fatalStartup = (what, err) => {
-  console.error(`\n  PrintShopCRM could not start — ${what}`)
+  console.error(`\n  ${BRAND_NAME} could not start — ${what}`)
   const advice = startupAdvice(err, PORT)
   if (advice) console.error(`\n  ${advice}\n`)
   console.error(`  ${(err && (err.stack || err.message)) || err}\n`)
@@ -11173,9 +11206,10 @@ server.listen(...(HOST ? [PORT, HOST] : [PORT]), () => {
   const dueForDailySweep = () => Date.now() - lastDailySweep > 24 * 60 * 60 * 1000
   const markDailySweepDone = () => { lastDailySweep = Date.now() }
   const runTick = async () => {
+    if (!backgroundAllowed()) return
     try {
       if (AUTH_ENABLED) purgeExpiredSessions() // keep control.db's sessions table from growing forever
-      // In lite, automations ARE the $99 Print Shop Control Automation tier, so the tick runs only
+      // In lite, automations ARE the $99 lite Automation tier, so the tick runs only
       // for shops on that plan (plus live trials). Free and $40 shops keep a fully manual tool —
       // their seeded rules stay inert. Lite also skips the platform marketing drip below.
       if (AUTH_ENABLED) {
@@ -11198,20 +11232,23 @@ server.listen(...(HOST ? [PORT, HOST] : [PORT]), () => {
         // pass that crossed the 24h boundary swept some shops and not others.
         const sweepDue = dueForDailySweep()
         for (const slug of automationTenantSlugs({ lite: EDITION === 'lite' })) {
+          if (!backgroundAllowed()) return
           try { total += withTenant(slug, () => tick(autoDeps)).length }
           catch (e) { console.error(`  tick failed for ${slug}:`, e.message) }
           // Webhook history retention. Once a day, not every tick — it's housekeeping, and on a
           // large fleet running it every 5 minutes is a lot of scanning for nothing.
-          if (sweepDue) {
+          if (sweepDue && backgroundAllowed()) {
             try { pruned += withTenant(slug, () => pruneWebhookDeliveries()) }
             catch (e) { console.error(`  webhook prune failed for ${slug}:`, e.message) }
           }
           // QBO reconciliation queue: retries are network-bound and awaited, so they don't
           // extend the synchronous per-shop tick — the event loop stays free during each push.
+          if (!backgroundAllowed()) return
           try { qboPushed += await withTenant(slug, () => processQboQueue()) }
           catch (e) { console.error(`  qbo queue failed for ${slug}:`, e.message) }
           // Durable webhook retries: re-attempt any delivery whose backoff has elapsed. A retry
           // used to be an in-process timer that a deploy dropped; now it survives a restart.
+          if (!backgroundAllowed()) return
           try { withTenant(slug, () => retryDueWebhooks()) }
           catch (e) { console.error(`  webhook retry failed for ${slug}:`, e.message) }
           await new Promise((r) => setImmediate(r)) // hand the event loop back between shops
@@ -11220,10 +11257,12 @@ server.listen(...(HOST ? [PORT, HOST] : [PORT]), () => {
         if (qboPushed) console.log(`  qbo: ${qboPushed} invoice(s) synced`)
         if (pruned) console.log(`  webhook history: ${pruned} old deliver{y,ies} pruned`)
         if (sweepDue) markDailySweepDone() // only when it actually swept
-      } else if (EDITION !== 'lite') {
+      } else if (EDITION !== 'lite' && backgroundAllowed()) {
         const fired = tick(autoDeps)
         if (fired.length) console.log(`  automations: ${fired.length} fired — ${fired.slice(0, 4).join(', ')}`)
+        if (!backgroundAllowed()) return
         await processQboQueue().catch((e) => console.error('  qbo queue failed:', e.message))
+        if (!backgroundAllowed()) return
         try { retryDueWebhooks() } catch (e) { console.error('  webhook retry failed:', e.message) }
         if (dueForDailySweep()) {
           const n = pruneWebhookDeliveries()
@@ -11234,13 +11273,14 @@ server.listen(...(HOST ? [PORT, HOST] : [PORT]), () => {
       // Platform-level: fire any due marketing nurture emails (approved by Cole 2026-07-27; re-enabled
       // 2026-07-28 after a review pause). Not a per-tenant concern, so it runs once per tick. This is
       // the pro funnel's drip — lite is a separate product with its own list, so it stays out.
-      if (AUTH_ENABLED && EDITION !== 'lite') runNurtureDrip().then((r) => { if (r.sent) console.log(`  nurture: ${r.sent} drip email(s) sent`) }).catch((e) => console.error('  nurture drip failed:', e.message))
+      if (AUTH_ENABLED && EDITION !== 'lite' && backgroundAllowed()) runNurtureDrip(Date.now(), { allowed:backgroundAllowed }).then((r) => { if (r.sent) console.log(`  nurture: ${r.sent} drip email(s) sent`) }).catch((e) => console.error('  nurture drip failed:', e.message))
     } catch (e) { console.error('  automation tick failed:', e.message) }
   }
   // The tick now yields, so a slow pass can still be running when the next interval fires. Without
   // this guard the passes would overlap and pile up on exactly the fleets that are already slow.
   let tickRunning = false
   const runTickGuarded = async () => {
+    if (!backgroundAllowed()) return
     if (tickRunning) { console.log('  automation tick still running — skipping this interval'); return }
     tickRunning = true
     try { await runTick() } finally { tickRunning = false }
@@ -11250,5 +11290,5 @@ server.listen(...(HOST ? [PORT, HOST] : [PORT]), () => {
 
   // Warm the AI availability check off the request path, so Autopilot's first run doesn't
   // pay the model-probe latency (and stays instant when the model is offline).
-  aiStatus(true).catch(() => {})
+  if (backgroundAllowed()) aiStatus(true).catch(() => {})
 })

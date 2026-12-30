@@ -11,7 +11,7 @@
 
 Полное приложение можно бесплатно разместить самостоятельно. Обслуживание компьютера,
 обновления и резервное копирование остаются на вашей стороне.
-Необязательный платный хостинг оригинального проекта описан в [HOSTING.md](HOSTING.md).
+Сведения о [самостоятельном размещении](HOSTING.md).
 
 ---
 
@@ -38,6 +38,24 @@ node --version
 
 ---
 
+### Автоматическая установка зависимостей
+
+На Windows запустите в корне клонированного репозитория:
+
+```powershell
+powershell.exe -NoProfile -File .\install.ps1
+```
+
+На Linux:
+
+```bash
+bash ./install.sh
+```
+
+Установщик проверяет Node.js >=22.13.0 и npm, устанавливает официальный Node LTS при необходимости, затем выполняет npm ci и doctor. На Linux локальный Node хранится в каталоге данных пользователя; скрипт печатает команду добавления его bin в PATH текущего терминала. На Windows после WinGet при необходимости откройте новый PowerShell. Личный профиль и рабочие данные автоматически не меняются. Режимы проверки: -DryRun / --dry-run. Запрет установки Node: -NoInstall / --no-install.
+
+Автообновление из панели доступно при отдельном управляемом Linux-развёртывании через systemd. См. [инструкцию обновлений](docs/UPDATES.md).
+
 <a id="try-it-locally"></a>
 
 ## Локальная демонстрация
@@ -51,12 +69,12 @@ git clone https://github.com/EvgenyDanov/eskiz.git
 cd eskiz
 npm ci
 npm run doctor
-npm run demo -- ../printshopcrm-evaluation 4380
-node ../printshopcrm-evaluation/start.mjs
+npm run demo -- ../eskiz-evaluation 4380
+node ../eskiz-evaluation/start.mjs
 ```
 
-Откройте **http://127.0.0.1:4380/login**. Локальное имя пользователя и сгенерированный пароль
-находятся в файле `../printshopcrm-evaluation/LOGIN.txt`. Сохраняйте его и `demo-env.json`
+Откройте **http://127.0.0.1:4380/login**. Демонстрационная учётная запись — `demo@eskiz.example.test`. Сгенерированный пароль
+находится в файле `../eskiz-evaluation/LOGIN.txt`. Сохраняйте его и `demo-env.json`
 в тайне, не добавляйте их в Git.
 
 Каталог назначения не должен существовать заранее. Если такое имя уже занято, укажите другой новый
@@ -106,9 +124,49 @@ node --no-warnings --env-file-if-exists=.env --input-type=module -e "process.env
 Эталонное развёртывание: небольшой VPS, nginx для завершения SSL, приложение на
 `127.0.0.1:3870` и systemd для поддержания работы службы.
 
-Внутренние имена пользователя, службы и каталогов `printshopcrm`, а также переменные окружения
-`PSC_*` сохранены для совместимости со сценариями установки и восстановления. Это технические
-идентификаторы, а не название интерфейса ЭСКИЗ.
+Для новой установки предусмотрены: пользователь и служба `eskiz`, каталог приложения
+`/opt/eskiz/current`, конфигурация `/opt/eskiz/.env`, базы и файлы в `/var/lib/eskiz`
+(основной файл — `/var/lib/eskiz/eskiz.db`, загрузки — `/var/lib/eskiz/uploads`).
+Для Docker используются контейнер `eskiz`, постоянный том `eskiz-data` и файл базы
+`/data/eskiz.db`. При использовании Docker Compose ключ тома также `eskiz-data`;
+фактический стандартный том получает имя вида `<project>_eskiz-data`. Его можно указать явно
+через `ESKIZ_DATA_VOLUME`. Путь основной базы внутри контейнера настраивается через
+`PSC_CONTAINER_DB` (по умолчанию `/data/eskiz.db`).
+Имена переменных окружения `PSC_*` сохранены для совместимости.
+
+<a id="existing-installations"></a>
+
+### Существующие установки и перенос данных
+
+Новые имена и пути относятся к свежей установке. Обновление кода само по себе **не переносит**
+старые данные, конфигурацию, службу, пользователя, каталог загрузок или Docker-том. Если ранее
+использовались, например, `/opt/printshopcrm/.env`, `/var/lib/printshopcrm/printshop.db`, служба
+`printshopcrm` и том `printshopcrm-data`, не переключайте их автоматически на пустые
+`/var/lib/eskiz/eskiz.db` или `eskiz-data`. Сначала выполните полную резервную копию (управляющая
+база, базы арендаторов/мастерских, файлы и защищённая конфигурация) и проверьте восстановление
+в отдельной изолированной установке.
+
+Можно сохранить существующий путь базы, задав старое фактическое значение `PSC_DB` явно,
+и сохранить прежний том, каталог загрузок, `PSC_CONTROL_DB` (если задан) и прочие параметры.
+
+При переносе старого Docker Compose-развёртывания сначала посмотрите, какой том фактически
+подключён к каталогу `/data` старого контейнера. Используйте `docker volume ls` и
+`docker inspect --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}' old-container`,
+где `old-container` замените на настоящее имя старого контейнера. Не полагайтесь только
+на прежний ключ в compose-файле: имя тома могло зависеть от имени Compose-проекта.
+Задайте `ESKIZ_DATA_VOLUME` равным существующему фактическому имени тома, а
+`PSC_CONTAINER_DB` — фактическому пути основной базы, например `/data/printshop.db`
+для прежней установки. Перед запуском нового контейнера убедитесь, что том существует,
+сделайте резервную копию и проверьте, что `docker compose config` использует указанный
+том, а не новый пустой. Проверяйте конфигурацию только в приватном терминале: полный вывод
+команды может содержать значения секретов из окружения и .env. Не публикуйте его.
+Не удаляйте существующий том.
+Убедитесь, что systemd, nginx и сценарии обновления/резервного копирования смотрят на фактические
+пути, а пользователь службы владеет данными. Не меняйте `PSC_SECRET` при переносе: смена секрета
+нарушит ранее выданные ссылки. Если всё же переносите данные в новые каталоги, выполняйте это
+при остановленной старой службе по отдельному согласованному плану с проверкой числа мастерских,
+заказов, пользователей, макетов, платежей и возможности входа. Прежняя установка и архивы
+должны оставаться доступны для отката до успешной приёмки.
 
 <a id="1-installing-node-22"></a>
 <a id="installing-node-22"></a>
@@ -125,18 +183,18 @@ node --version      # ожидается v22.13.0 или новее
 
 ### 2. Создание учётной записи службы
 
-В `deploy/printshopcrm.service` задано `User=printshopcrm`, но автоматически эта учётная запись
+В `deploy/eskiz.service` задано `User=eskiz`, но автоматически эта учётная запись
 не создаётся. Создайте её до остальных действий: два каталога ниже должны принадлежать ей.
 systemd не запустит службу, если пользователя из `User=` не существует (`status=217/USER`),
 а `Restart=always` будет без конца повторять попытки.
 
 ```bash
-sudo useradd --system --home-dir /var/lib/printshopcrm --shell /usr/sbin/nologin printshopcrm
+sudo useradd --system --home-dir /var/lib/eskiz --shell /usr/sbin/nologin eskiz
 ```
 
 Можно выбрать другого пользователя — тогда используйте его имя везде ниже и в полях
 `User=`/`Group=` файла службы. Недопустимо запускать приложение под одной учётной записью,
-если база и файлы принадлежат другой: получится ошибка `PrintShopCRM could not create its data directory`
+если база и файлы принадлежат другой: получится ошибка `could not create its data directory`
 или `attempt to write a readonly database`, хотя внешне служба могла успешно запуститься.
 
 <a id="3-get-the-code"></a>
@@ -144,18 +202,18 @@ sudo useradd --system --home-dir /var/lib/printshopcrm --shell /usr/sbin/nologin
 ### 3. Получение кода
 
 ```bash
-sudo mkdir -p /opt/printshopcrm
-sudo chown -R printshopcrm:printshopcrm /opt/printshopcrm
-sudo -u printshopcrm git clone https://github.com/EvgenyDanov/eskiz.git /opt/printshopcrm
-cd /opt/printshopcrm
-sudo -u printshopcrm npm ci --omit=dev
+sudo mkdir -p /opt/eskiz
+sudo chown -R eskiz:eskiz /opt/eskiz
+sudo -u eskiz git clone https://github.com/EvgenyDanov/eskiz.git /opt/eskiz
+cd /opt/eskiz
+sudo -u eskiz npm ci --omit=dev
 # Служба запускает current, а не саму рабочую копию. Сейчас направьте ссылку на неё:
 # ручная установка продолжит работать по-прежнему. deploy/release.sh при каждой
 # публикации перенаправляет её на releases/<tag>/, а при откате — на прошлый выпуск.
 # Без ссылки служба не сможет запуститься. Если направить службу на рабочую копию,
 # release.sh будет менять current, но служба бесконечно продолжит использовать старую
 # копию, несмотря на успешные проверки /health и verify-sync.sh.
-sudo -u printshopcrm ln -sfn /opt/printshopcrm /opt/printshopcrm/current
+sudo -u eskiz ln -sfn /opt/eskiz /opt/eskiz/current
 ```
 
 <a id="4-put-your-data-outside-the-app-directory"></a>
@@ -170,19 +228,19 @@ sudo -u printshopcrm ln -sfn /opt/printshopcrm /opt/printshopcrm/current
 сохранения файлов приведёт к потере макетов.
 
 ```bash
-sudo mkdir -p /var/lib/printshopcrm/uploads
+sudo mkdir -p /var/lib/eskiz/uploads
 # Владелец — пользователь из User= файла службы, а не ваша учётная запись.
 # Иначе служба часто успешно запускается, но не может записывать данные.
-sudo chown -R printshopcrm:printshopcrm /var/lib/printshopcrm
+sudo chown -R eskiz:eskiz /var/lib/eskiz
 # public/uploads поставляется как обычный каталог (в нём отслеживается .gitkeep).
 # ln -sfn для уже существующего каталога создаёт ссылку ВНУТРИ него:
 # public/uploads/uploads, с кодом выхода 0 и без предупреждения.
 # Макеты тогда записываются в каталог приложения, резервная копия архивирует пустой
-# /var/lib/printshopcrm/uploads, и проблема обнаружится лишь при удалении оригиналов обновлением.
-sudo rm -rf /opt/printshopcrm/public/uploads
-sudo -u printshopcrm ln -sfn /var/lib/printshopcrm/uploads /opt/printshopcrm/public/uploads
+# /var/lib/eskiz/uploads, и проблема обнаружится лишь при удалении оригиналов обновлением.
+sudo rm -rf /opt/eskiz/public/uploads
+sudo -u eskiz ln -sfn /var/lib/eskiz/uploads /opt/eskiz/public/uploads
 # Проверка: должна выводиться символическая ссылка, а не обычный каталог.
-ls -ld /opt/printshopcrm/public/uploads
+ls -ld /opt/eskiz/public/uploads
 ```
 
 `public/uploads` содержит клиентские макеты. Если оставить его обычным каталогом внутри
@@ -201,12 +259,12 @@ ls -ld /opt/printshopcrm/public/uploads
 ### 5. Настройка
 
 ```bash
-sudo -u printshopcrm cp .env.example .env
-sudo chmod 600 /opt/printshopcrm/.env    # см. ниже — это обязательный шаг
+sudo -u eskiz cp .env.example .env
+sudo chmod 600 /opt/eskiz/.env    # см. ниже — это обязательный шаг
 node -e "console.log('PSC_SECRET=' + require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-`cp` создаёт копию с правами, заданными umask, обычно `0644`. Каталог `/opt/printshopcrm`
+`cp` создаёт копию с правами, заданными umask, обычно `0644`. Каталог `/opt/eskiz`
 имеет права `0755`, поэтому без `chmod` любой пользователь системы сможет прочитать файл.
 **`PSC_SECRET` подписывает каждую клиентскую ссылку, выдаваемую приложением**:
 согласование предложения, оплата, пробный макет и производственный лист. Знающий эту строку
@@ -225,7 +283,7 @@ PORT=3870
 PSC_HOST=127.0.0.1
 PSC_TRUST_PROXY=1
 PSC_SECRET=<the value you just generated>
-PSC_DB=/var/lib/printshopcrm/printshop.db
+PSC_DB=/var/lib/eskiz/eskiz.db
 PSC_PUBLIC_URL=https://shop.example.com
 PSC_AUTH=1
 PSC_SOURCE_URL=https://github.com/EvgenyDanov/eskiz/tree/COMMIT
@@ -263,20 +321,20 @@ PSC_SOURCE_URL=https://github.com/EvgenyDanov/eskiz/tree/COMMIT
 
 ### 6. Запуск как службы
 
-Готовый файл службы находится в [`deploy/printshopcrm.service`](deploy/printshopcrm.service):
+Готовый файл службы находится в [`deploy/eskiz.service`](deploy/eskiz.service):
 
 ```bash
-sudo cp deploy/printshopcrm.service /etc/systemd/system/
-sudo nano /etc/systemd/system/printshopcrm.service     # только если изменили пути или пользователя
+sudo cp deploy/eskiz.service /etc/systemd/system/
+sudo nano /etc/systemd/system/eskiz.service     # только если изменили пути или пользователя
 sudo systemctl daemon-reload
-sudo systemctl enable --now printshopcrm
-systemctl status printshopcrm
+sudo systemctl enable --now eskiz
+systemctl status eskiz
 ```
 
 Журналы:
 
 ```bash
-journalctl -u printshopcrm -f
+journalctl -u eskiz -f
 ```
 
 <a id="7-nginx-and-ssl"></a>
@@ -289,9 +347,9 @@ journalctl -u printshopcrm -f
 
 ```bash
 sudo cp deploy/upgrade-map.conf /etc/nginx/conf.d/
-sudo cp deploy/nginx.conf /etc/nginx/sites-available/printshopcrm
-sudo nano /etc/nginx/sites-available/printshopcrm     # укажите домен и порт
-sudo ln -s /etc/nginx/sites-available/printshopcrm /etc/nginx/sites-enabled/
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/eskiz
+sudo nano /etc/nginx/sites-available/eskiz     # укажите домен и порт
+sudo ln -s /etc/nginx/sites-available/eskiz /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
@@ -353,17 +411,17 @@ sudo ufw enable
 
 ```bash
 sudo apt-get install -y sqlite3
-sudo cp deploy/backup.sh /usr/local/bin/printshopcrm-backup
-sudo chmod +x /usr/local/bin/printshopcrm-backup
+sudo cp deploy/backup.sh /usr/local/bin/eskiz-backup
+sudo chmod +x /usr/local/bin/eskiz-backup
 
 # выполните один раз вручную для проверки
-sudo DATA_ROOT=/var/lib/printshopcrm BACKUP_ROOT=/var/backups/printshopcrm printshopcrm-backup
+sudo DATA_ROOT=/var/lib/eskiz BACKUP_ROOT=/var/backups/eskiz eskiz-backup
 ```
 
-Затем запускайте каждую ночь через `/etc/cron.d/printshopcrm-backup`:
+Затем запускайте каждую ночь через `/etc/cron.d/eskiz-backup`:
 
 ```cron
-0 3 * * * root DATA_ROOT=/var/lib/printshopcrm BACKUP_ROOT=/var/backups/printshopcrm KEEP_DAYS=30 /usr/local/bin/printshopcrm-backup >> /var/log/printshopcrm-backup.log 2>&1 || echo "PrintShopCRM backup FAILED $(date) — see /var/log/printshopcrm-backup.log"
+0 3 * * * root DATA_ROOT=/var/lib/eskiz BACKUP_ROOT=/var/backups/eskiz KEEP_DAYS=30 /usr/local/bin/eskiz-backup >> /var/log/eskiz-backup.log 2>&1 || echo "ESKIZ backup FAILED $(date) — see /var/log/eskiz-backup.log"
 ```
 
 Конструкция `|| echo` здесь принципиальна. **cron отправляет почту при наличии ВЫВОДА, а не
@@ -400,7 +458,7 @@ sudo DATA_ROOT=/var/lib/printshopcrm BACKUP_ROOT=/var/backups/printshopcrm print
 4. Запустите процесс предоставления доступа:
 
    ```bash
-   sudo -u printshopcrm npm run drive -- connect
+   sudo -u eskiz npm run drive -- connect
    ```
 
    Команда выведет URL и будет ожидать перенаправления. **На сервере без графического интерфейса**
@@ -413,7 +471,7 @@ sudo DATA_ROOT=/var/lib/printshopcrm BACKUP_ROOT=/var/backups/printshopcrm print
    Или обойтись без проброса порта и вручную вставить URL перенаправления:
 
    ```bash
-   sudo -u printshopcrm npm run drive -- connect --manual
+   sudo -u eskiz npm run drive -- connect --manual
    ```
 
    (Браузер покажет ошибку «Не удаётся открыть эту страницу» на `127.0.0.1` — это ожидаемо.
@@ -427,11 +485,11 @@ sudo DATA_ROOT=/var/lib/printshopcrm BACKUP_ROOT=/var/backups/printshopcrm print
 
 После этого `backup.sh` автоматически загружает каждый ночной архив и хранит последние 30
 копий на Drive. Проверить состояние можно в любой момент командой
-`sudo -u printshopcrm npm run drive -- status`.
+`sudo -u eskiz npm run drive -- status`.
 
-`backup.sh` читает строки `PSC_BACKUP_GDRIVE_*` непосредственно из `/opt/printshopcrm/.env`,
+`backup.sh` читает строки `PSC_BACKUP_GDRIVE_*` непосредственно из `/opt/eskiz/.env`,
 поскольку cron не загружает этот файл так, как `npm run`. Если приложение расположено
-в другом месте, добавьте `APP_DIR=/path/to/printshopcrm` в запись cron. Если токен есть
+в другом месте, добавьте `APP_DIR=/path/to/eskiz` в запись cron. Если токен есть
 в `.env`, но сценарий не может прочитать файл, он явно сообщит об этом и завершится
 с ненулевым кодом, вместо того чтобы объявить об успешной копии, никуда не отправленной с сервера.
 
@@ -453,7 +511,9 @@ sudo DATA_ROOT=/var/lib/printshopcrm BACKUP_ROOT=/var/backups/printshopcrm print
 это лишь надежда на восстановление:
 
 В примере ниже `verify-only` используется исключительно для локальной проверки на отдельной
-копии, а не для рабочего сервера. Выполняйте тест только в изолированной среде без
+копии, а не для рабочего сервера. Выберите фактическое имя основной базы из извлечённого архива:
+у новых копий это `eskiz.db`, у прежних может быть `printshop.db`; для последних укажите
+реальный путь к старому файлу в `PSC_DB` (не создавайте вместо него новую пустую базу). Выполняйте тест только в изолированной среде без
 публичного доступа; не разрешайте внешним интеграциям тестовой копии отправлять сообщения
 или обрабатывать платежи реальных клиентов.
 
@@ -461,10 +521,10 @@ sudo DATA_ROOT=/var/lib/printshopcrm BACKUP_ROOT=/var/backups/printshopcrm print
 tar xzf 20260823-030000.tar.gz
 
 # Содержит ли архив все нужные мастерские?
-PSC_DB=$PWD/20260823-030000/printshop.db npm run admin -- list-shops
+PSC_DB=$PWD/20260823-030000/eskiz.db npm run admin -- list-shops
 
 # Затем запустите приложение и войдите в одну из мастерских.
-PSC_DB=$PWD/20260823-030000/printshop.db PSC_AUTH=1 PSC_SECRET=verify-only PSC_HOST=127.0.0.1 PORT=3999 npm start
+PSC_DB=$PWD/20260823-030000/eskiz.db PSC_AUTH=1 PSC_SECRET=verify-only PSC_HOST=127.0.0.1 PORT=3999 npm start
 ```
 
 Откройте <http://localhost:3999>, войдите с адресом владельца мастерской и проверьте
@@ -473,8 +533,8 @@ Customers (Клиенты). Наличие записей этой мастер�
 создание архива само по себе этого не гарантирует.
 
 **`PSC_AUTH=1` в этой команде обязателен.** Мастерские хранятся в
-`20260823-030000/tenants/<slug>/printshop.db`, а реестр, позволяющий войти, —
-в `20260823-030000/control.db`. Файл `printshop.db` в корне архива — стандартное
+`20260823-030000/tenants/<slug>/eskiz.db`, а реестр, позволяющий войти, —
+в `20260823-030000/control.db`. Файл `eskiz.db` в корне архива — стандартное
 подключение базы для режима одной мастерской. В установке с `PSC_AUTH=1`, описанной выше,
 в нём хранятся только встроенные настройки по умолчанию.
 
@@ -489,13 +549,13 @@ Customers (Клиенты). Наличие записей этой мастер�
 
 ```bash
 tar xzf 20260823-030000.tar.gz          # если восстанавливаете ночной архив
-sudo systemctl stop printshopcrm
-sudo -u printshopcrm npm run restore -- 20260823-030000 --data-root /var/lib/printshopcrm        # показывает план
-sudo -u printshopcrm npm run restore -- 20260823-030000 --data-root /var/lib/printshopcrm --yes  # выполняет восстановление
-sudo systemctl start printshopcrm
+sudo systemctl stop eskiz
+sudo -u eskiz npm run restore -- 20260823-030000 --data-root /var/lib/eskiz        # показывает план
+sudo -u eskiz npm run restore -- 20260823-030000 --data-root /var/lib/eskiz --yes  # выполняет восстановление
+sudo systemctl start eskiz
 ```
 
-Используйте именно `sudo -u printshopcrm`, а не команду от своего пользователя и не обычное
+Используйте именно `sudo -u eskiz`, а не команду от своего пользователя и не обычное
 `sudo`. У файла `.env` права `chmod 600`, владелец — пользователь службы (согласно
 инструкции установки). Node сообщает о файле, который не может *прочитать*, так же, как
 о несуществующем: `.env not found. Continuing without it.`, код выхода 0. Поэтому от
@@ -508,7 +568,7 @@ sudo systemctl start printshopcrm
 что-либо перезаписывать.
 
 **Не используйте `cp`.** Каждая база ЭСКИЗ работает в режиме WAL. После аварийного
-завершения — обычной причины восстановления — на диске остаётся `printshop.db-wal`,
+завершения — обычной причины восстановления — на диске остаётся `eskiz.db-wal`,
 содержащий зафиксированные страницы. SQLite проверяет этот журнал по собственным внутренним
 контрольным суммам, не сопоставляя его с лежащей рядом базой. Если скопировать резервную
 копию поверх `.db`, но оставить журнал, при следующем запуске поверх восстановленной базы
@@ -529,7 +589,7 @@ sudo systemctl start printshopcrm
 
 Кроме того, сценарий проверяет архив *до* изменения рабочей базы, отказывается выполняться,
 если какая-либо база ещё открыта, сохраняет копию всего заменённого в каталоге
-`/var/lib/printshopcrm/backups/pre-restore-<timestamp>/` (чтобы можно было отменить
+`/var/lib/eskiz/backups/eskiz-pre-restore-<timestamp>/` (чтобы можно было отменить
 само восстановление) и возвращает прежнего владельца и права доступа. Иначе после восстановления
 под `sudo` остались бы файлы root, а служба при запуске вывела бы
 `attempt to write a readonly database`.
@@ -541,10 +601,10 @@ sudo systemctl start printshopcrm
 ## Обновление
 
 ```bash
-cd /opt/printshopcrm
-# Все базы данных, а не только одна. /var/lib/printshopcrm/printshop.db — подключение
+cd /opt/eskiz
+# Все базы данных, а не только одна. /var/lib/eskiz/eskiz.db — подключение
 # по умолчанию для режима одной мастерской. При PSC_AUTH=1 мастерские находятся
-# в control.db и tenants/<slug>/printshop.db. Снимок только printshop.db не содержит
+# в control.db и tenants/<slug>/eskiz.db. Снимок только eskiz.db не содержит
 # клиентов и учётных записей, позволяющих войти. Это единственный снимок перед
 # миграциями рабочих данных, поэтому он должен содержать все базы.
 # bin/snapshot.mjs использует встроенную операцию SQLite VACUUM INTO, не требует
@@ -554,12 +614,12 @@ cd /opt/printshopcrm
 # не смог бы туда записать.
 # && между шагами установлен намеренно: если резервное копирование не удалось,
 # обновление не должно выполняться.
-sudo -u printshopcrm npm run snapshot -- /var/lib/printshopcrm \
-  /var/lib/printshopcrm/backups/pre-upgrade-$(date +%Y%m%d%H%M%S) \
+sudo -u eskiz npm run snapshot -- /var/lib/eskiz \
+  /var/lib/eskiz/backups/pre-upgrade-$(date +%Y%m%d%H%M%S) \
   && git pull \
   && npm ci --omit=dev \
-  && sudo systemctl restart printshopcrm
-journalctl -u printshopcrm -n 30
+  && sudo systemctl restart eskiz
+journalctl -u eskiz -n 30
 ```
 
 Миграции схемы автоматически выполняются при запуске и являются аддитивными:
@@ -571,10 +631,10 @@ journalctl -u printshopcrm -n 30
 YYYYMMDDHHMMSS из имени созданного снимка:
 
 ```bash
-sudo systemctl stop printshopcrm
-sudo -u printshopcrm npm run restore -- /var/lib/printshopcrm/backups/pre-upgrade-STAMP \
-  --data-root /var/lib/printshopcrm --yes
-sudo systemctl start printshopcrm
+sudo systemctl stop eskiz
+sudo -u eskiz npm run restore -- /var/lib/eskiz/backups/pre-upgrade-STAMP \
+  --data-root /var/lib/eskiz --yes
+sudo systemctl start eskiz
 ```
 
 Для проверки нового кода перед перезапуском запустите тесты:
@@ -588,7 +648,7 @@ node bin/gate.mjs
 ### Проверка соответствия сервера репозиторию
 
 ```bash
-bash deploy/verify-sync.sh user@your-server /opt/printshopcrm/current
+bash deploy/verify-sync.sh user@your-server /opt/eskiz/current
 ```
 
 Команда сравнивает контрольные суммы всех файлов исполняемой части приложения с рабочей
@@ -613,9 +673,9 @@ bash deploy/verify-sync.sh user@your-server /opt/printshopcrm/current
 и так есть доступ к файловой системе:
 
 ```bash
-cd /opt/printshopcrm/current
-sudo -u printshopcrm npm run admin -- list-shops                       # список мастерских и их владельцев
-sudo -u printshopcrm npm run admin -- reset-password owner@yourshop.com
+cd /opt/eskiz/current
+sudo -u eskiz npm run admin -- list-shops                       # список мастерских и их владельцев
+sudo -u eskiz npm run admin -- reset-password owner@yourshop.com
 ```
 
 Команда сразу выведет новый пароль без отправки письма. Самостоятельная команда
@@ -625,7 +685,7 @@ sudo -u printshopcrm npm run admin -- reset-password owner@yourshop.com
 Если база находится не по стандартному пути, задайте `PSC_DB`:
 
 ```bash
-sudo -u printshopcrm PSC_DB=/var/lib/printshopcrm/printshop.db npm run admin -- list-shops
+sudo -u eskiz PSC_DB=/var/lib/eskiz/eskiz.db npm run admin -- list-shops
 ```
 
 Если на сервере точно есть мастерские, но `list-shops` пишет **"No shops in …"**,
@@ -643,12 +703,12 @@ sudo -u printshopcrm PSC_DB=/var/lib/printshopcrm/printshop.db npm run admin -- 
 незаметно используют встроенные пути вместо ваших. Проверьте:
 
 ```bash
-sudo -u printshopcrm head -1 /opt/printshopcrm/.env    # вывод строки подтверждает возможность чтения
+sudo -u eskiz head -1 /opt/eskiz/.env    # вывод строки подтверждает возможность чтения
 ```
 
 Выполняйте эту проверку в приватном терминале: первая строка файла может содержать секрет.
-Не копируйте её вывод и не публикуйте его. Если команда с `sudo -u printshopcrm`
-работает, а обычная `head -1` — нет, добавляйте `sudo -u printshopcrm` перед каждой
+Не копируйте её вывод и не публикуйте его. Если команда с `sudo -u eskiz`
+работает, а обычная `head -1` — нет, добавляйте `sudo -u eskiz` перед каждой
 командой `npm run` на этом сервере.
 
 **`SyntaxError` или "node:sqlite not found" при запуске**
@@ -665,7 +725,7 @@ sudo -u printshopcrm head -1 /opt/printshopcrm/.env    # вывод строки
 **502 Bad Gateway**
 
 Приложение не запущено или в nginx указан неверный порт. Выполните
-`systemctl status printshopcrm`, а затем проверьте, что `proxy_pass` соответствует `PORT`.
+`systemctl status eskiz`, а затем проверьте, что `proxy_pass` соответствует `PORT`.
 
 **Доска не обновляется в реальном времени**
 
@@ -701,10 +761,10 @@ Microsoft не подходят обычные пароли учётной за�
 именно нужная установка.
 
 ```bash
-sudo systemctl disable --now printshopcrm
-sudo rm /etc/systemd/system/printshopcrm.service
-sudo rm /etc/nginx/sites-enabled/printshopcrm
+sudo systemctl disable --now eskiz
+sudo rm /etc/systemd/system/eskiz.service
+sudo rm /etc/nginx/sites-enabled/eskiz
 sudo systemctl reload nginx
 # Данные — сначала сохраните их в другом месте, если они ещё нужны.
-sudo rm -rf /opt/printshopcrm /var/lib/printshopcrm
+sudo rm -rf /opt/eskiz /var/lib/eskiz
 ```

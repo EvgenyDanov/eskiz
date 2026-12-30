@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -16,7 +17,7 @@ test('actual capacity HTTP supplies method and remaining-work evidence and enfor
     })
     assert.equal(built.status, 0, built.stderr)
     const env = JSON.parse(readFileSync(join(dest, 'demo-env.json'), 'utf8')); env.PSC_TICK_MS = '3600000'
-    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'printshop.db'))
+    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'eskiz.db'))
     db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON')
     // Exclude the synthetic demo backlog so each case controls all active model inputs.
     db.exec("UPDATE jobs SET status='complete'")
@@ -29,7 +30,7 @@ test('actual capacity HTTP supplies method and remaining-work evidence and enfor
     const staff = 'psc_session=fixture-capacity-staff'
     await server.start({ cwd: dest, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
     const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+      body: JSON.stringify({ email: readDemoEmail(dest), password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
     assert.equal(login.status, 200)
     const owner = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
     const request = async (path, { method = 'GET', body, cookie = owner } = {}) => {

@@ -59,6 +59,7 @@ import {
 } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join, resolve, dirname, basename } from 'node:path'
+import { NEW_DB_NAME, LEGACY_DB_NAME, resolveDatabasePath } from '../lib/db-paths.mjs'
 
 /* ------------------------------------------------------------------ args */
 const argv = process.argv.slice(2)
@@ -84,7 +85,7 @@ const die = (msg, hint = '') => {
 
 if (!positional.length || flag('--help') || flag('-h')) {
   console.log(`
-  Restore a PrintShopCRM backup.
+  Restore an ЭСКИЗ backup.
 
     node bin/restore.mjs <backup>                 show the plan, change nothing
     node bin/restore.mjs <backup> --yes           carry it out
@@ -94,7 +95,7 @@ if (!positional.length || flag('--help') || flag('-h')) {
     --to <file>          restore a single .db to exactly this path
     --data-root <dir>    restore a directory of databases into this data root
                          (default: \$DATA_ROOT, else the directory holding \$PSC_DB,
-                          else /var/lib/printshopcrm)
+                          else /var/lib/eskiz; existing legacy data root supported)
     --force              proceed even though the database still looks open
                          (stop the service first instead — this is here for a wedged lock)
     --keep-wal           do NOT move the existing -wal aside. Almost never right; the stale
@@ -102,8 +103,8 @@ if (!positional.length || flag('--help') || flag('-h')) {
     --skip-art           restore the databases only, leaving the artwork on disk as it is.
                          Say so deliberately; the default is to put the art back too.
 
-  Stop the app first:   sudo systemctl stop printshopcrm
-  Start it after:       sudo systemctl start printshopcrm
+  Stop the app first:   sudo systemctl stop eskiz
+  Start it after:       sudo systemctl start eskiz
 `)
   process.exit(positional.length ? 0 : 1)
 }
@@ -112,10 +113,10 @@ const SRC = resolve(positional[0])
 if (!existsSync(SRC)) die(`no such backup: ${SRC}`)
 
 /* ---------------------------------------------------- where things go */
-const DEFAULT_ROOT = process.env.DATA_ROOT
-  || (process.env.PSC_DB ? dirname(resolve(process.env.PSC_DB)) : '')
-  || '/var/lib/printshopcrm'
-const DATA_ROOT = resolve(opt('--data-root', DEFAULT_ROOT))
+const explicitRoot = opt('--data-root') || process.env.DATA_ROOT || (process.env.PSC_DB ? dirname(resolve(process.env.PSC_DB)) : '')
+const modernRoot = '/var/lib/eskiz', legacyRoot = '/var/lib/printshopcrm'
+if (!explicitRoot && existsSync(modernRoot) && existsSync(legacyRoot)) die('Both the new and legacy data root exist. Specify --data-root or DATA_ROOT; no files have been touched.')
+const DATA_ROOT = resolve(explicitRoot || (existsSync(legacyRoot) ? legacyRoot : modernRoot))
 
 /**
  * Work out every (source file → live file) pair.
@@ -125,6 +126,15 @@ const DATA_ROOT = resolve(opt('--data-root', DEFAULT_ROOT))
  * one their install happened to produce and should not have to know which.
  */
 const isDb = (n) => n.endsWith('.db')
+function restoreDestination(rel) {
+  const target = join(DATA_ROOT, rel)
+  if (![NEW_DB_NAME, LEGACY_DB_NAME].includes(basename(target))) return target
+  const parent = dirname(target)
+  const explicit = process.env.PSC_DB && dirname(resolve(process.env.PSC_DB)) === DATA_ROOT && parent === DATA_ROOT
+    ? resolve(process.env.PSC_DB) : join(parent, NEW_DB_NAME)
+  try { return resolveDatabasePath(explicit, { restoring: true }) }
+  catch (error) { die(`${error.message}\nNothing has been changed. Specify the intended destination with --to for a single file.`) }
+}
 function planFor(src) {
   const st = statSync(src)
   if (st.isFile()) {
@@ -151,7 +161,7 @@ function planFor(src) {
      */
     const flat = basename(src)
     const rel = flat.includes('__') ? flat.replaceAll('__', '/') : flat
-    const to = opt('--to') ? resolve(opt('--to')) : join(DATA_ROOT, rel)
+    const to = opt('--to') ? resolve(opt('--to')) : restoreDestination(rel)
     return [{ from: src, to }]
   }
   if (opt('--to')) die('--to takes a single .db file; use --data-root for a directory of them')
@@ -167,7 +177,7 @@ function planFor(src) {
       if (!isDb(e.name)) continue
       // bin/snapshot.mjs flattens `tenants/acme/printshop.db` to `tenants__acme__printshop.db`.
       const relPath = e.name.includes('__') ? e.name.replaceAll('__', '/') : (rel ? `${rel}/${e.name}` : e.name)
-      pairs.push({ from: p, to: join(DATA_ROOT, relPath) })
+      pairs.push({ from: p, to: restoreDestination(relPath) })
     }
   }
   walk(src)
@@ -254,10 +264,16 @@ function looksOpen(path) {
 
 /* ------------------------------------------------------------- plan */
 const pairs = planFor(SRC)
+const targets = new Set()
+for (const pair of pairs) {
+  const key = process.platform === 'win32' ? resolve(pair.to).toLowerCase() : resolve(pair.to)
+  if (targets.has(key)) die(`Two backup files would restore to ${pair.to}. Nothing has been changed.`)
+  targets.add(key)
+}
 // Under $DATA_ROOT/backups/, deliberately: deploy/release.sh already puts its pre-migration
 // snapshots there and deploy/backup.sh prunes that one subtree out of the nightly archive. A
 // safety copy anywhere else in the data root would be re-archived every night forever.
-const SAFETY = join(DATA_ROOT, 'backups', `pre-restore-${stamp}`)
+const SAFETY = join(DATA_ROOT, 'backups', `eskiz-pre-restore-${stamp}`)
 
 /**
  * Customer artwork, which is the half of a backup that is not a database.
@@ -412,7 +428,7 @@ for (const p of pairs) {
 const busy = pairs.filter((p) => existsSync(p.to) && looksOpen(p.to)).length
 if (busy && !FORCE) {
   die(`${busy} database(s) are still open — stop the app first.`,
-    'sudo systemctl stop printshopcrm      (Docker:  docker compose stop app)\n'
+    'sudo systemctl stop eskiz      (Docker:  docker compose stop app)\n'
     + '    Restoring under a running service corrupts the file and the service writes its own stale\n'
     + `    pages back over yours afterwards. --force overrides this; it is almost never right.\n`
     + `    Nothing was restored. A copy of what is on disk now is in ${SAFETY}.`)
@@ -463,7 +479,7 @@ for (const p of pairs) {
 
   if (!own) {
     // Nothing was there to inherit from. Adopt the identity of a database that already works.
-    const ref = [join(DATA_ROOT, 'control.db'), join(DATA_ROOT, 'printshop.db'), DATA_ROOT].find((f) => existsSync(f))
+    const ref = [join(DATA_ROOT, 'control.db'), join(DATA_ROOT, NEW_DB_NAME), join(DATA_ROOT, LEGACY_DB_NAME), DATA_ROOT].find((f) => existsSync(f))
     if (ref) {
       const st = statSync(ref)
       // A directory's mode is not a file's — never hand 0755 to a database. Fall back to 0640,
@@ -556,7 +572,7 @@ if (undo.length > 3) say(`      … and ${undo.length - 3} more`)
 say('')
 say('  Start the app and check it:')
 say('')
-say('      sudo systemctl start printshopcrm')
+say('      sudo systemctl start eskiz')
 say('      curl -fsS http://127.0.0.1:${PORT:-3333}/health')
 say('')
 say(`  When the shop looks right, delete ${SAFETY}. Not before.`)

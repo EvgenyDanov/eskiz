@@ -88,7 +88,7 @@ test('quick-price prices plain choices with the shop engine, and starters come b
     control = new DatabaseSync(join(dest, 'data/control.db')); control.exec('PRAGMA busy_timeout=5000')
     const owner = control.prepare('SELECT * FROM members LIMIT 1').get()
     control.prepare("INSERT INTO sessions(token,tenant_id,member_id,expires_at) VALUES(?,?,?,datetime('now','+1 hour'))").run('guided-owner', owner.tenant_id, owner.id)
-    const tenantDb = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'printshop.db'))
+    const tenantDb = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'eskiz.db'))
     const before = tenantDb.prepare('SELECT COUNT(*) AS c FROM estimates').get().c
     await server.start({ cwd: dest, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
     const post = async (body, cookie = 'psc_session=guided-owner') => {

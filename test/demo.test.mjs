@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import crypto from 'node:crypto'
 import assert from 'node:assert/strict'
@@ -31,6 +32,7 @@ test('isolated demo keeps private data safe and serves customer proofs from a hi
     const config = JSON.parse(readFileSync(join(dest, 'demo-env.json'), 'utf8'))
     assert.equal(config.PSC_PLATFORM_STRIPE_SECRET, undefined)
     assert.equal(config.PSC_CONTROL_DB, undefined)
+    assert.equal(readDemoEmail(dest), 'demo@eskiz.example.test')
     assert.equal(JSON.parse(readFileSync(join(dest, 'package.json'), 'utf8')).scripts.start, 'node start.mjs')
     const login = readFileSync(join(dest, 'LOGIN.txt'), 'utf8')
     assert.doesNotMatch(r.stdout, new RegExp(login.match(/Password: (.+)/)[1]))
@@ -47,12 +49,18 @@ test('isolated demo keeps private data safe and serves customer proofs from a hi
     }
     assert(ready, log)
     const res = await fetch(base+'/api/auth/login', { method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({email:'dylan@example.test',password:login.match(/Password: (.+)/)[1]}) })
+      body:JSON.stringify({email:readDemoEmail(dest),password:login.match(/Password: (.+)/)[1]}) })
     assert.equal(res.status, 200, await res.clone().text())
     const cookie=res.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
     const get = path => fetch(base+path, {headers:{Cookie:cookie}})
     const {settings} = await (await get('/api/settings')).json()
-    assert.match(settings.brand_tagline, /Sample data.*External services disabled/)
+    const me = await (await get('/api/auth/me')).json()
+    assert.equal(me.member.name, 'Администратор ЭСКИЗ')
+    assert.equal(me.member.email, readDemoEmail(dest))
+    assert.equal(me.shop_name, 'ЭСКИЗ — Демо')
+    assert.equal(settings.shop_name, 'ЭСКИЗ — Демо')
+    assert.equal(settings.shop_email, readDemoEmail(dest))
+    assert.match(settings.brand_tagline, /Вымышленные данные.*Внешние подключения отключены/)
     const {contacts} = await (await get('/api/contacts')).json()
     assert.equal(contacts.length,8)
     const write = (path,body,method='POST',extra={}) => fetch(base+path,{method,headers:{Cookie:cookie,'Content-Type':'application/json',...extra},body:JSON.stringify(body)})

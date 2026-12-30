@@ -245,7 +245,7 @@ test('actual tenant module preserves billed data and verifies terminal hosting b
       phase('importing-tenants');const t=await import('./lib/tenants.mjs');phase('tenants-imported'); const billing=await import('./lib/billing.mjs');billing.setPlatformCredentials({secret:'sk_test_fake_only'});
       const shop=await t.createTenant({shop_name:'Synthetic delete',owner_email:'delete@example.test',password:'fixture-password-123'});
       phase('billed-shop-created');t.setSubscription(shop.id,{plan:'everything',status:'canceled',customerId:'cus_fixture',subscriptionId:'sub_fixture'});
-      const token=t.createSession(shop.id), path=join(${JSON.stringify(directory)},'tenants',shop.slug,'printshop.db');assert.ok(existsSync(path));
+      const token=t.createSession(shop.id), path=join(${JSON.stringify(directory)},'tenants',shop.slug,'eskiz.db');assert.ok(existsSync(path));
       assert.throws(()=>t.deleteTenantFully(shop.id),e=>e.code==='hosting_deletion_verification_required');
       await assert.rejects(t.deleteTenantWithHostingCheck(shop.id),e=>e.code==='hosting_deletion_active');assert.ok(existsSync(path));assert.ok(t.getSession(token));assert.ok(t.getTenantById(shop.id));
       phase('active-deletion-refused');actual='canceled';const result=await t.deleteTenantWithHostingCheck(shop.id);assert.equal(result.dataRemoved,true);assert.equal(existsSync(path),false);assert.equal(t.getTenantById(shop.id),undefined);

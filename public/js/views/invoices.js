@@ -1,3 +1,4 @@
+import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
 import { api, $, $$, esc, money, money0, fmtDate, pill, setPage, empty, toast, go, on, onOnce, modal, closeModal, confirmModal, formData, daysOut, copyText, onceClick, moreMenu, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
 import { lineQty, lineAmount, lineUpcharge, sizeTotal, sizeSummary } from '../shared/pricing.js'
 import { recipientsPanel, bindRecipientEditor } from '../shared/billing-recipients.js'
@@ -7,7 +8,7 @@ import { PAGE, listState, applyList, sortTh, toggleSort, listFoot } from '../sha
 let filter = 'all'
 
 export async function invoicesView() {
-  setPage('Invoices', '<a class="btn primary" href="#/do/invoice">＋ Bill a customer</a>')
+  setPage(tr("invoices.title", "Invoices"), `<a class="btn primary" href="#/do/invoice">${htr("invoices.new", "＋ Bill a customer")}</a>`)
   const ls = listState()
   let rows = []
   // A voided invoice is a cancelled demand, not money owed — and the void dialog's own copy
@@ -22,25 +23,25 @@ export async function invoicesView() {
   const text = (i) => `${i.invoice_number} ${i.contact_name || ''} ${i.company || ''} ${i.estimate_number || ''}`
   const paint = () => {
     const totalOpen = rows.filter(owes).reduce((s, r) => s + r.amount_due - r.amount_paid, 0)
-    $('#sum').innerHTML = rows.length ? `<span class="dim">${rows.length} invoice${rows.length > 1 ? 's' : ''} · <strong style="color:var(--amber)">${money0(totalOpen)}</strong> outstanding</span>` : ''
+    $('#sum').innerHTML = rows.length ? `<span class="dim">${phtr("invoices.list.count", rows.length, {one:"{count} invoice", other:"{count} invoices"})} · <strong style="color:var(--amber)">${money0(totalOpen)}</strong> ${htr("invoices.list.outstanding", "outstanding")}</span>` : ''
     const r = applyList(rows, ls, cols, text)
     $('#list').innerHTML = !rows.length
-      ? empty('invoices', 'No invoices', 'Approve an estimate and convert it to create one.', '<a class="btn" href="#/estimates">Go to estimates</a>')
-      : !r.matched ? empty('invoices', 'Nothing matches', `No invoice matches “${esc(ls.q)}”. Try a customer name or an invoice number.`)
+      ? empty('invoices', tr("invoices.empty.title", "No invoices"), tr("invoices.empty.help", "Approve an estimate and convert it to create one."), `<a class="btn" href="#/estimates">${htr("invoices.empty.estimates", "Go to estimates")}</a>`)
+      : !r.matched ? empty('invoices', tr("invoices.empty.match", "Nothing matches"), tr("invoices.empty.search", "No invoice matches \"{query}\". Try a customer name or an invoice number.", {query:ls.q}))
       : `<table class="tbl stack">
-      <thead><tr>${sortTh('Invoice', 'number', ls)}${sortTh('Customer', 'customer', ls)}${sortTh('Status', 'status', ls)}${sortTh('Total', 'total', ls, 'num')}${sortTh('Paid', 'paid', ls, 'num')}${sortTh('Balance', 'balance', ls, 'num')}${sortTh('Due', 'due', ls, 'num')}</tr></thead>
+      <thead><tr>${sortTh(tr("invoices.list.invoice", "Invoice"), 'number', ls)}${sortTh(tr("invoices.list.customer", "Customer"), 'customer', ls)}${sortTh(tr("invoices.list.status", "Status"), 'status', ls)}${sortTh(tr("invoices.list.total", "Total"), 'total', ls, 'num')}${sortTh(tr("invoices.list.paid", "Paid"), 'paid', ls, 'num')}${sortTh(tr("invoices.list.balance", "Balance"), 'balance', ls, 'num')}${sortTh(tr("invoices.list.due", "Due"), 'due', ls, 'num')}</tr></thead>
       <tbody>${r.rows.map((i) => {
         // Same rule per row: a cancelled invoice is not owing and cannot be late.
         const bal = balOf(i)
         const late = owes(i) && daysOut(i.due_date) < 0
         return `<tr class="click" data-id="${i.id}">
-          <td class="mono" data-label="Invoice" style="color:var(--txt)">${esc(i.invoice_number)}</td>
-          <td data-label="Customer"><div style="font-weight:600">${esc(i.contact_name || '—')}</div><div class="dim" style="font-size:12px">${esc(i.company || '')}</div></td>
-          <td data-label="Status">${i.payment_review ? '<span class="pill amber">Review payment</span>' : pill(late ? 'overdue' : i.status)}</td>
-          <td class="num" data-label="Total">${money(i.amount_due)}</td>
-          <td class="num muted" data-label="Paid">${money(i.amount_paid)}</td>
-          <td class="num" data-label="Balance"><strong style="${bal > 0 ? 'color:var(--amber)' : 'color:var(--txt-3)'}">${money(bal)}</strong></td>
-          <td class="num" data-label="Due" style="font-size:12px"><span class="${late ? '' : 'dim'}" style="${late ? 'color:var(--red);font-weight:600' : ''}">${fmtDate(i.due_date)}</span></td>
+          <td class="mono" data-label="${htr("invoices.list.invoice", "Invoice")}" style="color:var(--txt)">${esc(i.invoice_number)}</td>
+          <td data-label="${htr("invoices.list.customer", "Customer")}"><div style="font-weight:600">${esc(i.contact_name || '—')}</div><div class="dim" style="font-size:12px">${esc(i.company || '')}</div></td>
+          <td data-label="${htr("invoices.list.status", "Status")}">${i.payment_review ? `<span class="pill amber">${htr("invoices.list.review", "Review payment")}</span>` : pill(late ? 'overdue' : i.status)}</td>
+          <td class="num" data-label="${htr("invoices.list.total", "Total")}">${money(i.amount_due)}</td>
+          <td class="num muted" data-label="${htr("invoices.list.paid", "Paid")}">${money(i.amount_paid)}</td>
+          <td class="num" data-label="${htr("invoices.list.balance", "Balance")}"><strong style="${bal > 0 ? 'color:var(--amber)' : 'color:var(--txt-3)'}">${money(bal)}</strong></td>
+          <td class="num" data-label="${htr("invoices.list.due", "Due")}" style="font-size:12px"><span class="${late ? '' : 'dim'}" style="${late ? 'color:var(--red);font-weight:600' : ''}">${fmtDate(i.due_date)}</span></td>
         </tr>`
       }).join('')}</tbody></table>${listFoot(r, 'invoice')}`
   }
@@ -48,8 +49,8 @@ export async function invoicesView() {
   const render = async () => { const mine = ++seq; const got = await api.get(`/api/invoices?status=${filter}`); if (mine !== seq || !routeIsCurrent(nav)) return; rows = got; ls.shown = PAGE; paint() }
 
   $('#view').innerHTML = `<div class="searchbar">
-      <div class="tabs" id="tabs" role="group" aria-label="Filter invoices by status">${['all', 'unpaid', 'overdue', 'partial', 'paid', 'void'].map((s) => `<button type="button" data-s="${s}" class="${filter === s ? 'on' : ''}" aria-pressed="${filter === s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
-      <input class="input" id="list-q" type="search" placeholder="Search invoices or customers" aria-label="Search invoices" autocomplete="off">
+      <div class="tabs" id="tabs" role="group" aria-label="${htr("invoices.filter.label", "Filter invoices by status")}">${['all', 'unpaid', 'overdue', 'partial', 'paid', 'void'].map((s) => `<button type="button" data-s="${s}" class="${filter === s ? 'on' : ''}" aria-pressed="${filter === s}">${htr('invoices.filter.'+s,s[0].toUpperCase() + s.slice(1))}</button>`).join('')}</div>
+      <input class="input" id="list-q" type="search" placeholder="${htr("invoices.search.placeholder", "Search invoices or customers")}" aria-label="${htr("invoices.search.label", "Search invoices")}" autocomplete="off">
       <div class="sp"></div><div id="sum" style="align-self:center"></div>
     </div><div class="card" id="list"></div>`
   // #list is created ONCE per visit and only its innerHTML is repainted, so this binding used to
@@ -90,39 +91,39 @@ export async function invoiceDetailView(id) {
   const chaseable = bal > 0 && i.status !== 'void' && !i.payment_review
   // One filled button — ask for the money — and the rare, heavier actions under More.
   const moreItems = [
-    i.status !== 'void' && manager ? '<button class="btn ghost" id="credit" style="justify-content:flex-start;text-align:left">Issue credit</button>' : '',
-    `<a class="btn ghost" href="/api/invoices/${id}/pdf" target="_blank" style="justify-content:flex-start;text-align:left">Download PDF</a>`,
-    i.status === 'void' ? '' : '<button class="btn ghost" id="void" style="justify-content:flex-start;text-align:left;color:var(--red)">Void invoice</button>',
+    i.status !== 'void' && manager ? `<button class="btn ghost" id="credit" style="justify-content:flex-start;text-align:left">${htr("invoices.credit.issue", "Issue credit")}</button>` : '',
+    `<a class="btn ghost" href="/api/invoices/${id}/pdf" target="_blank" style="justify-content:flex-start;text-align:left">${htr("invoices.pdf", "Download PDF")}</a>`,
+    i.status === 'void' ? '' : `<button class="btn ghost" id="void" style="justify-content:flex-start;text-align:left;color:var(--red)">${htr("invoices.void.action", "Void invoice")}</button>`,
   ].join('')
   setPage(i.invoice_number, `
-    ${chaseable ? `<button class="btn" id="reqpay">Request payment</button>` : ''}
-    ${chaseable ? `<button class="btn ghost" id="pay">Record payment</button>` : ''}
-    ${i.status === 'void' || i.payment_review ? '' : '<button class="btn ghost" id="send">Email invoice</button>'}
+    ${chaseable ? `<button class="btn" id="reqpay">${htr("invoices.pay.request", "Request payment")}</button>` : ''}
+    ${chaseable ? `<button class="btn ghost" id="pay">${htr("invoices.pay.record", "Record payment")}</button>` : ''}
+    ${i.status === 'void' || i.payment_review ? '' : `<button class="btn ghost" id="send">${htr("invoices.send.action", "Email invoice")}</button>`}
     ${moreMenu(moreItems)}`,
-    `<a href="#/invoices">Invoices</a> /`)
+    `<a href="#/invoices">${htr("invoices.title", "Invoices")}</a> /`)
 
-  $('#view').innerHTML = `${i.payment_review ? `<section class="setup-section" role="status"><h2>Review this payment change</h2><p>${esc(i.payment_review)}</p><p>Payment requests and invoice automations are paused. A refund returns money; an invoice credit reduces what the customer owes. Check both before resuming.</p>${manager ? '<button class="btn" id="review-payment">Review balance</button>' : '<p>An owner or manager must complete this review.</p>'} <a class="btn ghost" href="#/payments">Payment history & recheck</a></section>` : ''}<div class="cols invoice-workspace">
+  $('#view').innerHTML = `${i.payment_review ? `<section class="setup-section" role="status"><h2>${htr("invoices.review.title", "Review this payment change")}</h2><p>${esc(i.payment_review)}</p><p>${htr("invoices.review.help", "Payment requests and invoice automations are paused. A refund returns money; an invoice credit reduces what the customer owes. Check both before resuming.")}</p>${manager ? `<button class="btn" id="review-payment">${htr("invoices.review.balance", "Review balance")}</button>` : `<p>${htr("invoices.review.manager", "An owner or manager must complete this review.")}</p>`} <a class="btn ghost" href="#/payments">${htr("invoices.review.history", "Payment history & recheck")}</a></section>` : ''}<div class="cols invoice-workspace">
     <div class="card">
       <div class="card-h"><h3>${esc(i.invoice_number)}</h3>${pill(i.status)}<div class="spacer"></div>
         <a class="dim" href="#/contacts/${i.contact_id}" style="font-size:13px">${esc(i.contact_name || '')} →</a></div>
       ${i.items.length ? `<table class="tbl stack doc-lines">
-        <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+        <thead><tr><th>${htr("invoices.detail.description", "Description")}</th><th class="num">${htr("invoices.detail.qty", "Qty")}</th><th class="num">${htr("invoices.detail.rate", "Rate")}</th><th class="num">${htr("invoices.detail.amount", "Amount")}</th></tr></thead>
         <tbody>${i.items.map((it) => {
           const extra = lineUpcharge(it, up)
           return `<tr>
           <td><div style="font-weight:600">${esc(it.description)}</div><div class="dim" style="font-size:12px">${esc(it.detail || '')}</div>
             ${it.sizes && sizeTotal(it.sizes) > 0 ? `<div class="dim" style="font-size:12px">${esc(sizeSummary(it.sizes))}</div>` : ''}</td>
-          <td class="num" data-label="Qty">${lineQty(it) || ''}</td><td class="num" data-label="Rate">${money(it.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} sizes</div>` : ''}</td>
-          <td class="num" data-label="Amount"><strong>${money(lineAmount(it, up))}</strong></td></tr>`
+          <td class="num" data-label="${htr("invoices.detail.qty", "Qty")}">${lineQty(it) || ''}</td><td class="num" data-label="${htr("invoices.detail.rate", "Rate")}">${money(it.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} ${htr("invoices.detail.sizes", "sizes")}</div>` : ''}</td>
+          <td class="num" data-label="${htr("invoices.detail.amount", "Amount")}"><strong>${money(lineAmount(it, up))}</strong></td></tr>`
         }).join('')}</tbody></table>` : ''}
       <div class="card-b">
         <div class="totbox" style="margin-top:0">
-          ${reconciles ? `<div><span>Subtotal</span><span>${money(i.subtotal)}</span></div>
-          <div><span>Tax${i.tax_rate ? ` (${i.tax_rate}%)` : ''}</span><span>${money(i.tax)}</span></div>` : ''}
-          ${i.credit_base ? `<div><span>Original invoice</span><span>${money(i.credit_base.amount_due)}</span></div>${i.credits.filter(c=>!c.cancelled_at).map(c=>`<div><span>Credit: ${esc(c.reason)}${c.tax_cents ? ` (includes ${money(c.tax_cents/100)} tax)` : ''}</span><span>-${money((c.subtotal_cents+c.tax_cents)/100)}</span></div>`).join('')}` : ''}
-          <div><span>Invoice total</span><span>${money(i.amount_due)}</span></div>
-          <div><span>Paid</span><span style="${i.amount_paid > 0 ? 'color:var(--accent)' : ''}">${money(i.amount_paid)}</span></div>
-          <div class="g"><span>Balance due</span><span style="${bal > 0 ? 'color:var(--amber)' : 'color:var(--accent)'}">${money(bal)}</span></div>
+          ${reconciles ? `<div><span>${htr("invoices.detail.subtotal", "Subtotal")}</span><span>${money(i.subtotal)}</span></div>
+          <div><span>${htr("invoices.detail.tax", "Tax")}${i.tax_rate ? ` (${i.tax_rate}%)` : ''}</span><span>${money(i.tax)}</span></div>` : ''}
+          ${i.credit_base ? `<div><span>${htr("invoices.detail.original", "Original invoice")}</span><span>${money(i.credit_base.amount_due)}</span></div>${i.credits.filter(c=>!c.cancelled_at).map(c=>`<div><span>${htr("invoices.credit.line", "Credit: {reason}", {reason:c.reason})}${c.tax_cents ? " " + htr("invoices.credit.includes-tax", "(includes {amount} tax)", {amount:money(c.tax_cents/100)}) : ''}</span><span>-${money((c.subtotal_cents+c.tax_cents)/100)}</span></div>`).join('')}` : ''}
+          <div><span>${htr("invoices.detail.invoice-total", "Invoice total")}</span><span>${money(i.amount_due)}</span></div>
+          <div><span>${htr("invoices.list.paid", "Paid")}</span><span style="${i.amount_paid > 0 ? 'color:var(--accent)' : ''}">${money(i.amount_paid)}</span></div>
+          <div class="g"><span>${htr("invoices.detail.balance-due", "Balance due")}</span><span style="${bal > 0 ? 'color:var(--amber)' : 'color:var(--accent)'}">${money(bal)}</span></div>
         </div>
       </div>
     </div>
@@ -130,58 +131,58 @@ export async function invoiceDetailView(id) {
     <div class="stack">
       <div class="card"><div class="card-b">
         <div class="row" style="justify-content:space-between;margin-bottom:8px">
-          <span class="dim" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px">Collected</span>
+          <span class="dim" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px">${htr("invoices.detail.collected", "Collected")}</span>
           <strong>${Math.round(pct)}%</strong>
         </div>
         <div style="height:7px;background:var(--bg);border-radius:5px;overflow:hidden">
           <div style="height:100%;width:${pct}%;background:var(--accent);border-radius:5px;transition:.3s"></div>
         </div>
         <div class="row" style="margin-top:12px;justify-content:space-between;font-size:12.5px">
-          <span class="dim">Due ${fmtDate(i.due_date)}${i.po_number ? ` · PO ${esc(i.po_number)}` : ''}</span>
-          ${bal > 0 && daysOut(i.due_date) < 0 ? `<span style="color:var(--red);font-weight:600">${Math.abs(daysOut(i.due_date))} days late</span>` : ''}
+          <span class="dim">${htr("invoices.detail.due-date", "Due {date}", {date:fmtDate(i.due_date)})}${i.po_number ? ` · ${htr("invoices.detail.po", "PO {number}", {number:i.po_number})}` : ''}</span>
+          ${bal > 0 && daysOut(i.due_date) < 0 ? `<span style="color:var(--red);font-weight:600">${phtr("invoices.detail.late", Math.abs(daysOut(i.due_date)), {one:"{count} day late", other:"{count} days late"})}</span>` : ''}
         </div>
-        ${manager ? '<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="terms">Edit terms &amp; addresses</button></div>' : ''}
-        ${i.billing_address || i.shipping_address ? `<details style="margin-top:12px"><summary>Invoice addresses</summary>${[['Billing address',i.billing_address],['Ship to',i.shipping_address]].map(([label,value]) => `<p><strong>${label}</strong></p><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(value || 'Not set')}</div>`).join('')}</details>` : ''}
+        ${manager ? `<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="terms">${htr("invoices.terms.edit", "Edit terms & addresses")}</button></div>` : ''}
+        ${i.billing_address || i.shipping_address ? `<details style="margin-top:12px"><summary>${htr("invoices.detail.addresses", "Invoice addresses")}</summary>${[[tr("invoices.terms.billing", "Billing address"),i.billing_address],[tr("invoices.detail.ship-to", "Ship to"),i.shipping_address]].map(([label,value]) => `<p><strong>${esc(label)}</strong></p><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(value || tr("invoices.detail.not-set", "Not set"))}</div>`).join('')}</details>` : ''}
       </div></div>
 
       <div class="card" id="pay-list">
-        <div class="card-h"><h3>Payments</h3><div class="spacer"></div>${chaseable ? `<button class="btn ghost sm" id="pay2">+ Add</button>` : ''}</div>
+        <div class="card-h"><h3>${htr("invoices.detail.payments", "Payments")}</h3><div class="spacer"></div>${chaseable ? `<button class="btn ghost sm" id="pay2">${htr("invoices.pay.add", "+ Add")}</button>` : ''}</div>
         ${i.payments.length ? `<table class="tbl fit"><tbody>${i.payments.map((p) => `<tr>
-          <td><strong>${money(p.amount)}</strong><div class="dim" style="font-size:11.5px">${esc(p.method)}${p.note ? ` · ${esc(p.note)}` : ''}</div></td>
+          <td><strong>${money(p.amount)}</strong><div class="dim" style="font-size:11.5px">${htr("invoices.pay."+p.method,p.method)}${p.note ? ` · ${esc(p.note)}` : ''}</div></td>
           <td class="num dim" style="font-size:12px">${fmtDate(p.created_at)}</td>
-          <td class="num" style="width:34px">${p.stripe_session ? '<span class="dim" title="Verified processor entry; refund at your provider">Verified</span>' : `<button class="del btn danger sm" data-del-payment="${p.id}" aria-label="Delete the ${esc(money(p.amount))} ${esc(p.method || '')} payment">&times;</button>`}</td>
-        </tr>`).join('')}</tbody></table>` : '<div class="card-b dim">No payments recorded.</div>'}
+          <td class="num" style="width:34px">${p.stripe_session ? `<span class="dim" title="${htr("invoices.pay.verified-title", "Verified processor entry; refund at your provider")}">${htr("invoices.pay.verified", "Verified")}</span>` : `<button class="del btn danger sm" data-del-payment="${p.id}" aria-label="${htr("invoices.pay.delete-label", "Delete the {amount} {method} payment", {amount:money(p.amount),method:p.method || ""})}">&times;</button>`}</td>
+        </tr>`).join('')}</tbody></table>` : `<div class="card-b dim">${htr("invoices.pay.empty", "No payments recorded.")}</div>`}
       </div>
 
       ${chaseable ? `<div class="card"><div class="card-b">
-        <div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="dim" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px">Online payment</span>
-          <span class="pill ${i.stripe_ready ? 'green' : 'gray'}" style="font-size:9.5px">${i.stripe_ready ? esc(i.payment_provider_label)+' on' : 'Not connected'}</span></div>
-        <p class="dim" style="font-size:12px;line-height:1.55;margin-bottom:8px">${i.stripe_ready ? 'Customers pay a deposit or balance through '+esc(i.payment_provider_label)+'. Verified payments are recorded here automatically.' : 'Connect Stripe or Authorize.net in Setup & connections, or record payments taken elsewhere.'}</p>
+        <div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="dim" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px">${htr("invoices.pay.online", "Online payment")}</span>
+          <span class="pill ${i.stripe_ready ? 'green' : 'gray'}" style="font-size:9.5px">${i.stripe_ready ? htr("invoices.pay.provider-on", "{provider} on", {provider:i.payment_provider_label}) : htr("invoices.pay.not-connected", "Not connected")}</span></div>
+        <p class="dim" style="font-size:12px;line-height:1.55;margin-bottom:8px">${i.stripe_ready ? htr("invoices.pay.provider-info", "Customers pay a deposit or balance through {provider}. Verified payments are recorded here automatically.", {provider:i.payment_provider_label}) : htr("invoices.pay.connect-help", "Connect Stripe or Authorize.net in Setup & connections, or record payments taken elsewhere.")}</p>
         <div class="row" style="gap:8px">
-          <button class="btn ghost sm" id="copylink">Copy pay link</button>
-          <a class="btn ghost sm" href="${esc(i.pay_link)}" target="_blank">Preview ↗</a>
+          <button class="btn ghost sm" id="copylink">${htr("invoices.pay.copy", "Copy pay link")}</button>
+          <a class="btn ghost sm" href="${esc(i.pay_link)}" target="_blank">${htr("invoices.pay.preview", "Preview ↗")}</a>
         </div></div></div>` : ''}
 
       ${i.estimate_id ? `<div class="card"><div class="card-b">
         <a class="row" href="#/estimates/${i.estimate_id}" style="justify-content:space-between">
-          <span class="muted" style="font-size:13px">From estimate</span><span class="mono" style="color:var(--accent)">${esc(i.estimate_number || '')} →</span>
+          <span class="muted" style="font-size:13px">${htr("invoices.detail.from-estimate", "From estimate")}</span><span class="mono" style="color:var(--accent)">${esc(i.estimate_number || '')} →</span>
         </a></div></div>` : ''}
     </div>
   </div>`
 
   // Credits change the amount owed; they never initiate a refund or move production.
-  onceClick($('#credit'),'Opening…',async()=>{
+  onceClick($('#credit'),tr("invoices.opening", "Opening…"),async()=>{
     let reference, remaining
     try { ({reference,remaining}=await api.get(`/api/invoices/${id}/credit-reference`)) }
     catch(e) {toast(e.message,true);return}
-    modal({title:'Issue invoice credit',body:`<p>This reduces the invoice. It does not return money to the customer. Refund cards in your payment provider first when needed.</p><div class="field"><label for="credit-sub">Credit before tax</label><input class="input" type="number" min="0" step="0.01" name="subtotal" id="credit-sub" value="${Math.max(0,Math.min(bal,Number(remaining?.subtotal ?? bal) || 0)).toFixed(2)}"></div><div class="field"><label for="credit-tax">Tax to credit</label><input class="input" type="number" min="0" step="0.01" name="tax" id="credit-tax" value="0"></div><div class="field"><label for="credit-reason">Reason shown on invoice</label><input class="input" name="reason" id="credit-reason" maxlength="500" placeholder="e.g. Canceled 12 shirts"></div><p class="dim">Enter the actual tax adjustment; tax is not guessed. Review the balance afterward. Credit documents in QuickBooks require manual reconciliation.</p>`,footer:'<button class="btn ghost" data-close>Cancel</button><button class="btn" id="credit-save">Issue credit</button>',onMount:bg=>onceClick($('#credit-save',bg),'Saving…',async()=>{try{await api.post(`/api/invoices/${id}/credits`,{reference,...formData(bg)});closeModal();toast('Credit recorded; review the balance');await invoiceDetailView(id)}catch(e){toast(e.message,true)}})})
+    modal({title:tr("invoices.credit.title", "Issue invoice credit"),body:`<p>${htr("invoices.credit.help", "This reduces the invoice. It does not return money to the customer. Refund cards in your payment provider first when needed.")}</p><div class="field"><label for="credit-sub">${htr("invoices.credit.before-tax", "Credit before tax")}</label><input class="input" type="number" min="0" step="0.01" name="subtotal" id="credit-sub" value="${Math.max(0,Math.min(bal,Number(remaining?.subtotal ?? bal) || 0)).toFixed(2)}"></div><div class="field"><label for="credit-tax">${htr("invoices.credit.tax", "Tax to credit")}</label><input class="input" type="number" min="0" step="0.01" name="tax" id="credit-tax" value="0"></div><div class="field"><label for="credit-reason">${htr("invoices.credit.reason", "Reason shown on invoice")}</label><input class="input" name="reason" id="credit-reason" maxlength="500" placeholder="${htr("invoices.credit.reason-place", "e.g. Canceled 12 shirts")}"></div><p class="dim">${htr("invoices.credit.tax-help", "Enter the actual tax adjustment; tax is not guessed. Review the balance afterward. Credit documents in QuickBooks require manual reconciliation.")}</p>`,footer:`<button class="btn ghost" data-close>${htr("invoices.cancel", "Cancel")}</button><button class="btn" id="credit-save">${htr("invoices.credit.issue", "Issue credit")}</button>`,onMount:bg=>onceClick($('#credit-save',bg),tr("invoices.saving", "Saving…"),async()=>{try{await api.post(`/api/invoices/${id}/credits`,{reference,...formData(bg)});closeModal();toast(tr("invoices.credit.recorded", "Credit recorded; review the balance"));await invoiceDetailView(id)}catch(e){toast(e.message,true)}})})
   })
-  $('#review-payment')?.addEventListener('click',()=>modal({title:'Review the remaining balance',body:`<p>Invoice total: <strong>${money(i.amount_due)}</strong><br>Net received after refunds: <strong>${money(i.amount_paid)}</strong><br>Remaining balance: <strong>${money(bal)}</strong></p><p>If work was canceled, issue a credit before completing this review. If no money remains and the whole invoice was canceled, void the invoice. Continuing allows new payment requests for a positive balance. Old draft messages remain blocked.</p><div class="field"><label for="review-note">What did you verify?</label><textarea class="input" id="review-note" name="note" maxlength="1000" rows="3"></textarea></div>`,footer:'<button class="btn ghost" data-close>Back</button><button class="btn" id="review-save">Confirm reviewed balance</button>',onMount:bg=>onceClick($('#review-save',bg),'Saving…',async()=>{try{await api.post(`/api/invoices/${id}/payment-review`,formData(bg));closeModal();toast('Review saved');await invoiceDetailView(id)}catch(e){toast(e.message,true)}})}))
+  $('#review-payment')?.addEventListener('click',()=>modal({title:tr("invoices.review.remaining-title", "Review the remaining balance"),body:`<p>${htr("invoices.review.total", "Invoice total:")} <strong>${money(i.amount_due)}</strong><br>${htr("invoices.review.net", "Net received after refunds:")} <strong>${money(i.amount_paid)}</strong><br>${htr("invoices.review.remaining", "Remaining balance:")} <strong>${money(bal)}</strong></p><p>${htr("invoices.review.instructions", "If work was canceled, issue a credit before completing this review. If no money remains and the whole invoice was canceled, void the invoice. Continuing allows new payment requests for a positive balance. Old draft messages remain blocked.")}</p><div class="field"><label for="review-note">${htr("invoices.review.verify", "What did you verify?")}</label><textarea class="input" id="review-note" name="note" maxlength="1000" rows="3"></textarea></div>`,footer:`<button class="btn ghost" data-close>${htr("invoices.back", "Back")}</button><button class="btn" id="review-save">${htr("invoices.review.confirm", "Confirm reviewed balance")}</button>`,onMount:bg=>onceClick($('#review-save',bg),tr("invoices.saving", "Saving…"),async()=>{try{await api.post(`/api/invoices/${id}/payment-review`,formData(bg));closeModal();toast(tr("invoices.review.saved", "Review saved"));await invoiceDetailView(id)}catch(e){toast(e.message,true)}})}))
   if(i.credits?.length) {
     const section=document.createElement('section');section.className='setup-section'
-    section.innerHTML=`<h2>Credit history</h2>${i.credits.map(c=>`<div class="payment-attempt"><div><strong>${money((c.subtotal_cents+c.tax_cents)/100)}${c.cancelled_at ? ' · Canceled' : ''}</strong><p>${esc(c.reason)}${c.tax_cents ? ' · Tax '+money(c.tax_cents/100) : ''}<br>${fmtDate(c.created_at)}${c.cancel_reason ? ' · Canceled: '+esc(c.cancel_reason) : ''}</p></div>${manager && !c.cancelled_at && i.status!=='void' ? `<button class="btn ghost" data-cancel-credit="${esc(c.reference)}">Cancel credit</button>` : ''}</div>`).join('')}`
+    section.innerHTML=`<h2>${htr("invoices.credit.history", "Credit history")}</h2>${i.credits.map(c=>`<div class="payment-attempt"><div><strong>${money((c.subtotal_cents+c.tax_cents)/100)}${c.cancelled_at ? " · " + htr("invoices.credit.canceled", "Canceled") : ''}</strong><p>${esc(c.reason)}${c.tax_cents ? " · " + htr("invoices.credit.tax-line", "Tax {amount}", {amount:money(c.tax_cents/100)}) : ''}<br>${fmtDate(c.created_at)}${c.cancel_reason ? " · " + htr("invoices.credit.cancelled-reason", "Canceled: {reason}", {reason:c.cancel_reason}) : ''}</p></div>${manager && !c.cancelled_at && i.status!=='void' ? `<button class="btn ghost" data-cancel-credit="${esc(c.reference)}">${htr("invoices.credit.cancel", "Cancel credit")}</button>` : ''}</div>`).join('')}`
     $('#view').append(section)
-    $$('[data-cancel-credit]',section).forEach(b=>b.onclick=()=>modal({title:'Cancel this credit',body:'<p>The invoice amount will increase again. No money moves; collections pause for review.</p><div class="field"><label for="cancel-reason">Reason</label><input class="input" id="cancel-reason" name="reason" maxlength="500"></div>',footer:'<button class="btn ghost" data-close>Back</button><button class="btn" id="cancel-save">Cancel credit</button>',onMount:bg=>onceClick($('#cancel-save',bg),'Saving…',async()=>{try{await api.post(`/api/invoices/${id}/credits/${b.dataset.cancelCredit}/cancel`,formData(bg));closeModal();await invoiceDetailView(id)}catch(e){toast(e.message,true)}})}))
+    $$('[data-cancel-credit]',section).forEach(b=>b.onclick=()=>modal({title:tr("invoices.credit.cancel-title", "Cancel this credit"),body:`<p>${htr("invoices.credit.cancel-help", "The invoice amount will increase again. No money moves; collections pause for review.")}</p><div class="field"><label for="cancel-reason">${htr("invoices.credit.cancel-reason", "Reason")}</label><input class="input" id="cancel-reason" name="reason" maxlength="500"></div>`,footer:`<button class="btn ghost" data-close>${htr("invoices.back", "Back")}</button><button class="btn" id="cancel-save">${htr("invoices.credit.cancel", "Cancel credit")}</button>`,onMount:bg=>onceClick($('#cancel-save',bg),tr("invoices.saving", "Saving…"),async()=>{try{await api.post(`/api/invoices/${id}/credits/${b.dataset.cancelCredit}/cancel`,formData(bg));closeModal();await invoiceDetailView(id)}catch(e){toast(e.message,true)}})}))
   }
 
   $('#view').insertAdjacentHTML('beforeend',recipientsPanel(i,'invoice',manager))
@@ -194,14 +195,14 @@ export async function invoiceDetailView(id) {
     }})
   }
   const openPay = () => modal({
-    title: 'Record payment',
-    body: `<div class="field"><label for="pay-amount">Amount (${esc(shopSymbol())})</label><input class="input" id="pay-amount" name="amount" type="number" inputmode="decimal" step="0.01" value="${bal.toFixed(2)}"></div>
-      <div class="field"><label>Method</label><select class="input" name="method">
-        ${[['card', 'Card'], ['check', 'Check'], ['cash', 'Cash'], ['ach', 'Bank transfer (ACH)'], ['other', 'Other']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
-      <div class="field"><label>Note</label><input class="input" name="note" placeholder="Check #1042, deposit, etc."></div>
-      <p class="muted" style="font-size:12.5px">Balance due is ${money(bal)}. A smaller amount is fine; the invoice then shows as partly paid.</p>
+    title: tr("invoices.pay.record", "Record payment"),
+    body: `<div class="field"><label for="pay-amount">${htr("invoices.pay.amount", "Amount ({symbol})", {symbol:shopSymbol()})}</label><input class="input" id="pay-amount" name="amount" type="number" inputmode="decimal" step="0.01" value="${bal.toFixed(2)}"></div>
+      <div class="field"><label>${htr("invoices.pay.method", "Method")}</label><select class="input" name="method">
+        ${[['card', tr("invoices.pay.card", "Card")], ['check', tr("invoices.pay.check", "Check")], ['cash', tr("invoices.pay.cash", "Cash")], ['ach', tr("invoices.pay.ach", "Bank transfer (ACH)")], ['other', tr("invoices.pay.other", "Other")]].map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></div>
+      <div class="field"><label>${htr("invoices.pay.note", "Note")}</label><input class="input" name="note" placeholder="${htr("invoices.pay.note-place", "Check #1042, deposit, etc.")}"></div>
+      <p class="muted" style="font-size:12.5px">${htr("invoices.pay.balance-help", "Balance due is {balance}. A smaller amount is fine; the invoice then shows as partly paid.", {balance:money(bal)})}</p>
       <p id="pay-dup" role="alert" hidden style="font-size:12px;color:var(--amber);margin-top:8px"></p>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="go">Record payment</button>`,
+    footer: `<button class="btn ghost" data-close>${htr("invoices.cancel", "Cancel")}</button><button class="btn" id="go">${htr("invoices.pay.record", "Record payment")}</button>`,
     onMount: (bg) => {
       // In-flight guard, the same one the Terms dialog below has always had. Without it the button
       // stayed live and the dialog stayed open for the whole round trip, so on shop wifi a second
@@ -216,22 +217,22 @@ export async function invoiceDetailView(id) {
       // in a row hits a wall it cannot get through from any screen.
       let confirmDuplicate = false
       $('#go', bg).onclick = async () => {
-        const btn = $('#go', bg); btn.disabled = true; btn.textContent = 'Recording…'
+        const btn = $('#go', bg); btn.disabled = true; btn.textContent = tr("invoices.pay.recording", "Recording…")
         try {
           await api.post(`/api/invoices/${id}/payments`, { ...formData(bg), ...(confirmDuplicate ? { confirm: true } : {}) })
           closeModal()
-          toast('Payment recorded')
+          toast(tr("invoices.pay.recorded", "Payment recorded"))
           invoiceDetailView(id)
         } catch (e) {
           btn.disabled = false
           if (e.data?.code === 'duplicate_payment' && !confirmDuplicate) {
             confirmDuplicate = true
-            $('#pay-dup', bg).textContent = `${e.message} Press again to record it anyway.`
+            $('#pay-dup', bg).textContent = tr("invoices.pay.duplicate-warning", "{message} Press again to record it anyway.", {message:e.message})
             $('#pay-dup', bg).hidden = false
-            btn.textContent = 'Record it anyway'
+            btn.textContent = tr("invoices.pay.anyway", "Record it anyway")
             return
           }
-          toast(e.message, true); btn.textContent = 'Record payment'
+          toast(e.message, true); btn.textContent = tr("invoices.pay.record", "Record payment")
         }
       }
     },
@@ -243,65 +244,65 @@ export async function invoiceDetailView(id) {
   // Amend terms and postal addresses. The amount is owned by the estimate's
   // line items, so it stays read-only here rather than letting the two documents disagree.
   $('#terms')?.addEventListener('click', () => modal({
-    title: `Terms for ${i.invoice_number}`,
-    body: `<div class="field"><label>Payment due</label><input class="input" name="due_date" type="date" value="${esc(i.due_date || '')}"></div>
-      <div class="field" style="margin-top:10px"><label>Customer PO number (optional)</label>
-        <input class="input" name="po_number" value="${esc(i.po_number || '')}" placeholder="e.g. 4501-22"></div>
+    title: tr("invoices.terms.title", "Terms for {number}", {number:i.invoice_number}),
+    body: `<div class="field"><label>${htr("invoices.terms.payment-due", "Payment due")}</label><input class="input" name="due_date" type="date" value="${esc(i.due_date || '')}"></div>
+      <div class="field" style="margin-top:10px"><label>${htr("invoices.terms.po", "Customer PO number (optional)")}</label>
+        <input class="input" name="po_number" value="${esc(i.po_number || '')}" placeholder="${htr("invoices.terms.po-placeholder", "e.g. 4501-22")}"></div>
       <div class="grid2">
-        <div class="field"><label for="invoice-billing-address">Billing address</label><textarea class="input" id="invoice-billing-address" name="billing_address" rows="4" maxlength="600">${esc(i.billing_address || '')}</textarea></div>
-        <div class="field"><label for="invoice-shipping-address">Shipping address</label><textarea class="input" id="invoice-shipping-address" name="shipping_address" rows="4" maxlength="600">${esc(i.shipping_address || '')}</textarea></div>
+        <div class="field"><label for="invoice-billing-address">${htr("invoices.terms.billing", "Billing address")}</label><textarea class="input" id="invoice-billing-address" name="billing_address" rows="4" maxlength="600">${esc(i.billing_address || '')}</textarea></div>
+        <div class="field"><label for="invoice-shipping-address">${htr("invoices.terms.shipping", "Shipping address")}</label><textarea class="input" id="invoice-shipping-address" name="shipping_address" rows="4" maxlength="600">${esc(i.shipping_address || '')}</textarea></div>
       </div>
-      <div class="dim" style="font-size:12px">Up to 8 lines each. These addresses belong to this invoice. Update the job separately if its shipping destination changes.</div>
-      <div class="dim" style="font-size:11.5px;margin-top:8px;line-height:1.6">The PO shows on the invoice your customer sees. Changing the due date also re-checks whether this invoice counts as overdue.</div>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="tgo">Save terms</button>`,
+      <div class="dim" style="font-size:12px">${htr("invoices.terms.address-help", "Up to 8 lines each. These addresses belong to this invoice. Update the job separately if its shipping destination changes.")}</div>
+      <div class="dim" style="font-size:11.5px;margin-top:8px;line-height:1.6">${htr("invoices.terms.po-help", "The PO shows on the invoice your customer sees. Changing the due date also re-checks whether this invoice counts as overdue.")}</div>`,
+    footer: `<button class="btn ghost" data-close>${htr("invoices.cancel", "Cancel")}</button><button class="btn" id="tgo">${htr("invoices.terms.save", "Save terms")}</button>`,
     onMount: (bg) => {
       $('#tgo', bg).onclick = async () => {
-        const btn = $('#tgo', bg); btn.disabled = true; btn.textContent = 'Saving…'
-        try { await api.put(`/api/invoices/${i.id}`, formData(bg)); closeModal(); toast('Terms updated'); invoiceDetailView(i.id) }
-        catch (ex) { toast(ex.message, true); btn.disabled = false; btn.textContent = 'Save terms' }
+        const btn = $('#tgo', bg); btn.disabled = true; btn.textContent = tr("invoices.saving", "Saving…")
+        try { await api.put(`/api/invoices/${i.id}`, formData(bg)); closeModal(); toast(tr("invoices.terms.updated", "Terms updated")); invoiceDetailView(i.id) }
+        catch (ex) { toast(ex.message, true); btn.disabled = false; btn.textContent = tr("invoices.terms.save", "Save terms") }
       }
     },
   }))
   // Optional now: the button is not rendered on a voided invoice. And it reports what the server
   // says happened rather than announcing a delivery it has not been told about.
-  onceClick($('#send'), 'Sending…', async () => {
+  onceClick($('#send'), tr("invoices.sending", "Sending…"), async () => {
     try {
       const out = await api.post(`/api/invoices/${id}/send`,{recipient_revision:i.recipient_revision})
       // email_live is false with no SMTP connected: the message sits in the Outbox and nothing left
       // the building, so say so and point at the link instead of claiming a delivery.
-      toast(out?.email_live && out?.emailed_to ? `Invoice emailed to ${out.emailed_to}. Check the Outbox` : 'Saved to the Outbox. No email connected yet, copy the pay link to send it')
+      toast(out?.email_live && out?.emailed_to ? tr("invoices.send.sent", "Invoice emailed to {email}. Check the Outbox", {email:out.emailed_to}) : tr("invoices.send.outbox", "Saved to the Outbox. No email connected yet, copy the pay link to send it"))
     } catch (e) { toast(e.message, true) }
   })
   // The way back from an invoice raised against the wrong customer or for the wrong amount. Until
   // this existed the only fix was sqlite3 on the server, so the mistake counted toward money owed
   // and chased the wrong customer for as long as the shop kept using the software.
   if ($('#void')) $('#void').onclick = () => confirmModal(
-    'Void this invoice?',
-    'It stops counting toward money owed and stops chasing the customer. The record stays for your books, and the estimate behind it is freed so you can invoice it again correctly.',
+    tr("invoices.void.title", "Void this invoice?"),
+    tr("invoices.void.help", "It stops counting toward money owed and stops chasing the customer. The record stays for your books, and the estimate behind it is freed so you can invoice it again correctly."),
     async () => {
       try { await api.post(`/api/invoices/${id}/void`, {}) } catch (e) { return toast(e.message, true) }
-      toast('Invoice voided')
+      toast(tr("invoices.void.done", "Invoice voided"))
       invoiceDetailView(id)
     })
   // onceClick: a double-click on slow wifi sent the customer the payment email twice.
-  onceClick($('#reqpay'), 'Sending…', async () => {
+  onceClick($('#reqpay'), tr("invoices.sending", "Sending…"), async () => {
     try {
       const r = await api.post(`/api/invoices/${id}/request-payment`,{recipient_revision:i.recipient_revision})
-      toast(!r.delivered ? 'Payment email drafted to Outbox (Manual mode)'
-        : r.email_live ? `Payment link emailed to ${r.emailed_to || 'the customer'}`
-        : 'Marked sent. No email connected yet, copy the pay link to send it')
-      if (!r.stripe_ready) toast('Connect a provider in Setup & connections to accept online card payments', true)
+      toast(!r.delivered ? tr("invoices.pay.draft", "Payment email drafted to Outbox (Manual mode)")
+        : r.email_live ? tr("invoices.pay.sent", "Payment link emailed to {email}", {email:r.emailed_to || tr("invoices.pay.customer", "the customer")})
+        : tr("invoices.pay.marked", "Marked sent. No email connected yet, copy the pay link to send it"))
+      if (!r.stripe_ready) toast(tr("invoices.pay.provider-help", "Connect a provider in Setup & connections to accept online card payments"), true)
     } catch (e) { toast(e.message, true) }
   })
   $('#copylink')?.addEventListener('click', async () => {
     const url = location.origin + i.pay_link
-    await copyText(url, 'Pay link copied')
+    await copyText(url, tr("invoices.pay.copied", "Pay link copied"))
   })
   // Scoped to the payments card, not #view: #view survives navigation, so a delegation left here
   // caught [data-del] clicks from other screens and read their index as a payment id.
-  on($('#pay-list'), '[data-del-payment]', (_e, t) => confirmModal('Remove payment?', 'The invoice balance will be recalculated.', async () => {
+  on($('#pay-list'), '[data-del-payment]', (_e, t) => confirmModal(tr("invoices.pay.remove-title", "Remove payment?"), tr("invoices.pay.remove-help", "The invoice balance will be recalculated."), async () => {
     await api.del(`/api/payments/${t.dataset.delPayment}`)
-    toast('Payment removed')
+    toast(tr("invoices.pay.removed", "Payment removed"))
     invoiceDetailView(id)
-  }, 'Remove'))
+  }, tr("invoices.remove", "Remove")))
 }

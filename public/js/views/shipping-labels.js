@@ -14,7 +14,7 @@ export async function shippingLabelsSetupView() {
   $('#view').innerHTML = `<div class="label-setup">
     <div class="card card-b">
       <h2>Your label account</h2>
-      <p class="dim">Labels are bought on your own <a href="${esc(s.signup_url)}" target="_blank" rel="noopener noreferrer">EasyPost</a> account at your own rates, across USPS, UPS, FedEx and the other carriers you enable there. PrintShopCRM adds nothing to the price. Start with EasyPost’s <strong>test</strong> key: it makes sample labels and cannot spend money.</p>
+      <p class="dim">Labels are bought on your own <a href="${esc(s.signup_url)}" target="_blank" rel="noopener noreferrer">EasyPost</a> account at your own rates, across USPS, UPS, FedEx and the other carriers you enable there. ЭСКИЗ adds nothing to the price. Start with EasyPost’s <strong>test</strong> key: it makes sample labels and cannot spend money.</p>
       <p role="status">${s.connected ? `Connected. ${mode}` : 'Not connected.'}</p>
       ${field(s.connected ? 'Replace API key (leave blank to keep the saved one)' : 'EasyPost API key', 'label-key', '', 'type="password" autocomplete="off" spellcheck="false" placeholder="EZTK… or EZAK…"')}
       <div class="shipment-actions">

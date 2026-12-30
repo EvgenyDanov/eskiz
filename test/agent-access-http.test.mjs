@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
@@ -16,7 +17,7 @@ test('scoped agent API keeps cookie/shop boundaries, gates production and logs i
     let log='';await httpServer.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs'],onOutput:text=>{log+=text}});child=httpServer.child
     for(let i=0;i<600&&child.exitCode===null&&!log.includes('(ws /ws live');i++)await new Promise(r=>setTimeout(r,50));assert.match(log,/ws \/ws live/)
     const base=httpServer.base
-    const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'dylan@example.test',password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})});assert.equal(login.status,200)
+    const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})});assert.equal(login.status,200)
     const cookie=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
     const request=(path,method='GET',body,token,cookieValue=cookie,extraHeaders={})=>fetch(base+path,{method,headers:{'Content-Type':'application/json',Cookie:cookieValue,...extraHeaders,...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body)})
     const create=async(name,scopes)=>{const r=await request('/api/developers/agents','POST',{name,scopes,expires_days:90});assert.equal(r.status,201,await r.clone().text());return r.json()}
@@ -38,7 +39,7 @@ test('scoped agent API keeps cookie/shop boundaries, gates production and logs i
     assert.equal((await request('/api/settings','PUT',{shop_name:'Forbidden'},read.token)).status,403)
     assert.equal((await request('/api/v1/jobs/1/stage','POST',{stage:'complete'},read.token)).status,403)
     assert.equal((await request('/api/v1/estimates','POST',{customer:{name:'Forbidden contact'},items:[]},quote.token)).status,403)
-    const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'printshop.db'));control=new DatabaseSync(join(dest,'data/control.db'));db.exec('PRAGMA busy_timeout=5000');control.exec('PRAGMA busy_timeout=5000')
+    const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'eskiz.db'));control=new DatabaseSync(join(dest,'data/control.db'));db.exec('PRAGMA busy_timeout=5000');control.exec('PRAGMA busy_timeout=5000')
     control.prepare("INSERT INTO members(tenant_id,email,password_hash,name,role,status) SELECT tenant_id,'inactive-agent-fixture@example.test','not-a-login','Inactive fixture','staff','inactive' FROM members WHERE id=?").run(production.key.member_id)
     const activeTeam=await request('/api/v1/production/team','GET',undefined,production.token);assert.deepEqual((await activeTeam.json()).data,team)
     assert.equal(db.prepare("SELECT count(*) n FROM contacts WHERE name='Forbidden contact'").get().n,0)

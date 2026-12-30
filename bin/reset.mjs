@@ -9,8 +9,11 @@
 import { readdirSync, rmSync, existsSync } from 'node:fs'
 import { join, dirname, basename } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { NEW_DB_NAME, resolveDatabasePath } from '../lib/db-paths.mjs'
 
-const target = process.env.PSC_DB || join(process.cwd(), 'data', 'printshop.db')
+let target
+try { target = resolveDatabasePath(process.env.PSC_DB || join(process.cwd(), 'data', NEW_DB_NAME)) }
+catch (e) { console.error(`  Refusing to reset — ${e.message}`); process.exit(1) }
 const dir = dirname(target)
 const stem = basename(target)
 
@@ -70,7 +73,7 @@ const { records, shop } = survey()
  * and by nothing else. A genuinely blank database still seeds and resets freely, because it has
  * no records.
  */
-if (records > 0 && shop !== 'Rebel Ink Press' && process.env.PSC_SEED_FORCE !== '1') {
+if (records > 0 && !['Rebel Ink Press', 'ЭСКИЗ — Демо'].includes(shop) && process.env.PSC_SEED_FORCE !== '1') {
   console.error(`\n  Refusing to reset: that database belongs to a real shop.\n`)
   console.error(`    database   ${target}`)
   console.error(`    shop       ${shop || '(unnamed — a shop that never filled in Settings is still a real shop)'}`)

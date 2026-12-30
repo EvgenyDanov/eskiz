@@ -1,3 +1,5 @@
+import { th, tph } from '../i18n.js'
+
 /**
  * The things a shop actually comes here to do, in its own words.
  *
@@ -26,8 +28,8 @@ export function tasksFor(me = {}, edition = 'pro') {
 
 const tile = (t) => `<a class="task-tile${t.primary ? ' primary' : ''}" href="${t.href}" data-task="${t.key}">
   <span class="task-ic"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${t.ico}"></use></svg></span>
-  <span class="task-t">${t.title}</span>
-  <span class="task-s">${t.sub}</span>
+  <span class="task-t">${th('task.'+t.key+'.title',t.title)}</span>
+  <span class="task-s">${th('task.'+t.key+'.sub',t.sub)}</span>
 </a>`
 
 /** The big three, then the rest as smaller tiles. */
@@ -37,7 +39,7 @@ export function taskTiles(me, edition, { compact = false } = {}) {
   // Home with work waiting shows the three everyday tiles only; the rest are one click away under
   // the New button, which opens this same list on every screen.
   if (compact) return `<div class="task-grid small">${big.map(tile).join('')}</div>
-    ${small.length ? `<p class="dim" style="margin:var(--sp-4) 0 0;font-size:var(--fs-sm)"><button type="button" class="link" data-more-tasks style="background:none;border:0;padding:0;color:var(--accent-ink,var(--accent));cursor:pointer;font:inherit">${small.length} more things you can do →</button></p>` : ''}`
+    ${small.length ? `<p class="dim" style="margin:var(--sp-4) 0 0;font-size:var(--fs-sm)"><button type="button" class="link" data-more-tasks style="background:none;border:0;padding:0;color:var(--accent-ink,var(--accent));cursor:pointer;font:inherit">${tph('task.more',small.length,{one:'{count} more thing you can do →',other:'{count} more things you can do →'})}</button></p>` : ''}`
   return `<div class="task-grid big">${big.map(tile).join('')}</div>
     ${small.length ? `<div class="task-grid small">${small.map(tile).join('')}</div>` : ''}`
 }

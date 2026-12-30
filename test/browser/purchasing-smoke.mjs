@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readDemoEmail } from '../helpers/demo-credentials.mjs'
 /** Read-only purchasing UI checks against a disposable authenticated demo, never a live shop. */
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
@@ -28,12 +29,12 @@ try {
   const env = JSON.parse(readFileSync(join(destination, 'demo-env.json'), 'utf8')); env.PSC_TICK_MS = '3600000'
   assert.equal(env.PSC_DEMO, '1')
   const tenantRoot = join(destination, 'data/tenants')
-  db = new DatabaseSync(join(tenantRoot, readdirSync(tenantRoot)[0], 'printshop.db'))
+  db = new DatabaseSync(join(tenantRoot, readdirSync(tenantRoot)[0], 'eskiz.db'))
   const fixtures = seedPurchasingFixture(db)
   await server.start({ cwd: destination, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
   const password = readFileSync(join(destination, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1]
   secrets.push(password, env.PSC_SECRET)
-  const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'dylan@example.test', password }) })
+  const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: readDemoEmail(destination), password }) })
   assert.equal(login.status, 200)
   const session = login.headers.getSetCookie().find(cookie => cookie.startsWith('psc_session='))?.split(';')[0].slice('psc_session='.length)
   assert(session); secrets.push(session)

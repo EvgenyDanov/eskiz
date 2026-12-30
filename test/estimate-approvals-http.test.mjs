@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -42,7 +43,7 @@ test('real quote revision preserves acceptance, expires old links, reopens pipel
     assert.equal(built.status, 0, built.stderr)
     const env = JSON.parse(readFileSync(join(dest, 'demo-env.json'), 'utf8'))
     await server.start({ cwd: dest, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
-    const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+    const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: readDemoEmail(dest), password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
     assert.equal(login.status, 200)
     const cookie = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
     const request = (path, { body, method = 'GET', authed = true } = {}) => fetch(new URL(path, server.base), {
@@ -59,7 +60,7 @@ test('real quote revision preserves acceptance, expires old links, reopens pipel
     const line = { description: 'Fixture tees', detail: 'Blue print', decoration: 'Screen Print', sizes: { M: 1 }, unit_price: 100, taxable: true }
     const quote = await create({ contact_id: customer.id, items: [line], tax_rate: 0, notes: 'Original note', rush_days: 0, billing_address: '10 Buyer Lane', shipping_address: '20 Delivery Lane' })
     const id = quote.id
-    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'printshop.db'))
+    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'eskiz.db'))
     let e = await detail(id), firstLink = e.share_url
     assert.equal(e.terms_snapshot, 'Original fixture terms')
     const publicApprove = firstLink.replace('/p/estimate/' + id + '?', '/p/estimate/' + id + '/approve?')

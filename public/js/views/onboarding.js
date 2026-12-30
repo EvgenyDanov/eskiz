@@ -1,3 +1,4 @@
+import { t, th } from '../i18n.js'
 import { api, $, $$, esc, icon, money, setPage, on, go, toast, announce, empty, confirmModal, promptModal, guardLeave, onOnce } from '../core.js'
 import { importContacts, importOrders } from './contacts.js'
 
@@ -27,7 +28,7 @@ const FLOW = ['welcome', 'basics', 'import', 'quote', 'pricing', 'email', 'sms',
 const state = { i: 0, data: null, ai: null }
 
 export async function onboardingView() {
-  setPage('Welcome')
+  setPage(t("onboarding.welcome","Welcome"))
   // The lite edition sells "sign in and invoice" — no distributor/AI/Stripe steps to wade through.
   // One screen, two numbers (already sensible), then straight into the app. Pricing is pre-built.
   if (window.__EDITION === 'lite') return liteOnboarding()
@@ -41,11 +42,11 @@ export async function onboardingView() {
   let bootErr = null
   state.data = await api.get('/api/onboarding').catch((e) => { bootErr = e; return null })
   if (!state.data) {
-    setPage('Welcome', '<button class="btn" id="ob-retry" type="button">Try again</button>')
-    $('#view').innerHTML = empty('alert', 'Setup could not load', bootErr?.message || 'The server did not answer.',
-      '<a class="btn ghost" href="#/">Skip setup and go to the dashboard</a>')
+    setPage(t("onboarding.welcome","Welcome"), `<button class="btn" id="ob-retry" type="button">${th("onboarding.retry","Try again")}</button>`)
+    $('#view').innerHTML = empty('alert', t("onboarding.setup-failed","Setup could not load"), bootErr?.message || t("onboarding.server-no-answer","The server did not answer."),
+      `<a class="btn ghost" href="#/">${th("onboarding.skip-dashboard","Skip setup and go to the dashboard")}</a>`)
     const again = $('#ob-retry')
-    if (again) again.onclick = () => { again.disabled = true; again.textContent = 'Trying…'; onboardingView() }
+    if (again) again.onclick = () => { again.disabled = true; again.textContent = t("onboarding.trying","Trying…"); onboardingView() }
     return
   }
   state.ai = await api.get('/api/ai/providers').catch(() => null)
@@ -66,30 +67,30 @@ export async function onboardingView() {
 /** The lite edition's whole onboarding: a friendly, pre-filled one-screen setup. */
 async function liteOnboarding() {
   const s = (await api.get('/api/settings').catch(() => ({ settings: {} }))).settings || {}
-  const brand = document.getElementById('brand-name')?.textContent || 'InkVoice'
+  const brand = document.getElementById('brand-name')?.textContent || 'ЭСКИЗ'
   $('#view').innerHTML = `<div class="card" style="max-width:520px;margin:40px auto">
     <div class="card-b">
-      <h2 style="margin:0 0 6px">Welcome to ${esc(brand)}</h2>
+      <h2 style="margin:0 0 6px">${th("onboarding.welcome-brand","Welcome to {brand}",{brand})}</h2>
       <p class="dim" style="margin:0 0 20px;line-height:1.5">Let's put your shop on your invoices. Add your logo and a couple of numbers so your quotes price themselves — or skip and do it anytime under Settings. Your pricing is already built in.</p>
       <div class="field">
         <label>Your logo <span class="dim" style="font-weight:400">— appears on everything you send</span></label>
         <div class="logo-row">
-          <div class="logo-prev" id="lo-prev">${s.shop_logo ? `<img src="/uploads/${esc(s.shop_logo)}" alt="">` : '<span class="dim" style="font-size:11.5px">optional</span>'}</div>
+          <div class="logo-prev" id="lo-prev">${s.shop_logo ? `<img src="/uploads/${esc(s.shop_logo)}" alt="">` : `<span class="dim" style="font-size:11.5px">${th("onboarding.optional","optional")}</span>`}</div>
           <div>
             <input type="file" id="lo-file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden>
-            <button class="btn ghost sm" id="lo-pick" type="button">${s.shop_logo ? 'Replace logo' : 'Upload logo'}</button>
-            <div class="dim" style="font-size:11px;margin-top:6px">PNG, JPG, WEBP, GIF or SVG.</div>
+            <button class="btn ghost sm" id="lo-pick" type="button">${s.shop_logo ? t("onboarding.replace-logo","Replace logo") : t("onboarding.upload-logo","Upload logo")}</button>
+            <div class="dim" style="font-size:11px;margin-top:6px">${th("onboarding.logo-type","PNG, JPG, WEBP, GIF or SVG.")}</div>
           </div>
         </div>
       </div>
-      <div class="field" style="margin-top:14px"><label>Shop name</label><input class="input" id="lo-shop" value="${esc(s.shop_name || '')}" placeholder="Your Print Shop"></div>
+      <div class="field" style="margin-top:14px"><label>${th("onboarding.shop-name","Shop name")}</label><input class="input" id="lo-shop" value="${esc(s.shop_name || '')}" placeholder="Your Print Shop"></div>
       <div class="grid2" style="margin-top:12px">
-        <div class="field"><label>Your hourly rate ($/hr)</label><input class="input" id="lo-rate" type="number" min="0" value="${esc(s.shop_hourly_rate ?? 75)}"></div>
-        <div class="field"><label>Sales tax (%)</label><input class="input" id="lo-tax" type="number" step="0.001" min="0" value="${esc(s.tax_rate ?? 0)}"></div>
+        <div class="field"><label>${th("onboarding.hour-rate","Your hourly rate ($/hr)")}</label><input class="input" id="lo-rate" type="number" min="0" value="${esc(s.shop_hourly_rate ?? 75)}"></div>
+        <div class="field"><label>${th("onboarding.tax","Sales tax (%)")}</label><input class="input" id="lo-tax" type="number" step="0.001" min="0" value="${esc(s.tax_rate ?? 0)}"></div>
       </div>
       <div class="wrap-row" style="margin-top:22px;justify-content:flex-end;gap:10px">
-        <button class="btn ghost" id="lo-skip">Skip for now</button>
-        <button class="btn" id="lo-go">Start invoicing →</button>
+        <button class="btn ghost" id="lo-skip">${th("onboarding.skip","Skip for now")}</button>
+        <button class="btn" id="lo-go">${th("onboarding.start","Start invoicing →")}</button>
       </div>
     </div></div>`
   const finish = async () => { try { await api.post('/api/auth/onboarding', { done: true }) } catch { /* land them in anyway */ } go('/') }
@@ -100,19 +101,19 @@ async function liteOnboarding() {
   $('#lo-file').onchange = async () => {
     const file = $('#lo-file').files[0]
     if (!file) return
-    const btn = $('#lo-pick'); btn.disabled = true; btn.textContent = 'Uploading…'
+    const btn = $('#lo-pick'); btn.disabled = true; btn.textContent = t("onboarding.uploading","Uploading…")
     try {
       const fd = new FormData(); fd.append('file', file)
       const r = await fetch('/api/settings/logo', { method: 'POST', body: fd })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'Upload failed')
       $('#lo-prev').innerHTML = `<img src="/uploads/${esc(d.shop_logo)}" alt="">`
-      btn.textContent = 'Replace logo'; btn.disabled = false
-      toast('Logo saved')
-    } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = 'Upload logo' }
+      btn.textContent = t("onboarding.replace-logo","Replace logo"); btn.disabled = false
+      toast(t("onboarding.logo-saved","Logo saved"))
+    } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = t("onboarding.upload-logo","Upload logo") }
   }
   $('#lo-go').onclick = async () => {
-    const btn = $('#lo-go'); btn.disabled = true; btn.textContent = 'Saving…'
+    const btn = $('#lo-go'); btn.disabled = true; btn.textContent = t("onboarding.saving","Saving…")
     try {
       await api.put('/api/settings', {
         shop_name: $('#lo-shop').value.trim() || s.shop_name || 'My Shop',
@@ -136,19 +137,19 @@ function render() {
     // screen reader reads as "check mark", so it is hidden and given words instead.
     return `<button type="button" class="ob-rail-item ${s.done ? 'done' : ''} ${active ? 'on' : ''}" data-goto="${s.key}"${active ? ' aria-current="step"' : ''}>
       <span class="ob-rail-ic" aria-hidden="true">${s.done ? `<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>` : `<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${s.icon}"></use></svg>`}</span>
-      <span class="ob-rail-t">${esc(s.title)}${s.required ? '' : ' <span class="ob-opt">optional</span>'}${s.done ? ' <span class="sr-only">— done</span>' : ''}</span></button>`
+      <span class="ob-rail-t">${th("onboarding.step."+s.key,s.title)}${s.required ? '' : ` <span class="ob-opt">${th("onboarding.optional","optional")}</span>`}${s.done ? ` <span class="sr-only">${th("onboarding.done","— done")}</span>` : ''}</span></button>`
   }).join('')
 
   $('#view').innerHTML = `<div class="obx">
     <aside class="ob-rail">
       <div class="ob-rail-h">
-        <div class="ob-rail-kicker">Setting up</div>
-        <div class="ob-rail-shop">${esc(d.shop_name || 'your shop')}</div>
+        <div class="ob-rail-kicker">${th("onboarding.setting-up","Setting up")}</div>
+        <div class="ob-rail-shop">${esc(d.shop_name || t("onboarding.your-shop","your shop"))}</div>
         <div class="ob-progress"><div class="ob-progress-fill" style="width:${d.onboarding.pct}%"></div></div>
-        <div class="ob-progress-t">${d.onboarding.done} of ${d.onboarding.total} done</div>
+        <div class="ob-progress-t">${th("onboarding.progress","{done} of {total} done",{done:d.onboarding.done,total:d.onboarding.total})}</div>
       </div>
-      <div class="ob-rail-list" aria-label="Setup steps">${rail}</div>
-      <button class="ob-skip-all" id="ob-later">Finish later — take me in →</button>
+      <div class="ob-rail-list" aria-label="${th("onboarding.setup-steps","Setup steps")}">${rail}</div>
+      <button class="ob-skip-all" id="ob-later">${th("onboarding.later","Finish later — take me in →")}</button>
     </aside>
     <section class="ob-panel" id="ob-panel">${panel(key)}</section>
   </div>`
@@ -187,13 +188,13 @@ const markStepDirty = () => { stepDirty = true }
 async function leaveStep(then) {
   const form = $('#ob-form')
   if (!stepDirty || !form || !$$('[name]', form).length) { stepDirty = false; return then() }
-  confirmModal('Save this step first?',
-    'What you typed on this screen has not been saved yet.',
+  confirmModal(t("onboarding.save-step","Save this step first?"),
+    t("onboarding.unsaved","What you typed on this screen has not been saved yet."),
     async () => {
       try { await saveSettings(form); await markStep(FLOW[state.i], 'done') } catch (e) { toast(e.message, true) }
       stepDirty = false
       then()
-    }, 'Save and continue')
+    }, t("onboarding.save-and-continue","Save and continue"))
 }
 
 /* ---------- field helpers ---------- */
@@ -205,52 +206,52 @@ const sf = (name, label, isSet, { hint = '', ph = '' } = {}) => `<div class="fie
 /* ---------- panels ---------- */
 function panel(key) {
   const s = state.data.settings
-  const foot = (next = 'Save & continue', skip = true) => `<div class="ob-foot">
-    ${state.i > 1 ? '<button class="btn ghost" id="ob-back">Back</button>' : '<span></span>'}
+  const foot = (next = t("onboarding.save-continue","Save & continue"), skip = true) => `<div class="ob-foot">
+    ${state.i > 1 ? `<button class="btn ghost" id="ob-back">${th("onboarding.back","Back")}</button>` : '<span></span>'}
     <div class="row" style="gap:8px">
-      ${skip ? '<button class="btn ghost" id="ob-skip">Skip for now</button>' : ''}
+      ${skip ? `<button class="btn ghost" id="ob-skip">${th("onboarding.skip","Skip for now")}</button>` : ''}
       <button class="btn" id="ob-next">${esc(next)}</button>
     </div></div>`
 
-  if (key === 'welcome') return `<div class="ob-head"><h1>Let's set up your shop</h1>
-      <p>Takes about five minutes — or skip any part and finish it later from your dashboard. Start by telling us about your shop in a sentence and we'll configure your pricing automatically, or step through it yourself.</p></div>
+  if (key === 'welcome') return `<div class="ob-head"><h1>${th("onboarding.wizard-title","Let's set up your shop")}</h1>
+      <p>${th("onboarding.wizard-hint","Takes about five minutes — or skip any part and finish it later from your dashboard. Start by telling us about your shop in a sentence and we'll configure your pricing automatically, or step through it yourself.")}</p></div>
     <div class="ob-describe">
       <textarea id="ob-desc" placeholder="e.g. 4-person screen print and embroidery shop, one auto press and one manual, we charge about $65/hr, DTF on a 22 inch roll at a dollar an inch, tax is 8.25%."></textarea>
       <div class="row" style="gap:10px;margin-top:10px;align-items:center">
-        <button class="btn" id="ob-configure">Configure from this</button>
-        <button class="btn ghost" id="ob-step">Step through it instead →</button>
+        <button class="btn" id="ob-configure">${th("onboarding.config","Configure from this")}</button>
+        <button class="btn ghost" id="ob-step">${th("onboarding.step-by-step","Step through it instead →")}</button>
       </div>
       <div id="ob-desc-out" class="ob-describe-out" hidden></div>
     </div>`
 
-  if (key === 'quote') return `<div class="ob-head"><h2>Price a real request</h2>
+  if (key === 'quote') return `<div class="ob-head"><h2>${th("onboarding.quote-title","Price a real request")}</h2>
       <p>This is the whole product in one move: paste what a customer actually sent you — email, text, whatever — and get a priced estimate back. Here's a sample to try. Change it or use your own.</p></div>
     <div class="ob-describe">
       <textarea id="ob-req" spellcheck="false">${esc(sampleRequest())}</textarea>
       <div class="row" style="gap:10px;margin-top:10px;align-items:center">
-        <button class="btn" id="ob-price">Price it →</button>
-        <span class="dim" id="ob-price-note" style="font-size:12px">No setup needed. Nothing is sent to anyone.</span>
+        <button class="btn" id="ob-price">${th("onboarding.price-it","Price it →")}</button>
+        <span class="dim" id="ob-price-note" style="font-size:12px">${th("onboarding.no-send","No setup needed. Nothing is sent to anyone.")}</span>
       </div>
       <div id="ob-quote-out" class="ob-describe-out" hidden></div>
-    </div>${foot('Continue', true)}`
+    </div>${foot(t("onboarding.continue","Continue"), true)}`
 
-  if (key === 'basics') return `<div class="ob-head"><h2>◱ Shop & costing basics</h2>
+  if (key === 'basics') return `<div class="ob-head"><h2>◱ ${th("onboarding.panel-basics","Shop & costing basics")}</h2>
       <p>Just the things you know off the top of your head. Everything else already has a working default.</p></div>
     <div id="ob-form" class="ob-form">
-      <div class="grid2">${f('shop_name', 'Shop name', s.shop_name)}${f('shop_email', 'Email', s.shop_email, { type: 'email' })}</div>
-      <div class="grid2">${f('shop_phone', 'Phone', s.shop_phone)}${f('tax_rate', 'Sales tax (%)', s.tax_rate, { type: 'number' })}</div>
-      ${f('shop_address', 'Address', s.shop_address, { hint: 'Shown on estimate & invoice PDFs.' })}
-      ${f('shop_hourly_rate', 'Shop rate ($/hr)', s.shop_hourly_rate, { type: 'number', hint: 'Wages + rent + equipment ÷ productive hours.' })}
+      <div class="grid2">${f('shop_name', th("onboarding.field-shop-name","Shop name"), s.shop_name)}${f('shop_email', th("onboarding.field-shop-email","Email"), s.shop_email, { type: 'email' })}</div>
+      <div class="grid2">${f('shop_phone', th("onboarding.field-shop-phone","Phone"), s.shop_phone)}${f('tax_rate', th("onboarding.field-tax-rate","Sales tax (%)"), s.tax_rate, { type: 'number' })}</div>
+      ${f('shop_address', th("onboarding.field-shop-address","Address"), s.shop_address, { hint: 'Shown on estimate & invoice PDFs.' })}
+      ${f('shop_hourly_rate', th("onboarding.field-shop-hourly-rate","Shop rate ($/hr)"), s.shop_hourly_rate, { type: 'number', hint: 'Wages + rent + equipment ÷ productive hours.' })}
       <details class="disc"><summary>Fine-tune costing — utilization ${esc(String(s.utilization_pct ?? 30))}% · spoilage ${esc(String(s.spoilage_pct ?? 2))}% · target margin ${esc(String(s.target_margin_pct ?? 45))}%</summary>
         <div class="disc-b">
           <p class="ob-hint" style="margin:0 0 4px">These already work at the shown defaults. They sharpen what the quote tool calls a job's real margin — <strong>utilization</strong> is the one shops get wrong: presses only actually print 24–33% of the clock.</p>
-          <div class="grid2">${f('utilization_pct', 'Press utilization (%)', s.utilization_pct, { type: 'number', hint: 'Measured range: 24–33%.' })}${f('spoilage_pct', 'Spoilage (%)', s.spoilage_pct, { type: 'number', hint: '1–3% typical.' })}</div>
-          ${f('target_margin_pct', 'Target margin (%)', s.target_margin_pct, { type: 'number', hint: 'Below this gets flagged.' })}
+          <div class="grid2">${f('utilization_pct', th("onboarding.field-utilization-pct","Press utilization (%)"), s.utilization_pct, { type: 'number', hint: 'Measured range: 24–33%.' })}${f('spoilage_pct', th("onboarding.field-spoilage-pct","Spoilage (%)"), s.spoilage_pct, { type: 'number', hint: '1–3% typical.' })}</div>
+          ${f('target_margin_pct', th("onboarding.field-target-margin-pct","Target margin (%)"), s.target_margin_pct, { type: 'number', hint: 'Below this gets flagged.' })}
         </div></details>
-      <div class="field"><label>Default press</label><select class="input" name="press_type">
-        <option value="auto" ${s.press_type === 'auto' ? 'selected' : ''}>Automatic</option>
-        <option value="manual" ${s.press_type === 'manual' ? 'selected' : ''}>Manual</option></select></div>
-    </div>${foot('Save & continue', false)}`
+      <div class="field"><label>${th("onboarding.default-press","Default press")}</label><select class="input" name="press_type">
+        <option value="auto" ${s.press_type === 'auto' ? 'selected' : ''}>${th("onboarding.automatic","Automatic")}</option>
+        <option value="manual" ${s.press_type === 'manual' ? 'selected' : ''}>${th("onboarding.manual","Manual")}</option></select></div>
+    </div>${foot(t("onboarding.save-continue","Save & continue"), false)}`
 
   if (key === 'pricing') {
     const svc = state.data.service_pricing || {}
@@ -259,12 +260,12 @@ function panel(key) {
       <span>${esc(name)}</span>
       <input class="input" data-svc="${esc(name)}" type="number" step="0.05" min="0.5" aria-label="${esc(name)} multiplier" value="${esc(svc[name] ?? defs[name])}" style="width:80px">
       <span class="dim" style="font-size:11px">× base</span></div>`).join('')
-    return `<div class="ob-head"><h2>⊞ Pricing rules & blank markup</h2>
+    return `<div class="ob-head"><h2>⊞ ${th("onboarding.panel-pricing","Pricing rules & blank markup")}</h2>
         <p>Your rules. <strong>Blank markup</strong> is what you multiply garment cost by; the <strong>per-service multipliers</strong> set what embroidery, DTF, vinyl, etc. cost relative to a screen-print base. Everything's tunable later, and the price is always an editable field on a quote.</p></div>
       <div id="ob-form" class="ob-form">
-        <div class="grid2">${f('default_markup', 'Blank markup (×)', s.default_markup, { type: 'number', hint: 'e.g. 2.0 doubles garment cost.' })}${f('screen_fee', 'Screen fee ($)', s.screen_fee, { type: 'number', hint: 'Charged per screen/color.' })}</div>
+        <div class="grid2">${f('default_markup', th("onboarding.field-default-markup","Blank markup (×)"), s.default_markup, { type: 'number', hint: 'e.g. 2.0 doubles garment cost.' })}${f('screen_fee', th("onboarding.field-screen-fee","Screen fee ($)"), s.screen_fee, { type: 'number', hint: 'Charged per screen/color.' })}</div>
         <div class="ob-svc"><div class="ob-svc-h">Per-service pricing (multiplier vs. screen print)</div>${rows}</div>
-        <div class="grid2">${f('dtf_price_per_inch', 'DTF price / inch ($)', s.dtf_price_per_inch, { type: 'number' })}${f('dtf_min_charge', 'DTF minimum ($)', s.dtf_min_charge, { type: 'number' })}</div>
+        <div class="grid2">${f('dtf_price_per_inch', th("onboarding.field-dtf-price-per-inch","DTF price / inch ($)"), s.dtf_price_per_inch, { type: 'number' })}${f('dtf_min_charge', th("onboarding.field-dtf-min-charge","DTF minimum ($)"), s.dtf_min_charge, { type: 'number' })}</div>
       </div>${foot()}`
   }
 
@@ -272,7 +273,7 @@ function panel(key) {
     const connected = !!s.gdrive_connected
     const haveCreds = !!s.gdrive_client_id && !!s.gdrive_client_secret_set
     const redirect = `${location.origin}/api/gdrive/callback`
-    return `<div class="ob-head"><h2>◆ Connect Google Drive</h2>
+    return `<div class="ob-head"><h2>◆ ${th("onboarding.panel-drive","Connect Google Drive")}</h2>
         <p>Your artwork lives in <strong>your own</strong> Google Drive, on your own Google account, so you keep control and there's no storage cap. You connect it with your own Google app, exactly like you would your own email or Stripe.</p></div>
       <div id="ob-form" class="ob-form" style="align-items:flex-start">
         <details class="disc" ${haveCreds ? '' : 'open'}><summary>How to get your Google Client ID &amp; Secret (one time, ~5 min)</summary>
@@ -286,10 +287,10 @@ function panel(key) {
             </ol>
           </div>
         </details>
-        ${f('gdrive_client_id', 'Google Client ID', s.gdrive_client_id, { ph: '…apps.googleusercontent.com' })}
-        ${sf('gdrive_client_secret', 'Google Client secret', s.gdrive_client_secret_set, { hint: 'From the same OAuth client. Stored encrypted; never shown to your customers.' })}
+        ${f('gdrive_client_id', th("onboarding.field-gdrive-client-id","Google Client ID"), s.gdrive_client_id, { ph: '…apps.googleusercontent.com' })}
+        ${sf('gdrive_client_secret', th("onboarding.field-gdrive-client-secret","Google Client secret"), s.gdrive_client_secret_set, { hint: 'From the same OAuth client. Stored encrypted; never shown to your customers.' })}
         <div class="row" style="gap:10px;align-items:center;margin-top:6px">
-          <button class="btn ghost sm" id="ob-drive-save" type="button">Save Google keys</button>
+          <button class="btn ghost sm" id="ob-drive-save" type="button">${th("onboarding.save-google","Save Google keys")}</button>
           <button class="btn" id="ob-drive-connect" type="button" ${haveCreds ? '' : 'disabled title="Save your Client ID and secret first"'}>${connected ? 'Reconnect Google Drive' : 'Connect Google Drive'}</button>
           <span class="ob-hint" id="ob-drive-note" role="status" aria-live="polite" aria-atomic="true">${connected ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} Connected — art saves to your Drive</span>` : ''}</span>
         </div>
@@ -299,73 +300,73 @@ function panel(key) {
 
   if (key === 'email') {
     const connected = !!s.smtp_host
-    return `<div class="ob-head"><h2>✉ Connect email so you can send</h2>
+    return `<div class="ob-head"><h2>✉ ${th("onboarding.panel-email","Connect email so you can send")}</h2>
         <p>Estimates, proofs, and replies are emailed from <strong>your own address</strong>. Connect it, or your messages only save to the Outbox and <strong>never reach the customer</strong>. If a platform relay is enabled you can skip this, but connecting your own is best.</p></div>
       <div id="ob-form" class="ob-form">
-        <div class="field"><label for="ob-mail-provider">Who hosts your email?</label><select class="input" id="ob-mail-provider"><option value="">Choose a provider or enter details below</option><option value="google">Google Workspace / Gmail</option><option value="custom">Other mailbox / custom SMTP</option></select><p class="ob-hint">Use your provider’s app password or supported SMTP credentials. Your ordinary account password may not work.</p></div>
-        ${f('smtp_user', 'Mailbox address / username', s.smtp_user, { ph: 'quotes@yourshop.com' })}
-        ${sf('smtp_pass', 'App password / SMTP password', s.smtp_pass_set, { hint: 'Google: enable 2-step verification, then create an app password if your administrator permits it.' })}
-        ${f('smtp_from', 'Send from', s.smtp_from || s.shop_email, { ph: 'quotes@yourshop.com', hint: 'Use an address your provider has authorized.' })}
+        <div class="field"><label for="ob-mail-provider">${th("onboarding.mail-provider","Who hosts your email?")}</label><select class="input" id="ob-mail-provider"><option value="">${th("onboarding.choose-provider","Choose a provider or enter details below")}</option><option value="google">Google Workspace / Gmail</option><option value="custom">${th("onboarding.custom-smtp","Other mailbox / custom SMTP")}</option></select><p class="ob-hint">Use your provider’s app password or supported SMTP credentials. Your ordinary account password may not work.</p></div>
+        ${f('smtp_user', th("onboarding.field-smtp-user","Mailbox address / username"), s.smtp_user, { ph: 'quotes@yourshop.com' })}
+        ${sf('smtp_pass', th("onboarding.field-smtp-pass","App password / SMTP password"), s.smtp_pass_set, { hint: 'Google: enable 2-step verification, then create an app password if your administrator permits it.' })}
+        ${f('smtp_from', th("onboarding.field-smtp-from","Send from"), s.smtp_from || s.shop_email, { ph: 'quotes@yourshop.com', hint: 'Use an address your provider has authorized.' })}
         <details class="disc" id="ob-mail-advanced" ${s.smtp_host && s.smtp_host !== 'smtp.gmail.com' ? 'open' : ''}><summary>Mail server &amp; encryption</summary>
-          ${f('smtp_host', 'SMTP host', s.smtp_host, { ph: 'mail.yourprovider.com', hint: 'Selecting Google fills this automatically.' })}
-          ${f('smtp_port', 'Port', s.smtp_port ?? 587, { type: 'number', ph: '587' })}
-          <div class="field"><label for="ob-smtp-secure">Encryption</label><select class="input" name="smtp_secure" id="ob-smtp-secure"><option value="true" ${String(s.smtp_secure) === 'true' ? 'selected' : ''}>SSL/TLS (port 465)</option><option value="false" ${String(s.smtp_secure) !== 'true' ? 'selected' : ''}>STARTTLS (port 587)</option></select></div>
+          ${f('smtp_host', th("onboarding.field-smtp-host","SMTP host"), s.smtp_host, { ph: 'mail.yourprovider.com', hint: 'Selecting Google fills this automatically.' })}
+          ${f('smtp_port', th("onboarding.field-smtp-port","Port"), s.smtp_port ?? 587, { type: 'number', ph: '587' })}
+          <div class="field"><label for="ob-smtp-secure">${th("onboarding.encryption","Encryption")}</label><select class="input" name="smtp_secure" id="ob-smtp-secure"><option value="true" ${String(s.smtp_secure) === 'true' ? 'selected' : ''}>SSL/TLS (port 465)</option><option value="false" ${String(s.smtp_secure) !== 'true' ? 'selected' : ''}>STARTTLS (port 587)</option></select></div>
         </details>
         <p class="ob-hint">SMTP sends mail from your domain. Replies go to your existing mailbox. Follow your email provider’s SPF, DKIM and DMARC setup; no universal DNS record works for every provider.</p>
-        <div class="row" style="gap:10px;align-items:center"><button class="btn ghost sm" id="email-test" type="button">Send test email</button><span class="ob-hint" id="email-note" role="status" aria-live="polite" aria-atomic="true">${connected ? '<span style="color:var(--accent)">Email server saved — send a test to verify delivery</span>' : ''}</span></div>
+        <div class="row" style="gap:10px;align-items:center"><button class="btn ghost sm" id="email-test" type="button">${th("onboarding.email-test","Send test email")}</button><span class="ob-hint" id="email-note" role="status" aria-live="polite" aria-atomic="true">${connected ? '<span style="color:var(--accent)">Email server saved — send a test to verify delivery</span>' : ''}</span></div>
       </div>${foot()}`
   }
 
   if (key === 'sms') {
     const connected = !!s.twilio_sid
-    return `<div class="ob-head"><h2>◌ Connect SMS for text conversations</h2>
+    return `<div class="ob-head"><h2>◌ ${th("onboarding.panel-sms","Connect SMS for text conversations")}</h2>
         <p>Connect your <strong>own Twilio number</strong> for outgoing texts. After saving, <a href="#/setup">open Setup &amp; connections</a> to copy the incoming SMS webhook. No AI is required.</p></div>
       <div id="ob-form" class="ob-form">
-        ${f('twilio_sid', 'Twilio Account SID', s.twilio_sid, { ph: 'AC…' })}
-        ${sf('twilio_token', 'Auth token', s.twilio_token_set, { hint: 'From your Twilio console.' })}
-        ${f('twilio_from', 'Your Twilio number', s.twilio_from, { ph: '+15551234567', hint: 'The number texts are sent from.' })}
-        <div class="row" style="gap:10px;align-items:center"><button class="btn ghost sm" id="sms-test" type="button">Send test text</button><span class="ob-hint" id="sms-note" role="status" aria-live="polite" aria-atomic="true">${connected ? '<span style="color:var(--accent)">Credentials saved — send a test, then connect incoming messages</span>' : ''}</span></div>
+        ${f('twilio_sid', th("onboarding.field-twilio-sid","Twilio Account SID"), s.twilio_sid, { ph: 'AC…' })}
+        ${sf('twilio_token', th("onboarding.field-twilio-token","Auth token"), s.twilio_token_set, { hint: 'From your Twilio console.' })}
+        ${f('twilio_from', th("onboarding.field-twilio-from","Your Twilio number"), s.twilio_from, { ph: '+15551234567', hint: 'The number texts are sent from.' })}
+        <div class="row" style="gap:10px;align-items:center"><button class="btn ghost sm" id="sms-test" type="button">${th("onboarding.sms-test","Send test text")}</button><span class="ob-hint" id="sms-note" role="status" aria-live="polite" aria-atomic="true">${connected ? '<span style="color:var(--accent)">Credentials saved — send a test, then connect incoming messages</span>' : ''}</span></div>
       </div>${foot()}`
   }
 
-  if (key === 'payments') return `<div class="ob-head"><h2>Collect payments</h2><p>Choose Stripe or Authorize.net for deposits and balances into your own account. You can also record payments manually without connecting a provider.</p></div><div id="ob-form" class="ob-form"><a class="btn" href="#/payments">Set up payment connections</a><p class="ob-note">The guided setup covers account credentials, payment callbacks and test mode.</p></div>${foot()}`
+  if (key === 'payments') return `<div class="ob-head"><h2>${th("onboarding.pay-title","Collect payments")}</h2><p>Choose Stripe or Authorize.net for deposits and balances into your own account. You can also record payments manually without connecting a provider.</p></div><div id="ob-form" class="ob-form"><a class="btn" href="#/payments">${th("onboarding.pay-config","Set up payment connections")}</a><p class="ob-note">${th("onboarding.pay-hint","The guided setup covers account credentials, payment callbacks and test mode.")}</p></div>${foot()}`
 
   if (key === 'ai') {
     const providers = state.ai?.providers || []
     const cur = state.ai?.current || {}
     const modelOpts = (pid, sel) => { const p = providers.find((x) => x.id === pid); const list = p?.models || []; return (list.length ? list : ['']).map((m) => `<option value="${esc(m)}" ${m === sel ? 'selected' : ''}>${esc(m || '— pick a provider —')}</option>`).join('') }
     const superOn = !!s.ai_api_key_set || !!cur.key_set
-    return `<div class="ob-head"><h2>◍ Turn on AI (your own key) ${superOn ? `<span class="pill green" style="font-size:10px;padding:2px 8px;vertical-align:middle">Supercharged ${icon('check', 'ico ico-inline')}</span>` : ''}</h2>
+    return `<div class="ob-head"><h2>◍ ${th("onboarding.panel-ai","Turn on AI (your own key)")} ${superOn ? `<span class="pill green" style="font-size:10px;padding:2px 8px;vertical-align:middle">Supercharged ${icon('check', 'ico ico-inline')}</span>` : ''}</h2>
         <p>Add your Anthropic or OpenAI key to supercharge the receptionist and quoting. Without it everything still works; with it, the front-desk bot answers freeform questions and drafts replies. It runs on <strong>your</strong> account and bills to you.</p></div>
       <div id="ob-form" class="ob-form">
         <div class="grid2">
-          <div class="field"><label>Provider</label><select class="input" name="ai_provider" id="ai-prov">
+          <div class="field"><label>${th("onboarding.provider","Provider")}</label><select class="input" name="ai_provider" id="ai-prov">
             <option value="">Off — no AI model</option>
             ${providers.map((p) => `<option value="${p.id}" ${cur.provider === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></div>
-          <div class="field"><label>Model</label><select class="input" name="ai_model" id="ai-model">${modelOpts(cur.provider, cur.model)}</select></div>
+          <div class="field"><label>${th("onboarding.model","Model")}</label><select class="input" name="ai_model" id="ai-model">${modelOpts(cur.provider, cur.model)}</select></div>
         </div>
-        ${sf('ai_api_key', 'API key', cur.key_set, { hint: 'console.anthropic.com or platform.openai.com' })}
-        <div class="row" style="gap:10px;align-items:center"><button class="btn ghost sm" id="ai-test" type="button">Test connection</button><span class="ob-hint" id="ai-note" role="status" aria-live="polite" aria-atomic="true"></span></div>
+        ${sf('ai_api_key', th("onboarding.field-ai-api-key","API key"), cur.key_set, { hint: 'console.anthropic.com or platform.openai.com' })}
+        <div class="row" style="gap:10px;align-items:center"><button class="btn ghost sm" id="ai-test" type="button">${th("onboarding.ai-test","Test connection")}</button><span class="ob-hint" id="ai-note" role="status" aria-live="polite" aria-atomic="true"></span></div>
       </div>${foot()}`
   }
 
-  if (key === 'distributors') return `<div class="ob-head"><h2>◫ Distributor accounts</h2>
+  if (key === 'distributors') return `<div class="ob-head"><h2>◫ ${th("onboarding.panel-distributors","Distributor accounts")}</h2>
       <p>Connect S&S Activewear, SanMar, or AlphaBroder and the app pulls <strong>live blank costs</strong> into your quotes and margins, and can submit <strong>purchase orders</strong> straight to the distributor — consolidated so they never split-ship. Optional; the built-in catalog answers without it.</p></div>
     <div id="ob-form" class="ob-form">
       <div class="ob-svc-h">S&amp;S Activewear <span class="dim" style="font-weight:400">(one key also covers AlphaBroder)</span></div>
-      <div class="grid2">${f('ss_account', 'Account #', s.ss_account)}${sf('ss_api_key', 'API key', s.ss_api_key_set)}</div>
+      <div class="grid2">${f('ss_account', th("onboarding.field-ss-account","Account #"), s.ss_account)}${sf('ss_api_key', th("onboarding.field-ss-api-key","API key"), s.ss_api_key_set)}</div>
       <div class="ob-svc-h" style="margin-top:14px">SanMar</div>
-      <div class="grid2">${f('sanmar_user', 'Username', s.sanmar_user)}${sf('sanmar_pass', 'Password', s.sanmar_pass_set)}</div>
-      ${f('sanmar_cust', 'Customer #', s.sanmar_cust, { hint: 'For customer-specific pricing.' })}
-      <div class="row" style="gap:10px;align-items:center"><button class="btn ghost sm" id="dist-check" type="button">Check connection</button><span class="ob-hint" id="dist-note" role="status" aria-live="polite" aria-atomic="true"></span></div>
+      <div class="grid2">${f('sanmar_user', th("onboarding.field-sanmar-user","Username"), s.sanmar_user)}${sf('sanmar_pass', th("onboarding.field-sanmar-pass","Password"), s.sanmar_pass_set)}</div>
+      ${f('sanmar_cust', th("onboarding.field-sanmar-cust","Customer #"), s.sanmar_cust, { hint: 'For customer-specific pricing.' })}
+      <div class="row" style="gap:10px;align-items:center"><button class="btn ghost sm" id="dist-check" type="button">${th("onboarding.dist-check","Check connection")}</button><span class="ob-hint" id="dist-note" role="status" aria-live="polite" aria-atomic="true"></span></div>
     </div>${foot()}`
 
-  if (key === 'import') return `<div class="ob-head"><h2>◉ Bring your customers over</h2>
+  if (key === 'import') return `<div class="ob-head"><h2>◉ ${th("onboarding.panel-import","Bring your customers over")}</h2>
       <p>Don't start from scratch. Export your customer list from Printavo, shopVOX, DecoNetwork, QuickBooks, or a spreadsheet, and import it here — we match the columns and skip anyone already in. Review a small sample before importing your full customer list.</p></div>
     <div id="ob-form" class="ob-form" style="align-items:flex-start">
-      <div class="wrap-row"><button class="btn" id="ob-import">Import customers</button><button class="btn ghost" id="ob-import-orders">Import order history</button></div><p class="ob-hint">CSV exports only. Review the preview before importing. PDFs, artwork, and mailbox archives need a separate migration.</p>
+      <div class="wrap-row"><button class="btn" id="ob-import">${th("onboarding.import","Import customers")}</button><button class="btn ghost" id="ob-import-orders">${th("onboarding.import-orders","Import order history")}</button></div><p class="ob-hint">${th("onboarding.import-csv","CSV exports only. Review the preview before importing. PDFs, artwork, and mailbox archives need a separate migration.")}</p>
       <div class="ob-hint" style="margin-top:10px">Or <a href="#/contacts?new=1">add your first customer by hand</a>. You can always import later.</div>
-    </div>${foot('Continue')}`
+    </div>${foot(t("onboarding.continue","Continue"))}`
 
   // done
   const p = state.data.onboarding
@@ -379,14 +380,14 @@ function panel(key) {
   const essRows = ess.map(([name, ok, why]) => `<div class="ob-ess-row" style="display:flex;align-items:center;gap:10px;padding:7px 0">
     <span style="font-weight:600;color:${ok ? 'var(--accent)' : 'var(--txt-3)'}">${ok ? icon('check', 'ico ico-inline') : '○'}</span>
     <span style="min-width:110px;font-weight:600">${esc(name)}</span>
-    <span class="dim" style="font-size:12px">${ok ? esc(why) : 'Not connected yet'}</span></div>`).join('')
+    <span class="dim" style="font-size:12px">${ok ? esc(why) : t("onboarding.not-connected","Not connected yet")}</span></div>`).join('')
   return `<div class="ob-done">
     <div class="ob-done-ic">${p.pct === 100 ? icon('check', 'ico') : '◔'}</div>
-    <h1>${p.pct === 100 ? "You're fully set up" : "You're ready to go"}</h1>
+    <h1>${p.pct === 100 ? t("onboarding.all-setup","You're fully set up") : t("onboarding.ready","You're ready to go")}</h1>
     <p>${p.done} of ${p.total} setup steps done. Here's what's connected:</p>
     <div class="ob-ess" style="text-align:left;max-width:420px;margin:12px auto 20px">${essRows}</div>
     <p class="dim" style="font-size:12.5px">Finish the rest anytime from the <a href="#/settings">setup checklist in Settings</a> — nothing is locked in.</p>
-    <button class="btn" id="ob-finish">Go to my dashboard →</button>
+    <button class="btn" id="ob-finish">${th("onboarding.dashboard","Go to my dashboard →")}</button>
   </div>`
 }
 
@@ -413,24 +414,24 @@ function wire(key) {
     $('#ob-step').onclick = () => { state.i = FLOW.indexOf('quote'); render() }
     $('#ob-configure').onclick = async () => {
       const description = $('#ob-desc').value.trim()
-      if (!description) return toast('Tell us a little about your shop first')
-      const btn = $('#ob-configure'); btn.disabled = true; btn.textContent = 'Reading…'
+      if (!description) return toast(t("onboarding.describe-first","Tell us a little about your shop first"))
+      const btn = $('#ob-configure'); btn.disabled = true; btn.textContent = t("onboarding.read","Reading…")
       try {
         const r = await api.post('/api/onboarding/configure', { description })
         const out = $('#ob-desc-out'); out.hidden = false
         out.innerHTML = r.changed
-          ? `<strong style="color:var(--accent)">${icon('check', 'ico ico-inline')} Configured ${r.changed} setting${r.changed === 1 ? '' : 's'}${r.methods.length ? ` · ${esc(r.methods.join(', '))}` : ''}</strong><ul>${r.applied.map((a) => `<li>${esc(a)}</li>`).join('')}</ul><div class="ob-hint">Check these over. Anything wrong? Fix it in Settings any time — nothing's locked.</div><button type="button" class="btn" id="ob-desc-next" style="margin-top:10px">Looks right, continue →</button>`
-          : `<span class="dim">Didn't catch specific numbers — no problem, set them in the next step.</span><div><button type="button" class="btn ghost" id="ob-desc-next" style="margin-top:10px">Continue →</button></div>`
+          ? `<strong style="color:var(--accent)">${icon('check', 'ico ico-inline')} Configured ${r.changed} setting${r.changed === 1 ? '' : 's'}${r.methods.length ? ` · ${esc(r.methods.join(', '))}` : ''}</strong><ul>${r.applied.map((a) => `<li>${esc(a)}</li>`).join('')}</ul><div class="ob-hint">Check these over. Anything wrong? Fix it in Settings any time — nothing's locked.</div><button type="button" class="btn" id="ob-desc-next" style="margin-top:10px">${th("onboarding.looks-right","Looks right, continue →")}</button>`
+          : `<span class="dim">Didn't catch specific numbers — no problem, set them in the next step.</span><div><button type="button" class="btn ghost" id="ob-desc-next" style="margin-top:10px">${th("onboarding.continue-arrow","Continue →")}</button></div>`
         // The summary used to flash for 1.4 seconds and the page moved on, so nobody could read what
         // had just been set on their shop. It stays until they press Continue; the step counts as
         // done (the counter above is the server's own tally, re-read here).
         if (r.changed) await markStep('welcome', 'done').catch(() => {})
         state.data = await api.get('/api/onboarding').catch(() => state.data)
-        const tally = $('.ob-progress-t'); if (tally && state.data?.onboarding) tally.textContent = `${state.data.onboarding.done} of ${state.data.onboarding.total} done`
+        const tally = $('.ob-progress-t'); if (tally && state.data?.onboarding) tally.textContent = t("onboarding.progress","{done} of {total} done",{done:state.data.onboarding.done,total:state.data.onboarding.total})
         $('#ob-desc-next').onclick = () => { state.i = FLOW.indexOf('quote'); render() }
         $('#ob-desc-next').focus()
       } catch (e) { toast(e.message, true) }
-      btn.disabled = false; btn.textContent = 'Configure from this'
+      btn.disabled = false; btn.textContent = t("onboarding.config","Configure from this")
     }
     return
   }
@@ -438,9 +439,9 @@ function wire(key) {
   if (key === 'quote') {
     $('#ob-price').onclick = async () => {
       const text = $('#ob-req').value.trim()
-      if (!text) return toast('Paste a customer request first')
+      if (!text) return toast(t("onboarding.paste-first","Paste a customer request first"))
       const btn = $('#ob-price'), out = $('#ob-quote-out'), note = $('#ob-price-note')
-      btn.disabled = true; btn.textContent = 'Reading it…'; note.textContent = ''
+      btn.disabled = true; btn.textContent = t("onboarding.read-request","Reading it…"); note.textContent = ''
       const t0 = performance.now()
       try {
         // Review mode by default: this drafts an estimate and queues a job. Nothing reaches the customer.
@@ -457,8 +458,8 @@ function wire(key) {
             <li>A production job was queued, and your automation rules are live on it.</li>
           </ul>
           <div class="row" style="gap:10px;margin-top:8px">
-            <a class="btn sm" href="#/estimates/${e.id}">Open the estimate</a>
-            <button class="btn ghost sm" id="ob-quote-next" type="button">Finish setting up →</button>
+            <a class="btn sm" href="#/estimates/${e.id}">${th("onboarding.open-estimate","Open the estimate")}</a>
+            <button class="btn ghost sm" id="ob-quote-next" type="button">${th("onboarding.finish-setup","Finish setting up →")}</button>
           </div>`
         $('#ob-quote-next').onclick = async () => { await markStep(key, 'done'); advance() }
         await markStep(key, 'done')
@@ -467,7 +468,7 @@ function wire(key) {
         out.innerHTML = `<span style="color:var(--red)">Couldn't price that: ${esc(err.message)}</span>
           <div class="ob-hint">Make sure the request says how many pieces — that's the one thing a price can't be guessed from.</div>`
       }
-      btn.disabled = false; btn.textContent = 'Price it →'
+      btn.disabled = false; btn.textContent = t("onboarding.price-it","Price it →")
     }
     return
   }
@@ -480,12 +481,12 @@ function wire(key) {
       const csec = $('#ob-gdrive_client_secret')?.value.trim() || ''
       const patch = { gdrive_client_id: cid }
       if (csec) patch.gdrive_client_secret = csec   // blank = keep the stored secret
-      saveBtn.disabled = true; saveBtn.textContent = 'Saving…'
-      try { await api.put('/api/settings', patch); toast('Google keys saved'); state.data = await api.get('/api/onboarding').catch(() => state.data); render() }
-      catch (e) { toast(e.message, true); saveBtn.disabled = false; saveBtn.textContent = 'Save Google keys' }
+      saveBtn.disabled = true; saveBtn.textContent = t("onboarding.saving","Saving…")
+      try { await api.put('/api/settings', patch); toast(t("onboarding.google-saved","Google keys saved")); state.data = await api.get('/api/onboarding').catch(() => state.data); render() }
+      catch (e) { toast(e.message, true); saveBtn.disabled = false; saveBtn.textContent = t("onboarding.save-google","Save Google keys") }
     })
     btn && (btn.onclick = async () => {
-      btn.disabled = true; const old = btn.textContent; btn.textContent = 'Opening Google…'
+      btn.disabled = true; const old = btn.textContent; btn.textContent = t("onboarding.opening-google","Opening Google…")
       try {
         const r = await api.get('/api/gdrive/connect')
         if (r && r.url) { window.open(r.url, '_blank', 'noopener'); note.innerHTML = 'Finish signing in on the Google tab, then come back — we\'ll mark it connected.' }
@@ -521,7 +522,7 @@ function wire(key) {
         ? { title: 'Send a test email', label: 'Send it to', type: 'email', value: guess, hint: 'Must be your shop address or your sign-in email.', okLabel: 'Send test' }
         : { title: 'Send a test text', label: 'Your shop phone number', type: 'tel', value: guess, okLabel: 'Send test' })
       if (to === null || !to.trim()) { note.textContent = ''; return }
-      note.textContent = 'Sending…'
+      note.textContent = t("onboarding.sending","Sending…")
       try {
         const r = await api.post('/api/notify/test', { channel, to: to.trim() })
         const failed = !r || r.error || r.delivered === false
@@ -551,8 +552,8 @@ function wire(key) {
     }
     $('#ai-test').onclick = async () => {
       const provider = $('#ai-prov').value; const note = $('#ai-note')
-      if (!provider) return note.textContent = 'Pick a provider to test.'
-      note.textContent = 'Testing…'
+      if (!provider) return note.textContent = t("onboarding.choose-provider-test","Pick a provider to test.")
+      note.textContent = t("onboarding.testing","Testing…")
       try {
         const r = await api.post('/api/ai/test', { provider, model: $('#ai-model').value, api_key: $('#ai-key,[name=ai_api_key]', $('#ob-form')).value?.trim?.() || $('[name=ai_api_key]').value.trim(), use_saved: !$('[name=ai_api_key]').value.trim() })
         note.innerHTML = r.available ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} Connected — ${esc(r.model || '')}</span>` : `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(r.reason || 'Failed')}</span>`
@@ -563,7 +564,7 @@ function wire(key) {
 
   if (key === 'distributors') {
     $('#dist-check').onclick = async () => {
-      const note = $('#dist-note'); note.textContent = 'Saving & checking…'
+      const note = $('#dist-note'); note.textContent = t("onboarding.saving-checking","Saving & checking…")
       try { await saveSettings($('#ob-form')); const st = await api.get('/api/suppliers/status')
         note.innerHTML = st.connected ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} Connected: ${[st.ss && 'S&S', st.sanmar && 'SanMar', st.alpha && 'AlphaBroder'].filter(Boolean).join(', ')}</span>` : '<span style="color:var(--amber)">No distributor connected yet — check the credentials.</span>'
         announce(st.connected
@@ -573,15 +574,15 @@ function wire(key) {
     }
   }
 
-  if (key === 'import') $('#ob-import-orders').onclick = () => importOrders(() => toast('Order history imported'))
-  if (key === 'import') $('#ob-import').onclick = () => importContacts(async () => { await markStep('import', 'done'); state.data = await api.get('/api/onboarding').catch(() => state.data); toast('Customers imported') })
+  if (key === 'import') $('#ob-import-orders').onclick = () => importOrders(() => toast(t("onboarding.order-imported","Order history imported")))
+  if (key === 'import') $('#ob-import').onclick = () => importContacts(async () => { await markStep('import', 'done'); state.data = await api.get('/api/onboarding').catch(() => state.data); toast(t("onboarding.customers-imported","Customers imported")) })
 
   if (key === 'done') $('#ob-finish').onclick = finishLater
 
   // The main Save & continue button — persists this step's form, marks it done, advances.
   const next = $('#ob-next')
   if (next) next.onclick = async () => {
-    next.disabled = true; next.textContent = 'Saving…'
+    next.disabled = true; next.textContent = t("onboarding.saving","Saving…")
     try {
       const form = $('#ob-form')
       if (form && $$('[name]', form).length) await saveSettings(form)
@@ -596,13 +597,13 @@ function wire(key) {
       }
       await markStep(key, 'done')
       await advance()
-    } catch (e) { toast(e.message, true); next.disabled = false; next.textContent = 'Save & continue' }
+    } catch (e) { toast(e.message, true); next.disabled = false; next.textContent = t("onboarding.save-continue","Save & continue") }
   }
 }
 
 async function finishLater() {
   try { await api.post('/api/auth/onboarding', { done: true }) } catch {}
-  toast("You're all set — welcome aboard")
+  toast(t("onboarding.welcome-done","You're all set — welcome aboard"))
   state.i = 0
   go('/')
 }

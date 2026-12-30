@@ -1,24 +1,24 @@
-# PrintShopCRM systemd unit
+# ЭСКИЗ systemd unit
 #
 # The account below is NOT created for you. Make it first, or systemd refuses the unit with
 # status=217/USER and Restart=always retries it forever:
 #
-#   sudo useradd --system --home-dir /var/lib/printshopcrm --shell /usr/sbin/nologin printshopcrm
-#   sudo chown -R printshopcrm:printshopcrm /opt/printshopcrm /var/lib/printshopcrm
+#   sudo useradd --system --home-dir /var/lib/eskiz --shell /usr/sbin/nologin eskiz
+#   sudo chown -R eskiz:eskiz /opt/eskiz /var/lib/eskiz
 #
-#   sudo cp deploy/printshopcrm.service /etc/systemd/system/
-#   sudo nano /etc/systemd/system/printshopcrm.service    # only if you changed the paths or account
+#   sudo cp deploy/eskiz.service /etc/systemd/system/
+#   sudo nano /etc/systemd/system/eskiz.service    # only if you changed the paths or account
 #   sudo systemctl daemon-reload
-#   sudo systemctl enable --now printshopcrm
+#   sudo systemctl enable --now eskiz
 #
-# Configuration comes from the EnvironmentFile below — copy .env.example to /opt/printshopcrm/.env,
+# Configuration comes from the EnvironmentFile below — copy .env.example to /opt/eskiz/.env,
 # then `sudo chmod 600` it before you put anything in it, and edit. PSC_SECRET is required; see
 # INSTALL.md. The chmod matters: `cp` leaves the file world-readable, and PSC_SECRET signs every
 # customer share link this product issues — reading it is enough to forge one.
 
 [Unit]
-Description=PrintShopCRM
-Documentation=https://github.com/ColeLundstrom/printshopcrm
+Description=ЭСКИЗ
+Documentation=https://github.com/EvgenyDanov/eskiz
 After=network-online.target
 Wants=network-online.target
 
@@ -32,16 +32,16 @@ Type=simple
 # this was already set for three rounds. It was not.
 LimitNOFILE=524288
 
-# The account that owns /opt/printshopcrm and the data directory. Do NOT run this as root.
-User=printshopcrm
-Group=printshopcrm
+# The account that owns /opt/eskiz and the data directory. Do NOT run this as root.
+User=eskiz
+Group=eskiz
 
 # `current`, not the app root. deploy/release.sh keeps each release in releases/<tag>/ and flips
 # this symlink; a unit pointed at the app root itself keeps running the original checkout, so every
 # deploy ships NOTHING while /health, verify-sync.sh and the rollback all report success. INSTALL.md
 # step 3 creates it pointing at the checkout, so a hand-managed install works exactly as before.
-WorkingDirectory=/opt/printshopcrm/current
-EnvironmentFile=/opt/printshopcrm/.env
+WorkingDirectory=/opt/eskiz/current
+EnvironmentFile=/opt/eskiz/.env
 ExecStart=/usr/bin/node --no-warnings server.mjs
 
 Restart=always
@@ -50,7 +50,7 @@ RestartSec=3
 # Journal only; the app logs to stdout.
 StandardOutput=journal
 StandardError=journal
-SyslogIdentifier=printshopcrm
+SyslogIdentifier=eskiz
 
 # --- Hardening -------------------------------------------------------------
 # The app needs to write exactly two places: the database directory and public/uploads.
@@ -66,8 +66,8 @@ RestrictNamespaces=true
 LockPersonality=true
 
 # Add every path the service must write to. Adjust if you moved PSC_DB.
-ReadWritePaths=/var/lib/printshopcrm
-ReadWritePaths=/opt/printshopcrm/public/uploads
+ReadWritePaths=/var/lib/eskiz
+ReadWritePaths=/opt/eskiz/public/uploads
 
 [Install]
 WantedBy=multi-user.target

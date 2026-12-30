@@ -38,7 +38,8 @@ import {
 const CLIENT_ID = process.env.PSC_BACKUP_GDRIVE_CLIENT_ID || ''
 const CLIENT_SECRET = process.env.PSC_BACKUP_GDRIVE_CLIENT_SECRET || ''
 const REFRESH = process.env.PSC_BACKUP_GDRIVE_REFRESH_TOKEN || ''
-const FOLDER = process.env.PSC_BACKUP_GDRIVE_FOLDER || 'PrintShopCRM Backups'
+const FOLDER = process.env.PSC_BACKUP_GDRIVE_FOLDER || 'eskiz-backups'
+const LEGACY_FOLDER = process.env.PSC_BACKUP_GDRIVE_FOLDER ? undefined : 'PrintShopCRM Backups'
 const KEEP = Math.max(1, Number(process.env.PSC_BACKUP_GDRIVE_KEEP || 30))
 
 /**
@@ -171,10 +172,10 @@ ${url}
     if (!size) die(`${file} is empty — refusing to upload a zero-byte backup.`)
 
     const token = await accessToken()
-    const folder = await ensureFolder({ accessToken: token, name: FOLDER })
+    const folder = await ensureFolder({ accessToken: token, name: FOLDER, legacyName: LEGACY_FOLDER })
     if (!folder?.id) die(`Could not create or find the "${FOLDER}" folder in Drive.`)
 
-    const name = basename(file)
+    const name = basename(file).replace(/^printshopcrm(?=[-_.])/i, 'eskiz')
     const uploaded = await uploadFile({
       accessToken: token,
       name,
@@ -183,7 +184,7 @@ ${url}
       folderId: folder.id,
     })
     if (!uploaded?.id) die('Upload failed — nothing was stored.')
-    ok(`uploaded ${name} (${(size / 1048576).toFixed(1)} MB) → Drive/${FOLDER}`)
+    ok(`uploaded ${name} (${(size / 1048576).toFixed(1)} MB) → Drive/${folder.legacy ? LEGACY_FOLDER : FOLDER}`)
 
     // Retention, oldest first. Only files this tool created are visible under drive.file, so
     // there is no way for this to delete anything else in the Drive.
@@ -200,10 +201,10 @@ ${url}
   case 'status': {
     const token = await accessToken()
     const quota = await storageQuota({ accessToken: token }).catch(() => null)
-    const folder = await ensureFolder({ accessToken: token, name: FOLDER })
+    const folder = await ensureFolder({ accessToken: token, name: FOLDER, legacyName: LEGACY_FOLDER })
     const listed = folder?.id ? await listBackups(token, folder.id) : []
     console.log()
-    ok(`folder      : ${FOLDER}`)
+    ok(`folder      : ${folder?.legacy ? LEGACY_FOLDER : FOLDER}`)
     ok(`archives    : ${listed.length} (retention ${KEEP})`)
     if (listed[0]) ok(`most recent : ${listed[0].name}  ${listed[0].createdTime || ''}`)
     if (quota?.limit) {

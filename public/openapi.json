@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "PrintShopCRM agent tools",
+    "title": "Инструменты агента ЭСКИЗ",
     "version": "1.35.0",
     "description": "Optional tools for an existing agent. All CRM work can be done without AI. Configure bearer authentication separately; this schema contains no keys or shop data. External agents must enforce Slack user authorization and their own approval policy.",
     "license": {
@@ -12,7 +12,7 @@
   "servers": [
     {
       "url": "/api/v1",
-      "description": "Same PrintShopCRM installation; the Setup download supplies an absolute URL."
+      "description": "Текущая установка ЭСКИЗ; экспорт инструментов из настроек содержит абсолютный URL."
     }
   ],
   "security": [

@@ -1,3 +1,4 @@
+import { t, th, tph } from '../i18n.js'
 import { api, $, esc, money0, setPage, empty, skeleton, shopLocale } from '../core.js'
 import { taskTiles } from '../shared/tasks.js'
 
@@ -24,18 +25,18 @@ const isFirstRun = (_lite, c) => !!c && !c.jobs && !c.invoices && (c.estimates |
 /** Lite tiles: money and paperwork only. The pro version links to /capacity, /art and /board, none
  *  of which exist in this edition, so those tiles were dead ends. */
 const litePulse = (p, c) => `<div class="tdy-pulse">
-  <a class="tdy-stat ${p.money_at_risk > 0 ? 'bad' : ''}" href="#/invoices"><div class="tdy-stat-v">${money0(p.money_at_risk)}</div><div class="tdy-stat-l">Money at risk</div></a>
-  <a class="tdy-stat" href="#/invoices"><div class="tdy-stat-v">${c ? c.open : 0}</div><div class="tdy-stat-l">Unpaid invoices</div></a>
-  <a class="tdy-stat" href="#/estimates"><div class="tdy-stat-v">${c ? c.estimates : 0}</div><div class="tdy-stat-l">Estimates</div></a>
-  <a class="tdy-stat" href="#/contacts"><div class="tdy-stat-v">${c ? c.contacts : 0}</div><div class="tdy-stat-l">Customers</div></a>
+  <a class="tdy-stat ${p.money_at_risk > 0 ? 'bad' : ''}" href="#/invoices"><div class="tdy-stat-v">${money0(p.money_at_risk)}</div><div class="tdy-stat-l">${th("today.risk", "Money at risk")}</div></a>
+  <a class="tdy-stat" href="#/invoices"><div class="tdy-stat-v">${c ? c.open : 0}</div><div class="tdy-stat-l">${th("today.unpaid", "Unpaid invoices")}</div></a>
+  <a class="tdy-stat" href="#/estimates"><div class="tdy-stat-v">${c ? c.estimates : 0}</div><div class="tdy-stat-l">${th("today.estimates", "Estimates")}</div></a>
+  <a class="tdy-stat" href="#/contacts"><div class="tdy-stat-v">${c ? c.contacts : 0}</div><div class="tdy-stat-l">${th("today.customers", "Customers")}</div></a>
 </div>`
 
 /** A brand-new shop: the tiles above are the way in; this only says where to begin. */
-const startNote = () => `<p class="home-first">Your pricing is already set up, so there’s nothing to configure first. Most shops start with an estimate.
-  <a href="#/settings">Add your logo and shop details →</a></p>`
+const startNote = () => `<p class="home-first">${th("today.first-note","Your pricing is already set up, so there’s nothing to configure first. Most shops start with an estimate.")}
+  <a href="#/settings">${th("today.details","Add your logo and shop details →")}</a></p>`
 
 export async function todayView() {
-  setPage('Home')
+  setPage(t("today.title", "Home"))
   // The router paints this on entry too; a direct re-run must not leave a stale "caught up" on
   // screen while it fetches (or after the fetch fails).
   $('#view').innerHTML = skeleton('cards')
@@ -46,7 +47,7 @@ export async function todayView() {
   const counts = d.counts
 
   const hour = new Date().getHours()
-  const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const greet = hour < 12 ? t("today.morning","Good morning") : hour < 17 ? t("today.afternoon","Good afternoon") : t("today.evening","Good evening")
   const name = (me.member?.name || me.shop_name || '').split(' ')[0]
   const p = d.pulse
 
@@ -57,40 +58,40 @@ export async function todayView() {
 
   const first = isFirstRun(lite, counts)
   const pulse = lite ? litePulse(p, counts) : `<div class="tdy-pulse">
-      <a class="tdy-stat ${p.money_at_risk > 0 ? 'bad' : ''}" href="#/invoices"><div class="tdy-stat-v">${money0(p.money_at_risk)}</div><div class="tdy-stat-l">Money at risk</div></a>
-      <a class="tdy-stat ${p.jobs_at_risk ? 'warn' : ''}" href="#/capacity"><div class="tdy-stat-v">${p.jobs_at_risk}</div><div class="tdy-stat-l">Deadlines slipping</div></a>
-      <a class="tdy-stat ${p.approvals ? 'warn' : ''}" href="#/art"><div class="tdy-stat-v">${p.approvals}</div><div class="tdy-stat-l">Proofs waiting</div></a>
-      <a class="tdy-stat" href="#/board"><div class="tdy-stat-v">${p.due_week}</div><div class="tdy-stat-l">Due in 7 days${p.overdue_jobs ? ` · ${p.overdue_jobs} overdue` : ''}</div></a>
+      <a class="tdy-stat ${p.money_at_risk > 0 ? 'bad' : ''}" href="#/invoices"><div class="tdy-stat-v">${money0(p.money_at_risk)}</div><div class="tdy-stat-l">${th("today.risk", "Money at risk")}</div></a>
+      <a class="tdy-stat ${p.jobs_at_risk ? 'warn' : ''}" href="#/capacity"><div class="tdy-stat-v">${p.jobs_at_risk}</div><div class="tdy-stat-l">${th("today.slipping", "Deadlines slipping")}</div></a>
+      <a class="tdy-stat ${p.approvals ? 'warn' : ''}" href="#/art"><div class="tdy-stat-v">${p.approvals}</div><div class="tdy-stat-l">${th("today.proofs", "Proofs waiting")}</div></a>
+      <a class="tdy-stat" href="#/board"><div class="tdy-stat-v">${p.due_week}</div><div class="tdy-stat-l">${th("today.due","Due in 7 days")}${p.overdue_jobs ? ` · ${th("today.overdue","{count} overdue",{count:p.overdue_jobs})}` : ''}</div></a>
     </div>`
 
   // Work that is waiting comes first: with twelve urgent items the queue used to start a full
   // phone screen and a half below ten launcher tiles. A quiet shop still leads with the tiles.
   const busy = !first && d.actions.length > 0
   const queue = first ? '' : `<div class="card" style="margin-bottom:var(--sp-8)">
-      <div class="card-h"><h3>Needs you today</h3>${d.actions.length ? `<span class="pill gray" style="margin-left:8px">${d.actions.length}</span>` : ''}<div class="spacer"></div>
-        <span class="dim" style="font-size:12px">most urgent first</span></div>
+      <div class="card-h"><h3>${th("today.needs", "Needs you today")}</h3>${d.actions.length ? `<span class="pill gray" style="margin-left:8px">${d.actions.length}</span>` : ''}<div class="spacer"></div>
+        <span class="dim" style="font-size:12px">${th("today.urgent", "most urgent first")}</span></div>
       <div class="card-b">
         ${d.actions.length ? `<div class="tdy-list">${d.actions.map(row).join('')}</div>`
-          : empty('check', "You're all caught up", lite ? 'No overdue invoices and no estimates waiting. Nice.' : 'No overdue money, no slipping deadlines, no proofs waiting. Nice.')}
+          : empty('check', t("today.caught","You're all caught up"), lite ? t("today.caught-lite","No overdue invoices and no estimates waiting. Nice.") : t("today.caught-pro","No overdue money, no slipping deadlines, no proofs waiting. Nice."))}
       </div>
     </div>`
 
   $('#view').innerHTML = `
     <div class="tdy-head">
-      <h1>${greet}${name ? ', ' + esc(name) : ''}</h1>
-      <p class="tdy-date">${new Date(`${d.date}T12:00:00`).toLocaleDateString(shopLocale(), { weekday: 'long', month: 'long', day: 'numeric' })}${d.role !== 'owner' ? ` · <span class="dim">${esc(d.role)}</span>` : ''}</p>
+      <h1>${esc(greet)}${name ? ', ' + esc(name) : ''}</h1>
+      <p class="tdy-date">${new Date(`${d.date}T12:00:00`).toLocaleDateString(shopLocale(), { weekday: 'long', month: 'long', day: 'numeric' })}${d.role !== 'owner' ? ` · <span class="dim">${th("shell.role."+d.role,d.role)}</span>` : ''}</p>
     </div>
 
     ${busy ? queue : ''}
     <section class="home-launch" aria-labelledby="home-q">
-      <h2 id="home-q" class="home-q">${first ? 'Let\'s get your first job in' : busy ? 'Start something new' : 'What do you want to do?'}</h2>
+      <h2 id="home-q" class="home-q">${first ? th("today.start-first","Let's get your first job in") : busy ? th("today.start-new","Start something new") : th("today.choose","What do you want to do?")}</h2>
       ${taskTiles(me, lite ? 'lite' : 'pro', { compact: busy })}
       ${first ? startNote() : ''}
     </section>
 
     ${busy ? '' : queue}
 
-    <h2 class="home-sub">How the shop is doing</h2>
+    <h2 class="home-sub">${th("today.performance", "How the shop is doing")}</h2>
     ${pulse}
     ${!lite && me.can_manage !== false && !first ? '<div id="tdy-insights"></div>' : ''}`
   const more = $('[data-more-tasks]'); if (more) more.onclick = () => document.getElementById('new-trigger')?.click()
@@ -109,7 +110,7 @@ export function insightsCard(i) {
   const bars = i.weeks.map((w, k) => {
     const x = pad + k * slot + slot / 2
     const label = new Date(`${w.start}T12:00:00`).toLocaleDateString(loc, { month: 'short', day: 'numeric' })
-    return `<g><title>Week of ${esc(label)}: ${esc(money0(w.collected))} collected, ${esc(money0(w.won))} won</title>
+    return `<g><title>${th("today.week","Week of {date}: {collected} collected, {won} won",{date:label,collected:money0(w.collected),won:money0(w.won)})}</title>
       <rect class="ins-won" x="${(x - bw - 1).toFixed(1)}" y="${y(w.won).toFixed(1)}" width="${bw.toFixed(1)}" height="${(H - 22 - y(w.won)).toFixed(1)}" rx="2"/>
       <rect class="ins-col${k === n - 1 ? ' now' : ''}" x="${(x + 1).toFixed(1)}" y="${y(w.collected).toFixed(1)}" width="${bw.toFixed(1)}" height="${(H - 22 - y(w.collected)).toFixed(1)}" rx="2"/>
       ${k % 2 === n % 2 ? '' : `<text x="${x.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(label)}</text>`}</g>`
@@ -117,18 +118,18 @@ export function insightsCard(i) {
   const change = i.collected_change_pct
   const margin = i.margin_completed
   return `<div class="card ins-card">
-    <div class="card-h"><h3>Shop pulse</h3><div class="spacer"></div>
-      <span class="ins-key"><i class="ins-won"></i>Won</span><span class="ins-key"><i class="ins-col"></i>Collected</span></div>
+    <div class="card-h"><h3>${th("today.pulse", "Shop pulse")}</h3><div class="spacer"></div>
+      <span class="ins-key"><i class="ins-won"></i>${th("today.won", "Won")}</span><span class="ins-key"><i class="ins-col"></i>${th("today.collected", "Collected")}</span></div>
     <div class="ins-body">
       <div class="ins-figs">
-        <a class="ins-fig" href="#/invoices"><span class="ins-v">${money0(i.collected_4w)}</span><span class="ins-l">Collected, last 4 weeks</span>
-          ${change == null ? '' : `<span class="ins-d ${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '▲' : '▼'} ${Math.abs(change)}% vs prior 4</span>`}</a>
-        <a class="ins-fig" href="#/pipeline"><span class="ins-v">${i.win_rate_90d == null ? '—' : i.win_rate_90d + '%'}</span><span class="ins-l">Quotes won, 90 days</span>
-          <span class="ins-d">${i.open_quotes_90d} still open</span></a>
-        <a class="ins-fig" href="#/roi"><span class="ins-v ${margin == null ? '' : margin >= i.margin_target ? 'good' : margin >= 25 ? 'warn' : 'bad'}">${margin == null ? '—' : margin + '%'}</span><span class="ins-l">Margin kept on finished jobs</span>
-          <span class="ins-d">target ${i.margin_target}% · ${i.jobs_measured} job${i.jobs_measured === 1 ? '' : 's'}</span></a>
+        <a class="ins-fig" href="#/invoices"><span class="ins-v">${money0(i.collected_4w)}</span><span class="ins-l">${th("today.collected4", "Collected, last 4 weeks")}</span>
+          ${change == null ? '' : `<span class="ins-d ${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '▲' : '▼'} ${th("today.change","{pct}% vs prior 4",{pct:Math.abs(change)})}</span>`}</a>
+        <a class="ins-fig" href="#/pipeline"><span class="ins-v">${i.win_rate_90d == null ? '—' : i.win_rate_90d + '%'}</span><span class="ins-l">${th("today.won90", "Quotes won, 90 days")}</span>
+          <span class="ins-d">${th("today.open","{count} still open",{count:i.open_quotes_90d})}</span></a>
+        <a class="ins-fig" href="#/roi"><span class="ins-v ${margin == null ? '' : margin >= i.margin_target ? 'good' : margin >= 25 ? 'warn' : 'bad'}">${margin == null ? '—' : margin + '%'}</span><span class="ins-l">${th("today.margin", "Margin kept on finished jobs")}</span>
+          <span class="ins-d">${tph("today.target",i.jobs_measured,{one:"target {pct}% · {count} job",other:"target {pct}% · {count} jobs"},{pct:i.margin_target})}</span></a>
       </div>
-      <svg class="ins-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Collected and won per week, last ${n} weeks">${bars}</svg>
+      <svg class="ins-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${th("today.chart","Collected and won per week, last {count} weeks",{count:n})}">${bars}</svg>
     </div>
   </div>`
 }

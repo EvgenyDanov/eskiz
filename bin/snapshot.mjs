@@ -22,7 +22,8 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, mkdirSync, rmSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, resolve, basename } from 'node:path'
+import { NEW_DB_NAME, LEGACY_DB_NAME } from '../lib/db-paths.mjs'
 
 const ROOT = resolve(process.argv[2] || process.env.DATA_ROOT || '/data')
 const OUT = resolve(process.argv[3] || join(ROOT, '_snapshot'))
@@ -55,9 +56,16 @@ if (!dbs.length) die(`no .db files under ${ROOT} — nothing to back up, which i
 // name sitting in the data root, so both flatten to the same thing. VACUUM INTO refuses an
 // existing file, so the old code died mid-loop with a raw SQLite stack, having ALREADY rm -rf'd
 // the previous snapshot. Detect it before anything is deleted, and name both paths.
+const snapshotName = (src) => {
+  const rel = src.slice(ROOT.length + 1)
+  const leaf = basename(src)
+  const name = leaf === LEGACY_DB_NAME || leaf.endsWith('__' + LEGACY_DB_NAME)
+    ? rel.slice(0, -LEGACY_DB_NAME.length) + NEW_DB_NAME : rel
+  return name.replace(/[\\/]/g, '__')
+}
 const byName = new Map()
 for (const src of dbs) {
-  const name = src.slice(ROOT.length + 1).replaceAll('/', '__')
+  const name = snapshotName(src)
   if (byName.has(name)) die(`two databases would be snapshotted to the same file "${name}":\n      ${byName.get(name)}\n      ${src}\n    Rename or remove one of them — nothing has been changed.`)
   byName.set(name, src)
 }
@@ -97,7 +105,7 @@ for (const src of dbs) {
   // shop with "unable to open database file" — AFTER printing "✓ printshop.db quick_check ok" for
   // the first. So the run looked like it was working right up until it wasn't, and a shop backing
   // up from a Windows box got the default handle and none of its tenants.
-  const name = src.slice(ROOT.length + 1).replace(/[\\/]/g, '__')
+  const name = snapshotName(src)
   const dest = join(OUT, name)
   const db = new DatabaseSync(src, { readOnly: true })
   try { db.prepare('VACUUM INTO ?').run(dest) } finally { db.close() }

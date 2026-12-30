@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readDemoEmail } from '../helpers/demo-credentials.mjs'
 /** Isolated phone review of saved customer terms through one invoice conversion. */
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
@@ -26,7 +27,7 @@ try {
   assert.equal(env.PSC_DEMO, '1')
   await server.start({ cwd: destination, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
   const password = readFileSync(join(destination, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1]
-  const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'dylan@example.test', password }) })
+  const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: readDemoEmail(destination), password }) })
   assert.equal(login.status, 200)
   const session = login.headers.getSetCookie().find(cookie => cookie.startsWith('psc_session='))?.split(';')[0].slice('psc_session='.length)
   assert(session)

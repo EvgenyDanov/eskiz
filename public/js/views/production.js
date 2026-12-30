@@ -1,17 +1,33 @@
 /* Hallmark · предварительная оценка перед выдачей: P4 H4 E4 S5 R5 V4 */
 import { api, $, $$, esc, setPage, toast, modal, closeModal, go, fmtDate, onOnce } from '../core.js'
+import { t as tr, th as trh } from '../i18n.js'
 import { mountShipments } from '../shared/shipments.js'
 import { mountLabels } from '../shared/shipping-labels.js'
 const stages = ['new', 'art_approval', 'prepress', 'production', 'qc', 'shipping']
-const options = (values, current) =>
+const options = (values, current, label = (v) => v.replaceAll('_', ' ')) =>
   values
     .map(
       (v) =>
-        `<option value="${esc(v)}" ${v === current ? 'selected' : ''}>${esc(v.replaceAll('_', ' '))}</option>`
+        `<option value="${esc(v)}" ${v === current ? 'selected' : ''}>${esc(label(v))}</option>`
     )
     .join('')
+const stageLabel = (value) => tr('production.stage.' + value, String(value).replaceAll('_', ' '))
+const statusLabel = (value) => tr('production.status.' + value, String(value))
+const eventLabel = (value) => tr('production.event.' + value, String(value))
+const blocks = new Map([
+  ["Job is not active", "production.block.inactive"],
+  ["Waiting for earlier tasks", "production.block.earlier"],
+  ["Payment review is holding this job", "production.block.payment"],
+  ["Artwork approval required", "production.block.approval"],
+  ["Technical production release required", "production.block.release"],
+  ["Receive or resolve outstanding PO quantities first", "production.block.po"],
+  ["Record the received garment counts first", "production.block.counts"],
+  ["Assigned to another employee. That employee or a manager can complete this task.", "production.block.assigned"],
+  ["This task has already been resolved.", "production.block.resolved"]
+])
+const blockedReason = (value) => blocks.has(value) ? tr(blocks.get(value), value) : value
 const staff = (members, id) =>
-  `<option value="">Any team member</option>${members
+  `<option value="">${trh("production.anyMember", "Any team member")}</option>${members
     .filter((m) => m.status === 'active')
     .map((m) => `<option value="${m.id}" ${m.id === id ? 'selected' : ''}>${esc(m.name)}</option>`)
     .join('')}`
@@ -24,13 +40,13 @@ const input = (name, value = '', type = 'text') =>
   `<input class="input" name="${name}" type="${type}" value="${esc(value)}">`
 const collect = (el) => Object.fromEntries(new FormData(el))
 function buttons() {
-  return `<a class="btn ghost" href="#/purchasing">Purchasing</a><a class="btn ghost" href="#/calendar">Calendar</a><button class="btn ghost" id="prod-focus">${document.body.classList.contains('production-focus') ? 'Exit focus' : 'Focus mode'}</button><a class="btn ghost" href="#/scan">Scan / find</a>`
+  return `<a class="btn ghost" href="#/purchasing">${trh("production.purchasing", "Purchasing")}</a><a class="btn ghost" href="#/calendar">${trh("production.calendar", "Calendar")}</a><button class="btn ghost" id="prod-focus">${document.body.classList.contains('production-focus') ? trh("production.exitFocus", "Exit focus") : trh("production.focusMode", "Focus mode")}</button><a class="btn ghost" href="#/scan">${trh("production.scan", "Scan / find")}</a>`
 }
 function focus() {
   document.body.classList.toggle('production-focus')
   $('#prod-focus').textContent = document.body.classList.contains('production-focus')
-    ? 'Exit focus'
-    : 'Focus mode'
+    ? tr("production.exitFocus", "Exit focus")
+    : tr("production.focusMode", "Focus mode")
 }
 window.addEventListener('hashchange', () => {
   if (!location.hash.startsWith('#/production')) document.body.classList.remove('production-focus')
@@ -39,16 +55,16 @@ export async function productionView() {
   const query = location.hash.split('?')[1] || '',
     d = await api.get(`/api/production?${query}`)
   setPage(
-    'Production',
-    buttons() + (d.manager ? '<a class="btn" href="#/production/workflows">Edit workflows</a>' : ''),
-    'Department queue'
+    tr("production.title", "Production"),
+    buttons() + (d.manager ? `<a class="btn" href="#/production/workflows">${trh("production.editWorkflows", "Edit workflows")}</a>` : ''),
+    tr("production.departmentQueue", "Department queue")
   )
   $('#view').innerHTML =
-    `<div class="stack production-page"><form id="prod-filter" class="prod-toolbar">${field('Department', `<select class="input" name="department"><option value="">All departments</option>${options(d.departments, d.department)}</select>`)}<label><input type="checkbox" name="mine" ${new URLSearchParams(query).get('mine') === '1' ? 'checked' : ''}> Assigned to me</label><button class="btn">Show queue</button><button class="btn ghost" type="button" id="prod-default">Make my start page</button></form>
-    <p class="dim">${d.ready} ready · ${d.waiting} waiting. Open a job to see counts, artwork, instructions and its next task.</p>
-    <div class="prod-queue">${d.rows.length ? d.rows.map((r) => `<a class="prod-queue-row" href="#/production/jobs/${r.job_id}"><div><span class="mono">${esc(r.job_number)}</span>${r.rush ? ' · RUSH' : ''}<h3>${esc(r.task.title)}</h3><span>${esc(r.title)}</span></div><div><strong>${esc(r.task.department)}</strong><div class="dim">${esc(d.members.find((m) => m.id === r.task.assigned_id)?.name || 'Unassigned')}${r.task.planned_due_date ? ` · task due ${esc(fmtDate(r.task.planned_due_date))}` : r.due_date ? ` · job due ${esc(fmtDate(r.due_date))}` : ''}</div><div class="${r.blocked ? 'dim' : 'prod-ready'}">${esc(r.blocked || 'Ready to work')}</div></div></a>`).join('') : '<div class="card card-b">No open tasks in this queue. Add a workflow from a job’s Production tasks screen.</div>'}</div>
+    `<div class="stack production-page"><form id="prod-filter" class="prod-toolbar">${field(tr("production.department", "Department"), `<select class="input" name="department"><option value="">${trh("production.allDepartments", "All departments")}</option>${options(d.departments, d.department)}</select>`)}<label><input type="checkbox" name="mine" ${new URLSearchParams(query).get('mine') === '1' ? 'checked' : ''}> ${trh("production.mine", "Assigned to me")}</label><button class="btn">${trh("production.showQueue", "Show queue")}</button><button class="btn ghost" type="button" id="prod-default">${trh("production.makeStart", "Make my start page")}</button></form>
+    <p class="dim">${trh("production.queueSummary", "{ready} ready · {waiting} waiting. Open a job to see counts, artwork, instructions and its next task.", {ready:d.ready,waiting:d.waiting})}</p>
+    <div class="prod-queue">${d.rows.length ? d.rows.map((r) => `<a class="prod-queue-row" href="#/production/jobs/${r.job_id}"><div><span class="mono">${esc(r.job_number)}</span>${r.rush ? ` · ${trh("production.rush", "RUSH")}` : ''}<h3>${esc(r.task.title)}</h3><span>${esc(r.title)}</span></div><div><strong>${esc(r.task.department)}</strong><div class="dim">${esc(d.members.find((m) => m.id === r.task.assigned_id)?.name || tr("production.unassigned", "Unassigned"))}${r.task.planned_due_date ? ` · ${trh("production.taskDue", "task due {date}", {date:fmtDate(r.task.planned_due_date)})}` : r.due_date ? ` · ${trh("production.jobDue", "job due {date}", {date:fmtDate(r.due_date)})}` : ''}</div><div class="${r.blocked ? 'dim' : 'prod-ready'}">${esc(r.blocked ? blockedReason(r.blocked) : tr("production.readyWork", "Ready to work"))}</div></div></a>`).join('') : `<div class="card card-b">${trh("production.emptyQueue", "No open tasks in this queue. Add a workflow from a job’s Production tasks screen.")}</div>`}</div>
     ${queuePages(d, query)}
-    ${d.manager ? `<details class="card card-b"><summary>Automatic tasks for new jobs</summary><p>Match a workflow by decoration text. Existing jobs keep their current process. For recurring combinations, save a combined template once. For one-off combinations, select multiple workflows on the job.</p><label><input id="prod-auto" type="checkbox" ${d.auto ? 'checked' : ''}> Apply matching workflows automatically</label></details>` : ''}</div>`
+    ${d.manager ? `<details class="card card-b"><summary>${trh("production.autoTitle", "Automatic tasks for new jobs")}</summary><p>${trh("production.autoDescription", "Match a workflow by decoration text. Existing jobs keep their current process. For recurring combinations, save a combined template once. For one-off combinations, select multiple workflows on the job.")}</p><label><input id="prod-auto" type="checkbox" ${d.auto ? 'checked' : ''}> ${trh("production.autoApply", "Apply matching workflows automatically")}</label></details>` : ''}</div>`
   $('#prod-focus').onclick = focus
   $('#prod-filter').onsubmit = (e) => {
     e.preventDefault()
@@ -57,13 +73,13 @@ export async function productionView() {
   }
   $('#prod-default').onclick = async () => {
     await api.put('/api/production/preference', { department: $('#prod-filter select').value })
-    toast('Department start page saved')
+    toast(tr("production.startSaved", "Department start page saved"))
   }
   if ($('#prod-auto'))
     $('#prod-auto').onchange = async (e) => {
       try {
         await api.put('/api/production/auto', { enabled: e.target.checked })
-        toast('New-job workflow setting saved')
+        toast(tr("production.autoSaved", "New-job workflow setting saved"))
       } catch (err) {
         e.target.checked = !e.target.checked
         toast(err.message, true)
@@ -77,54 +93,54 @@ export async function productionJobView(id) {
     j = d.job
   setPage(
     j.job_number,
-    buttons() + `<a class="btn ghost" href="#/jobs/${id}">Full job</a>`,
-    `<a href="#/production">Production</a> /`
+    buttons() + `<a class="btn ghost" href="#/jobs/${id}">${trh("production.fullJob", "Full job")}</a>`,
+    `<a href="#/production">${trh("production.title", "Production")}</a> /`
   )
   const next = d.tasks.find((t) => t.status === 'pending')
   $('#view').innerHTML =
-    `<div class="stack production-page"><div class="prod-job-heading"><div><h2>${esc(j.title)}</h2><p>${esc(j.decoration || '')} · ${esc(j.quantities || 'Counts below')}${j.due_date ? ` · due ${esc(fmtDate(j.due_date))}` : ''}</p><p style="white-space:pre-wrap">${esc(j.notes || '')}</p></div><button id="prod-label" class="btn ghost">Print QR label</button></div>
+    `<div class="stack production-page"><div class="prod-job-heading"><div><h2>${esc(j.title)}</h2><p>${esc(j.decoration || '')} · ${esc(j.quantities || tr("production.countsBelow", "Counts below"))}${j.due_date ? ` · ${trh("production.due", "due {date}", {date:fmtDate(j.due_date)})}` : ''}</p><p style="white-space:pre-wrap">${esc(j.notes || '')}</p></div><button id="prod-label" class="btn ghost">${trh("production.printQR", "Print QR label")}</button></div>
     ${timingPanel(d)}
-    ${next ? `<section class="card card-b prod-next"><span class="dim">NEXT TASK · ${esc(next.department)}</span><h2>${esc(next.title)}</h2><p>${esc(d.members.find((m) => m.id === next.assigned_id)?.name || 'Available to any team member')}</p>${next.can_complete === true ? `<button class="btn primary" data-task-action="complete" data-task-id="${next.id}">Complete task</button>` : `<p role="status">${esc(next.completion_blocked || next.blocked || 'This task is not available to complete. Refresh the job to check its current assignment and status.')}</p>`}</section>` : d.tasks.length ? '<p class="prod-ready">All tasks resolved.</p>' : '<p>No task workflow on this job yet.</p>'}
-    ${!d.tasks.length && d.manager ? '<button class="btn" id="prod-apply">Choose workflow</button>' : ''}
-    <section class="card"><div class="card-h"><h3>Task sequence</h3>${d.manager ? '<button class="btn ghost" id="prod-add-task">Add task</button>' : ''}</div><div class="card-b">${d.tasks.map((t) => `<div class="prod-task"><div><strong>${esc(t.title)}</strong><div class="dim">${esc(t.department)} · ${esc(d.members.find((m) => m.id === t.assigned_id)?.name || 'Unassigned')} · ${esc(t.status)}${t.planned_due_date ? ' · task due ' + esc(fmtDate(t.planned_due_date)) : ''}${t.completed_by ? ` by ${esc(t.completed_by)}` : ''}</div>${t.note ? `<p>${esc(t.note)}</p>` : ''}</div>${d.manager ? `<div class="prod-actions">${t.status === 'pending' ? `<button class="btn ghost" data-edit-task="${t.id}">Edit</button><button class="btn ghost" data-task-action="skip" data-task-id="${t.id}">Skip</button>` : `<button class="btn ghost" data-task-action="reopen" data-task-id="${t.id}">Reopen</button>`}</div>` : ''}</div>`).join('')}</div></section>
-    <details class="card card-b" ${next?.gate === 'receiving' || /[?&]receiving=1(?:&|$)/.test(location.hash) ? 'open' : ''}><summary>Receiving & garment counts</summary><p>Enter total received so far for each size. Shortages stay open until received or resolved by a manager.</p>${
+    ${next ? `<section class="card card-b prod-next"><span class="dim">${trh("production.nextTask", "NEXT TASK · {department}", {department:next.department})}</span><h2>${esc(next.title)}</h2><p>${esc(d.members.find((m) => m.id === next.assigned_id)?.name || tr("production.anyAvailable", "Available to any team member"))}</p>${next.can_complete === true ? `<button class="btn primary" data-task-action="complete" data-task-id="${next.id}">${trh("production.completeTask", "Complete task")}</button>` : `<p role="status">${esc(next.completion_blocked || next.blocked ? blockedReason(next.completion_blocked || next.blocked) : tr("production.notAvailable", "This task is not available to complete. Refresh the job to check its current assignment and status."))}</p>`}</section>` : d.tasks.length ? `<p class="prod-ready">${trh("production.allResolved", "All tasks resolved.")}</p>` : `<p>${trh("production.noWorkflow", "No task workflow on this job yet.")}</p>`}
+    ${!d.tasks.length && d.manager ? `<button class="btn" id="prod-apply">${trh("production.chooseWorkflow", "Choose workflow")}</button>` : ''}
+    <section class="card"><div class="card-h"><h3>${trh("production.sequence", "Task sequence")}</h3>${d.manager ? `<button class="btn ghost" id="prod-add-task">${trh("production.addTask", "Add task")}</button>` : ''}</div><div class="card-b">${d.tasks.map((t) => `<div class="prod-task"><div><strong>${esc(t.title)}</strong><div class="dim">${esc(t.department)} · ${esc(d.members.find((m) => m.id === t.assigned_id)?.name || tr("production.unassigned", "Unassigned"))} · ${esc(statusLabel(t.status))}${t.planned_due_date ? ` · ${trh("production.taskDue", "task due {date}", {date:fmtDate(t.planned_due_date)})}` : ''}${t.completed_by ? ` · ${trh("production.by", "by {name}", {name:t.completed_by})}` : ''}</div>${t.note ? `<p>${esc(t.note)}</p>` : ''}</div>${d.manager ? `<div class="prod-actions">${t.status === 'pending' ? `<button class="btn ghost" data-edit-task="${t.id}">${trh("production.edit", "Edit")}</button><button class="btn ghost" data-task-action="skip" data-task-id="${t.id}">${trh("production.skip", "Skip")}</button>` : `<button class="btn ghost" data-task-action="reopen" data-task-id="${t.id}">${trh("production.reopen", "Reopen")}</button>`}</div>` : ''}</div>`).join('')}</div></section>
+    <details class="card card-b" ${next?.gate === 'receiving' || /[?&]receiving=1(?:&|$)/.test(location.hash) ? 'open' : ''}><summary>${trh("production.receiving", "Receiving & garment counts")}</summary><p>${trh("production.receivingDescription", "Enter total received so far for each size. Shortages stay open until received or resolved by a manager.")}</p>${
       d.pos.length
         ? d.pos
             .map(
               (po) =>
-                `<form data-receive-po="${po.id}" class="prod-receive"><h3>${esc(po.po_number)} · ${esc(po.status)}</h3>${d.manager ? `<button type="button" class="btn ghost" data-supplier-check="${po.id}">Refresh supplier status</button>` : ''}${po.supplier_check ? `<p class="dim">Supplier checked ${esc(po.supplier_check.checked_at)}</p>${supplierSummary(po.supplier_check.payload)}` : ''}${po.lines.map((l) => field(`${l.style || l.sku || 'Garment'} · ${l.color || ''} · ${l.size || ''} / ${l.qty_ordered} ordered`, input(`line_${l.id}`, l.qty_received, 'number'))).join('')}<button class="btn">Save counts</button></form>`
+                `<form data-receive-po="${po.id}" class="prod-receive"><h3>${esc(po.po_number)} · ${esc(statusLabel(po.status))}</h3>${d.manager ? `<button type="button" class="btn ghost" data-supplier-check="${po.id}">${trh("production.supplierRefresh", "Refresh supplier status")}</button>` : ''}${po.supplier_check ? `<p class="dim">${trh("production.supplierChecked", "Supplier checked {date}", {date:po.supplier_check.checked_at})}</p>${supplierSummary(po.supplier_check.payload)}` : ''}${po.lines.map((l) => field(tr("production.orderedLine", "{garment} · {color} · {size} / {qty} ordered", {garment:l.style || l.sku || tr("production.garment", "Garment"),color:l.color || '',size:l.size || '',qty:l.qty_ordered}), input(`line_${l.id}`, l.qty_received, 'number'))).join('')}<button class="btn">${trh("production.saveCounts", "Save counts")}</button></form>`
             )
             .join('')
-        : `<form id="prod-counts"><p>Customer-supplied or manually purchased garments. Count by size.</p><div class="prod-fields">${Object.entries(
+        : `<form id="prod-counts"><p>${trh("production.manualGarments", "Customer-supplied or manually purchased garments. Count by size.")}</p><div class="prod-fields">${Object.entries(
             JSON.parse(j.sizes || '{}')
           )
             .filter(([, n]) => n > 0)
             .map(([size, n]) =>
-              field(size + ' / ' + n + ' expected', input(size, d.counts[size] || 0, 'number'))
+              field(tr("production.expected", "{size} / {qty} expected", {size,qty:n}), input(size, d.counts[size] || 0, 'number'))
             )
-            .join('')}</div><button class="btn">Save received totals</button></form>`
+            .join('')}</div><button class="btn">${trh("production.saveReceived", "Save received totals")}</button></form>`
     }</details>
-    <details class="card card-b" ${next?.stage === 'shipping' ? 'open' : ''}><summary>Outgoing shipments / collection</summary>
-      <p><strong>Ship to</strong></p><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(j.shipping_address || 'No shipping address saved. Check with the job owner before dispatch.')}</p>
-      <a class="btn ghost" href="/api/jobs/${j.id}/packing-slip.pdf" target="_blank" rel="noopener">Open packing slip</a>
+    <details class="card card-b" ${next?.stage === 'shipping' ? 'open' : ''}><summary>${trh("production.outgoing", "Outgoing shipments / collection")}</summary>
+      <p><strong>${trh("production.shipTo", "Ship to")}</strong></p><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(j.shipping_address || tr("production.noAddress", "No shipping address saved. Check with the job owner before dispatch."))}</p>
+      <a class="btn ghost" href="/api/jobs/${j.id}/packing-slip.pdf" target="_blank" rel="noopener">${trh("production.packingSlip", "Open packing slip")}</a>
       <div id="prod-labels"></div>
       <div id="prod-shipments"></div></details>
-    <details class="card card-b"><summary>Artwork</summary>${d.art.map((a) => `<p>Version ${a.version} · ${esc(a.status)} · <a href="${esc(a.url)}" target="_blank" rel="noopener">View artwork</a></p>`).join('') || '<p>No artwork attached.</p>'}</details>
-    <details class="card card-b"><summary>Task history</summary>${d.events.map((e) => `<p>${esc(e.created_at)} · ${esc(e.actor)} · ${esc(e.action)}<br><small>${esc(e.detail)}</small></p>`).join('') || '<p>No task activity yet.</p>'}</details></div>`
+    <details class="card card-b"><summary>${trh("production.artwork", "Artwork")}</summary>${d.art.map((a) => `<p>${trh("production.version", "Version {version}", {version:a.version})} · ${esc(statusLabel(a.status))} · <a href="${esc(a.url)}" target="_blank" rel="noopener">${trh("production.viewArtwork", "View artwork")}</a></p>`).join('') || `<p>${trh("production.noArtwork", "No artwork attached.")}</p>`}</details>
+    <details class="card card-b"><summary>${trh("production.history", "Task history")}</summary>${d.events.map((e) => `<p>${esc(e.created_at)} · ${esc(e.actor)} · ${esc(eventLabel(e.action))}<br><small>${esc(e.detail)}</small></p>`).join('') || `<p>${trh("production.noActivity", "No task activity yet.")}</p>`}</details></div>`
   $('#prod-focus').onclick = focus
   if ($('#prod-timing')) $('#prod-timing').onclick = () => editTiming(id, d)
   $('#prod-label').onclick = () =>
     modal({
-      title: 'Job label',
-      body: `<div class="prod-label"><img src="/api/production/jobs/${id}/qr" alt="QR code for ${esc(j.job_number)}" width="220" height="220"><h2>${esc(j.job_number)}</h2><p>${esc(j.title)}</p><p>Scan with your phone camera. Staff sign-in required.<br>Or enter the job number in Floor Mode.</p></div>`,
-      footer: '<button class="btn" id="prod-print">Print label</button>',
+      title: tr("production.jobLabel", "Job label"),
+      body: `<div class="prod-label"><img src="/api/production/jobs/${id}/qr" alt="${trh("production.qrAlt", "QR code for {number}", {number:j.job_number})}" width="220" height="220"><h2>${esc(j.job_number)}</h2><p>${esc(j.title)}</p><p>${trh("production.scanPhone", "Scan with your phone camera. Staff sign-in required.")}<br>${trh("production.enterFloor", "Or enter the job number in Floor Mode.")}</p></div>`,
+      footer: `<button class="btn" id="prod-print">${trh("production.printLabel", "Print label")}</button>`,
       onMount: (bg) => ($('#prod-print', bg).onclick = () => window.print())
     })
   if ($('#prod-apply'))
     $('#prod-apply').onclick = async () => {
       const t = await api.get('/api/production/templates')
       modal({
-        title: 'Choose work on this job',
+        title: tr("production.chooseWork", "Choose work on this job"),
         body: `<form id="prod-choose">${t.templates
           .filter((t) => !t.archived)
           .map(
@@ -133,8 +149,8 @@ export async function productionJobView(id) {
           )
           .join(
             ''
-          )}<p>Choose more than one for combination work. Shared tasks are combined; edit the sequence afterwards.</p></form>`,
-        footer: '<button class="btn" id="prod-use">Apply workflows</button>',
+          )}<p>${trh("production.chooseMore", "Choose more than one for combination work. Shared tasks are combined; edit the sequence afterwards.")}</p></form>`,
+        footer: `<button class="btn" id="prod-use">${trh("production.applyFlows", "Apply workflows")}</button>`,
         onMount: (bg) =>
           ($('#prod-use', bg).onclick = async () => {
             try {
@@ -167,9 +183,9 @@ export async function productionJobView(id) {
           task = +b.dataset.taskId
         modal({
           title:
-            action === 'complete' ? 'Complete this task?' : `${action === 'skip' ? 'Skip' : 'Reopen'} task`,
-          body: `<label class="field">${action === 'complete' ? 'Completion note (optional)' : 'Reason (required)'}<textarea id="prod-note" class="input" maxlength="1000"></textarea></label>`,
-          footer: `<button class="btn" id="prod-confirm">${action === 'complete' ? 'Complete task' : action === 'skip' ? 'Skip task' : 'Reopen task'}</button>`,
+            action === 'complete' ? tr("production.completeQuestion", "Complete this task?") : action === 'skip' ? tr("production.skipQuestion", "Skip task") : tr("production.reopenQuestion", "Reopen task"),
+          body: `<label class="field">${action === 'complete' ? trh("production.completionNote", "Completion note (optional)") : trh("production.reasonRequired", "Reason (required)")}<textarea id="prod-note" class="input" maxlength="1000"></textarea></label>`,
+          footer: `<button class="btn" id="prod-confirm">${action === 'complete' ? trh("production.completeTask", "Complete task") : action === 'skip' ? trh("production.skipQuestion", "Skip task") : trh("production.reopenQuestion", "Reopen task")}</button>`,
           onMount: (bg) =>
             ($('#prod-confirm', bg).onclick = async (e) => {
               e.target.disabled = true
@@ -181,7 +197,7 @@ export async function productionJobView(id) {
                 })
                 closeModal()
                 await productionJobView(id)
-                toast('Task updated')
+                toast(tr("production.updated", "Task updated"))
               } catch (err) {
                 toast(err.message, true)
                 e.target.disabled = false
@@ -201,7 +217,7 @@ export async function productionJobView(id) {
           )
         })
         await productionJobView(id)
-        toast('Received totals saved')
+        toast(tr("production.receivedSaved", "Received totals saved"))
       } catch (err) {
         toast(err.message, true)
       }
@@ -239,7 +255,7 @@ export async function productionJobView(id) {
             counts
           })
           await productionJobView(id)
-          toast('Counts saved')
+          toast(tr("production.countsSaved", "Counts saved"))
         } catch (err) {
           toast(err.message, true)
         }
@@ -247,13 +263,13 @@ export async function productionJobView(id) {
   )
 }
 function taskFields(t, members) {
-  return `${field('Task', input('title', t.title || ''))}${field('Days from production (− before, + after; blank = untimed)', input('due_offset', t.due_offset ?? '', 'number'))}${field('Department', input('department', t.department || 'Production'))}${field('Board stage', `<select class="input" name="stage">${options(stages, t.stage || 'production')}</select>`)}${field('Assigned employee', `<select class="input" name="assigned_id">${staff(members, t.assigned_id)}</select>`)}${field('Requirement', `<select class="input" name="gate"><option value="">None</option><option value="receiving" ${t.gate === 'receiving' ? 'selected' : ''}>Garments received / counted</option><option value="approval" ${t.gate === 'approval' ? 'selected' : ''}>Artwork approval</option><option value="preflight" ${t.gate === 'preflight' ? 'selected' : ''}>Technical production release</option></select>`)}`
+  return `${field(tr("production.task", "Task"), input('title', t.title || ''))}${field(tr("production.daysFrom", "Days from production (− before, + after; blank = untimed)"), input('due_offset', t.due_offset ?? '', 'number'))}${field(tr("production.department", "Department"), input('department', t.department || 'Production'))}${field(tr("production.boardStage", "Board stage"), `<select class="input" name="stage">${options(stages, t.stage || 'production', stageLabel)}</select>`)}${field(tr("production.assignedEmployee", "Assigned employee"), `<select class="input" name="assigned_id">${staff(members, t.assigned_id)}</select>`)}${field(tr("production.requirement", "Requirement"), `<select class="input" name="gate"><option value="">${trh("production.none", "None")}</option><option value="receiving" ${t.gate === 'receiving' ? 'selected' : ''}>${trh("production.receivedRequirement", "Garments received / counted")}</option><option value="approval" ${t.gate === 'approval' ? 'selected' : ''}>${trh("production.artApproval", "Artwork approval")}</option><option value="preflight" ${t.gate === 'preflight' ? 'selected' : ''}>${trh("production.release", "Technical production release")}</option></select>`)}`
 }
 function editJobTask(id, d, t) {
   modal({
-    title: t ? 'Edit task' : 'Add task',
-    body: `<form id="prod-edit-task" class="prod-fields">${taskFields(t || {}, d.members)}${field('Override task date (optional)', input('due_date', t?.due_override || '', 'date'))}${field('Order (lower comes first)', input('position', t?.position ?? d.tasks.length, 'number'))}</form>`,
-    footer: '<button class="btn" id="prod-save-task">Save task</button>',
+    title: t ? tr("production.editTask", "Edit task") : tr("production.addTask", "Add task"),
+    body: `<form id="prod-edit-task" class="prod-fields">${taskFields(t || {}, d.members)}${field(tr("production.overrideDate", "Override task date (optional)"), input('due_date', t?.due_override || '', 'date'))}${field(tr("production.order", "Order (lower comes first)"), input('position', t?.position ?? d.tasks.length, 'number'))}</form>`,
+    footer: `<button class="btn" id="prod-save-task">${trh("production.saveTask", "Save task")}</button>`,
     onMount: (bg) =>
       ($('#prod-save-task', bg).onclick = async () => {
         try {
@@ -274,12 +290,12 @@ function editJobTask(id, d, t) {
 export async function workflowsView() {
   const d = await api.get('/api/production/templates')
   setPage(
-    'Workflows',
-    d.manager ? '<button class="btn" id="prod-new-flow">New workflow</button>' : '',
-    '<a href="#/production">Production</a> /'
+    tr("production.workflows", "Workflows"),
+    d.manager ? `<button class="btn" id="prod-new-flow">${trh("production.newWorkflow", "New workflow")}</button>` : '',
+    `<a href="#/production">${trh("production.title", "Production")}</a> /`
   )
   $('#view').innerHTML =
-    `<div class="stack production-page"><p>Define the work once. Each job keeps its own editable copy. Use a workflow for screen printing, embroidery, DTF, laser or any service you offer.</p>${d.templates.map((t) => `<section class="card card-b"><div class="row"><h2>${esc(t.name)}</h2>${d.manager ? `<button class="btn ghost" data-edit-flow="${t.id}">Edit workflow</button>` : ''}</div><p class="dim">${t.archived ? 'Archived' : `Auto-match decoration containing “${esc(t.match_text)}”`} · Revision ${t.revision}</p><p class="dim">${t.timing.enabled ? `${t.timing.turnaround_days} ${t.timing.day_basis === 'business' ? 'working' : 'calendar'} days from start to production` : 'Timeline off — task sequence only'}</p><ol>${t.steps.map((s) => `<li>${esc(s.title)} <span class="dim">· ${esc(s.department)}${s.due_offset != null ? ` · ${Math.abs(s.due_offset)} days ${s.due_offset < 0 ? 'before' : s.due_offset > 0 ? 'after' : 'from'} production` : ''}</span></li>`).join('')}</ol></section>`).join('')}</div>`
+    `<div class="stack production-page"><p>${trh("production.workflowDescription", "Define the work once. Each job keeps its own editable copy. Use a workflow for screen printing, embroidery, DTF, laser or any service you offer.")}</p>${d.templates.map((t) => `<section class="card card-b"><div class="row"><h2>${esc(t.name)}</h2>${d.manager ? `<button class="btn ghost" data-edit-flow="${t.id}">${trh("production.editWorkflow", "Edit workflow")}</button>` : ''}</div><p class="dim">${t.archived ? trh("production.archived", "Archived") : trh("production.autoMatch", "Auto-match decoration containing “{text}”", {text:t.match_text})} · ${trh("production.revision", "Revision {revision}", {revision:t.revision})}</p><p class="dim">${t.timing.enabled ? (t.timing.day_basis === 'business' ? trh("production.daysFromStartBusiness", "{days} working days from start to production", {days:t.timing.turnaround_days}) : trh("production.daysFromStartCalendar", "{days} calendar days from start to production", {days:t.timing.turnaround_days})) : trh("production.timelineOffSequence", "Timeline off — task sequence only")}</p><ol>${t.steps.map((s) => `<li>${esc(s.title)} <span class="dim">· ${esc(s.department)}${s.due_offset != null ? ` · ${s.due_offset < 0 ? trh("production.daysBeforeProduction", "{days} days before production", {days:Math.abs(s.due_offset)}) : s.due_offset > 0 ? trh("production.daysAfterProduction", "{days} days after production", {days:Math.abs(s.due_offset)}) : trh("production.daysAtProduction", "{days} days from production", {days:Math.abs(s.due_offset)})}` : ''}</span></li>`).join('')}</ol></section>`).join('')}</div>`
   if ($('#prod-new-flow')) $('#prod-new-flow').onclick = () => editFlow(null, d.members)
   $$('[data-edit-flow]').forEach(
     (b) =>
@@ -297,10 +313,10 @@ function editFlow(t, members) {
     ]
   ).map((s) => ({ ...s }))
   modal({
-    title: t ? 'Edit workflow' : 'New workflow',
+    title: t ? tr("production.editWorkflow", "Edit workflow") : tr("production.newWorkflow", "New workflow"),
     wide: true,
-    body: `<form id="prod-flow"><div class="prod-fields">${field('Workflow name', input('name', t?.name || ''))}${field('Auto-match decoration text', input('match_text', t?.match_text || ''))}</div><label><input type="checkbox" name="archived" ${t?.archived ? 'checked' : ''}> Archive for future jobs</label>${timingFields(t?.timing || {})}<div id="prod-steps"></div><button type="button" class="btn ghost" id="prod-add-step">Add step</button></form>`,
-    footer: '<button class="btn" id="prod-save-flow">Save workflow</button>',
+    body: `<form id="prod-flow"><div class="prod-fields">${field(tr("production.workflowName", "Workflow name"), input('name', t?.name || ''))}${field(tr("production.matchText", "Auto-match decoration text"), input('match_text', t?.match_text || ''))}</div><label><input type="checkbox" name="archived" ${t?.archived ? 'checked' : ''}> ${trh("production.archive", "Archive for future jobs")}</label>${timingFields(t?.timing || {})}<div id="prod-steps"></div><button type="button" class="btn ghost" id="prod-add-step">${trh("production.addStep", "Add step")}</button></form>`,
+    footer: `<button class="btn" id="prod-save-flow">${trh("production.saveWorkflow", "Save workflow")}</button>`,
     onMount: (bg) => {
       const read = () =>
         $$('[data-flow-step]', bg).forEach((el, i) => {
@@ -312,7 +328,7 @@ function editFlow(t, members) {
         $('#prod-steps', bg).innerHTML = steps
           .map(
             (s, i) =>
-              `<fieldset class="prod-fields" data-flow-step="${i}"><legend>Step ${i + 1}</legend>${taskFields(s, members)}<div class="prod-actions"><button type="button" class="btn ghost" data-step-up="${i}" ${i === 0 ? 'disabled' : ''}>Move up</button><button type="button" class="btn ghost" data-step-remove="${i}" ${steps.length === 1 ? 'disabled' : ''}>Remove</button></div></fieldset>`
+              `<fieldset class="prod-fields" data-flow-step="${i}"><legend>${trh("production.step", "Step {number}", {number:i+1})}</legend>${taskFields(s, members)}<div class="prod-actions"><button type="button" class="btn ghost" data-step-up="${i}" ${i === 0 ? 'disabled' : ''}>${trh("production.moveUp", "Move up")}</button><button type="button" class="btn ghost" data-step-remove="${i}" ${steps.length === 1 ? 'disabled' : ''}>${trh("production.remove", "Remove")}</button></div></fieldset>`
           )
           .join('')
         $$('[data-step-up]', bg).forEach(
@@ -353,7 +369,7 @@ function editFlow(t, members) {
           })
           closeModal()
           workflowsView()
-          toast('Workflow saved. Existing jobs keep their tasks.')
+          toast(tr("production.workflowSaved", "Workflow saved. Existing jobs keep their tasks."))
         } catch (e) {
           toast(e.message, true)
         }
@@ -365,7 +381,7 @@ function editFlow(t, members) {
 function supplierSummary(payload) {
   try {
     const d = JSON.parse(payload)
-    return `<div>${d.orders.map((o) => `<p>${esc(o.order_number)} · ${esc(o.status)} ${esc(o.issue)}</p>`).join('')}${d.shipments.map((p) => `<p>${esc(p.carrier)} · ${esc(p.tracking_number)} · shipped ${esc(p.ship_date)}</p>`).join('')}${d.errors.map((e) => `<p>${esc(e.service)}: ${esc(e.error)}</p>`).join('')}${!d.orders.length && !d.shipments.length ? '<p>No matching supplier records returned. Check the PO reference in the supplier portal.</p>' : ''}</div>`
+    return `<div>${d.orders.map((o) => `<p>${esc(o.order_number)} · ${esc(o.status)} ${esc(o.issue)}</p>`).join('')}${d.shipments.map((p) => `<p>${esc(p.carrier)} · ${esc(p.tracking_number)} · ${trh("production.shipped", "shipped {date}", {date:p.ship_date})}</p>`).join('')}${d.errors.map((e) => `<p>${esc(e.service)}: ${esc(e.error)}</p>`).join('')}${!d.orders.length && !d.shipments.length ? `<p>${trh("production.supplierNoRecords", "No matching supplier records returned. Check the PO reference in the supplier portal.")}</p>` : ''}</div>`
   } catch {
     return ''
   }
@@ -378,11 +394,11 @@ function queuePages(d, query) {
     q.set('page', String(page))
     return `<a class="btn ghost" href="#/production?${esc(q.toString())}">${label}</a>`
   }
-  return `<nav class="prod-toolbar" aria-label="Task pages">${d.page > 1 ? link(d.page - 1, 'Previous') : ''}<span>Page ${d.page} of ${d.pages} · ${d.total} tasks</span>${d.page < d.pages ? link(d.page + 1, 'Next') : ''}</nav>`
+  return `<nav class="prod-toolbar" aria-label="${trh("production.taskPages", "Task pages")}">${d.page > 1 ? link(d.page - 1, trh("production.previous", "Previous")) : ''}<span>${trh("production.page", "Page {page} of {pages} · {total} tasks", {page:d.page,pages:d.pages,total:d.total})}</span>${d.page < d.pages ? link(d.page + 1, trh("production.next", "Next")) : ''}</nav>`
 }
 
 function timingFields(t, job = false) {
-  return `<fieldset><legend>Optional timeline</legend><label><input type="checkbox" name="timing_enabled" ${t.enabled ? 'checked' : ''}> Use timing for this ${job ? 'job' : 'workflow'}</label><p class="dim">Task order and completion work with timing off. Working days skip Saturday and Sunday; holidays are not excluded.</p><div class="prod-fields">${field('Normal days from start to production', input('turnaround_days', t.turnaround_days ?? 5, 'number'))}${field('Count days as', `<select class="input" name="day_basis"><option value="business" ${t.day_basis !== 'calendar' ? 'selected' : ''}>Working days (Mon–Fri)</option><option value="calendar" ${t.day_basis === 'calendar' ? 'selected' : ''}>Calendar days</option></select>`)}${job ? field('Planning start', input('start_date', t.start_date || '', 'date')) + field('Override production date', input('production_date', t.production_date || '', 'date')) : ''}</div></fieldset>`
+  return `<fieldset><legend>${trh("production.optionalTimeline", "Optional timeline")}</legend><label><input type="checkbox" name="timing_enabled" ${t.enabled ? 'checked' : ''}> ${job ? trh("production.useTimingJob", "Use timing for this job") : trh("production.useTimingWorkflow", "Use timing for this workflow")}</label><p class="dim">${trh("production.timingDescription", "Task order and completion work with timing off. Working days skip Saturday and Sunday; holidays are not excluded.")}</p><div class="prod-fields">${field(tr("production.normalDays", "Normal days from start to production"), input('turnaround_days', t.turnaround_days ?? 5, 'number'))}${field(tr("production.countAs", "Count days as"), `<select class="input" name="day_basis"><option value="business" ${t.day_basis !== 'calendar' ? 'selected' : ''}>${trh("production.workingDays", "Working days (Mon–Fri)")}</option><option value="calendar" ${t.day_basis === 'calendar' ? 'selected' : ''}>${trh("production.calendarDays", "Calendar days")}</option></select>`)}${job ? field(tr("production.planningStart", "Planning start"), input('start_date', t.start_date || '', 'date')) + field(tr("production.overrideProduction", "Override production date"), input('production_date', t.production_date || '', 'date')) : ''}</div></fieldset>`
 }
 function readTiming(form, job = false) {
   return { enabled: form.elements.timing_enabled.checked, turnaround_days: Number(form.elements.turnaround_days.value), day_basis: form.elements.day_basis.value,
@@ -390,15 +406,15 @@ function readTiming(form, job = false) {
 }
 function timingPanel(d) {
   const t = d.timing
-  return `<section class="card card-b"><div class="prod-toolbar"><div><h3>Timeline ${t.enabled ? '' : '· off'}</h3><p>${t.enabled ? `Production: ${t.planned_production_date ? esc(fmtDate(t.planned_production_date)) : 'Set a date'} · ${t.turnaround_days} ${t.day_basis === 'business' ? 'working' : 'calendar'} days from start` : 'Use the task sequence without date targets, or add an optional plan.'}</p></div>${d.manager ? '<button class="btn ghost" id="prod-timing">Edit timeline</button>' : ''}</div>${t.enabled && t.planned_production_date && d.job.due_date && t.planned_production_date > d.job.due_date ? '<p role="status">Production is planned after the customer due date. Review the rush plan or delivery promise.</p>' : ''}<p class="dim">Changing production shifts relative task dates. Explicit task date overrides stay fixed. Customer due dates are edited on the full job.</p></section>`
+  return `<section class="card card-b"><div class="prod-toolbar"><div><h3>${trh("production.timeline", "Timeline")} ${t.enabled ? '' : `· ${trh("production.off", "off")}`}</h3><p>${t.enabled ? (t.day_basis === 'business' ? trh("production.timelineBusiness", "Production: {date} · {days} working days from start", {date:t.planned_production_date ? fmtDate(t.planned_production_date) : tr("production.setDate", "Set a date"),days:t.turnaround_days}) : trh("production.timelineCalendar", "Production: {date} · {days} calendar days from start", {date:t.planned_production_date ? fmtDate(t.planned_production_date) : tr("production.setDate", "Set a date"),days:t.turnaround_days})) : trh("production.timelineNoPlan", "Use the task sequence without date targets, or add an optional plan.")}</p></div>${d.manager ? `<button class="btn ghost" id="prod-timing">${trh("production.editTimeline", "Edit timeline")}</button>` : ''}</div>${t.enabled && t.planned_production_date && d.job.due_date && t.planned_production_date > d.job.due_date ? `<p role="status">${trh("production.lateWarning", "Production is planned after the customer due date. Review the rush plan or delivery promise.")}</p>` : ''}<p class="dim">${trh("production.timingShift", "Changing production shifts relative task dates. Explicit task date overrides stay fixed. Customer due dates are edited on the full job.")}</p></section>`
 }
 function editTiming(id, d) {
-  modal({ title: 'Job timeline', wide: true,
-    body: `<form id="prod-timing-form">${timingFields(d.timing, true)}${field('Reason / scheduling note', input('reason'))}<p class="dim">For a rush or supplier delay, choose an override production date. Edit an individual task to pin its date. Dates are planning targets and never block completing a task early.</p></form>`,
-    footer: '<button class="btn ghost" data-close>Cancel</button><button class="btn" id="prod-save-timing">Save timeline</button>',
+  modal({ title: tr("production.jobTimeline", "Job timeline"), wide: true,
+    body: `<form id="prod-timing-form">${timingFields(d.timing, true)}${field(tr("production.reasonSchedule", "Reason / scheduling note"), input('reason'))}<p class="dim">${trh("production.rushPlan", "For a rush or supplier delay, choose an override production date. Edit an individual task to pin its date. Dates are planning targets and never block completing a task early.")}</p></form>`,
+    footer: `<button class="btn ghost" data-close>${trh("production.cancel", "Cancel")}</button><button class="btn" id="prod-save-timing">${trh("production.saveTimeline", "Save timeline")}</button>`,
     onMount: bg => { $('#prod-save-timing', bg).onclick = async e => {
       e.target.disabled = true
-      try { const form = $('#prod-timing-form', bg); await api.put(`/api/production/jobs/${id}/timing`, { revision:d.revision, timing:readTiming(form,true), reason:form.elements.reason.value }); closeModal(); await productionJobView(id); toast('Timeline saved') }
+      try { const form = $('#prod-timing-form', bg); await api.put(`/api/production/jobs/${id}/timing`, { revision:d.revision, timing:readTiming(form,true), reason:form.elements.reason.value }); closeModal(); await productionJobView(id); toast(tr("production.timelineSaved", "Timeline saved")) }
       catch(err) { toast(err.message,true); e.target.disabled = false }
     } }
   })

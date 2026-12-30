@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync} from 'node:fs'
@@ -39,7 +40,7 @@ test('real estimate save, revision, PDF, conversion and restart retain mixed-loc
   await start();let cookie=''
   const req=(path,body,method=body===undefined?'GET':'POST')=>fetch(server.base+path,{method,headers:{'Content-Type':'application/json',Cookie:cookie},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)})
   const json=async(path,body,method)=>{const r=await req(path,body,method);assert.equal(r.status,200,await r.clone().text());return r.json()}
-  const login=await req('/api/auth/login',{email:'dylan@example.test',password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]});assert.equal(login.status,200);cookie=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
+  const login=await req('/api/auth/login',{email:readDemoEmail(dest),password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]});assert.equal(login.status,200);cookie=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
   const contact=await json('/api/contacts',{name:'Mixed method fixture',email:'mixed@example.test'})
   const created=await json('/api/estimates',{contact_id:contact.id,items:[garment()],tax_rate:10}),path='/api/estimates/'+created.id
   let saved=await json(path);assert.equal(saved.subtotal,533);assert.equal(saved.total,586.3);assert.equal(saved.items[0].unit_price,21);assert.equal(saved.items[0].decoration_pricing.locations.length,4)

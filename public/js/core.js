@@ -1,5 +1,6 @@
 /* Общие механизмы: обёртка fetch, DOM-помощники, диалоги, уведомления и hash-маршрутизатор. */
 
+import { t, th } from './i18n.js'
 import { createNavGuard } from './shared/navguard.js'
 
 /**
@@ -8,15 +9,15 @@ import { createNavGuard } from './shared/navguard.js'
  * правильное и полезное действие — повторить позже.
  */
 function httpMessage(status, text) {
-  if (status === 502 || status === 503 || status === 504) return 'The server is restarting — try that again in a moment.'
-  if (status === 413) return 'That was too large to send.'
-  if (status === 429) return 'Too many requests just now — wait a moment and try again.'
-  if (status === 404) return 'Not found.'
-  if (status === 0 || !status) return 'No connection to the server.'
+  if (status === 502 || status === 503 || status === 504) return t('error.server_restarting','The server is restarting — try that again in a moment.')
+  if (status === 413) return t('error.too_large','That was too large to send.')
+  if (status === 429) return t('error.too_many_requests','Too many requests just now — wait a moment and try again.')
+  if (status === 404) return t('error.not_found','Not found.')
+  if (status === 0 || !status) return t('error.no_connection','No connection to the server.')
   // Короткий текст ответа («Not found», «unknown shop») полезен, длинный HTML — нет.
   const plain = String(text || '').trim()
   if (plain && plain.length <= 120 && !/^\s*</.test(plain)) return plain
-  return `Something went wrong (${status}).`
+  return t('error.request_failed','Something went wrong ({status}).',{status})
 }
 
 /**
@@ -47,7 +48,7 @@ export const api = {
     else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body) }
     const r = await fetch(url, opts)
     // Сеанс истёк или вход не выполнен — переходим на страницу входа.
-    if (r.status === 401 && !url.startsWith('/api/auth/')) { location.href = '/login' + (/^#\/production\/jobs\/\d+(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); throw new Error('Not signed in') }
+    if (r.status === 401 && !url.startsWith('/api/auth/')) { location.href = '/login' + (/^#\/production\/jobs\/\d+(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); throw new Error(t('error.not_signed_in','Not signed in')) }
     const text = await r.text()
     // Не все ответы сервера являются JSON: прокси 502/504 при развёртывании,
     // стандартный HTML 404 Express или unknown shop от определения мастерской.
@@ -143,11 +144,11 @@ export function relTime(ts) {
   if (!ts) return ''
   const dt = new Date(String(ts).replace(' ', 'T') + (String(ts).endsWith('Z') ? '' : 'Z'))
   const mins = Math.round((Date.now() - dt.getTime()) / 60000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins}m ago`
-  if (mins < 1440) return `${Math.round(mins / 60)}h ago`
+  if (mins < 1) return th('time.just_now','just now')
+  if (mins < 60) return th('time.minutes_ago','{count}m ago',{count:mins})
+  if (mins < 1440) return th('time.hours_ago','{count}h ago',{count:Math.round(mins/60)})
   const days = Math.round(mins / 1440)
-  if (days < 30) return `${days}d ago`
+  if (days < 30) return th('time.days_ago','{count}d ago',{count:days})
   return fmtDate(ts)
 }
 
@@ -164,11 +165,11 @@ export function dueClass(d) {
 
 export function dueLabel(d) {
   const n = daysOut(d)
-  if (n === null) return 'No due date'
-  if (n === 0) return 'Due today'
-  if (n === 1) return 'Due tomorrow'
-  if (n < 0) return `${Math.abs(n)}d late`
-  return `Due ${fmtDate(d)}`
+  if (n === null) return t('due.none','No due date')
+  if (n === 0) return t('due.today','Due today')
+  if (n === 1) return t('due.tomorrow','Due tomorrow')
+  if (n < 0) return t('due.late','{count}d late',{count:Math.abs(n)})
+  return t('due.date','Due {date}',{date:fmtDate(d)})
 }
 
 export const STATUS_COLOR = {
@@ -177,7 +178,10 @@ export const STATUS_COLOR = {
   rejected: 'red', active: 'green', complete: 'gray',
 }
 
-export const pill = (s) => `<span class="pill ${STATUS_COLOR[s] || 'gray'}">${esc(s || '')}</span>`
+export const pill = (s) => {
+  const known = Object.hasOwn(STATUS_COLOR,s)
+  return `<span class="pill ${known ? STATUS_COLOR[s] : 'gray'}">${known ? th('status.'+s,s) : esc(s || '')}</span>`
+}
 
 /* ---------- Работа с DOM ---------- */
 
@@ -335,7 +339,7 @@ if (typeof window !== 'undefined' && !window.__pscUndoFlush) {
   })
 }
 
-export function undoable(msg, { commit, undo, label = 'Undo', delay = 6000 } = {}) {
+export function undoable(msg, { commit, undo, label = t('common.undo','Undo'), delay = 6000 } = {}) {
   // Новое undoable завершает предыдущее. Раньше второе уведомление в
   // шестисекундном окне удаляло кнопку отмены, хотя таймер первого
   // продолжал работать; обещанная возможность отменить исчезала.
@@ -349,7 +353,7 @@ export function undoable(msg, { commit, undo, label = 'Undo', delay = 6000 } = {
     <span class="toast-bar"><span class="toast-bar-fill"></span></span></div>`)
   document.body.appendChild(t)
   // Шестисекундное окно отмены ограничено временем; это сообщение обязательно озвучивается.
-  announce(`${msg}. Press ${label} to undo.`)
+  announce(t('common.undo_announcement','{message}. Press {label} to undo.',{message:msg,label}))
   requestAnimationFrame(() => { const f = $('.toast-bar-fill', t); if (f) { f.style.transition = `width ${delay}ms linear`; f.style.width = '0%' } })
   const settle = (fn) => { if (done) return; done = true; clearTimeout(timer); t.remove(); if (pendingUndoable === handle) pendingUndoable = null; try { fn?.() } catch (e) { console.error(e) } }
   const timer = setTimeout(() => settle(commit), delay)
@@ -410,7 +414,7 @@ let modalSeq = 0
  * выделяем текст для ручного копирования, не
  * сообщая ложного успеха.
  */
-export async function copyText(text, okMsg = 'Copied') {
+export async function copyText(text, okMsg = t('common.copied','Copied')) {
   const s = String(text ?? '')
   try {
     if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(s); toast(okMsg); return true }
@@ -427,10 +431,10 @@ export async function copyText(text, okMsg = 'Copied') {
     if (ok) { toast(okMsg); return true }
   } catch { /* Продолжаем к показу текста. */ }
   modal({
-    title: 'Copy this link',
-    body: `<p class="dim" style="font-size:12.5px;margin-bottom:10px">This browser will not let the page copy for you — it needs an https address. Select the link and copy it.</p>
+    title: t('common.copy_link','Copy this link'),
+    body: `<p class="dim" style="font-size:12.5px;margin-bottom:10px">${th('common.copy_instructions','This browser will not let the page copy for you — it needs an https address. Select the link and copy it.')}</p>
       <textarea class="input" id="copy-fallback" rows="3" readonly style="font-size:12px"></textarea>`,
-    footer: '<button class="btn" data-close>Done</button>',
+    footer: `<button class="btn" data-close>${th('common.done','Done')}</button>`,
     onMount: (bg) => { const t = $('#copy-fallback', bg); t.value = s; t.focus(); t.select() },
   })
   return false
@@ -445,7 +449,7 @@ export function modal({ title, body, footer = '', wide = false, onMount }) {
   const titleId = `modal-t-${++modalSeq}`
   const bg = el(`<div class="modal-bg">
     <div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
-      <div class="modal-h"><h3 id="${titleId}">${esc(title)}</h3><button class="x" data-close aria-label="Close">&times;</button></div>
+      <div class="modal-h"><h3 id="${titleId}">${esc(title)}</h3><button class="x" data-close aria-label="${th('common.close','Close')}">&times;</button></div>
       <div class="modal-b"></div>
       ${footer ? `<div class="modal-f">${footer}</div>` : ''}
     </div></div>`)
@@ -484,14 +488,14 @@ export function closeModal() {
   return null
 }
 
-export function confirmModal(title, msg, onYes, yesLabel = 'Delete', also = null) {
+export function confirmModal(title, msg, onYes, yesLabel = t('common.delete','Delete'), also = null) {
   // also — необязательный третий вариант { label, run } с выделенной
   // кнопкой, когда наиболее вероятен не разрушительный выбор: например
   // «Сохранить и продолжить» рядом с «Отменить изменения».
   modal({
     title,
     body: `<p class="muted" style="line-height:1.6">${esc(msg)}</p>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn danger" id="yes">${esc(yesLabel)}</button>${also ? `<button class="btn" id="also">${esc(also.label)}</button>` : ''}`,
+    footer: `<button class="btn ghost" data-close>${th('common.cancel','Cancel')}</button><button class="btn danger" id="yes">${esc(yesLabel)}</button>${also ? `<button class="btn" id="also">${esc(also.label)}</button>` : ''}`,
     onMount: (bg) => {
       $('#yes', bg).onclick = async () => { closeModal(); await onYes() }
       if (also) $('#also', bg).onclick = async () => { closeModal(); await also.run() }
@@ -505,7 +509,7 @@ export function confirmModal(title, msg, onYes, yesLabel = 'Delete', also = null
  * Нативный prompt не оформляется темой, блокирует всю вкладку и в
  * некоторых встроенных браузерах возвращает null без показа.
  */
-export function promptModal({ title, label, value = '', type = 'text', placeholder = '', okLabel = 'OK', hint = '' }) {
+export function promptModal({ title, label, value = '', type = 'text', placeholder = '', okLabel = t('common.ok','OK'), hint = '' }) {
   return new Promise((resolve) => {
     let settled = false
     const done = (v) => { if (settled) return; settled = true; obs?.disconnect(); resolve(v) }
@@ -515,7 +519,7 @@ export function promptModal({ title, label, value = '', type = 'text', placehold
       body: `<div class="field"><label for="prompt-modal-in">${esc(label)}</label>
         <input class="input" id="prompt-modal-in" type="${esc(type)}" placeholder="${esc(placeholder)}" autocomplete="off"></div>
         ${hint ? `<p class="dim" style="font-size:12px;margin-top:8px">${esc(hint)}</p>` : ''}`,
-      footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="prompt-modal-ok">${esc(okLabel)}</button>`,
+      footer: `<button class="btn ghost" data-close>${th('common.cancel','Cancel')}</button><button class="btn primary" id="prompt-modal-ok">${esc(okLabel)}</button>`,
       onMount: (root) => {
         const input = $('#prompt-modal-in', root)
         input.value = String(value ?? '')
@@ -596,7 +600,7 @@ const EMPTY_GLYPHS = { '⚠': 'alert', '✓': 'check', '✅': 'check', '⌕': 's
  * Escape или выборе. items содержит HTML кнопок/ссылок.
  */
 export const moreMenu = (items) => `<details class="more-menu">
-  <summary class="btn ghost" aria-label="More actions">More <span aria-hidden="true">▾</span></summary>
+  <summary class="btn ghost" aria-label="${th('common.more_actions','More actions')}">${th('common.more','More')} <span aria-hidden="true">▾</span></summary>
   <div class="more-menu-list" role="group">${items}</div>
 </details>`
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
@@ -691,26 +695,26 @@ export async function runRouter() {
         // вместе с экраном и даём кнопку повтора: ссылка бокового меню на
         // текущий маршрут не вызывает hashchange, и без этой кнопки
         // временный 500 загонял бы пользователя в тупик.
-        setPage('Something broke')
-        $('#view').innerHTML = empty('alert', 'Something broke', e.message,
-          '<button class="btn" type="button" id="route-retry">Try again</button>')
+        setPage(t('error.view_failed','Something broke'))
+        $('#view').innerHTML = empty('alert', t('error.view_failed','Something broke'), e.message,
+          `<button class="btn" type="button" id="route-retry">${th('common.retry','Try again')}</button>`)
         // Также озвучиваем сбой: #view — обычный main, не живая область,
         // поэтому ошибка загрузки раньше появлялась молча.
         // bootFailed() в app.js применяет аналогичный подход:
         // role=alert панели, объявление и клавиатурный доступ к
         // единственному элементу для выхода из ошибки.
         $('#view').setAttribute('role', 'alert')
-        announce(`That screen did not load. ${e.message}`, true)
+        announce(t('error.view_announcement','That screen did not load. {message}',{message:e.message}), true)
         const again = $('#route-retry')
-        if (again) { again.onclick = () => { again.disabled = true; again.textContent = 'Trying…'; runRouter() }; again.focus?.() }
+        if (again) { again.onclick = () => { again.disabled = true; again.textContent = t('common.retrying','Trying…'); runRouter() }; again.focus?.() }
       }
       return
     }
   }
   lastHandler = null
-  setPage('Not found')
-  $('#view').innerHTML = empty('search', 'Page not found', path, '<a class="btn ghost" href="#/">Back to Today</a>')
-  announce(`Page not found: ${path}`, true)
+  setPage(t('error.not_found_title','Not found'))
+  $('#view').innerHTML = empty('search', t('error.page_not_found','Page not found'), path, `<a class="btn ghost" href="#/">${th('error.back_home','Back to Today')}</a>`)
+  announce(t('error.page_announcement','Page not found: {path}',{path}), true)
   $('#view').querySelector('a.btn')?.focus?.()
 }
 

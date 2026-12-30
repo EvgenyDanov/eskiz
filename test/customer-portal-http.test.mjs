@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -18,7 +19,7 @@ test('customer portal lists only this customer’s sent documents and refuses fo
     assert.equal(built.status, 0, built.stderr)
     const env = JSON.parse(readFileSync(join(dest, 'demo-env.json'), 'utf8'))
     await server.start({ cwd: dest, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
-    const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+    const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: readDemoEmail(dest), password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
     assert.equal(login.status, 200)
     const cookie = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
     const request = (path, { body, method = 'GET', cookie: ck = cookie } = {}) => fetch(new URL(path, server.base), {
@@ -43,7 +44,7 @@ test('customer portal lists only this customer’s sent documents and refuses fo
     const bobJob = await json('/api/jobs', { method: 'POST', body: { contact_id: bob.id, title: 'Bob secret hoodies' } })
 
     const slug = readdirSync(join(dest, 'data/tenants'))[0]
-    db = new DatabaseSync(join(dest, 'data/tenants', slug, 'printshop.db')); db.exec('PRAGMA busy_timeout=5000')
+    db = new DatabaseSync(join(dest, 'data/tenants', slug, 'eskiz.db')); db.exec('PRAGMA busy_timeout=5000')
     const inv = (contact, num, due, paid, status = 'unpaid') => db.prepare('INSERT INTO invoices(contact_id, invoice_number, status, amount_due, amount_paid, due_date) VALUES(?,?,?,?,?,?)').run(contact, num, status, due, paid, '2031-01-01').lastInsertRowid
     inv(alice.id, 'PORTAL-OPEN', 1234.5, 234.5)
     inv(alice.id, 'PORTAL-VOID', 999, 0, 'void')

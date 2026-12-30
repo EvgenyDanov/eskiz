@@ -120,14 +120,14 @@ async function req(method, path, { body, headers = {}, cookies = true } = {}) {
  * CHECKS should still come back through the API, because that is what the shop can see.
  */
 const shopDb = (slug, fn) => {
-  const d = new DatabaseSync(join(TMP, 'tenants', slug, 'printshop.db'))
+  const d = new DatabaseSync(join(TMP, 'tenants', slug, 'eskiz.db'))
   try { d.exec('PRAGMA busy_timeout = 5000'); return fn(d) } finally { try { d.close() } catch { /* already closed */ } }
 }
 
 /* ---------- boot a server against a throwaway db ---------- */
 const server = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
   cwd: ROOT,
-  env: { ...E2E_ENV, PSC_IMPORT_DIAGNOSTICS: '1', PORT: String(PORT), PSC_DB: join(TMP, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${PORT}` },
+  env: { ...E2E_ENV, PSC_IMPORT_DIAGNOSTICS: '1', PORT: String(PORT), PSC_DB: join(TMP, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${PORT}` },
   stdio: ['ignore', 'pipe', 'pipe'], detached: true,
 })
 let serverLog = ''
@@ -3171,7 +3171,7 @@ try {
       mkdirSync(join(box, 'art'), { recursive: true })
       writeFileSync(join(box, 'art', 'proof.png'), 'not really a png')
       symlinkSync(join(box, 'art'), join(data, 'uploads'))
-      execFileSync('sqlite3', [join(data, 'printshop.db'), 'create table t(a); insert into t values(1);'])
+      execFileSync('sqlite3', [join(data, 'eskiz.db'), 'create table t(a); insert into t values(1);'])
       mkdirSync(join(box, 'out2'), { recursive: true })
       const r2 = sh({ DATA_ROOT: data, BACKUP_ROOT: join(box, 'out2') })
       chk('a real backup still succeeds', String(r2.code), '^0$')
@@ -3337,7 +3337,7 @@ try {
    * on a 4.79MB export — well inside the app's own 8MB upload cap — that is 18.2 SECONDS in which
    * the process answers nothing: /health returned TWICE in the entire window, where ~700 probes
    * should have got through, and the worst single wait was 18,184ms. After the fix the same file
-   * serves 300 probes with a worst wait of 381ms, and imports the same 60,000 orders. On pro.printshopcrm.com that is every OTHER shop's app hung solid
+   * serves 300 probes with a worst wait of 381ms, and imports the same 60,000 orders. On pro.eskiz.com that is every OTHER shop's app hung solid
    * while one shop uploads a Printavo export, plus a health check a proxy or a deploy is entitled
    * to read as "this box is dead". A tx() callback has to stay synchronous, so the yield goes
    * BETWEEN transactions: batches of 200 orders, never splitting the estimate→invoice→payment→job
@@ -4351,19 +4351,29 @@ try {
     r = await req('POST', `/api/estimates/${iifEst}/convert`, { body: { due_date: '2026-11-01' } })
     const iifInv = r.json?.invoice_id
 
-    const evil = 'cash\tPrintShopCRM\nENDTRNS\nTRNS\tGENERAL JOURNAL\t1/1/2026\tOwner Draw\tThief\t9999.00\t\t\nENDTRNS'
+    const evil = 'cash\tЭСКИЗ\nENDTRNS\nTRNS\tGENERAL JOURNAL\t1/1/2026\tOwner Draw\tThief\t9999.00\t\t\nENDTRNS'
     r = await req('POST', `/api/invoices/${iifInv}/payments`, { body: { amount: 50, method: evil } })
     chk('a payment records with a hostile method string', String(r.status), '^200$')
 
     const iif = await req('GET', '/api/export/quickbooks.iif')
     chk('the export still generates', String(iif.status), '^200$')
-    chk('…and no forged journal entry reached it', String(/GENERAL JOURNAL/.test(iif.text)), '^false$')
-    chk('…and no forged Owner Draw account either', String(/Owner Draw/.test(iif.text)), '^false$')
+    const records = iif.text.split(/\r?\n/).filter((line) => /^(TRNS|SPL)\t/.test(line)).map((line) => line.split('\t'))
+    // Free text may legitimately contain "GENERAL JOURNAL" in a sanitized memo. The
+    // attack is a transaction type or account in a separate structural field.
+    chk('…and no forged journal entry reached it', String(records.some((row) => row[1] === 'GENERAL JOURNAL')), '^false$')
+    chk('…and no forged Owner Draw account either', String(records.some((row) => row[3] === 'Owner Draw')), '^false$')
+    const hostilePayments = records.filter((row) => row[1] === 'PAYMENT' && row[4] === 'IIF Co Injected ENDTRNS')
+    chk('…and the hostile payment created exactly one balanced transaction', String(hostilePayments.length), '^2$')
+    const paymentRow = hostilePayments.find((row) => row[0] === 'TRNS')
+    const receivableRow = hostilePayments.find((row) => row[0] === 'SPL')
+    chk('…with precisely the legitimate deposit', String(paymentRow?.[5]), '^50\\.00$')
+    chk('…and offset for the actual payment', String(receivableRow?.[5]), '^-50\\.00$')
+    chk('…the hostile method remains harmless free text in its one memo', String(paymentRow?.[7] === evil.replace(/[\t\r\n]+/g, ' ').trim().slice(0, 40)), '^true$')
     // Every record must still be exactly the 8 tab-separated columns the header declares.
     const bad = iif.text.split('\n').filter((l) => /^(TRNS|SPL)\t/.test(l)).filter((l) => l.split('\t').length !== 8)
     chk('…and every row still has the columns the header declares', String(bad.length), '^0$')
     // The tab/newline in the CUSTOMER name must not have split a record either.
-    chk('a hostile customer name does not break the row shape', String(/ENDTRNS\tPrintShopCRM/.test(iif.text)), '^false$')
+    chk('a hostile customer name does not break the row shape', String(/\r?\nENDTRNS\t/.test(iif.text)), '^false$')
   }
 
   /* ---------- a webhook signs with the secret the integrator configured ----------
@@ -4449,7 +4459,7 @@ try {
   {
     const T6 = createE2eDirectory('adminsquat')
     const P6 = PORT + 12
-    const env6 = { ...E2E_ENV, PORT: String(P6), PSC_DB: join(T6, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P6}`, PSC_ADMIN_EMAIL: 'operator@example.com' }
+    const env6 = { ...E2E_ENV, PORT: String(P6), PSC_DB: join(T6, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P6}`, PSC_ADMIN_EMAIL: 'operator@example.com' }
     const s6 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env: env6, stdio: ['ignore', 'pipe', 'pipe'] })
     aux('the platform-admin-address server', P6, s6)
     const hit6 = async (path, body) => {
@@ -4899,7 +4909,7 @@ try {
     const P8 = PORT + 14
     const embedSrv = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P8), PSC_DB: join(T8, 'printshop.db'), PSC_SECRET: 'gate' },  // no PSC_AUTH: single-tenant
+      env: { ...E2E_ENV, PORT: String(P8), PSC_DB: join(T8, 'eskiz.db'), PSC_SECRET: 'gate' },  // no PSC_AUTH: single-tenant
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the embed server', P8, embedSrv)
@@ -5300,7 +5310,7 @@ try {
     const P7 = PORT + 13
     const csvSrv = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P7), PSC_DB: join(T7, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P7}` },
+      env: { ...E2E_ENV, PORT: String(P7), PSC_DB: join(T7, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P7}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the CSV-import server', P7, csvSrv)
@@ -5317,7 +5327,7 @@ try {
       // Five years of timeline, written straight into the shop's own database — the same shape the
       // app writes, just more of it than a gate run could generate through the API.
       const ROWS = 60000
-      const d = new DatabaseSync(join(T7, 'tenants', 'leaving-ink', 'printshop.db'))
+      const d = new DatabaseSync(join(T7, 'tenants', 'leaving-ink', 'eskiz.db'))
       d.exec('PRAGMA busy_timeout = 5000')
       d.exec('BEGIN')
       const ins = d.prepare('INSERT INTO activities (type, description, created_at) VALUES (?,?,?)')
@@ -5400,7 +5410,7 @@ try {
     const P4 = PORT + 9
     const bound = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P4), PSC_HOST: '127.0.0.1', PSC_DB: join(T4, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P4}` },
+      env: { ...E2E_ENV, PORT: String(P4), PSC_HOST: '127.0.0.1', PSC_DB: join(T4, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P4}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the PSC_HOST-bound server', P4, bound)
@@ -5447,7 +5457,7 @@ try {
     const P2 = PORT + 7
     const boot = () => spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P2), PSC_DB: join(T2, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P2}` },
+      env: { ...E2E_ENV, PORT: String(P2), PSC_DB: join(T2, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P2}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     const hit = async (p) => {
@@ -5473,7 +5483,7 @@ try {
 
       s2p.kill(); await sleep(700)
       // Brick it exactly as a real data-dependent migration does.
-      const d = new DatabaseSync(join(T2, 'tenants', 'alpha-ink', 'printshop.db'))
+      const d = new DatabaseSync(join(T2, 'tenants', 'alpha-ink', 'eskiz.db'))
       d.exec('PRAGMA busy_timeout = 5000')
       d.exec('DROP INDEX IF EXISTS idx_est_source_ref')
       d.prepare("INSERT INTO estimates (contact_id, estimate_number, status, items, subtotal, tax, total, source_ref) VALUES (NULL,'EST-9001','draft','[]',0,0,0,'LEGACY-77')").run()
@@ -5517,7 +5527,7 @@ try {
   {
     const T5 = createE2eDirectory('smtpreset')
     const P5 = PORT + 11
-    const env5 = { ...E2E_ENV, PORT: String(P5), PSC_DB: join(T5, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P5}`, SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', SMTP_USER: 'shop@example.com', SMTP_PASS: 'hunter2hunter2', SMTP_FROM: 'shop@example.com' }
+    const env5 = { ...E2E_ENV, PORT: String(P5), PSC_DB: join(T5, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P5}`, SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', SMTP_USER: 'shop@example.com', SMTP_PASS: 'hunter2hunter2', SMTP_FROM: 'shop@example.com' }
     for (const k of ['GHL_PIT', 'GHL_LOCATION_ID', 'GHL_EMAIL_FROM', 'PSC_POSTMARK_TOKEN', 'PSC_RESEND_KEY']) delete env5[k]
     const s5 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env: env5, stdio: ['ignore', 'pipe', 'pipe'] })
     aux('the SMTP-reset server', P5, s5)
@@ -5572,7 +5582,7 @@ try {
     })
     await new Promise((r) => relay.listen(P4RELAY, '127.0.0.1', r))
     // PSC_PUBLIC_URL is deliberately absent from this env — that is the whole point of the case.
-    const env4 = { ...E2E_ENV, PORT: String(P4), PSC_DB: join(T4, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', GHL_BASE: `http://127.0.0.1:${P4RELAY}`, GHL_PIT: 'stub-token', GHL_LOCATION_ID: 'stub-loc', GHL_EMAIL_FROM: 'stub@printshopcrm.test' }
+    const env4 = { ...E2E_ENV, PORT: String(P4), PSC_DB: join(T4, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', GHL_BASE: `http://127.0.0.1:${P4RELAY}`, GHL_PIT: 'stub-token', GHL_LOCATION_ID: 'stub-loc', GHL_EMAIL_FROM: 'stub@eskiz.test' }
     delete env4.PSC_PUBLIC_URL
     const s4 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], { cwd: ROOT, env: env4, stdio: ['ignore', 'pipe', 'pipe'] })
     aux('the origin/relay server', P4, s4)
@@ -5644,7 +5654,7 @@ try {
     const P9 = PORT + 23
     const s9 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P9), PSC_DB: join(T9, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P9}`, PSC_WS_HEARTBEAT_MS: '300' },
+      env: { ...E2E_ENV, PORT: String(P9), PSC_DB: join(T9, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P9}`, PSC_WS_HEARTBEAT_MS: '300' },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the websocket-auth server', P9, s9)
@@ -5695,7 +5705,7 @@ try {
     const P3 = PORT + 8
     const s3 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P3), PSC_DB: join(T3, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P3}` },
+      env: { ...E2E_ENV, PORT: String(P3), PSC_DB: join(T3, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P3}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the connection-drain server', P3, s3)
@@ -5764,7 +5774,7 @@ try {
       // PSC_OUTBOUND_MAX shrinks the shared customer-mail allowance to 6 so the cap can be proved
       // in a handful of round-trips instead of 300. The PROPERTY under test is that the bucket is
       // one allowance for the whole capability and is keyed per member — not the default number.
-      env: { ...E2E_ENV, PORT: String(P10), PSC_DB: join(T10, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_OUTBOUND_MAX: '6', PSC_PUBLIC_URL: `http://127.0.0.1:${P10}` },
+      env: { ...E2E_ENV, PORT: String(P10), PSC_DB: join(T10, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_OUTBOUND_MAX: '6', PSC_PUBLIC_URL: `http://127.0.0.1:${P10}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the virtual-paths server', P10, s10)
@@ -5933,7 +5943,7 @@ try {
     const P11 = PORT + 16
     const bootServer = () => spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P11), PSC_DB: join(T11, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P11}` },
+      env: { ...E2E_ENV, PORT: String(P11), PSC_DB: join(T11, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P11}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     const waitUp = () => waitForAux(s11)   // `s11` is reassigned on each reboot; the closure follows it
@@ -5958,7 +5968,7 @@ try {
       await new Promise((r) => s11.on('exit', r))
       const slug = readdirSync(join(T11, 'tenants'))[0]
       chk('the shop has a database on disk', String(!!slug), '^true$')
-      rmSync(join(T11, 'tenants', slug, 'printshop.db'), { force: true })
+      rmSync(join(T11, 'tenants', slug, 'eskiz.db'), { force: true })
 
       s11 = bootServer()
       aux('the lost-database server', P11, s11)
@@ -5987,9 +5997,9 @@ try {
        * again over the top of its own history. */
       s11.kill('SIGKILL')
       await new Promise((r) => s11.on('exit', r))
-      for (const side of ['-wal', '-shm']) rmSync(join(T11, 'tenants', slug, `printshop.db${side}`), { force: true })
-      writeFileSync(join(T11, 'tenants', slug, 'printshop.db'), '')
-      chk('the shop database is now zero bytes', String(statSync(join(T11, 'tenants', slug, 'printshop.db')).size), '^0$')
+      for (const side of ['-wal', '-shm']) rmSync(join(T11, 'tenants', slug, `eskiz.db${side}`), { force: true })
+      writeFileSync(join(T11, 'tenants', slug, 'eskiz.db'), '')
+      chk('the shop database is now zero bytes', String(statSync(join(T11, 'tenants', slug, 'eskiz.db')).size), '^0$')
 
       s11 = bootServer()
       aux('the lost-database server', P11, s11)
@@ -6001,7 +6011,7 @@ try {
       const zMe = await fetch(`http://127.0.0.1:${P11}/api/auth/me`, { headers: { Cookie: cookie } })
       chk('…the owner does not silently land in a blank shop', String(zMe.status), '^503$')
       chk('…they are told what fixes it, not shown a shop that looks brand new', await zMe.text(), 'npm run restore')
-      chk('…and the empty file was not adopted and written over', String(statSync(join(T11, 'tenants', slug, 'printshop.db')).size), '^0$')
+      chk('…and the empty file was not adopted and written over', String(statSync(join(T11, 'tenants', slug, 'eskiz.db')).size), '^0$')
 
     } finally {
       try { s11.kill('SIGKILL') } catch { /* already gone */ }
@@ -6022,7 +6032,7 @@ try {
     const P19 = PORT + 26
     const boot19 = () => spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P19), PSC_DB: join(T19, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P19}` },
+      env: { ...E2E_ENV, PORT: String(P19), PSC_DB: join(T19, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P19}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     const up19 = () => waitForAux(s19)     // likewise: rebooted twice below
@@ -6045,7 +6055,7 @@ try {
       // then rubble everything after page 1, so the header and the schema page survive: the file
       // passes every "is this a database" test and fails on the first read of real data.
       const slug19 = readdirSync(join(T19, 'tenants'))[0]
-      const dbPath = join(T19, 'tenants', slug19, 'printshop.db')
+      const dbPath = join(T19, 'tenants', slug19, 'eskiz.db')
       const ck = new DatabaseSync(dbPath)
       ck.exec('PRAGMA wal_checkpoint(TRUNCATE)')
       ck.close()
@@ -6085,7 +6095,7 @@ try {
     const P17 = PORT + 24
     const boot17 = () => spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P17), PSC_DB: join(T17, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P17}` },
+      env: { ...E2E_ENV, PORT: String(P17), PSC_DB: join(T17, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P17}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     let s17 = boot17()
@@ -6107,7 +6117,7 @@ try {
       const code = await new Promise((r) => { s17.on('exit', (c) => r(c)); setTimeout(() => r('still-running'), 15000) })
       chk('a zero-length shop registry stops the server instead of being rebuilt empty', String(code), '^1$')
       chk('…and the shop database it would have hidden is still on disk', String(readdirSync(join(T17, 'tenants')).length), '^1$')
-      chk('…and it is still a real database, not overwritten', String(statSync(join(T17, 'tenants', readdirSync(join(T17, 'tenants'))[0], 'printshop.db')).size > 0), '^true$')
+      chk('…and it is still a real database, not overwritten', String(statSync(join(T17, 'tenants', readdirSync(join(T17, 'tenants'))[0], 'eskiz.db')).size > 0), '^true$')
 
       // Gone entirely, with shops on disk: same answer. Creating a registry is only ever correct
       // on a genuinely new install.
@@ -6137,7 +6147,7 @@ try {
     const P18 = PORT + 25
     const s18 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P18), PSC_DB: join(T18, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P18}` },
+      env: { ...E2E_ENV, PORT: String(P18), PSC_DB: join(T18, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P18}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the first-run server', P18, s18)
@@ -6174,7 +6184,7 @@ try {
     const P12 = PORT + 17
     const s12 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P12), PSC_DB: join(T12, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P12}` },
+      env: { ...E2E_ENV, PORT: String(P12), PSC_DB: join(T12, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P12}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the no-mail server', P12, s12)
@@ -6262,7 +6272,7 @@ try {
     const P13 = PORT + 18
     const s13 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P13), PSC_DB: join(T13, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P13}` },
+      env: { ...E2E_ENV, PORT: String(P13), PSC_DB: join(T13, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P13}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the decoration server', P13, s13)
@@ -6335,7 +6345,7 @@ try {
     const P14 = PORT + 19
     const s14 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P14), PSC_DB: join(T14, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P14}` },
+      env: { ...E2E_ENV, PORT: String(P14), PSC_DB: join(T14, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P14}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the void-invoice server', P14, s14)
@@ -6415,7 +6425,7 @@ try {
     const P15 = PORT + 20
     const s15 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P15), PSC_DB: join(T15, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P15}` },
+      env: { ...E2E_ENV, PORT: String(P15), PSC_DB: join(T15, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P15}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the receptionist server', P15, s15)
@@ -6516,7 +6526,7 @@ try {
     const P16 = PORT + 21
     const s16 = spawn(process.execPath, ['--no-warnings', 'server.mjs'], {
       cwd: ROOT,
-      env: { ...E2E_ENV, PORT: String(P16), PSC_DB: join(T16, 'printshop.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P16}` },
+      env: { ...E2E_ENV, PORT: String(P16), PSC_DB: join(T16, 'eskiz.db'), PSC_AUTH: '1', PSC_SECRET: 'gate', PSC_PUBLIC_URL: `http://127.0.0.1:${P16}` },
       stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     })
     aux('the price-book server', P16, s16)

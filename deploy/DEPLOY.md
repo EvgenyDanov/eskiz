@@ -1,183 +1,146 @@
-# Deploying PrintShopCRM
+# Развёртывание ЭСКИЗ
 
-Pick whichever matches how you like to run things. All of them run identical code.
+Используйте одну из схем. Все они запускают код вашего репозитория ЭСКИЗ.
 
-| | Effort | Cost | Good for |
-|---|---|---|---|
-| [Docker](#docker) | 2 minutes | your own hardware | Anyone with Docker; a shop PC or NAS |
-| [Fly.io](#flyio) | 10 minutes | ~$5/mo | Cheapest real cloud, global |
-| [Render](#render) | 10 minutes | ~$7/mo | Least command line |
-| [Your own VPS](../INSTALL.md) | 30 minutes | ~$5/mo | Full control, no platform lock-in |
-| [Managed by MerchTroop](../HOSTING.md) | none | ask | Not wanting any of this |
+| Способ | Для чего подходит |
+|---|---|
+| [Docker](#docker) | Собственный компьютер, NAS или VPS с Docker; простой запуск |
+| [Fly.io](#flyio) | Облачный сервер с постоянным томом |
+| [Render](#render) | Развёртывание через веб-интерфейс с постоянным диском |
+| [Свой VPS](../INSTALL.md) | Полный контроль через nginx, systemd и резервные копии |
 
----
+## Постоянное хранилище обязательно
 
-## The one thing every option has in common
+SQLite хранит базу в файлах. По умолчанию облачные сервисы могут удалять файлы контейнера при перезапуске или новом развёртывании. Храните базы и загруженные клиентские макеты в одном постоянном томе. Том сам по себе не является резервной копией: держите проверенные архивы вне сервера.
 
-**The database is a file, and it has to live on persistent storage.**
-
-Every cloud platform below has an ephemeral filesystem by default. If you skip the volume or disk
-step, everything appears to work — and then a deploy or a restart silently returns you to an empty
-shop with your customers, quotes, and invoice history gone. There's no warning, because from the
-app's point of view it's a first run.
-
-Each section below makes the persistent bit explicit. Don't skip it.
-
-Also back it up somewhere off the machine. A volume is not a backup.
-
----
-
+<a id="docker"></a>
 ## Docker
 
 ```bash
-git clone https://github.com/ColeLundstrom/printshopcrm.git
-cd printshopcrm
+git clone https://github.com/EvgenyDanov/eskiz.git
+cd eskiz
 cp .env.example .env
-chmod 600 .env        # it will hold PSC_SECRET, which signs every customer link
+chmod 600 .env
 ```
 
-Generate a secret and put it in `.env` as `PSC_SECRET`:
+Сгенерируйте секрет и запишите его в .env как `PSC_SECRET` (не публикуйте его):
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Then:
+Задайте `PSC_AUTH=1`, `PSC_PUBLIC_URL` и `PSC_SOURCE_URL` на точную реально развёрнутую версию исходников. Затем:
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
 
-Open <http://localhost:3333>.
+Откройте http://localhost:3333. Для доступа из интернета необходимы HTTPS, правильно настроенный обратный прокси и закрытый прямой доступ к порту контейнера. Используйте [руководство установки](../INSTALL.md#production-install).
 
-Prefer not to build? Pull the published image instead:
+При необходимости можно собрать образ без Compose:
 
 ```bash
-docker run -d --name printshopcrm \
-  -p 3333:3333 \
+docker build -t eskiz:local .
+docker run -d --name eskiz \
+  -p 127.0.0.1:3333:3333 \
   -e PSC_SECRET=your-generated-secret \
   -e PSC_AUTH=1 \
-  -v printshopcrm-data:/data \
-  ghcr.io/colelundstrom/printshopcrm:latest
+  -e PSC_SOURCE_URL=https://github.com/EvgenyDanov/eskiz \
+  -v eskiz-data:/data \
+  eskiz:local
 ```
 
-Customer artwork lives under `/data/uploads` (symlinked from `public/uploads`), so the single
-`printshopcrm-data` volume covers both the database and the art. This matters on Fly and Render,
-which persist only what they mount — a second uploads mount is not needed and, if the platform
-does not honour it, would silently drop every proof on each deploy.
+Последняя команда использует локально собранный образ, а не несуществующий публичный образ. Храните постоянный секрет отдельно, не передавайте реальное значение в общедоступном журнале или командной истории. В контейнере новая база — `/data/eskiz.db`, а клиентские файлы — `/data/uploads`, доступные по символической ссылке `public/uploads`.
 
-Images are published for x86 and ARM, so this runs on a cheap ARM VPS or a Raspberry Pi too.
+### Уже есть установка
 
-**Housekeeping**
+Не запускайте новый Compose до проверки фактического тома и резервной копии. Новый том по умолчанию называется `<project>_eskiz-data`; смена его имени не переносит существующие данные. Если ранее использовали другой том, укажите его точное имя в `ESKIZ_DATA_VOLUME` в .env и при необходимости `PSC_CONTAINER_DB=/data/printshop.db`. При наличии старой БД механизм выбора пути открывает существующий файл вместо создания пустого, а при двусмысленности требует явного выбора. Сохраняйте прежний `PSC_SECRET`.
+
+Проверьте фактический том через:
 
 ```bash
-docker compose logs -f                    # logs
-git pull && docker compose up -d --build  # update
-docker compose down                       # stop (data is safe)
-docker compose down -v                    # stop AND DELETE THE DATA — that's what -v means
+docker volume ls
+docker inspect "$(docker compose ps -q app)" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}'
 ```
 
-**Backups.** Everything — the databases and the customer artwork — is on the `printshopcrm-data`
-volume. Take a **consistent snapshot first**, then archive the snapshot:
+Не используйте `docker compose down -v` для остановки существующей установки: этот флаг удаляет тома и данные.
 
-> **If you started the app with `docker compose`, the volume is not called `printshopcrm-data`.**
-> Compose namespaces volume names with the project, so it is `<project>_printshopcrm-data` —
-> usually `printshopcrm_printshopcrm-data`. Run `docker volume ls` and use the name you see in the
-> two `docker run` commands below. The bare name does not fail: Docker creates a NEW, EMPTY volume,
-> `tar` exits 0, and you get a backup archive containing nothing. The `docker run` quickstart at
-> the top of this file does create a volume called exactly `printshopcrm-data`, which is why both
-> names are in circulation.
+### Обслуживание
 
 ```bash
-# Snapshots every database on the volume with SQLite's own VACUUM INTO and verifies each one.
-# Safe while the shop is working; the container has node, which is all this needs.
+docker compose logs -f
+git pull && docker compose up -d --build
+docker compose down
+```
+
+Сначала делайте проверенную резервную копию. Последняя команда останавливает контейнеры, но не удаляет постоянный том.
+
+<a id="backups"></a>
+### Резервное копирование
+
+Создайте проверенный согласованный снимок всех БД, включая управляющую базу и организации. SQLite-снимок безопаснее прямого копирования работающих файлов.
+
+```bash
+VOLUME=$(docker inspect "$(docker compose ps -q app)" --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}')
+test -n "$VOLUME" && docker volume inspect "$VOLUME" >/dev/null || exit 1
 docker compose exec -T app node --no-warnings bin/snapshot.mjs /data /data/_snapshot
-
-docker run --rm -v printshopcrm-data:/data -v "$PWD:/backup" alpine \
-  tar czf /backup/printshopcrm-$(date +%F).tar.gz -C /data _snapshot uploads
+docker run --rm --network none -v "$VOLUME:/data:ro" alpine \
+  sh -c 'tar czf - -C /data/_snapshot . -C /data uploads' > "eskiz-$(date +%F).tar.gz"
 ```
 
-Do **not** `tar` the live `/data` directly. A copy of a database that is being written to can
-capture a write in progress and restore to a corrupt archive — `tar` exits 0 either way, and you
-find out on the day you need it. `deploy/backup.sh` takes the same care on the non-Docker path.
+В архиве находятся снимки БД в корне и каталог uploads. Убедитесь, что все команды выполнились успешно, архив читается и содержит ожидаемые файлы. Сохраните его вне сервера. Для Linux без Docker используется [deploy/backup.sh](backup.sh).
 
-Put the archive somewhere other than the machine it came from.
+### Восстановление
 
-**Restoring.** Stop the app first, and delete any `-wal`/`-shm` left beside the database you are
-replacing — a write-ahead log from the crash you are recovering from will otherwise be replayed
-straight over the file you just restored:
+Восстановление изменяет базы и макеты. Сначала сделайте свежую резервную копию текущей установки. Проверяйте восстановление в отдельно созданной установке, а не на рабочей. Выберите доверенный архив, распакуйте в новый пустой каталог, проверьте его структуру и убедитесь, что целевой том выбран правильно. Остановите приложение.
 
 ```bash
-tar xzf printshopcrm-2026-08-28.tar.gz -C /tmp
+mkdir restore-eskiz
+tar -xzf eskiz-YYYY-MM-DD.tar.gz -C restore-eskiz
 docker compose stop app
-docker run --rm -v printshopcrm-data:/data -v /tmp:/restore alpine sh -c '
-  rm -f /data/printshop.db-wal /data/printshop.db-shm /data/control.db-wal /data/control.db-shm /data/tenants/*/printshop.db-wal /data/tenants/*/printshop.db-shm
-  cp /restore/_snapshot/printshop.db          /data/printshop.db
-  cp /restore/_snapshot/control.db            /data/control.db 2>/dev/null || true
-  for f in /restore/_snapshot/tenants__*; do
-    n=${f##*/tenants__}; slug=${n%%__*}
-    mkdir -p "/data/tenants/$slug" && cp "$f" "/data/tenants/$slug/printshop.db"
-  done
-  cp -a /restore/uploads/. /data/uploads/ 2>/dev/null || true'
-docker compose start app
-curl -fsS 'http://127.0.0.1:3333/health?strict=1'   # every shop opened, or it names the ones that did not
-# (plain /health is the container's liveness probe: it stays 200 and reports `degraded` when one
-#  shop is dark, so a single lost file cannot take every other shop out of the load balancer.)
+docker compose run --rm --no-deps -v "$PWD/restore-eskiz:/restore:ro" app \
+  node --env-file-if-exists=.env bin/restore.mjs /restore --data-root /data
 ```
 
----
+Эта команда показывает план без изменений. Если план, путь и состав резервной копии верны, выполните:
 
+```bash
+docker compose run --rm --no-deps -v "$PWD/restore-eskiz:/restore:ro" app \
+  node --env-file-if-exists=.env bin/restore.mjs /restore --data-root /data --yes
+docker compose start app
+curl -fsS 'http://127.0.0.1:3333/health?strict=1'
+```
+
+Скрипт проверяет резервные файлы, сохраняет заменяемые данные, отводит старые журналы SQLite WAL/SHM и восстанавливает макеты. Не заменяйте файлы БД обычным `cp` поверх работающего приложения. Обычный /health — проверка живого процесса; strict=1 дополнительно проверяет доступность организаций.
+
+Если архив создан прежним вариантом со вложенным каталогом `_snapshot`, перенесите распакованные снимки в отдельный подготовленный каталог и положите туда же папку uploads из того же архива, затем укажите этот каталог. Старые имена файлов БД поддерживаются механизмом восстановления; не переименовывайте файлы вручную вместе с журналами.
+
+<a id="flyio"></a>
 ## Fly.io
 
 ```bash
 cp deploy/fly.toml fly.toml
+# Выберите собственное свободное имя app и регион в fly.toml.
 fly launch --no-deploy --copy-config
-fly volumes create printshopcrm_data --size 3
+fly volumes create eskiz_data --size 3
 fly secrets set PSC_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
 fly deploy
-```
-
-Then point the app at its real URL so customer links are correct:
-
-```bash
 fly secrets set PSC_PUBLIC_URL=https://your-app.fly.dev
 ```
 
-The volume is what makes your data survive deploys — `fly.toml` mounts it at `/data`, which is
-where `PSC_DB` points. Keep `min_machines_running = 1`: if Fly stops the last machine, the
-scheduled automations that chase overdue invoices and slipping deadlines stop with it.
+Проверьте постоянный том eskiz_data с mount /data и установите PSC_SOURCE_URL. Не используйте предполагаемый домен: укажите выданный платформой адрес. Оставьте минимум один работающий экземпляр, иначе автоматизации не будут выполняться при остановленном сервере. Тарифы, наличие домена и условия TLS зависят от провайдера.
 
-SSL and a `.fly.dev` domain come free. `fly certs add shop.yourbusiness.com` for your own.
-
----
-
+<a id="render"></a>
 ## Render
 
-1. `cp deploy/render.yaml render.yaml`, commit, and push to your GitHub fork.
-2. Render dashboard → **New** → **Blueprint** → select the repo.
-3. Deploy.
+1. Скопируйте `deploy/render.yaml` в `render.yaml`, зафиксируйте файл и отправьте в свой репозиторий.
+2. В панели Render выберите **New → Blueprint** и свой репозиторий.
+3. Проверьте конфигурацию постоянного диска `eskiz-data` с mount /data и выполните развёртывание.
+4. После запуска задайте PSC_PUBLIC_URL и PSC_SOURCE_URL; секрет генерируется платформой.
 
-`PSC_SECRET` is generated for you. Afterwards set `PSC_PUBLIC_URL` to your service URL under
-Settings → Environment.
+Шаблон предполагает постоянный диск и один экземпляр: SQLite рассчитана на одного писателя. Не запускайте конфигурацию без постоянного хранилища и не обещайте доступность на конкретном тарифе, не проверив текущие условия Render.
 
-**The free plan will not work** — it has no persistent disk, so your shop's database is destroyed on
-every deploy. The blueprint specifies the Starter plan and a 5 GB disk for exactly that reason.
+<a id="which-should-you-pick"></a>
+## Что выбрать
 
-Because a persistent disk pins the service to a single instance, don't raise the instance count.
-SQLite has one writer, and this app is built around one process.
-
----
-
-## Which should you pick?
-
-If you already run Docker anywhere — a NAS, a home server, an office box — use Docker. It's the
-least moving parts and nothing is rented.
-
-If you want it on the internet with the least fuss, Fly is cheapest and Render involves the least
-terminal.
-
-If you want full control, or you're already paying for a VPS, [INSTALL.md](../INSTALL.md) walks
-through nginx, SSL, systemd and backups on a plain Linux box.
-
-If none of that sounds like a good use of your week, [that's what the hosted option is
-for](../HOSTING.md).
+Для своего сервера я рекомендую Docker или обычный VPS по инструкции [INSTALL.md](../INSTALL.md). Отдельные коммерческие интеграции, платёжные системы и провайдеры не требуются для основной CRM. Проверяйте резервные копии и фактическую доступность каждого подключения до реального использования.

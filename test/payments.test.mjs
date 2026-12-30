@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -40,7 +41,7 @@ test('signed callbacks reconcile both gateways atomically without the customer r
     writeFileSync(fixture,JSON.stringify({seq:0,sessions:{},transactions:{}}))
     let log=''
     await server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','--import',new URL('./fixtures/payment-provider.mjs',import.meta.url).href,'server.mjs'],onOutput:text=>{log+=text}})
-    const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'dylan@example.test',password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})});assert.equal(login.status,200,log)
+    const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})});assert.equal(login.status,200,log)
     const cookie=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
     const req=(path,body,method='POST')=>fetch(base+path,{method,headers:{Cookie:cookie,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})})
     const json=async(path,body,method='POST')=>{const r=await req(path,body,method);assert.equal(r.status,200,await r.clone().text());return r.json()}
@@ -48,7 +49,7 @@ test('signed callbacks reconcile both gateways atomically without the customer r
     const state=()=>JSON.parse(readFileSync(fixture,'utf8'))
     const mutate=fn=>{const s=state();fn(s);writeFileSync(fixture,JSON.stringify(s))}
     const slug=readdirSync(join(dest,'data','tenants'))[0]
-    d=new DatabaseSync(join(dest,'data','tenants',slug,'printshop.db'))
+    d=new DatabaseSync(join(dest,'data','tenants',slug,'eskiz.db'))
     let n=0
     const invoice=async(contactId=1)=>{
       const id=Number(d.prepare("INSERT INTO invoices(contact_id,invoice_number,amount_due,status) VALUES (?,?,100,'unpaid')").run(contactId,'PAY-TEST-'+(++n)).lastInsertRowid)

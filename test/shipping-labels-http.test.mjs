@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -47,10 +48,10 @@ test('shipping labels over HTTP: one purchase per label, private files, shop and
       control.staff = 'psc_session=fixture-labels-' + id
     })()
     await server.start({ cwd: dest, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', '--import', FAKE, 'server.mjs'] })
-    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'printshop.db'))
+    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'eskiz.db'))
     db.exec('PRAGMA busy_timeout=5000')
     const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+      body: JSON.stringify({ email: readDemoEmail(dest), password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
     assert.equal(login.status, 200)
     const owner = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '), staff = control.staff
     const raw = (path, { body, method = body === undefined ? 'GET' : 'POST', cookie = owner, wait = 15000 } = {}) => fetch(server.base + path, { method, redirect: 'manual',

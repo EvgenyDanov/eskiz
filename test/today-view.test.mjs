@@ -18,10 +18,10 @@ test('Today uses one summary request and never masks existing jobs with onboardi
   assert.equal(calls[0],'/api/today'); assert.deepEqual([...new Set(calls)],['/api/today','/api/insights'])
   assert.match(node('#tdy-insights').innerHTML,/Shop pulse/); assert.match(node('#tdy-insights').innerHTML,/47\.5%/)
   assert.match(node('#view').innerHTML,/Existing job/)
-  assert.doesNotMatch(node('#view').innerHTML,/Let's get your first job in/)
+  assert.doesNotMatch(node('#view').innerHTML,/Let(?:'|&#39;)s get your first job in/)
   assert.match(node('#view').innerHTML,/Due in 7 days.*1 overdue/)
   d.counts.jobs=0;d.actions=[]
-  await todayView();assert.match(node('#view').innerHTML,/Let's get your first job in/)
+  await todayView();assert.match(node('#view').innerHTML,/Let(?:'|&#39;)s get your first job in/)
   window.__EDITION='lite';d.counts={contacts:1500,estimates:10,invoices:10,open:2,jobs:0}
   await todayView();assert.match(node('#view').innerHTML,/>1500</);assert.doesNotMatch(node('#view').innerHTML,/href="#\/board"/)
   api.get=async()=>{throw Error('Server unavailable')}

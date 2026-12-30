@@ -545,7 +545,7 @@ section('a modal is a dialog, and the keyboard cannot leave it')
     assert.match(core, /role="dialog"/, 'a screen reader has no other way to know the page is blocked')
     assert.match(core, /aria-modal="true"/)
     assert.match(core, /aria-labelledby="\$\{titleId\}"/, 'the dialog must be named by its own heading')
-    assert.match(core, /class="x" data-close aria-label="Close"/, 'the × needs a name that is not "times"')
+    assert.match(core, /class="x" data-close aria-label="\$\{th\('common\.close','Close'\)\}"/, 'the × needs a name that is not "times"')
   })
   await t('Tab is trapped inside it', () => {
     assert.match(core, /e\.key !== 'Tab'/, 'modal() must handle Tab')
@@ -606,7 +606,7 @@ section('the share buttons do not claim to have copied when they have not')
 
 /* ---------- `npm run reset` must not delete somebody's shop ----------
  * package.json's `reset` was the ONE script that did not pass --env-file-if-exists=.env. So
- * bin/reset.mjs resolved PSC_DB from a bare environment and deleted ./data/printshop.db — usually
+ * bin/reset.mjs resolved PSC_DB from a bare environment and deleted ./data/eskiz.db — usually
  * nothing, reported as success — while the `&& npm run seed` half DID read .env and wiped whatever
  * PSC_DB really pointed at. Two halves of one documented command ("wipe and reseed", INSTALL.md),
  * aimed at two different databases. seed.mjs then runs unguarded DELETE FROM over contacts,
@@ -757,12 +757,12 @@ section('reset/seed: a demo script may not overwrite a real shop')
     await t('…and the promise INSTALL.md makes is the promise the code keeps', async () => {
       const { readFileSync } = await import('node:fs')
       const md = readFileSync(join(root, 'INSTALL.md'), 'utf8')
-      const i = md.indexOf('`seed` and `reset` are **demo** scripts')
+      const i = md.indexOf('`seed` и `reset` — это **демонстрационные** сценарии')
       assert.ok(i > 0, 'the seed/reset promise moved in INSTALL.md — re-point this test')
       const para = md.slice(i, i + 500)
-      assert.doesNotMatch(para, /has named itself/,
+      assert.doesNotMatch(para, /has named itself|мастерская (?:имеет|получила) (?:имя|название)/i,
         'the docs still say the guard turns on the shop having a name, which is not what protects it')
-      assert.match(para, /records/, 'records are what make a shop real; say so')
+      assert.match(para, /записи|записей/i, 'records are what make a shop real; say so')
     })
   } finally { rmSync(tmp, { recursive: true, force: true }) }
 }
@@ -2598,12 +2598,12 @@ for (const [tz, stored, want, why] of [
  * the shop's own server received nothing. lib/suppliers.mjs:178 already makes this argument for
  * distributor accounts, where env-first would price a shop's jobs off somebody else's rate card. */
 /* ---------- the documented production install can actually complete ----------
- * deploy/printshopcrm.service has always shipped `User=printshopcrm`, and NOTHING in the repo ever
+ * deploy/eskiz.service has always shipped `User=eskiz`, and NOTHING in the repo ever
  * created that account — no useradd, no adduser, no DynamicUser, anywhere. On a stock Ubuntu box
- * INSTALL.md's `systemctl enable --now printshopcrm` therefore fails with
+ * INSTALL.md's `systemctl enable --now eskiz` therefore fails with
  * "Failed to determine user credentials: No such process" / status=217/USER, and Restart=always
- * retries it forever. The second half compounded it: the two chown lines handed /opt/printshopcrm
- * and /var/lib/printshopcrm to "$USER", the INTERACTIVE account — so even an operator who worked
+ * retries it forever. The second half compounded it: the two chown lines handed /opt/eskiz
+ * and /var/lib/eskiz to "$USER", the INTERACTIVE account — so even an operator who worked
  * the account out for themselves got "could not create its data directory" or "attempt to write a
  * readonly database". The rule was stated only in Troubleshooting, after the failure. */
 /* ---------- a control a screen reader can only call "times" ----------
@@ -2815,7 +2815,7 @@ section('the app does not discard what the shop has typed')
     assert.match(est, /guardLeave\(/, 'the editor must register a leave guard')
     assert.match(est, /let editorDirty = false/, 'and track whether anything is unsaved')
     assert.match(est, /beforeunload/, 'the tab-close path needs the same promise the matrix editor makes')
-    assert.match(est, /confirmModal\('Leave without saving\?'/, 'and the shop gets asked, not told')
+    assert.match(est, /confirmModal\(tr\("estimates\.leaveQuestion","Leave without saving\?"\)/, 'and the shop gets asked, not told')
     // Typing anywhere in the editor counts.
     assert.match(est, /onOnce\(\$\('#view'\), 'input, select, textarea', markEditorDirty, 'input'\)/, 'every typed character')
     assert.match(est, /onOnce\(\$\('#view'\), 'input, select, textarea', markEditorDirty, 'change'\)/, '…and every picker')
@@ -2825,7 +2825,7 @@ section('the app does not discard what the shop has typed')
     assert.equal((est.match(/markEditorDirty\(\)/g) || []).length >= 7, true,
       'the structural edits (add line, matrix, calculator, parsed email, add size, delete line) must mark it too')
     // Saving must not then ask on the way out.
-    assert.match(est, /editorDirty = false[^\n]*\n\s*toast\(isNew \? `Estimate/, 'a saved estimate leaves without a prompt')
+    assert.match(est, /editorDirty = false[^\n]*\n\s*toast\(isNew \? tr\("estimates\.estimateCreated","Estimate/, 'a saved estimate leaves without a prompt')
   })
 
   await t('every hash change in the app goes through that one choke point', async () => {
@@ -2853,9 +2853,9 @@ section('the app does not discard what the shop has typed')
     assert.ok(router.length > 100, 'runRouter should still be there')
     assert.match(router, /catch \(e\)/, 'the router still catches')
     // The stale chrome has to go with the view it belonged to.
-    assert.match(router, /setPage\('Something broke'\)/,
+    assert.match(router, /setPage\(t\('error\.view_failed','Something broke'\)\)/,
       "a failed view's header buttons must not survive the view that wired them")
-    assert.ok(router.indexOf("setPage('Something broke')") < router.indexOf("$('#view').innerHTML"),
+    assert.ok(router.indexOf("setPage(t('error.view_failed','Something broke'))") < router.indexOf("$('#view').innerHTML"),
       'clear the chrome before painting the panel, so a throw in empty() still leaves no stale buttons')
     // And the panel needs the one control that gets the shop off it.
     assert.match(router, /id="route-retry"/, 'the error panel needs a Try again button')
@@ -3415,20 +3415,31 @@ await t('a decoration outside the eight built-ins survives an edit', async () =>
   const body = src.slice(src.indexOf('const decoOptions = (cur) =>'), src.indexOf('\nconst boardState'))
   assert.ok(body.length > 40, 'the job form must build its options through a helper')
   const DECORATIONS = ['Screen Print', 'DTF Transfer', 'Embroidery', 'UV DTF', 'Vinyl', 'Patch', 'Laser', 'Promo']
-  const decoOptions = new Function('DECORATIONS', 'esc', `${body}; return decoOptions`)(
-    DECORATIONS, (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])))
+  const { createTranslator, parseLanguageIni, escapeLanguageHtml } = await import('../public/js/i18n.js')
+  const en = createTranslator({ language: 'en' })
+  const ru = createTranslator({ language: 'ru', messages: parseLanguageIni(readFileSync(join(root, 'public/lang/ru/board.ini'), 'utf8')) })
+  const buildOptions = (translator) => new Function('DECORATIONS', 'esc', 'tr', `${body}; return decoOptions`)(
+    DECORATIONS, escapeLanguageHtml, translator.t)
+  const decoOptions = buildOptions(en)
+  const russianOptions = buildOptions(ru)
 
   // What convert actually stores for a matrix-priced job.
   const mug = decoOptions('Mug Printing')
-  assert.match(mug, /<option selected>Mug Printing<\/option>/, 'the stored value has to be an option, and the selected one')
+  assert.match(mug, /<option value="Mug Printing" selected>Mug Printing<\/option>/, 'the stored value has to be an option, and the selected one')
   assert.equal((mug.match(/selected/g) || []).length, 1, 'exactly one option is selected')
   // The eight are all still offered, so the shop can still change it.
   for (const d of DECORATIONS) assert.ok(mug.includes(`>${d}</option>`), `${d} is still offered`)
 
   // The ordinary cases are unchanged.
-  assert.match(decoOptions('Embroidery'), /<option selected>Embroidery<\/option>/)
-  assert.match(decoOptions(''), /<option selected>Screen Print<\/option>/, 'a new job still defaults')
-  assert.match(decoOptions(undefined), /<option selected>Screen Print<\/option>/)
+  assert.match(decoOptions('Embroidery'), /<option value="Embroidery" selected>Embroidery<\/option>/)
+  assert.match(decoOptions(''), /<option value="Screen Print" selected>Screen Print<\/option>/, 'a new job still defaults')
+  assert.match(decoOptions(undefined), /<option value="Screen Print" selected>Screen Print<\/option>/)
+  // A Russian label must not be submitted as the stored decoration value.
+  const localized = russianOptions('Embroidery')
+  const localLabel = ru.t('board.embroidery', 'Embroidery')
+  assert.notEqual(localLabel, 'Embroidery', 'the real Russian board dictionary must translate the method')
+  assert.ok(localized.includes(`<option value="Embroidery" selected>${escapeLanguageHtml(localLabel)}</option>`), 'localization changes only the label, not the stored technology')
+  assert.match(russianOptions('Mug Printing'), /<option value="Mug Printing" selected>Mug Printing<\/option>/)
   // A matrix name is shop-typed text on a screen that renders with innerHTML.
   assert.ok(!decoOptions('<img src=x onerror=alert(1)>').includes('<img'), 'the stored value is escaped')
 
@@ -3805,10 +3816,10 @@ await t('the router\'s failure and 404 panels are announced and take focus', asy
   const core = fs.readFileSync(join(root, 'public/js/core.js'), 'utf8')
   const rr = core.slice(core.indexOf('export async function runRouter()'), core.indexOf('export function setPage('))
   assert.ok(rr.length > 200, 'runRouter moved — re-point this test')
-  assert.match(rr, /announce\(`That screen did not load\./, 'the failure panel is silent')
+  assert.match(rr, /announce\(t\('error\.view_announcement','That screen did not load\. \{message\}',\{message:e\.message\}\), true\)/, 'the failure panel is silent')
   assert.match(rr, /setAttribute\('role', 'alert'\)/, '…and is not a live region')
   assert.match(rr, /again\.focus\?\.\(\)/, 'the one control that gets the shop off it never gets the keyboard')
-  assert.match(rr, /announce\(`Page not found: \$\{path\}`, true\)/, 'the 404 panel is silent too')
+  assert.match(rr, /announce\(t\('error\.page_announcement','Page not found: \{path\}',\{path\}\), true\)/, 'the 404 panel is silent too')
   assert.match(rr, /querySelector\('a\.btn'\)\?\.focus\?\.\(\)/, '…and its way out never gets the keyboard')
   // The role must come OFF again, or the whole app becomes one live region and every navigation
   // reads the entire screen out.
@@ -3874,8 +3885,8 @@ await t('a compose install still answers after the operator changes PORT', async
 
 section('the install the docs describe can be followed to the end')
 /* ---------- …and the file it reads its credentials from is not world-readable ----------
- * INSTALL.md step 5 is `sudo -u printshopcrm cp .env.example .env`. .env.example is tracked 0644,
- * so under the default umask the copy is 0644 too, and /opt/printshopcrm is 0755. Nothing in the
+ * INSTALL.md step 5 is `sudo -u eskiz cp .env.example .env`. .env.example is tracked 0644,
+ * so under the default umask the copy is 0644 too, and /opt/eskiz is 0755. Nothing in the
  * distribution ever narrows it: no chmod in INSTALL.md, none in the unit file's own setup comment,
  * none in SECURITY.md, and no boot warning — while the app warns about PSC_SECRET being the dev
  * value, about PSC_TRUST_PROXY and about PSC_PUBLIC_URL.
@@ -3896,7 +3907,7 @@ await t('the install locks down the file that holds every credential', async () 
   assert.ok(made > 0, 'INSTALL.md should still create the .env')
   assert.match(install.slice(made, made + 400), /chmod\s+0?600[^\n]*\.env/,
     'PSC_SECRET signs every customer share link and `cp` leaves the file 0644 — the install has to narrow it')
-  const unit = readFileSync(join(root, 'deploy/printshopcrm.service'), 'utf8')
+  const unit = readFileSync(join(root, 'deploy/eskiz.service'), 'utf8')
   assert.match(unit, /^EnvironmentFile=/m, 'the unit still reads an EnvironmentFile')
   assert.match(unit, /chmod\s+0?600/,
     'the unit names that file in its own setup comment, which is where an operator copying it will read it')
@@ -3907,7 +3918,7 @@ await t('the account the unit runs as is one the docs tell you to create', async
   const { join, dirname } = await import('node:path')
   const { fileURLToPath } = await import('node:url')
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-  const unit = readFileSync(join(root, 'deploy/printshopcrm.service'), 'utf8')
+  const unit = readFileSync(join(root, 'deploy/eskiz.service'), 'utf8')
   const install = readFileSync(join(root, 'INSTALL.md'), 'utf8')
 
   const user = (unit.match(/^User=(\S+)/m) || [])[1]
@@ -3917,12 +3928,12 @@ await t('the account the unit runs as is one the docs tell you to create', async
   const made = install.indexOf(`useradd`)
   assert.ok(made > 0 && install.slice(made, made + 200).includes(user),
     `INSTALL.md never creates ${user}, so systemctl enable --now fails 217/USER on a fresh box`)
-  const enabled = install.indexOf('systemctl enable --now printshopcrm')
+  const enabled = install.indexOf('systemctl enable --now eskiz')
   assert.ok(enabled > made, 'the account has to be created BEFORE the unit is enabled')
 
   // …and the directories the service writes to have to belong to it, not to whoever ran the
   // install. Both of these were `chown "$USER"`.
-  for (const dir of ['/opt/printshopcrm', '/var/lib/printshopcrm']) {
+  for (const dir of ['/opt/eskiz', '/var/lib/eskiz']) {
     const chowns = [...install.matchAll(new RegExp(`^\\s*sudo chown[^\\n]*${dir}\\b`, 'gm'))].map((m) => m[0])
     assert.ok(chowns.length, `INSTALL.md must say who owns ${dir}`)
     for (const line of chowns) {
@@ -4301,7 +4312,7 @@ await t('every documented docker run publishes a port with authentication turned
     const src = readFileSync(join(root, doc), 'utf8')
     // Fenced blocks, joined across backslash continuations, so a multi-line docker run reads as one.
     // A Dockerfile has no fences — its runnable examples live in `#` comments, so take it whole.
-    const blocks = doc === 'Dockerfile' ? [src] : src.split('```').filter((_, i) => i % 2 === 1)
+    const blocks = doc === 'Dockerfile' ? [src] : [...src.matchAll(/^(```|~~~)[^\n]*\n([\s\S]*?)^\1[ \t]*$/gm)].map((m) => m[2])
     for (const block of blocks) {
       const joined = block.replace(/\\\s*\n\s*/g, ' ')
       for (const line of joined.split('\n')) {
@@ -4323,9 +4334,9 @@ await t('the Node version the docs demand is the one the app actually needs', as
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   assert.equal(pkg.engines?.node, `>=${NODE_FLOOR}`, 'package.json engines must state the real floor')
   const install = readFileSync(join(root, 'INSTALL.md'), 'utf8')
-  assert.match(install, new RegExp(`\\*\\*${NODE_FLOOR.replace(/\./g, '\\.')} or newer`),
+  assert.match(install, new RegExp(`\\*\\*${NODE_FLOOR.replace(/\./g, '\\.')} или новее`),
     'INSTALL.md prerequisites must state the real floor')
-  assert.ok(!/\*\*22\.0 or newer/.test(install), 'INSTALL.md still claims 22.0')
+  assert.ok(!/\*\*22\.0 (?:or newer|или новее)/.test(install), 'INSTALL.md still claims 22.0')
 })
 await t('the documented invoice statuses are the ones the API can return', async () => {
   const { readFileSync } = await import('node:fs')
@@ -4342,7 +4353,7 @@ await t('the documented invoice statuses are the ones the API can return', async
   // The ?status= row IS the contract — an integration reads that line and polls those values.
   // It listed unpaid|partial|paid, so an invoice with money outstanding and a date in the past
   // appeared under none of them.
-  const row = api.split('\n').find((l) => /GET \/api\/v1\/invoices`\s*\|\s*List/.test(l))
+  const row = api.split('\n').find((l) => /GET \/api\/v1\/invoices`\s*\|\s*Список/.test(l))
   assert.ok(row, 'docs/API.md should still document the invoice list endpoint')
   for (const v of new Set(produced)) {
     assert.ok(row.includes(v), `docs/API.md's ?status= filter omits "${v}", which the API returns and filters on`)
@@ -5018,7 +5029,7 @@ await t('…and an empty answer names the database it read', async () => {
     assert.doesNotMatch(out, /No shops yet/,
       'a configuration failure is being reported as a fact about the shop')
     assert.match(out, /control\.db/, 'it has to name the database it actually looked in')
-    assert.match(out, /sudo -u printshopcrm/, '…and how to read the right one')
+    assert.match(out, /sudo -u <service-user> npm run admin -- list-shops/, '…and how to read the right one')
   } finally { rmSync(box, { recursive: true, force: true }) }
 })
 
@@ -5028,10 +5039,10 @@ await t('…and the docs stop telling you to ignore the line that explains it', 
   const { fileURLToPath } = await import('node:url')
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const md = readFileSync(join(root, 'INSTALL.md'), 'utf8')
-  const i = md.indexOf('`.env not found. Continuing without it.`')
+  const i = md.indexOf('**`.env not found. Continuing without it.`**')
   assert.ok(i > 0, 'the .env troubleshooting entry moved — re-point this test')
   const entry = md.slice(i, i + 1200)
-  assert.match(entry, /cannot READ|not readable|cannot read/i,
+  assert.match(entry, /не может его ПРОЧИТАТЬ|не удалось прочитать|не может прочитать/i,
     'the entry still says "Not an error" without the case where it is the whole error')
   // Every recovery command in this file that runs an npm script against the live data has to
   // run as the account that owns the 0600 .env.
@@ -5112,7 +5123,7 @@ section('a deploy takes a snapshot it can be put back from')
 /* ---------- both deploy scripts must agree where a shop's artwork lives ----------
  * ship.sh defaulted DATA_UPLOADS to "$APP_ROOT/data/uploads" and then `ln -sfn`'d it into the
  * release without ever checking it was there. On the layout INSTALL.md documents —
- * PSC_DB=/var/lib/printshopcrm/printshop.db, artwork beside it at /var/lib/printshopcrm/uploads —
+ * PSC_DB=/var/lib/eskiz/eskiz.db, artwork beside it at /var/lib/eskiz/uploads —
  * that directory does not exist under APP_ROOT at all, `ln -sfn` makes a dangling link and exits
  * 0, and the rsync already excluded public/uploads so nothing else could save it.
  *
@@ -5384,7 +5395,7 @@ await tPosix('INSTALL.md clears public/uploads before symlinking it', async () =
   const { fileURLToPath } = await import('node:url')
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const text = readFileSync(join(root, 'INSTALL.md'), 'utf8')
-  const i = text.indexOf('ln -sfn /var/lib/printshopcrm/uploads')
+  const i = text.indexOf('ln -sfn /var/lib/eskiz/uploads')
   assert.ok(i > 0, 'INSTALL.md should still document the uploads symlink')
   const before = text.slice(Math.max(0, i - 600), i)
   assert.match(before, /rm -rf \S*public\/uploads/, 'the existing directory must be removed first, or the link nests inside it')
@@ -5392,10 +5403,10 @@ await tPosix('INSTALL.md clears public/uploads before symlinking it', async () =
 
 // The pre-migration backup, and the check that decides whether a release stays.
 //
-// release.sh is what INSTALL.md tells self-hosters to run. It backed up "$DATA_ROOT/printshop.db"
+// release.sh is what INSTALL.md tells self-hosters to run. It backed up "$DATA_ROOT/eskiz.db"
 // and nothing else — the DEFAULT handle, which lib/db.mjs says in as many words is never touched
 // for a shop's data. Every real install is multi-tenant: the shops are in control.db and
-// tenants/<slug>/printshop.db. So the snapshot taken immediately before migrations run against
+// tenants/<slug>/eskiz.db. So the snapshot taken immediately before migrations run against
 // real customer data held no invoices, no customers and no way to sign in.
 //
 // And it then decided the release was good on `systemctl is-active`, which on a Type=simple unit
@@ -5418,11 +5429,11 @@ const rehearseRelease = async ({ healthy, first = false, gnu = false, seedBackup
   try {
     for (const d of [APP_ROOT, DATA_ROOT, BIN, SRC, join(SRC, 'bin'), join(SRC, 'deploy'), join(APP_ROOT, 'releases', 'v0.0.1')]) mkdirSync(d, { recursive: true })
     // The install as it really is: an empty default handle, the registry, and two shops.
-    for (const rel of ['printshop.db', 'control.db', 'tenants/acme/printshop.db', 'tenants/bobs/printshop.db']) {
+    for (const rel of ['eskiz.db', 'control.db', 'tenants/acme/eskiz.db', 'tenants/bobs/eskiz.db']) {
       mkdirSync(dirname(join(DATA_ROOT, rel)), { recursive: true })
       const d = new DatabaseSync(join(DATA_ROOT, rel))
       d.exec('CREATE TABLE invoices (id INTEGER PRIMARY KEY, total REAL)')
-      if (rel !== 'printshop.db') d.exec("INSERT INTO invoices (total) VALUES (4200.00)")
+      if (rel !== 'eskiz.db') d.exec("INSERT INTO invoices (total) VALUES (4200.00)")
       d.close()
     }
     writeFileSync(join(APP_ROOT, '.env'), 'PSC_SECRET=x\nPORT=39777\n')
@@ -5435,11 +5446,13 @@ const rehearseRelease = async ({ healthy, first = false, gnu = false, seedBackup
       // why keep-the-five-newest reached it.
       const { utimesSync } = await import('node:fs')
       const age = (p, daysAgo) => utimesSync(p, new Date(Date.now() - daysAgo * 864e5), new Date(Date.now() - daysAgo * 864e5))
-      const safety = join(DATA_ROOT, 'backups', 'pre-restore-20260102030405')
-      mkdirSync(join(safety, 'uploads-previous'), { recursive: true })
-      writeFileSync(join(safety, 'uploads-previous', 'proof-abc123.png'), 'ART')
-      writeFileSync(join(safety, 'control.db'), 'x')
-      age(safety, 60)
+      for (const prefix of ['pre-restore-', 'eskiz-pre-restore-']) {
+        const safety = join(DATA_ROOT, 'backups', prefix + '20260102030405')
+        mkdirSync(join(safety, 'uploads-previous'), { recursive: true })
+        writeFileSync(join(safety, 'uploads-previous', 'proof-abc123.png'), 'ART')
+        writeFileSync(join(safety, 'control.db'), 'x')
+        age(safety, 60)
+      }
       for (let i = 1; i <= 6; i++) {
         for (const name of [`predeploy-v1.0.${i}-2026010${i}000000`, `pre-v0.9.${i}-2025010${i}000000`]) {
           const d = join(DATA_ROOT, 'backups', name)
@@ -5538,7 +5551,7 @@ exec /usr/bin/readlink "$@"`)
  * service around it. So the flag goes on release.sh and the printed chain uses it, rather than
  * the chain open-coding an `ln -sfn` that would skip .previous-release bookkeeping. */
 /* ---------- a release may not contain the install it was cut from ----------
- * INSTALL.md builds `current -> /opt/printshopcrm` — the symlink lives INSIDE the directory it
+ * INSTALL.md builds `current -> /opt/eskiz` — the symlink lives INSIDE the directory it
  * points at. release.sh then rsyncs that same directory into releases/<tag>/, and its exclude list
  * named node_modules, .git, data, .env, uploads and the database files, but neither `current` nor
  * `releases`. So every release it cuts contains:
@@ -5606,7 +5619,7 @@ await t('nothing tells a shop to add QuickBooks keys in Settings while Settings 
   // …and the README may not sell it flat while it is unreachable from the UI.
   const readme = readFileSync(join(root, 'README.md'), 'utf8')
   const bullet = readme.split('\n').find((l) => /^-\s.*QuickBooks/i.test(l)) || ''
-  assert.ok(!bullet || /export|manual|keys|not yet|setup|self-host|API|advanced/i.test(bullet),
+  assert.ok(!bullet || /export|manual|keys|not yet|setup|self-host|API|advanced|экспорт|вручную|ключи|пока|настройк/i.test(bullet),
     `README sells QuickBooks Online sync unqualified, and no screen can connect it:\n      ${bullet.trim()}`)
 })
 
@@ -5728,8 +5741,10 @@ await tPosix('a deploy does not delete the artwork a restore set aside', async (
   const r = await rehearseRelease({ healthy: true, seedBackups: true })
   assert.equal(r.code, 0, `a healthy release should succeed:\n${r.out}`)
   const names = r.captured.map((f) => f.name)
-  assert.ok(names.some((n) => n.endsWith('/pre-restore-20260102030405/uploads-previous/proof-abc123.png')),
-    `the restore's safety copy of the artwork must survive a deploy. Backups dir held: ${names.join(', ')}`)
+  for (const prefix of ['pre-restore-', 'eskiz-pre-restore-']) {
+    assert.ok(names.some((n) => n.endsWith('/' + prefix + '20260102030405/uploads-previous/proof-abc123.png')),
+      `the restore's ${prefix} safety copy of the artwork must survive a deploy. Backups dir held: ${names.join(', ')}`)
+  }
   // …while the prune still does its job on the snapshots this script owns, old prefix and new.
   const dirsOf = (pfx) => new Set(names.filter((n) => n.includes(`/backups/${pfx}`)).map((n) => n.split('/')[2]))
   assert.ok(dirsOf('predeploy-').size <= 5, `keep-five must still prune deploy snapshots, kept ${dirsOf('predeploy-').size}`)
@@ -5741,8 +5756,8 @@ await tPosix('the pre-migration backup contains the shops, not an empty default 
   assert.equal(r.code, 0, `a healthy release should succeed:\n${r.out}`)
   const names = r.captured.map((f) => f.name)
   assert.ok(names.some((n) => n.endsWith('/control.db')), `control.db holds the registry and every login — it must be in the backup. Got: ${names.join(', ')}`)
-  assert.ok(names.some((n) => /tenants\/acme\/printshop\.db$/.test(n)), `a shop's own database must be in the backup. Got: ${names.join(', ')}`)
-  assert.ok(names.some((n) => /tenants\/bobs\/printshop\.db$/.test(n)), 'every shop, not just the first')
+  assert.ok(names.some((n) => /tenants\/acme\/eskiz\.db$/.test(n)), `a shop's own database must be in the backup. Got: ${names.join(', ')}`)
+  assert.ok(names.some((n) => /tenants\/bobs\/eskiz\.db$/.test(n)), 'every shop, not just the first')
   // And it has to be a real snapshot, not a zero-byte file.
   for (const f of r.captured) assert.ok(f.size > 0, `${f.name} is empty — that is not a backup`)
   assert.match(r.out, /database\(s\) backed up/, 'and it must say what it captured')
@@ -6359,7 +6374,7 @@ await t('…and the visitor\'s own turn refuses to write on a deal that is not t
   const { fileURLToPath } = await import('node:url')
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const src = readFileSync(join(root, 'lib/agent.mjs'), 'utf8')
-  const cap = src.slice(src.indexOf('// One opportunity per session.'), src.indexOf('// Draft an estimate once'))
+  const cap = src.slice(src.indexOf('function captureLead('), src.indexOf('\nfunction chatDigest('))
   assert.ok(cap.length > 100, 'captureLead should still be there')
   assert.doesNotMatch(cap, /UPDATE opportunities SET title=\?, value=\?, notes=\?, updated_at=\? WHERE id=\?'/,
     'a bare WHERE id = ? is driven straight off a value an anonymous visitor controls')
@@ -6434,15 +6449,15 @@ await t('the tuning knobs are documented as the thing they actually control', as
     'PSC_TICK_BUDGET is a message count — if that changed, this whole case needs rewriting')
   const budget = line('PSC_TICK_BUDGET')
   assert.ok(budget, 'PSC_TICK_BUDGET should still be documented')
-  assert.doesNotMatch(budget, /millisecond|\bms\b|second/i,
+  assert.doesNotMatch(budget, /millisecond|\bms\b|second|миллисекунд|секунд/i,
     `"${budget.trim()}" — it caps how many messages one pass may SEND. Read as a duration, "2000 for two seconds" authorises two thousand real customer emails in one tick.`)
-  assert.match(budget, /messag|email|send/i, 'say what it actually caps')
+  assert.match(budget, /messag|email|send|сообщени|писем|отправ/i, 'say what it actually caps')
 
   // …and the one beneath it.
   const ten = readFileSync(join(root, 'lib/tenants.mjs'), 'utf8')
-  assert.match(ten, /tripwire, not a limit/, 'MAX_OPEN_DBS never evicts — if that changed, rewrite this')
+  assert.match(ten, /tripwire, not a limit|порог предупреждения, а не лимит/, 'MAX_OPEN_DBS never evicts — if that changed, rewrite this')
   const dbs = line('PSC_MAX_OPEN_DBS')
-  assert.doesNotMatch(dbs, /LRU cap|\bcap\b/i,
+  assert.doesNotMatch(dbs, /LRU cap|\bcap\b|ж[её]сткий лимит|ж[её]сткое ограничение/i,
     `"${dbs.trim()}" — nothing evicts, so calling it a cap promises a bound the code does not enforce`)
 })
 
@@ -7145,8 +7160,11 @@ await t('…as does the Postmark/Resend relay', async () => {
   try {
     for (const k of ['GHL_PIT', 'GHL_LOCATION_ID', 'GHL_EMAIL_FROM', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS']) delete process.env[k]
     process.env.PSC_POSTMARK_TOKEN = 'pm-token'
+    delete process.env.PSC_RELAY_DOMAIN
     const n = await import('../lib/notify.mjs')
-    assert.ok(n.platformEmailDeliverable(), 'the relay is a documented way to configure platform mail')
+    assert.equal(n.platformEmailDeliverable(), false, 'a relay token alone is not a configured sender domain')
+    process.env.PSC_RELAY_DOMAIN = 'example.test'
+    assert.ok(n.platformEmailDeliverable(), 'the relay is a documented way to configure platform mail with an explicit sender domain')
   } finally { process.env = OLD }
 })
 
@@ -7428,7 +7446,7 @@ await t('every interpolation in the size grid and the matrix tooltip is escaped'
   const tooltip = src.split('\n').find((l) => l.includes('Priced from'))
   assert.ok(tooltip, 'the matrix tooltip should still be there')
   for (const field of ['name', 'row', 'col']) {
-    assert.match(tooltip, new RegExp(`esc\\(it\\.matrix\\.${field}\\)`), `it.matrix.${field} must be escaped in the tooltip`)
+    assert.match(tooltip, new RegExp(`trh\\("estimates\\.matrixPriced"[^\\n]*${({name:'v0',row:'v1',col:'v2'})[field]}:it\\.matrix\\.${field}(?:[,}])`), `it.matrix.${field} must be escaped in the tooltip`)
   }
   const grid = src.slice(src.indexOf('sizesFor(it).map('), src.indexOf('sz-more'))
   assert.ok(grid.length > 40, 'the size grid should still be there')
@@ -8091,7 +8109,7 @@ section('untrusted text cannot become structure in a document we generate')
 
   await t('…and that sanitiser really neutralises an injected journal entry', () => {
     const iif = (v, max = 80) => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim().slice(0, max)
-    const attack = 'cash\tPrintShopCRM\nENDTRNS\nTRNS\tGENERAL JOURNAL\t1/1/2026\tOwner Draw\tThief\t9999.00\t\t\nENDTRNS'
+    const attack = 'cash\tЭСКИЗ\nENDTRNS\nTRNS\tGENERAL JOURNAL\t1/1/2026\tOwner Draw\tThief\t9999.00\t\t\nENDTRNS'
     const out = iif(attack, 40)
     assert.ok(!out.includes('\t'), 'no tab may survive')
     assert.ok(!out.includes('\n'), 'no newline may survive')
@@ -9137,7 +9155,7 @@ await t('picking 48 pieces off a per-piece matrix adds 48 pieces, not zero', asy
   assert.equal(lineAmount(items[2], {}), 0)
 
   // …and the shop is told what to do next, the way the calculator already does.
-  assert.match(src, /now spread the \$\{picked\} pieces across sizes/, 'say where the pieces went')
+  assert.match(src, /tr\("estimates\.pricedSpread","Priced from \{v0\} — now spread the \{v1\} pieces across sizes",\{v0:pick\.matrix\.name,v1:picked\}\)/, 'say where the pieces went')
 })
 
 section('the promise tool does not render a no-answer as a one-day miss')
@@ -9524,7 +9542,7 @@ await t('the shipped unit runs the path release.sh flips', async () => {
   const { join, dirname } = await import('node:path')
   const { fileURLToPath } = await import('node:url')
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-  const unit = readFileSync(join(root, 'deploy/printshopcrm.service'), 'utf8')
+  const unit = readFileSync(join(root, 'deploy/eskiz.service'), 'utf8')
   const rel = readFileSync(join(root, 'deploy/release.sh'), 'utf8')
   const wd = /^\s*WorkingDirectory=(.+)$/m.exec(unit)?.[1]?.trim()
   assert.ok(wd, 'the unit has no WorkingDirectory')
@@ -9540,9 +9558,9 @@ await t('…and the install creates that symlink before the service is enabled',
   const { fileURLToPath } = await import('node:url')
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const install = readFileSync(join(root, 'INSTALL.md'), 'utf8')
-  const link = install.indexOf('/opt/printshopcrm/current')
-  const enable = install.indexOf('systemctl enable --now printshopcrm')
-  assert.ok(link > -1, 'INSTALL.md never creates /opt/printshopcrm/current, so the unit has nothing to run')
+  const link = install.indexOf('ln -sfn /opt/eskiz /opt/eskiz/current')
+  const enable = install.indexOf('systemctl enable --now eskiz')
+  assert.ok(link > -1, 'INSTALL.md never creates /opt/eskiz/current, so the unit has nothing to run')
   assert.ok(link < enable, 'INSTALL.md enables the service before the current symlink exists')
 })
 
@@ -9699,7 +9717,7 @@ section('the data-freedom claim is one the app keeps')
   for (const doc of ['README.md', 'HOSTING.md', 'GOVERNANCE.md', 'docs/API.md']) {
     await t(`${doc} does not promise more CSV than the app exports`, () => {
       const text = readFileSync(join(root, doc), 'utf8')
-      const claim = /[Ee]very table exports to CSV/.test(text)
+      const claim = /[Ee]very table exports to CSV|каждая таблица экспортируется в CSV|все таблицы экспортируются в CSV/i.test(text)
       assert.ok(!claim || exported.length >= tables.length,
         `${doc} says "every table exports to CSV"; ${exported.length} of ${tables.length} tables do`)
     })
@@ -9707,7 +9725,7 @@ section('the data-freedom claim is one the app keeps')
   await t('…and each of them still points at the export that IS complete', () => {
     for (const doc of ['README.md', 'HOSTING.md', 'GOVERNANCE.md']) {
       const text = readFileSync(join(root, doc), 'utf8')
-      assert.match(text, /all\.json|one JSON file|whole-shop JSON/i, `${doc} no longer mentions the complete export`)
+      assert.match(text, /all\.json|one JSON file|whole-shop JSON|JSON-выгрузка/i, `${doc} no longer mentions the complete export`)
     }
   })
 }
@@ -9730,7 +9748,7 @@ await t('a secret sent at creation is the secret deliveries are signed with', as
   const doc = readFileSync(join(root, 'docs/API.md'), 'utf8')
   const row = doc.split('\n').find((l) => l.includes('POST /api/v1/webhooks'))
   assert.ok(row, 'the webhooks row is gone from docs/API.md')
-  assert.match(row, /24 characters|generated/, 'the docs must say what happens to a secret the caller sends')
+  assert.match(row, /24 символов|сгенерирован/, 'the docs must say what happens to a secret the caller sends')
 })
 
 /* ---------- the first deploy an install ever does succeeds (v10) ----------
@@ -9780,6 +9798,7 @@ section('a backup taken while the shop is working still restores')
     // Two shops, in WAL mode, with an OPEN connection holding uncheckpointed writes — which is
     // what a live install looks like at 3am when cron fires.
     const live = []
+    // Legacy live database names must still be snapshotted under the new stable archive names.
     for (const rel of ['printshop.db', 'tenants/acme/printshop.db']) {
       const d = new DatabaseSync(join(dir, rel))
       d.exec('PRAGMA journal_mode = WAL')
@@ -9796,8 +9815,8 @@ section('a backup taken while the shop is working still restores')
     // A snapshot must be a standalone file: no -wal beside it, or "restoring" means replaying a
     // log from the crash you are recovering from over the database you just put back.
     stale = names.filter((n) => /-wal$|-shm$/.test(n))
-    if (names.includes('tenants__acme__printshop.db')) {
-      const r = new DatabaseSync(join(snap, 'tenants__acme__printshop.db'), { readOnly: true })
+    if (names.includes('tenants__acme__eskiz.db')) {
+      const r = new DatabaseSync(join(snap, 'tenants__acme__eskiz.db'), { readOnly: true })
       rows = r.prepare('SELECT COUNT(*) AS n FROM invoices').get().n
       r.close()
     }
@@ -9805,7 +9824,7 @@ section('a backup taken while the shop is working still restores')
 
   await t('every shop on the volume is snapshotted, with the app still writing', () => {
     assert.equal(code, 0, out)
-    assert.deepEqual(names.sort(), ['printshop.db', 'tenants__acme__printshop.db'])
+    assert.deepEqual(names.sort(), ['eskiz.db', 'tenants__acme__eskiz.db'])
   })
   await t('…and every row committed before it ran is in there', () => {
     assert.equal(rows, 500)
@@ -9826,10 +9845,16 @@ section('a backup taken while the shop is working still restores')
   await t('deploy/DEPLOY.md no longer tells Docker shops to tar a live database', async () => {
     const { readFileSync } = await import('node:fs')
     const md = readFileSync(join(root, 'deploy', 'DEPLOY.md'), 'utf8')
-    const backup = md.slice(md.indexOf('**Backups.**'), md.indexOf('**Backups.**') + 1400)
-    assert.ok(!/tar czf [^\n]*\/data\b(?![^\n]*_snapshot)/.test(backup),
-      'the Docker backup still archives the live /data directly')
-    assert.match(backup, /snapshot\.mjs/, 'it should take a consistent snapshot first')
+    const start = md.indexOf('<a id="backups"></a>')
+    const end = md.indexOf('### Восстановление', start)
+    assert.ok(start > 0 && end > start, 'the Docker guide must retain its backup section')
+    const backup = md.slice(start, end)
+    assert.match(backup, /docker compose exec -T app node --no-warnings bin\/snapshot\.mjs \/data \/data\/_snapshot/,
+      'take a consistent snapshot of every database first')
+    assert.match(backup, /tar czf - -C \/data\/_snapshot \. -C \/data uploads/,
+      'archive the consistent snapshot and artwork, not the live database')
+    assert.doesNotMatch(backup, /tar czf[^\n]*-C \/data\s+\.(?:\s|$)/,
+      'do not archive the live database directly')
   })
 }
 
@@ -10057,7 +10082,7 @@ section('a purchase order received by mistake is fixable from the screen')
     const { fileURLToPath } = await import('node:url')
     const root = join(dirname(fileURLToPath(import.meta.url)), '..')
     const src = readFileSync(join(root, 'public/js/views/board.js'), 'utf8')
-    assert.match(src, /(?:✓|icon\('check'[^)]*\)\}) Fully received[\s\S]{0,300}?Correct receipt/,
+    assert.match(src, /icon\('check'[^)]*\)\} \$\{trh\("board\.fullyReceived","Fully received"\)\}[\s\S]{0,300}?data-recv="\$\{po\.id\}"[^>]*>\$\{trh\("board\.correctReceipt","Correct receipt"\)\}/,
       'a fully-received order offers no control at all, so a mis-receipt is permanent')
   })
 
@@ -10069,7 +10094,7 @@ section('a purchase order received by mistake is fixable from the screen')
     const src = readFileSync(join(root, 'public/js/views/board.js'), 'utf8')
     const i = src.indexOf('function openReceive')
     assert.ok(i > 0, 'openReceive moved — re-point this test')
-    const fn = src.slice(i, i + 2600)
+    const fn = src.slice(i, src.indexOf('\n}', i) + 2)
     assert.doesNotMatch(fn, /type="number" min="0" max="\$\{l\.short\}"/, 'min="0" makes the correction untypeable')
     assert.match(fn, /min="-\$\{l\.qty_received\}"/, 'the input must allow walking back what was received')
     assert.match(fn, /\.filter\(\(r\) => r\.qty !== 0\)/, '.filter(r => r.qty > 0) drops every correction on the way out')
@@ -10717,7 +10742,7 @@ await t('Back out of an unsaved grid asks first', async () => {
  * lines above it in the same script, which says in as many words that a stale -wal beside a
  * restored database is worse than none.
  *
- * Every PrintShopCRM database runs in WAL mode, so a crash — the thing you are recovering FROM —
+ * Every ЭСКИЗ database runs in WAL mode, so a crash — the thing you are recovering FROM —
  * leaves a -wal on disk holding committed frames. SQLite validates a WAL by its own internal
  * checksums, not against the database it sits beside, so the next start replays the crash-time
  * log straight over the file that was just restored. Measured below, end to end: restore a
@@ -10739,16 +10764,16 @@ section('a backup can actually be put back')
     const dir = mkdtempSync(join(tmpdir(), 'psc-restore-'))
     const data = join(dir, 'data'), backup = join(dir, 'backup')
     mkdirSync(data, { recursive: true }); mkdirSync(backup, { recursive: true })
-    const live = join(data, 'printshop.db')
+    const live = join(data, 'eskiz.db')
     let d = new DatabaseSync(live)
     d.exec('PRAGMA journal_mode = WAL')
     // `contacts`, because that is what this product's customer book is actually called. The
     // fixture used to invent a `customers` table, which is what let bin/restore.mjs's census go on
-    // counting a table PrintShopCRM has never had — the test was calibrated to the bug.
+    // counting a table ЭСКИЗ has never had — the test was calibrated to the bug.
     d.exec('CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT)')
     for (let i = 0; i < 500; i++) d.exec(`INSERT INTO contacts (name) VALUES ('C${i}')`)
     d.close()
-    copyFileSync(live, join(backup, 'printshop.db'))          // the backup: 500 contacts
+    copyFileSync(live, join(backup, 'eskiz.db'))          // the backup: 500 contacts
     // 500 more rows in a CHILD that is then SIGKILLed. A clean close checkpoints and removes the
     // -wal, which is the opposite of the situation being reproduced: the orphaned log only exists
     // because the process died holding it, and that is the whole defect.
@@ -10800,7 +10825,7 @@ section('a backup can actually be put back')
     const f = fixture()
     try {
       assert.ok(existsSync(`${f.live}-wal`), 'precondition: a crash leaves a -wal on disk')
-      copyFileSync(join(f.backup, 'printshop.db'), f.live)     // the instruction we used to print
+      copyFileSync(join(f.backup, 'eskiz.db'), f.live)     // the instruction we used to print
       const d = new DatabaseSync(f.live, { readOnly: true })
       const check = d.prepare('PRAGMA quick_check').get().quick_check
       const n = d.prepare('SELECT COUNT(*) AS n FROM contacts').get().n
@@ -10849,7 +10874,7 @@ section('a backup can actually be put back')
     /*
      * The exact case this file's forty-line preamble is written about: an operator who did
      * `cp backup.db live.db` and left the crash-time -wal beside it. At that moment the shop is
-     * fully recoverable — `rm printshop.db-wal` gives it back.
+     * fully recoverable — `rm eskiz.db-wal` gives it back.
      *
      * looksOpen() opened the live file read-WRITE to ask whether anything still had it open, and
      * a read-write open of a WAL database replays the log. It ran in the plan loop, before the
@@ -10861,7 +10886,7 @@ section('a backup can actually be put back')
      */
     const f = fixture()
     try {
-      const good = join(f.backup, 'printshop.db')
+      const good = join(f.backup, 'eskiz.db')
       copyFileSync(good, f.live)                       // the documented mistake
       const walBytes = statSync(`${f.live}-wal`).size  // the crash-time log, left beside it
       assert.ok(walBytes > 0, 'fixture no longer leaves an orphaned -wal, which is the whole case')
@@ -10881,19 +10906,19 @@ section('a backup can actually be put back')
     try {
       run([f.backup, '--data-root', f.data, '--yes'])
       const safety = join(f.data, 'backups')
-      const kept = readdirSync(safety).filter((n) => n.startsWith('pre-restore-'))
+      const kept = readdirSync(safety).filter((n) => n.startsWith('eskiz-pre-restore-'))
       assert.equal(kept.length, 1, 'the replaced database has to be kept somewhere')
       const files = readdirSync(join(safety, kept[0]))
-      assert.ok(files.includes('printshop.db'), 'the file that was replaced')
-      assert.ok(files.includes('printshop.db-wal'), 'and the -wal, which may be the only copy of the last few minutes of work')
+      assert.ok(files.includes('eskiz.db'), 'the file that was replaced')
+      assert.ok(files.includes('eskiz.db-wal'), 'and the -wal, which may be the only copy of the last few minutes of work')
       // Not just present — the BYTES. The still-open probe used to run before the safety copy, so
       // it had already checkpointed the log away: measured at exactly 0 bytes, under a tool that
       // prints "including any -wal, so this is undoable". It was not.
-      assert.ok(statSync(join(safety, kept[0], 'printshop.db-wal')).size > 0,
+      assert.ok(statSync(join(safety, kept[0], 'eskiz.db-wal')).size > 0,
         'the -wal in the safety copy is empty, so the restore is not undoable after all')
       // Undo it, exactly as the tool prints: the crash-time state comes back.
-      copyFileSync(join(safety, kept[0], 'printshop.db'), f.live)
-      copyFileSync(join(safety, kept[0], 'printshop.db-wal'), `${f.live}-wal`)
+      copyFileSync(join(safety, kept[0], 'eskiz.db'), f.live)
+      copyFileSync(join(safety, kept[0], 'eskiz.db-wal'), `${f.live}-wal`)
       assert.equal(count(f.live), 1000, 'putting the safety copy back has to restore what was there')
     } finally { rmSync(f.dir, { recursive: true, force: true }) }
   })
@@ -10901,7 +10926,7 @@ section('a backup can actually be put back')
   await t('a corrupt backup never overwrites a live database', () => {
     const f = fixture()
     try {
-      writeFileSync(join(f.backup, 'printshop.db'), Buffer.alloc(16384, 7))
+      writeFileSync(join(f.backup, 'eskiz.db'), Buffer.alloc(16384, 7))
       const out = run([f.backup, '--data-root', f.data, '--yes'], false)
       assert.match(out, /did not pass PRAGMA quick_check/, 'it has to say why it stopped')
       assert.equal(count(f.live), 1000, 'and the live database must be exactly as it was')
@@ -10910,7 +10935,7 @@ section('a backup can actually be put back')
 
   /* This fixture used to hold BEGIN EXCLUSIVE, and that is the ONE state the old probe could
    * still see. SQLite documents EXCLUSIVE as behaving exactly like IMMEDIATE in WAL mode, and
-   * every PrintShopCRM database is WAL — so the probe only ever collided with another connection
+   * every ЭСКИЗ database is WAL — so the probe only ever collided with another connection
    * mid-WRITE. A running app holds an open, IDLE handle between requests, which is almost all of
    * the time; the probe said "free" and the restore went ahead underneath it. So the fixture is
    * now what a running service actually looks like from outside: open, having read, not writing. */
@@ -11020,7 +11045,7 @@ section('a backup can actually be put back')
     const { tmpdir } = await import('node:os')
     const { execFileSync } = await import('node:child_process')
 
-    // The script's own header tells you to install it as /usr/local/bin/printshopcrm-backup.
+    // The script's own header tells you to install it as /usr/local/bin/eskiz-backup.
     // APP_DIR was `dirname $0/..`, which from there is /usr/local — where bin/backup-drive.mjs is
     // not. The `-f` guard failed, the upload was skipped, and the script printed "backup ok" with
     // NOTHING off-site. An operator who had connected Google Drive believed their backups were
@@ -11029,7 +11054,7 @@ section('a backup can actually be put back')
     try {
       mkdirSync(join(dir, 'bin'), { recursive: true })
       // Copy the script somewhere its ../bin does NOT hold the uploader, exactly like /usr/local/bin.
-      const script = join(dir, 'bin', 'printshopcrm-backup')
+      const script = join(dir, 'bin', 'eskiz-backup')
       writeFileSync(script, readFileSync(join(ROOT, 'deploy/backup.sh'), 'utf8'), { mode: 0o755 })
       const data = join(dir, 'data'); mkdirSync(data, { recursive: true })
       let out = ''
@@ -11087,8 +11112,10 @@ section('a backup can actually be put back')
       const data = join(dir, 'data')
       mkdirSync(join(data, 'tenants', 'acme'), { recursive: true })
       mkdirSync(join(data, 'backups', 'pre-restore-20260830'), { recursive: true })
-      for (const f of [join(data, 'control.db'), join(data, 'tenants', 'acme', 'printshop.db'),
-        join(data, 'backups', 'pre-restore-20260830', 'printshop.db')]) {
+      mkdirSync(join(data, 'backups', 'eskiz-pre-restore-20260831'), { recursive: true })
+      for (const f of [join(data, 'control.db'), join(data, 'tenants', 'acme', 'eskiz.db'),
+        join(data, 'backups', 'pre-restore-20260830', 'printshop.db'),
+        join(data, 'backups', 'eskiz-pre-restore-20260831', 'eskiz.db')]) {
         execFileSync('sqlite3', [f, 'CREATE TABLE t(a);'])
       }
       const out = execFileSync('bash', [join(ROOT, 'deploy/backup.sh')], {
@@ -11142,7 +11169,7 @@ section('a backup can actually be put back')
     try {
       const backups = join(dir, 'backups'); mkdirSync(backups, { recursive: true })
       const data = join(dir, 'data'); mkdirSync(data, { recursive: true })
-      const d = new DatabaseSync(join(data, 'printshop.db'))
+      const d = new DatabaseSync(join(data, 'eskiz.db'))
       d.exec('CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT)')
       d.exec("INSERT INTO contacts (name) VALUES ('Rebel Ink')")
       d.close()
@@ -11158,23 +11185,94 @@ section('a backup can actually be put back')
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 
-  await t('the documented Docker restore clears every stale write-ahead log, not most of them', async () => {
-    const { readFileSync } = await import('node:fs')
+  await t('the documented Docker restore safely handles stale journals on the default, control, and every tenant database', async () => {
     const text = readFileSync(join(ROOT, 'deploy/DEPLOY.md'), 'utf8')
-    // The restore block states the rule itself three lines above the command: delete any -wal/-shm
-    // left beside the database you are replacing, or the crash's log replays over the restore. It
-    // swept printshop.db and every tenant, and missed control.db — which holds the shop directory,
-    // the members and the sessions on every multi-tenant install.
-    const i = text.indexOf('rm -f /data/printshop.db-wal')
-    assert.ok(i > 0, 'the documented restore should still clear stale logs')
-    const cmd = text.slice(i, text.indexOf('\n', i))
-    for (const db of ['printshop.db', 'control.db']) {
-      for (const ext of ['-wal', '-shm']) {
-        assert.match(cmd, new RegExp(`/data/${db.replace('.', '\\.')}${ext}\\b`),
-          `the restore copies ${db} back, so it has to clear its ${ext} first`)
+    const stop = text.indexOf('docker compose stop app')
+    const dry = text.indexOf('node --env-file-if-exists=.env bin/restore.mjs /restore --data-root /data', stop)
+    const apply = text.indexOf('node --env-file-if-exists=.env bin/restore.mjs /restore --data-root /data --yes', dry + 1)
+    assert.ok(stop > 0 && dry > stop && apply > dry,
+      'the Docker guide must stop the service, print the restore plan, then explicitly apply it')
+    assert.match(text.slice(dry, text.indexOf('\n', dry)), /--data-root \/data\s*$/,
+      'the first command must be a dry run, not restore changes yet')
+    assert.match(text.slice(Math.max(stop, dry - 250), dry), /docker compose run --rm --no-deps/,
+      'the plan runs in a separate container, not the stopped application')
+    assert.match(text.slice(Math.max(dry, apply - 250), apply), /docker compose run --rm --no-deps/,
+      'the apply runs in a separate container, not the stopped application')
+
+    // Use the same extracted snapshot + uploads arrangement as the guide, covering both current
+    // and existing installations. A child terminated with an open WAL gives actual journal bytes.
+    const dir = mkdtempSync(join(tmpdir(), 'eskiz-docker-restore-'))
+    const data = join(dir, 'data'), archive = join(dir, 'restore')
+    const rels = ['eskiz.db', 'control.db', 'tenants/acme/eskiz.db', 'tenants/legacy/printshop.db']
+    try {
+      mkdirSync(archive, { recursive: true })
+      const lives = rels.map((rel) => join(data, rel))
+      for (let i = 0; i < rels.length; i++) {
+        const live = lives[i]
+        mkdirSync(dirname(live), { recursive: true })
+        const db = new DatabaseSync(live)
+        db.exec('PRAGMA journal_mode = WAL; CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT);')
+        db.prepare('INSERT INTO contacts VALUES (?, ?)').run(1, 'snapshot row ' + i)
+        db.close()
+        const normalized = rels[i].replace(/printshop\.db$/, 'eskiz.db').replaceAll('/', '__')
+        copyFileSync(live, join(archive, normalized))
       }
-    }
-    assert.match(cmd, /tenants\/\*\/printshop\.db-wal/, 'and every tenant database too')
+      mkdirSync(join(data, 'uploads'), { recursive: true })
+      writeFileSync(join(data, 'uploads', 'previous-proof.png'), 'live proof')
+      mkdirSync(join(archive, 'uploads'), { recursive: true })
+      writeFileSync(join(archive, 'uploads', 'restored-proof.png'), 'archived proof')
+      const crash = `
+        import { DatabaseSync } from 'node:sqlite'
+        const handles = ${JSON.stringify(lives)}.map((file) => {
+          const db = new DatabaseSync(file); db.exec('PRAGMA journal_mode = WAL')
+          db.prepare('INSERT INTO contacts VALUES (?, ?)').run(2, 'crash-time row')
+          return db
+        })
+        process.kill(process.pid, 'SIGKILL')`
+      try { execFileSync(process.execPath, ['--input-type=module', '-e', crash], { stdio: 'ignore' }) }
+      catch { /* SIGKILL intentionally leaves the journals */ }
+      const sides = new Map()
+      const mains = new Map(lives.map(live => [live, readFileSync(live)]))
+      for (const live of lives) {
+        for (const suffix of ['-wal', '-shm']) {
+          const path = live + suffix
+          assert.ok(existsSync(path), 'the crash fixture must leave ' + path)
+          sides.set(path, readFileSync(path))
+          assert.ok(sides.get(path).length > 0, 'the crash fixture must leave journal bytes')
+        }
+      }
+      run([archive, '--data-root', data])
+      for (const [path, bytes] of sides) {
+        assert.ok(existsSync(path), 'dry run must not clear journal ' + path)
+        if (path.endsWith('-wal')) assert.deepEqual(readFileSync(path), bytes, 'dry run must not change WAL payload ' + path)
+      }
+      for (const [live, bytes] of mains) assert.deepEqual(readFileSync(live), bytes, 'dry run must not change database pages ' + live)
+      assert.equal(readFileSync(join(data, 'uploads', 'previous-proof.png'), 'utf8'), 'live proof')
+      const out = run([archive, '--data-root', data, '--yes'])
+      assert.match(out, /Restored 4 database/)
+      const safety = join(data, 'backups')
+      const kept = readdirSync(safety).filter((name) => name.startsWith('eskiz-pre-restore-'))
+      assert.equal(kept.length, 1, 'one coordinated restore keeps its safety copy together')
+      for (const [path, bytes] of sides) {
+        // SQLite read-only verification can create a new empty WAL and SHM on Windows.
+        if (existsSync(path) && path.endsWith('-wal')) assert.equal(readFileSync(path).length, 0, 'no old WAL frames may replay over ' + path)
+        const rel = path.slice(data.length + 1)
+        const preservedBytes = readFileSync(join(safety, kept[0], rel))
+        if (path.endsWith('-wal')) assert.deepEqual(preservedBytes, bytes, 'preserve exact WAL payload: ' + rel)
+        else assert.ok(preservedBytes.length > 0, 'preserve the shared-memory sidecar too: ' + rel)
+      }
+      for (let i = 0; i < lives.length; i++) {
+        const db = new DatabaseSync(lives[i], { readOnly: true })
+        try {
+          assert.deepEqual(db.prepare('SELECT name FROM contacts ORDER BY id').all().map(row => row.name),
+            ['snapshot row ' + i], 'restored snapshot must not replay crash writes: ' + rels[i])
+        } finally { db.close() }
+      }
+      assert.equal(existsSync(join(data, 'tenants', 'legacy', 'eskiz.db')), false,
+        'restoring under a legacy database path must not create another ambiguous active database')
+      assert.equal(readFileSync(join(data, 'uploads', 'restored-proof.png'), 'utf8'), 'archived proof')
+      assert.equal(readFileSync(join(safety, kept[0], 'uploads-previous', 'previous-proof.png'), 'utf8'), 'live proof')
+    } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 
   await t('every OS the docs say CI covers has a CI job', async () => {
@@ -11194,7 +11292,7 @@ section('a backup can actually be put back')
     const text = readFileSync(join(ROOT, 'docs/API.md'), 'utf8')
     const row = text.split('\n').find((l) => /^\|\s*`sizes`\s*\|/.test(l))
     assert.ok(row, "docs/API.md should still document the `sizes` field")
-    const listed = (row.match(/allowed: `([^`]+)`/) || [])[1]
+    const listed = (row.match(/Допустимые ключи: `([^`]+)`/) || [])[1]
     assert.ok(listed, 'and should still print the allowlist')
     // 6XL and the tall run were added to the code specifically so the API would stop refusing
     // them, and the doc went on saying it refused them. Compare against the constant, so the next
@@ -11758,7 +11856,7 @@ await t('nothing outside the 401 path navigates to /login', async () => {
   const allowed = [
     /if \(r\.status === 401 && !url\.startsWith\('\/api\/auth\/'\)\)/,      // core.js
     /if \(!me\.authed\)/,                                                    // boot(), the honest case
-    /logout/,                                                                // Sign out
+    /\$\('#logout-btn'\)\.onclick\s*=\s*async\s*\(\)\s*=>\s*\{[\s\S]*?api\.post\('\/api\/auth\/logout'\)/, // explicit Sign out action
   ]
   const offenders = []
   for (const f of files) {
@@ -11766,7 +11864,10 @@ await t('nothing outside the 401 path navigates to /login', async () => {
     for (const m of src.matchAll(/location\.href\s*=\s*'\/login'/g)) {
       const line = src.slice(0, m.index).split('\n').length
       // Look back a few lines for one of the sanctioned reasons.
-      const before = src.slice(Math.max(0, m.index - 400), m.index + 40)
+      const start = src.lastIndexOf("$('#logout-btn').onclick", m.index)
+      const logoutBegin = f === 'public/js/app.js' && start >= 0 ? start : -1
+      const logoutEnd = logoutBegin >= 0 ? src.indexOf('\n}', logoutBegin) : -1
+      const before = logoutBegin >= 0 && logoutEnd > m.index ? src.slice(logoutBegin, m.index + 40) : src.slice(Math.max(0, m.index - 400), m.index + 40)
       if (!allowed.some((re) => re.test(before))) offenders.push(`${f}:${line}`)
     }
   }
@@ -13270,10 +13371,10 @@ await t('node --check passes on every .mjs in the distribution', async () => {
 
 
 /* ---------- the rollback rolls back the app, not the marketing website (round 27) ----------
- * deploy/release.sh defaulted APP_ROOT=/opt/printshopcrm, SERVICE=printshopcrm, and every caller
+ * deploy/release.sh defaulted APP_ROOT=/opt/eskiz, SERVICE=eskiz, and every caller
  * invokes it the way ship.sh and RELEASING.md print it:
  *
- *     ssh host "sudo bash /opt/printshopcrm-pro/current/deploy/release.sh rollback"
+ *     ssh host "sudo bash /opt/eskiz-pro/current/deploy/release.sh rollback"
  *
  * APP_ROOT is unset in that shell — and `sudo` scrubs the environment anyway, so no caller COULD
  * have passed it — so the app's rollback repointed the website. Rehearsed end to end on a
@@ -13295,8 +13396,8 @@ section('the rollback rolls back the app, not the marketing website')
   const { fileURLToPath } = await import('node:url')
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-  // Two installs on one box, which is what pro.printshopcrm.com actually is: the app under
-  // /opt/printshopcrm-pro and the marketing site under /opt/printshopcrm.
+  // Two installs on one box, which is what pro.eskiz.com actually is: the app under
+  // /opt/eskiz-pro and the marketing site under /opt/eskiz.
   const rehearse = () => {
     const box = mkdtempSync(join(tmpdir(), 'psc-two-roots-'))
     try {
@@ -13325,8 +13426,8 @@ exec /usr/bin/readlink "$@"`)
         writeFileSync(join(APP, '.previous-release'), join(APP, 'releases', rels[0]))
         return APP
       }
-      const PRO = install('printshopcrm-pro', ['v1.0.0', 'v1.1.0'])
-      const WEB = install('printshopcrm', ['w0', 'w1'])
+      const PRO = install('eskiz-pro', ['v1.0.0', 'v1.1.0'])
+      const WEB = install('eskiz', ['w0', 'w1'])
       // The script under test goes into BOTH installs, because on a real box it does live in both.
       for (const APP of [PRO, WEB]) for (const r of ['v1.0.0', 'v1.1.0', 'w0', 'w1']) {
         const d = join(APP, 'releases', r, 'deploy')
@@ -13362,12 +13463,12 @@ exec /usr/bin/readlink "$@"`)
 
   await tPosix('…and does not touch the marketing website next door', () => {
     assert.equal(r.web, join(r.WEB, 'releases', 'w1'),
-      `rolling back the app moved the WEBSITE — /opt/printshopcrm is a different install:\n${r.out}`)
+      `rolling back the app moved the WEBSITE — /opt/eskiz is a different install:\n${r.out}`)
   })
 
   await tPosix('…and restarts the app\'s unit, not the website\'s', () => {
-    assert.match(r.units, /restart printshopcrm-pro/, `units restarted: ${JSON.stringify(r.units)}`)
-    assert.ok(!/restart printshopcrm$/m.test(r.units), `it restarted the website's unit: ${JSON.stringify(r.units)}`)
+    assert.match(r.units, /restart eskiz-pro/, `units restarted: ${JSON.stringify(r.units)}`)
+    assert.ok(!/restart eskiz$/m.test(r.units), `it restarted the website's unit: ${JSON.stringify(r.units)}`)
   })
 
   await tPosix('…and points the operator at the snapshots of the install it just changed', () => {
@@ -13386,12 +13487,12 @@ exec /usr/bin/readlink "$@"`)
     const src = readFileSync(join(root, 'deploy', 'release.sh'), 'utf8')
       .split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
     const derive = src.search(/\[ -d "\$_p\/releases" \] && \[ -e "\$_p\/current" \]/)
-    const fallback = src.search(/^APP_ROOT="\$\{APP_ROOT:-\/opt\/printshopcrm\}"/m)
+    const fallback = src.search(/^APP_ROOT="\$\{APP_ROOT:-\/opt\/eskiz\}"/m)
     assert.ok(derive >= 0, 'release.sh must find its install root by walking up from the script that is executing')
     // The hardcoded root stays as a last resort — a self-hoster running this out of a git checkout
     // has no releases/ to walk up to. What must never come back is it being reached FIRST.
     assert.ok(fallback < 0 || derive < fallback,
-      'the /opt/printshopcrm fallback is being taken before the install is derived — that is the original bug')
+      'the /opt/eskiz fallback is being taken before the install is derived — that is the original bug')
     assert.match(src, /SERVICE="\$\{SERVICE:-\$\(basename "\$APP_ROOT"\)\}"/,
       'the unit name has to follow the derived root, or the rollback restarts the wrong daemon')
   })
@@ -13681,7 +13782,7 @@ section('a signup that cannot create its database creates no account either')
       `
       const stdout = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
         encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000,
-        env: { ...process.env, PSC_DATA: join(box, 'data'), PSC_DB: join(box, 'data', 'printshop.db'), PSC_CONTROL_DB: join(box, 'data', 'control.db') },
+        env: { ...process.env, PSC_DATA: join(box, 'data'), PSC_DB: join(box, 'data', 'eskiz.db'), PSC_CONTROL_DB: join(box, 'data', 'control.db') },
       })
       const line = stdout.split('\n').find((l) => l.startsWith('@@'))
       assert.ok(line, `the child produced no result:\n${stdout}`)
@@ -13785,7 +13886,7 @@ section('a new shop never opens the books of a shop that was deleted')
 
         // Delete the shop the way a failed rmSync leaves it: control rows gone, data still on disk.
         ctl.exec('DELETE FROM sessions; DELETE FROM members; DELETE FROM tenants')
-        out.dataStillThere = existsSync(process.env.PSC_DATA + '/tenants/' + a.slug + '/printshop.db')
+        out.dataStillThere = existsSync(process.env.PSC_DATA + '/tenants/' + a.slug + '/eskiz.db')
 
         // A different shop, a different owner. baseSlug maps this onto the same slug.
         try {
@@ -13798,7 +13899,7 @@ section('a new shop never opens the books of a shop that was deleted')
       `
       const stdout = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
         encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000,
-        env: { ...process.env, PSC_DATA: join(box, 'data'), PSC_DB: join(box, 'data', 'printshop.db'), PSC_CONTROL_DB: join(box, 'data', 'control.db') },
+        env: { ...process.env, PSC_DATA: join(box, 'data'), PSC_DB: join(box, 'data', 'eskiz.db'), PSC_CONTROL_DB: join(box, 'data', 'control.db') },
       })
       const line = stdout.split('\n').find((l) => l.startsWith('@@'))
       assert.ok(line, `the child produced no result:\n${stdout}`)
@@ -13829,7 +13930,7 @@ section('a new shop never opens the books of a shop that was deleted')
     // uniqueSlug now makes the collision unreachable through the front door.
     const src = readFileSync(join(ROOT, 'lib/tenants.mjs'), 'utf8')
       .split('\n').filter((l) => !/^\s*[/*]/.test(l.trim())).join('\n')
-    assert.match(src, /if \(create && existsSync\(path\)\)/,
+    assert.match(src, /if \(create && \(cached \|\| hasShopDatabase\(directory\)\)\)/,
       'openTenantDb must refuse to create over a database that is already there')
     assert.match(src, /tenant_db_exists/, 'and the refusal needs a code the caller can act on')
     assert.match(src, /existsSync\(join\(TENANTS_DIR, s\)\)/,
@@ -14370,10 +14471,10 @@ section('the calculator and Profitability count the same screens')
 
 
 /* ---------- a documented backup contains the shops (round 27) ----------
- * Every backup instruction in the product named `printshop.db`. On a multi-tenant install — which
+ * Every backup instruction in the product named `eskiz.db`. On a multi-tenant install — which
  * is what PSC_AUTH=1, and therefore every real deployment, runs — that file is the single-shop
  * DEFAULT HANDLE and holds nothing but the built-in settings defaults. The shops are in
- * `control.db` and `tenants/<slug>/printshop.db`.
+ * `control.db` and `tenants/<slug>/eskiz.db`.
  *
  * Followed literally, INSTALL.md's own verification brought up a server that started, answered
  * {"ok":true} on /health and showed `{"contacts":[],"tags":[]}` — on an archive holding all three
@@ -14392,16 +14493,16 @@ section('every backup this project documents contains the shops')
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
   const FILES = ['INSTALL.md', 'README.md', 'SECURITY.md', 'HOSTING.md', 'RELEASING.md', 'docs/API.md', 'deploy/DEPLOY.md', 'deploy/backup.sh']
 
-  await t('no instruction anywhere backs up printshop.db and calls it done', () => {
+  await t('no instruction anywhere backs up eskiz.db and calls it done', () => {
     const bad = []
     for (const f of FILES) {
       let text = ''
       try { text = readFileSync(join(ROOT, f), 'utf8') } catch { continue }
       const lines = text.split('\n')
       lines.forEach((line, i) => {
-        // A line that copies/dumps printshop.db as a BACKUP. Reading it, pointing PSC_DB at it, or
+        // A line that copies/dumps eskiz.db as a BACKUP. Reading it, pointing PSC_DB at it, or
         // naming it as the default handle is fine and is what the corrected text does.
-        if (!/printshop\.db/.test(line)) return
+        if (!/(?:eskiz|printshop)\.db/.test(line)) return
         if (!/(\.backup|sqlite3|cp\s|rsync|tar\s+cz|scp\s)/.test(line)) return
         // …unless the surrounding block also names the things that actually hold a shop's work.
         const w = lines.slice(Math.max(0, i - 8), i + 9).join('\n')
@@ -14414,24 +14515,24 @@ section('every backup this project documents contains the shops')
 
   await t('the pre-upgrade snapshot — the only one taken before a migration — takes all of them', () => {
     const s = readFileSync(join(ROOT, 'INSTALL.md'), 'utf8')
-    const i = s.indexOf('## Upgrading')
+    const i = s.indexOf('<a id="upgrading"></a>')
     assert.ok(i > 0, 'INSTALL.md must still document upgrading')
-    const block = s.slice(i, i + 1600)
+    const block = s.slice(i, s.indexOf('<a id="confirming-the-server-runs-what-the-repo-says"></a>', i))
     assert.match(block, /snapshot\.mjs/, 'the pre-upgrade backup has to be the one that captures every database')
-    assert.ok(!/sqlite3 .*printshop\.db.*\.backup/.test(block),
+    assert.ok(!/sqlite3 .*(?:eskiz|printshop)\.db.*\.backup/.test(block),
       'the single-file sqlite3 dump is back — it captures no shop on a multi-tenant install')
     assert.match(block, /restore\.mjs/, '…and the block has to say how to put it back')
   })
 
   await t('the verification a reader is told to run actually shows them a shop', () => {
     const s = readFileSync(join(ROOT, 'INSTALL.md'), 'utf8')
-    const i = s.indexOf('Restore one, once, somewhere else')
+    const i = s.indexOf('Хотя бы один раз восстановите копию в отдельном месте')
     assert.ok(i > 0, 'INSTALL.md must still tell people to test a restore')
-    const block = s.slice(i, i + 1800)
+    const block = s.slice(i, s.indexOf('<a id="putting-a-backup-back"></a>', i))
     assert.match(block, /PSC_AUTH=1/,
       'without PSC_AUTH=1 the app serves the default handle and shows an empty customer list on a good archive')
     assert.match(block, /list-shops/, 'and it should name the shops in the archive before booting anything')
-    assert.match(block, /empty customer list/i, '…and warn what the wrong command looks like, since it looks like success')
+    assert.match(block, /список клиентов окажется \*\*пустым\*\*/i, '…and warn what the wrong command looks like, since it looks like success')
   })
 
   await t('and nothing still tells the reader the whole product is one file', () => {
@@ -14440,7 +14541,7 @@ section('every backup this project documents contains the shops')
       let text = ''
       try { text = readFileSync(join(ROOT, f), 'utf8') } catch { continue }
       text.split('\n').forEach((line, i) => {
-        if (/(database is a single file|single SQLite file you can copy|one database file you can copy)/i.test(line)) {
+        if (/(database is a single file|single SQLite file you can copy|one database file you can copy|вся (?:база|система) .{0,30}один файл.{0,30}(?:копировать|скопировать))/i.test(line)) {
           bad.push(`${f}:${i + 1}: ${line.trim().slice(0, 90)}`)
         }
       })
@@ -14481,12 +14582,12 @@ section('a restore leaves the databases owned by the account that runs the shop'
       // control.db is the sibling whose identity a missing file must adopt. 0640 is what the
       // shipped unit's ReadWritePaths expects.
       mk(join(DATA, 'control.db'));  execFileSync('chmod', ['640', join(DATA, 'control.db')])
-      mk(join(DATA, 'printshop.db')); execFileSync('chmod', ['640', join(DATA, 'printshop.db')])
+      mk(join(DATA, 'eskiz.db')); execFileSync('chmod', ['640', join(DATA, 'eskiz.db')])
       // The snapshot holds the shop; the live copy has been DELETED, which is the scenario.
-      mk(join(SNAP, 'tenants__acme__printshop.db'))
+      mk(join(SNAP, 'tenants__acme__eskiz.db'))
       execFileSync('cp', [join(DATA, 'control.db'), join(SNAP, 'control.db')])
-      execFileSync('cp', [join(DATA, 'printshop.db'), join(SNAP, 'printshop.db')])
-      const live = join(DATA, 'tenants', 'acme', 'printshop.db')
+      execFileSync('cp', [join(DATA, 'eskiz.db'), join(SNAP, 'eskiz.db')])
+      const live = join(DATA, 'tenants', 'acme', 'eskiz.db')
       assert.ok(!existsSync(live), 'precondition: the shop database is missing, which is why we are restoring')
 
       let out = ''
@@ -14550,7 +14651,7 @@ section('a restore leaves the databases owned by the account that runs the shop'
  * The app holds about four descriptors per shop for the life of the process, and boot opens every
  * shop. lib/tenants.mjs justified never evicting a handle with "File descriptors are not the
  * constraint (the service's limit is 524288)" — 524288 is systemd's HARD default, and
- * deploy/printshopcrm.service set no LimitNOFILE at all, so the process ran on the usual SOFT
+ * deploy/eskiz.service set no LimitNOFILE at all, so the process ran on the usual SOFT
  * limit of 1024. That runs out somewhere around 245 shops.
  *
  * And the tripwire meant to warn about it was MAX_OPEN_DBS = 250 — above the failure point, so it
@@ -14568,7 +14669,7 @@ section('a server out of file handles says so, instead of "something went wrong"
   await t('every way this app is shipped raises the descriptor limit', () => {
     const NEED = 4 * 250 + 1024   // the tripwire's worth of shops, plus ordinary sockets and files
     const checks = [
-      ['deploy/printshopcrm.service', /^\s*LimitNOFILE\s*=\s*(\d+)/m],
+      ['deploy/eskiz.service', /^\s*LimitNOFILE\s*=\s*(\d+)/m],
       ['docker-compose.yml', /nofile:\s*\n\s*soft:\s*(\d+)/],
     ]
     const bad = []
@@ -14584,7 +14685,7 @@ section('a server out of file handles says so, instead of "something went wrong"
     // If handles were ever evicted, the limit would stop mattering and this rule could be dropped
     // deliberately rather than by accident.
     const src = readFileSync(join(ROOT, 'lib/tenants.mjs'), 'utf8')
-    assert.match(src, /tripwire, not a limit/,
+    assert.match(src, /tripwire, not a limit|порог предупреждения, а не лимит/,
       'nothing evicts a tenant handle — if that changed, revisit the LimitNOFILE rule above on purpose')
   })
 
@@ -15179,15 +15280,15 @@ section('every doc that copies .env.example first makes the directory it points 
      * is its six-line "short version for a Linux box". Run verbatim in a clean clone as a normal
      * user, it exits 7 and nothing ever listens:
      *
-     *   PrintShopCRM could not create its data directory: /var/lib/printshopcrm
+     *   ЭСКИЗ could not create its data directory: /var/lib/eskiz
      *   this user does not have permission to write there.
      *
      * The same clone with NO .env starts fine — the failure is introduced BY the documented
-     * `cp .env.example .env` line, because .env.example sets PSC_DB=/var/lib/printshopcrm/... and
+     * `cp .env.example .env` line, because .env.example sets PSC_DB=/var/lib/eskiz/... and
      * README never creates it. INSTALL.md's production path is fine: its step 4 makes and chowns
      * that directory before step 5 copies the file. README's short version dropped that step.
      *
-     * And the failure's own suggested recovery (PSC_DB=./data/printshop.db) is the exact layout
+     * And the failure's own suggested recovery (PSC_DB=./data/eskiz.db) is the exact layout
      * the surrounding prose tells you never to use, because an upgrade that replaces the checkout
      * then eats the database. So the documented happy path fails, and its advice on failing walks
      * the owner into the data-loss configuration.
@@ -15331,7 +15432,7 @@ section('the only backup the documented upgrade takes can actually be written')
 
   /*
    * INSTALL.md's upgrade block ran
-   *   sudo -u printshopcrm npm run snapshot -- /var/lib/printshopcrm /var/backups/pre-upgrade-<stamp>
+   *   sudo -u eskiz npm run snapshot -- /var/lib/eskiz /var/backups/pre-upgrade-<stamp>
    * and /var/backups on a stock Ubuntu box is root-owned 0755. So the only backup the documented
    * upgrade takes died with a raw `Error: EACCES: permission denied, mkdir` and a Node stack —
    * not one of snapshot.mjs's own messages.
@@ -15348,7 +15449,7 @@ section('the only backup the documented upgrade takes can actually be written')
   // precondition — that the write fails at all — is not true there.
   await tPosix('snapshot.mjs refuses in English when it cannot write the backup', () => {
     const dir = mkdtempSync(join(tmpdir(), 'psc-snap-'))
-    const d = new DatabaseSync(join(dir, 'printshop.db'))
+    const d = new DatabaseSync(join(dir, 'eskiz.db'))
     d.exec('CREATE TABLE t (a)')
     d.close()
     let out = '', code = 0
@@ -15367,7 +15468,7 @@ section('the only backup the documented upgrade takes can actually be written')
 
   await t('…and the documented upgrade stops when it fails', () => {
     const install = readFileSync(join(ROOT, 'INSTALL.md'), 'utf8')
-    const i = install.indexOf('## Upgrading')
+    const i = install.indexOf('<a id="upgrading"></a>')
     assert.ok(i > 0, 'the Upgrading section moved — re-point this rule')
     const blockRaw = install.slice(i, install.indexOf('```', install.indexOf('```bash', i) + 7))
     // Shell comments stripped: the block's own explanation of why /var/backups is wrong contains
@@ -15448,7 +15549,7 @@ section('a staff member is not handed controls that answer 403')
    *
    * Settings' "Your Data" card was the same shape with a worse ending: the export links rendered
    * unconditionally, and every export route is requireRole('manager'), so a staff click
-   * DOWNLOADED a file called printshopcrm-export.json whose entire content was
+   * DOWNLOADED a file called eskiz-export.json whose entire content was
    * {"error":"This needs manager access."} — a failed operation delivered as a completed one.
    */
   await t('sanity: the doors this rule is about are still manager-only, and the client is told the role', () => {
@@ -15652,7 +15753,7 @@ section('a zero-byte file is not a database, on the default handle either')
    * The sibling of round 29's c903104, one file over and never carried across.
    *
    * `new DatabaseSync(path)` CREATES on open and initDb writes the whole current schema into
-   * whatever it opened, so a printshop.db left empty or half-written — full disk mid-write, an
+   * whatever it opened, so a eskiz.db left empty or half-written — full disk mid-write, an
    * interrupted cp, a truncated restore, a volume that came back blank — was adopted silently as
    * a brand-new shop. control.db and every per-shop database have refused this since
    * lib/tenants.mjs was written; the DEFAULT handle, which on a single-shop install is the entire
@@ -15669,7 +15770,7 @@ section('a zero-byte file is not a database, on the default handle either')
    */
   const boot = (bytes) => {
     const dir = mkdtempSync(join(tmpdir(), 'psc-notadb-'))
-    const dbp = join(dir, 'printshop.db')
+    const dbp = join(dir, 'eskiz.db')
     if (bytes !== null) writeFileSync(dbp, bytes)
     try {
       const out = execFileSync(process.execPath, ['--no-warnings', '-e', "import('./lib/db.mjs').then(() => console.log('OPENED'))"],
@@ -15680,7 +15781,7 @@ section('a zero-byte file is not a database, on the default handle either')
     } finally { try { rmSync(dir, { recursive: true, force: true }) } catch { /* best effort */ } }
   }
 
-  await t('a truncated printshop.db stops the app instead of being adopted as a new shop', () => {
+  await t('a truncated eskiz.db stops the app instead of being adopted as a new shop', () => {
     const r = boot(Buffer.alloc(0))
     assert.notEqual(r.code, 0, `starting on a 0-byte database exited ${r.code} — it wrote a fresh schema over it and called itself healthy`)
     assert.match(r.out, /is not a database/, 'the refusal has to say what is wrong')
@@ -15695,13 +15796,13 @@ section('a zero-byte file is not a database, on the default handle either')
     // something a shop owner can act on is.
     const r = boot(Buffer.from('SQLite format 2\0garbage that is not a database'))
     assert.notEqual(r.code, 0, 'a file whose header is wrong was opened and overwritten')
-    assert.match(r.out, /PrintShopCRM will not start/, 'the refusal must be the friendly one, not SQLite\'s own throw')
+    assert.match(r.out, /ЭСКИЗ will not start/, 'the refusal must be the friendly one, not SQLite\'s own throw')
     assert.doesNotMatch(r.out, /\bat initDb\b|node:internal/, 'a raw stack trace is not a message for someone with no developer')
   })
 
   await t('…naming the file, the size, and the tool that puts it back', () => {
     const r = boot(Buffer.alloc(0))
-    assert.match(r.out, /printshop\.db/, 'the operator needs to know WHICH file')
+    assert.match(r.out, /eskiz\.db/, 'the operator needs to know WHICH file')
     assert.match(r.out, /0 bytes/, 'the size is the tell that it was truncated rather than corrupted')
     assert.match(r.out, /npm run restore/, 'a refusal with no remedy is a dead end, and this reader has no shell script to fall back on')
     assert.match(r.out, /Nothing has been overwritten/, 'the one thing they need to know before they touch anything')

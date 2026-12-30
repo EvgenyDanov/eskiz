@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
@@ -33,7 +34,7 @@ test('project support is read-only and signed unrelated Stripe events cannot cha
     assert.match(logs,/ws \/ws live/,logs)
     const base=httpServer.base
     assert.equal((await fetch(base+'/api/project-support')).status,401)
-    const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'dylan@example.test',password:readFileSync(join(demo,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})})
+    const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(demo),password:readFileSync(join(demo,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})})
     assert.equal(login.status,200)
     const Cookie=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
     const hosting=()=>control.prepare('SELECT plan_tier,subscription_status,stripe_customer_id,stripe_subscription_id FROM tenants WHERE id=?').get(tenantId)

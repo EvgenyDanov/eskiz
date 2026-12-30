@@ -1,19 +1,16 @@
-# Getting help
+# Поддержка ЭСКИЗ
 
-| What you need | Where |
+| Что нужно | Куда обратиться |
 |---|---|
-| Something is broken | [Open an issue](https://github.com/ColeLundstrom/printshopcrm/issues/new/choose) |
-| "This isn't how shops work" | [Same place](https://github.com/ColeLundstrom/printshopcrm/issues/new/choose) — there's a template, and it needs no code |
-| A question, or "would you accept a PR for…" | [Discussions](https://github.com/ColeLundstrom/printshopcrm/discussions) |
-| Installing it | [INSTALL.md](../INSTALL.md), then [DEPLOY.md](../deploy/DEPLOY.md) |
-| A security problem | [Privately](https://github.com/ColeLundstrom/printshopcrm/security/advisories/new) — never a public issue |
-| Someone to run it for you | [HOSTING.md](../HOSTING.md) |
+| Ошибка или предложение по производственному процессу | [Репозиторий ЭСКИЗ](https://github.com/EvgenyDanov/eskiz); приложите шаги и вымышленные тестовые данные |
+| Установка | [INSTALL.md](../INSTALL.md), [DEPLOY.md](../deploy/DEPLOY.md) |
+| Обновление | [UPDATES.md](../docs/UPDATES.md) |
+| Уязвимость | [SECURITY.md](../SECURITY.md), только конфиденциально |
 
-How long you should wait, and what happens next: [GOVERNANCE.md](../GOVERNANCE.md).
-
-**Locked out of your own install?** Password reset goes by email and a fresh install has none
-configured. Recover it from the server:
+Если вы потеряли доступ к собственной установке и почта не настроена, уполномоченный оператор сервера может восстановить пароль:
 
 ```bash
 npm run admin -- reset-password you@yourshop.com
 ```
+
+Не публикуйте пароль или вывод команды.

@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -15,7 +16,7 @@ test('customer import reports committed rows through COMMIT and activity failure
     const built = spawnSync(process.execPath, ['bin/demo.mjs', dest, String(port)], { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 90000 })
     assert.equal(built.status, 0, built.stderr)
     const slug = readdirSync(join(dest, 'data/tenants'))[0]
-    db = new DatabaseSync(join(dest, 'data/tenants', slug, 'printshop.db'))
+    db = new DatabaseSync(join(dest, 'data/tenants', slug, 'eskiz.db'))
     db.exec(`PRAGMA busy_timeout=5000;
       CREATE TABLE import_test_parent(id INTEGER PRIMARY KEY);
       CREATE TABLE import_test_child(parent_id INTEGER REFERENCES import_test_parent(id) DEFERRABLE INITIALLY DEFERRED);
@@ -28,7 +29,7 @@ test('customer import reports committed rows through COMMIT and activity failure
     await server.start({ cwd: dest, env,
       args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'], onOutput: text => { log += text } })
     assert.match(log, /ws \/ws live/)
-    const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+    const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: readDemoEmail(dest), password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
     assert.equal(login.status, 200)
     const cookie = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
     const text = 'Name,Email\n' + Array.from({ length: 600 }, (_, i) => `Imported Customer ${i + 1},import${i + 1}@example.test`).join('\n')

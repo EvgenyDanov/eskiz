@@ -1,3 +1,4 @@
+import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
 import { api, $, $$, esc, money, money0, fmtDate, relTime, pill, setPage, empty, modal, closeModal, confirmModal, formData, toast, go, initials, on , onOnce, onceClick, copyText, moreMenu } from '../core.js'
 import { billingFields, bindBillingFields } from '../shared/billing-recipients.js'
 
@@ -19,14 +20,14 @@ function mappingEditor(bg, prefix, kind) {
       mapping = { ...info.mapping }
       const presets = info.presets || []
       const detected = presets.find(p => p.id === info.preset)
-      const label = field => ({first:'first name',last:'last name'})[field] || field.replaceAll('_', ' ')
+      const label = field => ({first:tr("contacts.import.first-name", "first name"),last:tr("contacts.import.last-name", "last name")})[field] || field.replaceAll('_', ' ')
       const stale = () => {
         $('#' + prefix + '-go', bg).disabled = true
-        $('#' + prefix + '-out', bg).textContent = 'Preview the updated column mapping before importing.'
+        $('#' + prefix + '-out', bg).textContent = tr("contacts.import.preview-mapping", "Preview the updated column mapping before importing.")
       }
-      const presetPicker = presets.length > 1 ? `<div class="field"><label for="${prefix}-preset">Export format</label><select class="input" id="${prefix}-preset">${presets.map(p => `<option value="${esc(p.id)}" ${p.id === info.preset ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></div>` : ''
-      const detectedNote = detected && detected.id !== 'generic' ? `<p class="dim" id="${prefix}-detected"><strong>Detected: ${esc(info.detected?.short || detected.label)}</strong> — columns were pre-selected for that format. Every choice below is still editable.</p>` : ''
-      box.innerHTML = `<details open style="margin-top:12px"><summary>Match your columns</summary><p class="dim">Choose where each field comes from. Changes require another preview. Size columns on orders are detected automatically.</p>${detectedNote}${presetPicker}<div class="grid2">${info.fields.map((field, i) => `<div class="field"><label for="${prefix}-map-${i}">${esc(label(field))}</label><select class="input" id="${prefix}-map-${i}"><option value="">Do not import</option>${info.headers.map((h, n) => `<option value="${n + 1}" ${mapping[field] === h ? 'selected' : ''}>${esc(h)}${info.examples[h] ? ' — ' + esc(info.examples[h]) : ''}</option>`).join('')}</select></div>`).join('')}</div></details>`
+      const presetPicker = presets.length > 1 ? `<div class="field"><label for="${prefix}-preset">${htr("contacts.export.format", "Export format")}</label><select class="input" id="${prefix}-preset">${presets.map(p => `<option value="${esc(p.id)}" ${p.id === info.preset ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></div>` : ''
+      const detectedNote = detected && detected.id !== 'generic' ? `<p class="dim" id="${prefix}-detected"><strong>${htr("contacts.import.detected", "Detected: {format}", {format:info.detected?.short || detected.label})}</strong> ${htr("contacts.import.preset-note", "— columns were pre-selected for that format. Every choice below is still editable.")}</p>` : ''
+      box.innerHTML = `<details open style="margin-top:12px"><summary>${htr("contacts.import.match-columns", "Match your columns")}</summary><p class="dim">${htr("contacts.import.match-help", "Choose where each field comes from. Changes require another preview. Size columns on orders are detected automatically.")}</p>${detectedNote}${presetPicker}<div class="grid2">${info.fields.map((field, i) => `<div class="field"><label for="${prefix}-map-${i}">${esc(label(field))}</label><select class="input" id="${prefix}-map-${i}"><option value="">${htr("contacts.import.skip-field", "Do not import")}</option>${info.headers.map((h, n) => `<option value="${n + 1}" ${mapping[field] === h ? 'selected' : ''}>${esc(h)}${info.examples[h] ? ' — ' + esc(info.examples[h]) : ''}</option>`).join('')}</select></div>`).join('')}</div></details>`
       info.fields.forEach((field, i) => {
         $('#' + prefix + '-map-' + i, bg).onchange = e => {
           mapping[field] = e.target.value ? info.headers[Number(e.target.value) - 1] : null
@@ -52,7 +53,7 @@ function mappingEditor(bg, prefix, kind) {
 
 
 export async function contactsView() {
-  setPage('Customers', `<button class="btn ghost" id="import-c">Import CSV</button><button class="btn ghost" id="import-o">Import order history</button><button class="btn" id="new-c">+ New customer</button>`)
+  setPage(tr("contacts.title", "Customers"), `<button class="btn ghost" id="import-c">${htr("contacts.import.csv", "Import CSV")}</button><button class="btn ghost" id="import-o">${htr("contacts.import.history", "Import order history")}</button><button class="btn" id="new-c">${htr("contacts.new.button", "+ New customer")}</button>`)
   const included = new Set(), excluded = new Set()
   const account = window.__me, route = location.hash.split('?')[0]
   let sequence = 0, listRoot
@@ -69,26 +70,26 @@ export async function contactsView() {
     for (const tag of included) query.append('tag', tag)
     for (const tag of excluded) query.append('exclude_tag', tag)
     disableExport()
-    $('#customer-filter-status').textContent = 'Loading customers…'
+    $('#customer-filter-status').textContent = tr("contacts.loading", "Loading customers…")
     let d
     try { d = await api.get('/api/contacts?' + query) }
-    catch (e) { if (active()) { root.innerHTML = ''; $('#customer-filter-status').textContent = `Could not load customers: ${e.message}. Change a filter or search to retry.` }; return }
+    catch (e) { if (active()) { root.innerHTML = ''; $('#customer-filter-status').textContent = tr("contacts.load-error", "Could not load customers: {error}. Change a filter or search to retry.", {error:e.message}) }; return }
     if (!active()) return
     const filtered = included.size || excluded.size
 
     const body = d.contacts.length ? `<table class="tbl stack">
-      <thead><tr><th>Customer</th><th>Contact</th><th>Tags</th><th class="num">Orders</th><th class="num">Lifetime</th><th class="num">Balance</th></tr></thead>
+      <thead><tr><th>${htr("contacts.list.customer", "Customer")}</th><th>${htr("contacts.list.contact", "Contact")}</th><th>${htr("contacts.list.tags", "Tags")}</th><th class="num">${htr("contacts.list.orders", "Orders")}</th><th class="num">${htr("contacts.list.lifetime", "Lifetime")}</th><th class="num">${htr("contacts.list.balance", "Balance")}</th></tr></thead>
       <tbody>${d.contacts.map((c) => `<tr class="click" data-id="${c.id}">
-        <td data-label="Customer"><div class="row"><div class="avatar">${esc(initials(c.name))}</div><div>
+        <td data-label="${htr("contacts.list.customer", "Customer")}"><div class="row"><div class="avatar">${esc(initials(c.name))}</div><div>
           <div style="font-weight:600">${esc(c.name)}</div>
           <div class="dim" style="font-size:12px">${esc(c.company || '—')}</div></div></div></td>
-        <td data-label="Contact"><div style="font-size:12.5px">${esc(c.email || '—')}</div><div class="dim" style="font-size:12px">${esc(c.phone || '')}</div></td>
-        <td data-label="Tags">${c.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join(' ') || '<span class="dim">—</span>'}</td>
-        <td class="num" data-label="Orders">${c.job_count}</td>
-        <td class="num" data-label="Lifetime"><strong>${money0(c.lifetime_value)}</strong></td>
-        <td class="num" data-label="Balance">${c.balance > 0 ? `<span style="color:var(--amber);font-weight:600">${money0(c.balance)}</span>` : '<span class="dim">—</span>'}</td>
+        <td data-label="${htr("contacts.list.contact", "Contact")}"><div style="font-size:12.5px">${esc(c.email || '—')}</div><div class="dim" style="font-size:12px">${esc(c.phone || '')}</div></td>
+        <td data-label="${htr("contacts.list.tags", "Tags")}">${c.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join(' ') || '<span class="dim">—</span>'}</td>
+        <td class="num" data-label="${htr("contacts.list.orders", "Orders")}">${c.job_count}</td>
+        <td class="num" data-label="${htr("contacts.list.lifetime", "Lifetime")}"><strong>${money0(c.lifetime_value)}</strong></td>
+        <td class="num" data-label="${htr("contacts.list.balance", "Balance")}">${c.balance > 0 ? `<span style="color:var(--amber);font-weight:600">${money0(c.balance)}</span>` : '<span class="dim">—</span>'}</td>
       </tr>`).join('')}</tbody></table>`
-      : empty('◉', 'No customers found', q || filtered ? 'Try a different search or clear the tag filter.' : 'Add your first customer to get started.', q || filtered ? '' : '<a class="btn" href="#/contacts?new=1">Add a customer</a>')
+      : empty('◉', tr("contacts.empty.title", "No customers found"), q || filtered ? tr("contacts.empty.filtered", "Try a different search or clear the tag filter.") : tr("contacts.empty.initial", "Add your first customer to get started."), q || filtered ? '' : `<a class="btn" href="#/contacts?new=1">${htr("contacts.empty.add", "Add a customer")}</a>`)
 
     // Only the innerHTML is replaced here. The delegated listeners are bound ONCE below, on the
     // persistent #list and #tags elements — binding them inside render() added a new listener on
@@ -100,10 +101,10 @@ export async function contactsView() {
     // and the gate asserts it there; this is the same control one screen over.
     const wasTag = document.activeElement?.dataset?.tag
     $('#list').innerHTML = body
-    $('#tags').innerHTML = ['', ...d.tags].map((t) => `<button type="button" class="${(t ? included.has(t) : !filtered) ? 'on' : ''}" data-tag="${esc(t)}" aria-pressed="${t ? included.has(t) : !filtered}">${t ? esc(t) : 'All'}</button>`).join('')
-    $('#excluded-tags').innerHTML = [...excluded].map(tag => `<button class="btn ghost sm" type="button" data-excluded="${esc(tag)}" aria-label="Stop excluding ${esc(tag)}">Exclude: ${esc(tag)} ×</button>`).join('')
-    $('#exclude-tag').innerHTML = '<option value="">Choose a tag to exclude</option>' + d.tags.filter(tag => !excluded.has(tag)).map(tag => `<option value="${esc(tag)}">${esc(tag)}</option>`).join('')
-    $('#customer-filter-status').textContent = `${d.contacts.length} customer${d.contacts.length === 1 ? '' : 's'}${filtered ? ` · matching ${$('#tag-mode').value} included tags · ${excluded.size} excluded` : ''}`
+    $('#tags').innerHTML = ['', ...d.tags].map((t) => `<button type="button" class="${(t ? included.has(t) : !filtered) ? 'on' : ''}" data-tag="${esc(t)}" aria-pressed="${t ? included.has(t) : !filtered}">${t ? esc(t) : htr("contacts.filter.all-label", "All")}</button>`).join('')
+    $('#excluded-tags').innerHTML = [...excluded].map(tag => `<button class="btn ghost sm" type="button" data-excluded="${esc(tag)}" aria-label="${htr("contacts.filter.stop-exclude", "Stop excluding {tag}", {tag})}">${htr("contacts.filter.excluded", "Exclude: {tag} ×", {tag})}</button>`).join('')
+    $('#exclude-tag').innerHTML = `<option value="">${htr("contacts.filter.exclude-choice", "Choose a tag to exclude")}</option>` + d.tags.filter(tag => !excluded.has(tag)).map(tag => `<option value="${esc(tag)}">${esc(tag)}</option>`).join('')
+    $('#customer-filter-status').textContent = ptr("contacts.filter.count", d.contacts.length, {one:"{count} customer", other:"{count} customers"}) + (filtered ? " " + tr("contacts.filter.summary", " · matching {mode} included tags · {count} excluded", {mode:$('#tag-mode').value==='all'?tr("contacts.filter.all","All selected tags"):tr("contacts.filter.any","Any selected tag"),count:excluded.size}) : '')
     const link = exportLink()
     if (link && d.contacts.length) {
       link.href = '/api/export/contacts.csv?' + query
@@ -113,13 +114,13 @@ export async function contactsView() {
   }
 
   $('#view').innerHTML = `<div class="searchbar">
-      <input class="input" id="q" type="search" aria-label="Search customers" placeholder="Search name, company, email…" autocomplete="off">
-      <div class="tabs" id="tags" role="group" aria-label="Filter customers by tag"></div>
-    </div><details class="card" id="tag-filter" style="margin-bottom:12px"><summary class="card-h fold-sum"><h3 style="font-size:13px">Filter</h3><span class="dim" id="customer-filter-status" role="status" aria-live="polite" style="font-size:12px;margin-left:8px"></span></summary><div class="card-b"><div class="wrap-row">
-      <label for="tag-mode">Included tags must match</label><select class="input" id="tag-mode" style="width:auto"><option value="all">All selected tags</option><option value="any">Any selected tag</option></select>
-      <label for="exclude-tag">Exclude customers tagged</label><select class="input" id="exclude-tag" style="width:auto"><option value="">Choose a tag to exclude</option></select>
-      <button class="btn ghost" id="clear-tags" type="button">Clear tags</button>
-      ${window.__me?.can_manage === false ? '' : '<a class="btn ghost" id="export-customers" aria-disabled="true" tabindex="-1" target="_blank" rel="noopener" download="printshopcrm-contacts.csv">Export matching CSV</a>'}
+      <input class="input" id="q" type="search" aria-label="${htr("contacts.search.label", "Search customers")}" placeholder="${htr("contacts.search.placeholder", "Search name, company, email…")}" autocomplete="off">
+      <div class="tabs" id="tags" role="group" aria-label="${htr("contacts.filter.by-tag", "Filter customers by tag")}"></div>
+    </div><details class="card" id="tag-filter" style="margin-bottom:12px"><summary class="card-h fold-sum"><h3 style="font-size:13px">${htr("contacts.filter.title", "Filter")}</h3><span class="dim" id="customer-filter-status" role="status" aria-live="polite" style="font-size:12px;margin-left:8px"></span></summary><div class="card-b"><div class="wrap-row">
+      <label for="tag-mode">${htr("contacts.filter.match", "Included tags must match")}</label><select class="input" id="tag-mode" style="width:auto"><option value="all">${htr("contacts.filter.all", "All selected tags")}</option><option value="any">${htr("contacts.filter.any", "Any selected tag")}</option></select>
+      <label for="exclude-tag">${htr("contacts.filter.exclude", "Exclude customers tagged")}</label><select class="input" id="exclude-tag" style="width:auto"><option value="">${htr("contacts.filter.exclude-choice", "Choose a tag to exclude")}</option></select>
+      <button class="btn ghost" id="clear-tags" type="button">${htr("contacts.filter.clear", "Clear tags")}</button>
+      ${window.__me?.can_manage === false ? '' : `<a class="btn ghost" id="export-customers" aria-disabled="true" tabindex="-1" target="_blank" rel="noopener" download="eskiz-contacts.csv">${htr("contacts.export.matching", "Export matching CSV")}</a>`}
     </div><div class="wrap-row" id="excluded-tags" style="margin-top:8px"></div></div></details><div class="card" id="list"></div>`
 
   listRoot = $('#list')
@@ -129,11 +130,11 @@ export async function contactsView() {
   on($('#tags'), '[data-tag]', (_e, t) => {
     const tag = t.dataset.tag
     if (!tag) { included.clear(); excluded.clear() }
-    else { if (!included.has(tag) && included.size >= 20) { $('#customer-filter-status').textContent = 'Choose at most 20 included tags.'; return }; excluded.delete(tag); included.has(tag) ? included.delete(tag) : included.add(tag) }
+    else { if (!included.has(tag) && included.size >= 20) { $('#customer-filter-status').textContent = tr("contacts.filter.max-included", "Choose at most 20 included tags."); return }; excluded.delete(tag); included.has(tag) ? included.delete(tag) : included.add(tag) }
     render($('#q').value)
   })
   $('#tag-mode').onchange = () => render($('#q').value)
-  $('#exclude-tag').onchange = e => { const tag = e.target.value; if (tag) { if (excluded.size >= 20) { $('#customer-filter-status').textContent = 'Choose at most 20 excluded tags.'; e.target.value = ''; return }; included.delete(tag); excluded.add(tag); render($('#q').value) } }
+  $('#exclude-tag').onchange = e => { const tag = e.target.value; if (tag) { if (excluded.size >= 20) { $('#customer-filter-status').textContent = tr("contacts.filter.max-excluded", "Choose at most 20 excluded tags."); e.target.value = ''; return }; included.delete(tag); excluded.add(tag); render($('#q').value) } }
   on($('#excluded-tags'), '[data-excluded]', (_e, button) => { excluded.delete(button.dataset.excluded); render($('#q').value); $('#exclude-tag').focus() })
   $('#clear-tags').onclick = () => { included.clear(); excluded.clear(); render($('#q').value) }
 
@@ -152,20 +153,20 @@ export async function contactsView() {
 /** Import a customer list from a CSV export of the shop's old tool — preview first, then import. */
 export function importContacts(after) {
   modal({
-    title: 'Import customers from CSV',
+    title: tr("contacts.import.contacts-title", "Import customers from CSV"),
     wide: true,
-    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">Export your customers from Printavo, shopVOX, DecoNetwork, QuickBooks, or a spreadsheet, then drop the CSV here. Review the suggested column matches or choose your own. Existing email addresses are skipped; rows without email cannot be matched to existing customers.</p>
+    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${htr("contacts.import.contacts-help", "Export your customers from Printavo, shopVOX, DecoNetwork, QuickBooks, or a spreadsheet, then drop the CSV here. Review the suggested column matches or choose your own. Existing email addresses are skipped; rows without email cannot be matched to existing customers.")}</p>
       <label class="csv-drop" id="csv-drop"><input type="file" id="csv-file" accept=".csv,text/csv,text/plain" hidden>
-        <div id="csv-drop-txt">Choose a CSV file — or paste rows below</div></label>
-      <div class="field" style="margin-top:10px"><label>…or paste CSV rows</label>
+        <div id="csv-drop-txt">${htr("contacts.import.choose-csv", "Choose a CSV file — or paste rows below")}</div></label>
+      <div class="field" style="margin-top:10px"><label>${htr("contacts.import.paste", "…or paste CSV rows")}</label>
         <textarea class="input" id="csv-text" style="min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:12px" placeholder="name,email,phone,company&#10;Jamie Rivera,jamie@example.edu,(714) 555-0142,Lakeside High School"></textarea></div>
       <div id="csv-out" style="margin-top:12px"></div>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn ghost" id="csv-preview">Preview</button><button class="btn" id="csv-go" disabled>Import</button>`,
+    footer: `<button class="btn ghost" data-close>${htr("contacts.cancel", "Cancel")}</button><button class="btn ghost" id="csv-preview">${htr("contacts.preview", "Preview")}</button><button class="btn" id="csv-go" disabled>${htr("contacts.import.action", "Import")}</button>`,
     onMount: (bg) => {
       const fileInput = $('#csv-file', bg)
       const mapper = mappingEditor(bg, 'csv', 'contacts')
       let busy = false
-      $('#csv-text', bg).oninput = () => { mapper.reset(); fileInput.value = ''; $('#csv-go', bg).disabled = true; $('#csv-out', bg).textContent = 'Preview the updated rows before importing.' }
+      $('#csv-text', bg).oninput = () => { mapper.reset(); fileInput.value = ''; $('#csv-go', bg).disabled = true; $('#csv-out', bg).textContent = tr("contacts.import.preview-rows", "Preview the updated rows before importing.") }
       const send = async (preview) => {
         const out = $('#csv-out', bg)
         if (busy) return
@@ -174,8 +175,8 @@ export function importContacts(after) {
         fd.append('preview', preview ? 'true' : 'false')
         if (fileInput.files[0]) fd.append('file', fileInput.files[0])
         else if ($('#csv-text', bg).value.trim()) fd.append('text', $('#csv-text', bg).value)
-        else { out.innerHTML = '<span class="dim" style="color:var(--amber)">Choose a file or paste some rows first.</span>'; return }
-        out.innerHTML = '<span class="dim">Reading…</span>'
+        else { out.innerHTML = `<span class="dim" style="color:var(--amber)">${htr("contacts.import.need-file", "Choose a file or paste some rows first.")}</span>`; return }
+        out.innerHTML = `<span class="dim">${htr("contacts.import.reading", "Reading…")}</span>`
         try {
           busy = true; fileInput.disabled = true; $('#csv-text', bg).disabled = true
           await mapper.prepare(fd); mapper.lock(true); mapper.append(fd)
@@ -184,16 +185,16 @@ export function importContacts(after) {
             mapper.reviewed()
             const cols = Object.entries(r.columns).filter(([, v]) => v).map(([k]) => k)
             out.innerHTML = `<div class="card-b" style="border:1px solid var(--line);border-radius:8px">
-              <div style="font-size:13px"><strong style="color:var(--accent)">${r.to_import}</strong> new customer${r.to_import === 1 ? '' : 's'} ready to import
-                ${r.duplicates ? ` · <span class="dim">${r.duplicates} already on file</span>` : ''}${r.skipped ? ` · <span class="dim">${r.skipped} without a name skipped</span>` : ''}</div>
-              <div class="dim" style="font-size:11.5px;margin-top:5px">Detected columns: ${cols.join(', ') || 'none'}</div>
+              <div style="font-size:13px"><strong style="color:var(--accent)">${phtr("contacts.import.ready", r.to_import, {one:"{count} new customer ready to import", other:"{count} new customers ready to import"})}</strong>
+                ${r.duplicates ? ` · <span class="dim">${htr("contacts.import.duplicates", "{count} already on file", {count:r.duplicates})}</span>` : ''}${r.skipped ? ` · <span class="dim">${htr("contacts.import.skipped-name", "{count} without a name skipped", {count:r.skipped})}</span>` : ''}</div>
+              <div class="dim" style="font-size:11.5px;margin-top:5px">${htr("contacts.import.columns", "Detected columns: {columns}", {columns:cols.join(', ') || tr("contacts.import.no-columns", "none")})}</div>
               ${r.sample.length ? `<table class="tbl" style="margin-top:8px"><tbody>${r.sample.map((c) => `<tr><td style="font-weight:600">${esc(c.name)}</td><td class="dim" style="font-size:12px">${esc(c.email || '—')}</td><td class="dim" style="font-size:12px">${esc(c.company || '')}</td></tr>`).join('')}</tbody></table>` : ''}</div>`
             $('#csv-go', bg).disabled = r.to_import === 0
           } else {
-            out.innerHTML = `<div style="color:var(--accent);font-size:13px">✓ Imported ${r.created} customer${r.created === 1 ? '' : 's'}.${r.duplicates ? ` ${r.duplicates} were already on file.` : ''}</div>`
-            toast(`Imported ${r.created} customers${r.skipped ? ` · ${r.skipped} rows skipped` : ''}`)
+            out.innerHTML = `<div style="color:var(--accent);font-size:13px">${phtr("contacts.import.created", r.created, {one:"Imported {count} customer.", other:"Imported {count} customers."})}${r.duplicates ? " " + htr("contacts.import.existing", "{count} were already on file.", {count:r.duplicates}) : ""}</div>`
+            toast(ptr("contacts.import.created", r.created, {one:"Imported {count} customer.", other:"Imported {count} customers."}) + (r.skipped ? " · " + tr("contacts.import.skipped-count", "{count} rows skipped", {count:r.skipped}) : ""))
             if (r.skipped) {
-              out.innerHTML += `<p class="dim">${r.skipped} row${r.skipped === 1 ? ' was' : 's were'} skipped. Review the source file for missing names or rejected values.</p><button class="btn ghost" id="csv-done">Done</button>`
+              out.innerHTML += `<p class="dim">${htr("contacts.import.skipped-help", "Skipped rows: {count}. Review the source file for missing names or rejected values.", {count:r.skipped})}</p><button class="btn ghost" id="csv-done">${htr("contacts.done", "Done")}</button>`
               $('#csv-done', bg).onclick = () => { closeModal(); after?.() }
             } else setTimeout(() => { closeModal(); after?.() }, 900)
           }
@@ -215,20 +216,20 @@ export function importContacts(after) {
  */
 export function importOrders(after) {
   modal({
-    title: 'Import order history from CSV',
+    title: tr("contacts.import.history-title", "Import order history from CSV"),
     wide: true,
-    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">Drop your old system's <strong>orders / invoices export</strong> (Printavo: Reports → Export → Quotes/Invoices; also works with YoPrint, InkSoft and DecoNetwork order summaries). Review explicit payment states before importing: paid, unpaid, or quote. Unknown, completed-only, and partial-payment statuses pause the import for review. Historical jobs are treated as completed; migrate active production separately. Reorder Radar and "same as last time" light up immediately. Re-running the same export is safe — orders already on file are skipped, whether or not your export has an order-number column.</p>
+    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${htr("contacts.import.history-start", "Drop your old system's")} <strong>${htr("contacts.import.history-type", "orders / invoices export")}</strong> ${htr("contacts.import.history-help", "(Printavo: Reports → Export → Quotes/Invoices; also works with YoPrint, InkSoft and DecoNetwork order summaries). Review explicit payment states before importing: paid, unpaid, or quote. Unknown, completed-only, and partial-payment statuses pause the import for review. Historical jobs are treated as completed; migrate active production separately. Reorder Radar and \"same as last time\" light up immediately. Re-running the same export is safe — orders already on file are skipped, whether or not your export has an order-number column.")}</p>
       <label class="csv-drop" id="ocsv-drop"><input type="file" id="ocsv-file" accept=".csv,text/csv,text/plain" hidden>
-        <div id="ocsv-drop-txt">Choose the orders CSV — or paste rows below</div></label>
-      <div class="field" style="margin-top:10px"><label>…or paste CSV rows</label>
+        <div id="ocsv-drop-txt">${htr("contacts.import.choose-orders", "Choose the orders CSV — or paste rows below")}</div></label>
+      <div class="field" style="margin-top:10px"><label>${htr("contacts.import.paste", "…or paste CSV rows")}</label>
         <textarea class="input" id="ocsv-text" style="min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:12px" placeholder="customer,email,invoice #,date,status,total&#10;Lakeside High School,jamie@example.edu,INV-2041,2025-09-14,paid,1284.00"></textarea></div>
       <div id="ocsv-out" style="margin-top:12px"></div>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn ghost" id="ocsv-preview">Preview</button><button class="btn" id="ocsv-go" disabled>Import history</button>`,
+    footer: `<button class="btn ghost" data-close>${htr("contacts.cancel", "Cancel")}</button><button class="btn ghost" id="ocsv-preview">${htr("contacts.preview", "Preview")}</button><button class="btn" id="ocsv-go" disabled>${htr("contacts.import.history-action", "Import history")}</button>`,
     onMount: (bg) => {
       const fileInput = $('#ocsv-file', bg)
       const mapper = mappingEditor(bg, 'ocsv', 'orders')
       let busy = false
-      $('#ocsv-text', bg).oninput = () => { mapper.reset(); fileInput.value = ''; $('#ocsv-go', bg).disabled = true; $('#ocsv-out', bg).textContent = 'Preview the updated rows before importing.' }
+      $('#ocsv-text', bg).oninput = () => { mapper.reset(); fileInput.value = ''; $('#ocsv-go', bg).disabled = true; $('#ocsv-out', bg).textContent = tr("contacts.import.preview-rows", "Preview the updated rows before importing.") }
       const send = async (preview) => {
         const out = $('#ocsv-out', bg)
         if (busy) return
@@ -238,8 +239,8 @@ export function importOrders(after) {
         fd.append('status_policy', 'strict')
         if (fileInput.files[0]) fd.append('file', fileInput.files[0])
         else if ($('#ocsv-text', bg).value.trim()) fd.append('text', $('#ocsv-text', bg).value)
-        else { out.innerHTML = '<span class="dim" style="color:var(--amber)">Choose a file or paste some rows first.</span>'; return }
-        out.innerHTML = '<span class="dim">Reading…</span>'
+        else { out.innerHTML = `<span class="dim" style="color:var(--amber)">${htr("contacts.import.need-file", "Choose a file or paste some rows first.")}</span>`; return }
+        out.innerHTML = `<span class="dim">${htr("contacts.import.reading", "Reading…")}</span>`
         try {
           busy = true; fileInput.disabled = true; $('#ocsv-text', bg).disabled = true
           await mapper.prepare(fd); mapper.lock(true); mapper.append(fd)
@@ -247,19 +248,19 @@ export function importOrders(after) {
           if (r.preview) {
             if (r.orders > 0 && !r.blocked) mapper.reviewed()
             out.innerHTML = `<div class="card-b" style="border:1px solid var(--line);border-radius:8px">
-              <div style="font-size:13px"><strong style="color:var(--accent)">${r.orders}</strong> order${r.orders === 1 ? '' : 's'} across <strong>${r.customers}</strong> customer${r.customers === 1 ? '' : 's'} — ${money0(r.totalValue)} of history</div>
-              ${r.payment_states ? `<p class="dim">${r.payment_states.paid || 0} paid · ${r.payment_states.unpaid || 0} unpaid · ${r.payment_states.quote || 0} quotes · ${r.payment_states.needs_review || 0} need review</p>` : ''}
-              ${r.blocked ? '<p style="color:var(--amber)">Import paused: use an explicit paid, unpaid, or quote status. Completed production does not prove payment. Partial payments need balance reconciliation before importing.</p>' : ''}
-              ${r.warnings?.length ? `<div class="dim" style="font-size:11.5px;margin-top:5px">${r.warnings.length} row(s) need attention: ${esc(r.warnings[0].message)}${r.warnings.length > 1 ? ` (+${r.warnings.length - 1} more)` : ''}</div>` : ''}
+              <div style="font-size:13px"><strong style="color:var(--accent)">${phtr("contacts.import.orders-count", r.orders, {one:"{count} order", other:"{count} orders"})}</strong> · ${phtr("contacts.import.customers-count", r.customers, {one:"{count} customer", other:"{count} customers"})} · ${htr("contacts.import.history-value", "{value} of history", {value:money0(r.totalValue)})}</div>
+              ${r.payment_states ? `<p class="dim">${htr("contacts.import.payment-states", "{paid} paid · {unpaid} unpaid · {quotes} quotes · {review} need review", {paid:r.payment_states.paid || 0,unpaid:r.payment_states.unpaid || 0,quotes:r.payment_states.quote || 0,review:r.payment_states.needs_review || 0})}</p>` : ''}
+              ${r.blocked ? `<p style="color:var(--amber)">${htr("contacts.import.paused", "Import paused: use an explicit paid, unpaid, or quote status. Completed production does not prove payment. Partial payments need balance reconciliation before importing.")}</p>` : ''}
+              ${r.warnings?.length ? `<div class="dim" style="font-size:11.5px;margin-top:5px">${htr("contacts.import.warnings", "Rows needing attention: {count}. {warning}", {count:r.warnings.length,warning:r.warnings[0].message})}${r.warnings.length > 1 ? ` (${htr("contacts.import.warning-more", "+{count} more", {count:r.warnings.length-1})})` : ''}</div>` : ''}
               ${r.sample?.length ? `<table class="tbl" style="margin-top:8px"><tbody>${r.sample.map((o) => `<tr><td style="font-weight:600">${esc(o.customer_name || o.customer_email || '?')}</td><td class="dim" style="font-size:12px">${esc(o.order_number || '')}</td><td class="dim" style="font-size:12px">${esc(o.date || '')}</td><td class="num">${money0(o.total || 0)}</td></tr>`).join('')}</tbody></table>` : ''}</div>`
             $('#ocsv-go', bg).disabled = r.orders === 0 || r.blocked
           } else {
             // Say when a total did not match its own lines. The difference is written as a named
             // line on the document rather than left as a gap between subtotal and total, and the
             // shop is the only one who knows whether it was shipping, a rush fee or old tax.
-            out.innerHTML = `<div style="color:var(--accent);font-size:13px">✓ Imported ${r.imported} order${r.imported === 1 ? '' : 's'} (${r.new_customers} new customer${r.new_customers === 1 ? '' : 's'}${r.open_quotes ? `, ${r.open_quotes} open quotes` : ''}${r.unpaid_invoices ? `, ${r.unpaid_invoices} unpaid invoices` : ''}${r.skipped_duplicates ? `, ${r.skipped_duplicates} duplicates skipped` : ''}).</div>`
-              + (r.totals_reconciled ? `<div class="dim" style="font-size:11.5px;margin-top:5px">${r.totals_reconciled} order${r.totals_reconciled === 1 ? ' had a total that did not match its' : 's had totals that did not match their'} lines — the difference is on each document as “Other charges” or “Discount”, so every one of them adds up.</div>` : '')
-            toast(`Imported ${r.imported} orders with history`)
+            out.innerHTML = `<div style="color:var(--accent);font-size:13px">${phtr("contacts.import.order-complete", r.imported, {one:"Imported {count} order", other:"Imported {count} orders"})} (${htr("contacts.import.new-customers", "{count} new customers", {count:r.new_customers})}${r.open_quotes ? ", " + htr("contacts.import.open-quotes", "{count} open quotes", {count:r.open_quotes}) : ""}${r.unpaid_invoices ? ", " + htr("contacts.import.unpaid-invoices", "{count} unpaid invoices", {count:r.unpaid_invoices}) : ""}${r.skipped_duplicates ? ", " + htr("contacts.import.skipped-duplicates", "{count} duplicates skipped", {count:r.skipped_duplicates}) : ""}).</div>`
+              + (r.totals_reconciled ? `<div class="dim" style="font-size:11.5px;margin-top:5px">${htr("contacts.import.reconciled", "{count} orders had totals that did not match their lines. The difference is on each document as \"Other charges\" or \"Discount\", so all totals reconcile.", {count:r.totals_reconciled})}</div>` : '')
+            toast(tr("contacts.import.history-complete", "Imported {count} orders with history", {count:r.imported}))
             setTimeout(() => { closeModal(); after?.() }, 1200)
           }
         } catch (e) { out.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>` } finally { busy = false; mapper.lock(false); fileInput.disabled = false; $('#ocsv-text', bg).disabled = false }
@@ -275,66 +276,66 @@ export function importOrders(after) {
 /** A customer was just added by hand. The next thing is nearly always a quote for them. */
 function offerNext(saved) {
   if (!saved?.id) return
-  const first = String(saved.name || '').split(' ')[0] || 'them'
+  const first = String(saved.name || '').split(' ')[0] || tr("contacts.next.unnamed", "them")
   modal({
-    title: `${saved.name} is saved`,
-    body: `<p class="muted" style="margin:0">What would you like to do next?</p>`,
-    footer: `<button class="btn ghost" data-close>Done</button><a class="btn ghost" href="#/contacts/${saved.id}" data-close>Open their page</a><a class="btn" href="#/do/estimate?contact=${saved.id}" data-close>Make an estimate for ${esc(first)}</a>`,
+    title: tr("contacts.next.saved", "{name} is saved", {name:saved.name}),
+    body: `<p class="muted" style="margin:0">${htr("contacts.next.question", "What would you like to do next?")}</p>`,
+    footer: `<button class="btn ghost" data-close>${htr("contacts.done", "Done")}</button><a class="btn ghost" href="#/contacts/${saved.id}" data-close>${htr("contacts.next.open", "Open their page")}</a><a class="btn" href="#/do/estimate?contact=${saved.id}" data-close>${htr("contacts.next.estimate", "Make an estimate for {name}", {name:first})}</a>`,
   })
 }
 
 export function contactForm(c, after) {
   modal({
-    title: c ? 'Edit customer' : 'New customer',
+    title: c ? tr("contacts.form.edit-title", "Edit customer") : tr("contacts.form.new-title", "New customer"),
     body: `<div class="grid2">
-        <div class="field"><label>Name *</label><input class="input" name="name" value="${esc(c?.name || '')}" placeholder="Jamie Rivera"></div>
-        <div class="field"><label>Company</label><input class="input" name="company" value="${esc(c?.company || '')}" placeholder="Lakeside High School"></div>
+        <div class="field"><label>${htr("contacts.form.name", "Name *")}</label><input class="input" name="name" value="${esc(c?.name || '')}" placeholder="Jamie Rivera"></div>
+        <div class="field"><label>${htr("contacts.form.company", "Company")}</label><input class="input" name="company" value="${esc(c?.company || '')}" placeholder="Lakeside High School"></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>Email</label><input class="input" name="email" type="email" value="${esc(c?.email || '')}" placeholder="jamie@example.com"></div>
-        <div class="field"><label>Phone</label><input class="input" name="phone" value="${esc(c?.phone || '')}" placeholder="(714) 555-0142"></div>
+        <div class="field"><label>${htr("contacts.form.email", "Email")}</label><input class="input" name="email" type="email" value="${esc(c?.email || '')}" placeholder="jamie@example.com"></div>
+        <div class="field"><label>${htr("contacts.form.phone", "Phone")}</label><input class="input" name="phone" value="${esc(c?.phone || '')}" placeholder="(714) 555-0142"></div>
       </div>
-      <details id="customer-more"${c ? ' open' : ''} style="margin:4px 0 12px"><summary class="fold-sum fold-plain">More details <span class="dim" style="font-weight:400">· tags, payment terms, addresses, tax, billing contact</span></summary>
-      <div class="field"><label>Tags (comma separated)</label><input class="input" name="tags" value="${esc((c?.tags || []).join(', '))}" placeholder="school, repeat, net-30"></div>
-      <div class="field"><label for="customer-payment-term">Default payment terms for new invoices</label>
+      <details id="customer-more"${c ? ' open' : ''} style="margin:4px 0 12px"><summary class="fold-sum fold-plain">${htr("contacts.form.more", "More details")} <span class="dim" style="font-weight:400">${htr("contacts.form.more-summary", "· tags, payment terms, addresses, tax, billing contact")}</span></summary>
+      <div class="field"><label>${htr("contacts.form.tags", "Tags (comma separated)")}</label><input class="input" name="tags" value="${esc((c?.tags || []).join(', '))}" placeholder="school, repeat, net-30"></div>
+      <div class="field"><label for="customer-payment-term">${htr("contacts.form.default-payment", "Default payment terms for new invoices")}</label>
         <select class="input" id="customer-payment-term" name="payment_term">${[
-          ['due_on_receipt', 'Due on receipt'], ['net_15', 'Net 15'], ['net_30', 'Net 30'], ['net_45', 'Net 45'],
-        ].map(([value, label]) => `<option value="${value}" ${value === (c?.payment_term || 'net_15') ? 'selected' : ''}>${label}</option>`).join('')}</select>
-        <div class="dim" style="font-size:12px;margin-top:4px">Applied when a quote becomes an invoice. Existing invoice due dates stay as saved.</div></div>
+          ['due_on_receipt', tr("contacts.form.term-receipt", "Due on receipt")], ['net_15', tr("contacts.form.term-15", "Net 15")], ['net_30', tr("contacts.form.term-30", "Net 30")], ['net_45', tr("contacts.form.term-45", "Net 45")],
+        ].map(([value, label]) => `<option value="${value}" ${value === (c?.payment_term || 'net_15') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+        <div class="dim" style="font-size:12px;margin-top:4px">${htr("contacts.form.term-help", "Applied when a quote becomes an invoice. Existing invoice due dates stay as saved.")}</div></div>
       <div class="grid2">
-        <div class="field"><label for="customer-billing-address">Billing address</label><textarea class="input" id="customer-billing-address" name="billing_address" rows="4" maxlength="600" placeholder="Street address\nCity, state, postal code\nCountry">${esc(c?.billing_address || '')}</textarea></div>
-        <div class="field"><label for="customer-shipping-address">Shipping address</label><textarea class="input" id="customer-shipping-address" name="shipping_address" rows="4" maxlength="600" placeholder="Leave blank to use the billing address">${esc(c?.shipping_address || '')}</textarea></div>
+        <div class="field"><label for="customer-billing-address">${htr("contacts.form.billing", "Billing address")}</label><textarea class="input" id="customer-billing-address" name="billing_address" rows="4" maxlength="600" placeholder="${htr("contacts.form.address-place", "Street address\nCity, state, postal code\nCountry")}">${esc(c?.billing_address || '')}</textarea></div>
+        <div class="field"><label for="customer-shipping-address">${htr("contacts.form.shipping", "Shipping address")}</label><textarea class="input" id="customer-shipping-address" name="shipping_address" rows="4" maxlength="600" placeholder="${htr("contacts.form.shipping-blank", "Leave blank to use the billing address")}">${esc(c?.shipping_address || '')}</textarea></div>
       </div>
-      <p class="dim" style="font-size:12px">Up to 8 lines per address. These defaults apply to new documents; existing orders keep their saved addresses.</p>
+      <p class="dim" style="font-size:12px">${htr("contacts.form.address-help", "Up to 8 lines per address. These defaults apply to new documents; existing orders keep their saved addresses.")}</p>
       <div class="field">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
           <input type="checkbox" name="tax_exempt" id="tax-exempt" ${c?.tax_exempt ? 'checked' : ''} style="width:auto;margin:0">
-          <span>Wholesale / tax exempt — don't charge sales tax</span>
+          <span>${htr("contacts.form.tax-exempt", "Wholesale / tax exempt — don't charge sales tax")}</span>
         </label>
-        <div class="dim" style="font-size:12px;margin-top:4px">Every new estimate for this customer is created untaxed.</div>
+        <div class="dim" style="font-size:12px;margin-top:4px">${htr("contacts.form.tax-help", "Every new estimate for this customer is created untaxed.")}</div>
       </div>
       <div class="field" id="exempt-id-wrap" style="${c?.tax_exempt ? '' : 'display:none'}">
-        <label>Resale / exemption certificate #</label>
-        <input class="input" name="tax_exempt_id" value="${esc(c?.tax_exempt_id || '')}" placeholder="Optional — kept on file for your records">
+        <label>${htr("contacts.form.certificate", "Resale / exemption certificate #")}</label>
+        <input class="input" name="tax_exempt_id" value="${esc(c?.tax_exempt_id || '')}" placeholder="${htr("contacts.form.certificate-place", "Optional — kept on file for your records")}">
       </div>
-      ${billingFields(c || {})}<p class="dim">Billing defaults apply to new quotes and invoices. Existing documents keep their saved delivery contacts.</p>
-      <div class="field"><label>Notes</label><textarea class="input" name="notes" placeholder="Sizing preferences, PO requirements, who signs off…">${esc(c?.notes || '')}</textarea></div>
+      ${billingFields(c || {})}<p class="dim">${htr("contacts.form.billing-help", "Billing defaults apply to new quotes and invoices. Existing documents keep their saved delivery contacts.")}</p>
+      <div class="field"><label>${htr("contacts.form.notes", "Notes")}</label><textarea class="input" name="notes" placeholder="${htr("contacts.form.note-place", "Sizing preferences, PO requirements, who signs off…")}">${esc(c?.notes || '')}</textarea></div>
       </details>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="save">${c ? 'Save' : 'Create customer'}</button>`,
+    footer: `<button class="btn ghost" data-close>${htr("contacts.cancel", "Cancel")}</button><button class="btn" id="save">${c ? htr("contacts.save", "Save") : htr("contacts.form.create", "Create customer")}</button>`,
     onMount: (bg) => {
       // Only ask for the certificate number once the box is ticked.
       bindBillingFields(bg)
       const box = $('#tax-exempt', bg)
       box.onchange = () => { $('#exempt-id-wrap', bg).style.display = box.checked ? '' : 'none' }
-      onceClick($('#save', bg), c ? 'Saving…' : 'Creating…', async () => {
+      onceClick($('#save', bg), c ? tr("contacts.saving", "Saving…") : tr("contacts.creating", "Creating…"), async () => {
         const d = formData(bg)
-        if (!d.name?.trim()) return toast('Name is required', true)
+        if (!d.name?.trim()) return toast(tr("contacts.form.name-required", "Name is required"), true)
         d.tags = d.tags.split(',').map((s) => s.trim()).filter(Boolean)
         d.tax_exempt = box.checked ? 1 : 0
         try {
           const saved = c ? await api.put(`/api/contacts/${c.id}`, d) : await api.post('/api/contacts', d)
           closeModal()
-          toast(c ? 'Customer saved' : 'Customer created')
+          toast(c ? tr("contacts.form.saved", "Customer saved") : tr("contacts.form.created", "Customer created"))
           after?.(saved)
         } catch (e) { toast(e.message, true) }
       })
@@ -348,15 +349,15 @@ export async function contactDetailView(id) {
   // One primary (a new estimate for them), the everyday two beside it, the rest under More — and
   // Delete no longer sits a thumb-width from the button people press all day.
   const item = 'style="justify-content:flex-start;text-align:left"'
-  setPage(c.name, `<button class="btn ghost" id="edit">Edit</button>${d.jobs.length || d.estimates.length ? '<button class="btn ghost" id="same-again">↻ Same as last time</button>' : ''}<button class="btn" id="new-est">+ New estimate</button>${moreMenu(`<button class="btn ghost" id="portal-copy" ${item} title="Copy this customer's portal link: every estimate, proof, invoice and job in one place">Copy portal link</button><a class="btn ghost" id="portal-open" target="_blank" rel="noopener" aria-disabled="true" ${item}>Open portal ↗</a><a class="btn ghost" href="/api/contacts/${id}/statement.pdf" target="_blank" ${item}>Statement (PDF)</a><button class="btn ghost" id="del-contact" style="justify-content:flex-start;text-align:left;color:var(--red)">Delete customer</button>`)}`,
-    `<a href="#/contacts">Customers</a> /`)
+  setPage(c.name, `<button class="btn ghost" id="edit">${htr("contacts.edit", "Edit")}</button>${d.jobs.length || d.estimates.length ? `<button class="btn ghost" id="same-again">${htr("contacts.detail.reorder", "↻ Same as last time")}</button>` : ''}<button class="btn" id="new-est">${htr("contacts.detail.new-estimate", "+ New estimate")}</button>${moreMenu(`<button class="btn ghost" id="portal-copy" ${item} title="${htr("contacts.detail.portal-title", "Copy this customer's portal link: every estimate, proof, invoice and job in one place")}">${htr("contacts.detail.portal-copy", "Copy portal link")}</button><a class="btn ghost" id="portal-open" target="_blank" rel="noopener" aria-disabled="true" ${item}>${htr("contacts.detail.open-portal", "Open portal ↗")}</a><a class="btn ghost" href="/api/contacts/${id}/statement.pdf" target="_blank" ${item}>${htr("contacts.detail.statement", "Statement (PDF)")}</a><button class="btn ghost" id="del-contact" style="justify-content:flex-start;text-align:left;color:var(--red)">${htr("contacts.detail.delete", "Delete customer")}</button>`)}`,
+    `<a href="#/contacts">${htr("contacts.title", "Customers")}</a> /`)
 
   const docRow = (rows, kind) => rows.length ? `<table class="tbl"><tbody>${rows.map((r) => `
     <tr class="click" data-go="/${kind}s/${r.id}">
       <td><div class="mono">${esc(r[`${kind}_number`])}</div><div class="dim" style="font-size:11.5px">${fmtDate(r.created_at)}</div></td>
       <td>${pill(r.status)}</td>
       <td class="num"><strong>${money(kind === 'estimate' ? r.total : r.amount_due)}</strong></td>
-    </tr>`).join('')}</tbody></table>` : `<div class="card-b dim">No ${kind}s yet.</div>`
+    </tr>`).join('')}</tbody></table>` : `<div class="card-b dim">${kind==='estimate' ? htr("contacts.detail.no-estimates", "No estimates yet.") : htr("contacts.detail.no-invoices", "No invoices yet.")}</div>`
 
   $('#view').innerHTML = `<div class="cols">
     <div class="stack">
@@ -365,52 +366,52 @@ export async function contactDetailView(id) {
           <div class="avatar lg">${esc(initials(c.name))}</div>
           <div style="flex:1">
             <div style="font-size:19px;font-weight:700;letter-spacing:-.3px">${esc(c.name)}</div>
-            <div class="muted">${esc(c.company || 'No company')}</div>
+            <div class="muted">${esc(c.company || tr("contacts.detail.no-company", "No company"))}</div>
             <div style="margin-top:7px" class="wrap-row">${c.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
           </div>
         </div>
         <div class="grid2" style="gap:10px">
-          <div><div class="lbl dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px">Email</div>
+          <div><div class="lbl dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px">${htr("contacts.form.email", "Email")}</div>
             <div>${c.email ? `<a href="mailto:${esc(c.email)}" style="color:var(--accent)">${esc(c.email)}</a>` : '<span class="dim">—</span>'}</div></div>
-          <div><div class="lbl dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px">Phone</div>
+          <div><div class="lbl dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px">${htr("contacts.form.phone", "Phone")}</div>
             <div>${c.phone ? `<a href="tel:${esc(c.phone)}" style="color:var(--accent)">${esc(c.phone)}</a>` : '<span class="dim">—</span>'}</div></div>
         </div>
-        ${c.billing_address || c.shipping_address ? `<div class="grid2" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><div><strong>Billing address</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.billing_address || 'Not set')}</div></div><div><strong>Shipping address</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.shipping_address || c.billing_address || 'Not set')}</div>${!c.shipping_address && c.billing_address ? '<small class="dim">Same as billing</small>' : ''}</div></div>` : ''}
+        ${c.billing_address || c.shipping_address ? `<div class="grid2" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><div><strong>${htr("contacts.form.billing", "Billing address")}</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.billing_address || tr("contacts.detail.not-set", "Not set"))}</div></div><div><strong>${htr("contacts.form.shipping", "Shipping address")}</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(c.shipping_address || c.billing_address || tr("contacts.detail.not-set", "Not set"))}</div>${!c.shipping_address && c.billing_address ? `<small class="dim">${htr("contacts.detail.billing-same", "Same as billing")}</small>` : ''}</div></div>` : ''}
         ${c.notes ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
-          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:5px">Notes</div>
+          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:5px">${htr("contacts.form.notes", "Notes")}</div>
           <div class="muted" style="font-size:13px;white-space:pre-wrap">${esc(c.notes)}</div></div>` : ''}
       </div></div>
 
       <div class="kpis" style="margin:0">
-        <div class="kpi"><div class="lbl">Lifetime</div><div class="val">${money0(d.stats.lifetime)}</div></div>
-        <div class="kpi ${d.stats.balance > 0 ? 'warn' : ''}"><div class="lbl">Balance</div><div class="val">${money0(d.stats.balance)}</div></div>
-        <div class="kpi info"><div class="lbl">Orders</div><div class="val">${d.stats.orders}</div></div>
+        <div class="kpi"><div class="lbl">${htr("contacts.list.lifetime", "Lifetime")}</div><div class="val">${money0(d.stats.lifetime)}</div></div>
+        <div class="kpi ${d.stats.balance > 0 ? 'warn' : ''}"><div class="lbl">${htr("contacts.list.balance", "Balance")}</div><div class="val">${money0(d.stats.balance)}</div></div>
+        <div class="kpi info"><div class="lbl">${htr("contacts.list.orders", "Orders")}</div><div class="val">${d.stats.orders}</div></div>
       </div>
 
-      <div class="card"><div class="card-h"><h3>Jobs</h3></div>
+      <div class="card"><div class="card-h"><h3>${htr("contacts.detail.jobs", "Jobs")}</h3></div>
         ${d.jobs.length ? `<table class="tbl"><tbody>${d.jobs.map((j) => `
           <tr class="click" data-go="/jobs/${j.id}">
             <td><div style="font-weight:600">${esc(j.title)}</div><div class="mono">${esc(j.job_number)}</div></td>
-            <td><span class="tag">${esc(j.stage.replace('_', ' '))}</span></td>
+            <td><span class="tag">${htr('status.'+j.stage, j.stage.replace('_', ' '))}</span></td>
             <td class="num dim" style="font-size:12px">${fmtDate(j.due_date)}</td>
-          </tr>`).join('')}</tbody></table>` : '<div class="card-b dim">No jobs yet.</div>'}
+          </tr>`).join('')}</tbody></table>` : `<div class="card-b dim">${htr("contacts.detail.no-jobs", "No jobs yet.")}</div>`}
       </div>
 
-      <div class="card"><div class="card-h"><h3>Estimates</h3></div>${docRow(d.estimates, 'estimate')}</div>
-      <div class="card"><div class="card-h"><h3>Invoices</h3></div>${docRow(d.invoices, 'invoice')}</div>
+      <div class="card"><div class="card-h"><h3>${htr("contacts.detail.estimates", "Estimates")}</h3></div>${docRow(d.estimates, 'estimate')}</div>
+      <div class="card"><div class="card-h"><h3>${htr("contacts.detail.invoices", "Invoices")}</h3></div>${docRow(d.invoices, 'invoice')}</div>
     </div>
 
     <div class="card">
-      <div class="card-h"><h3>Activity</h3></div>
+      <div class="card-h"><h3>${htr("contacts.detail.activity", "Activity")}</h3></div>
       <div class="card-b">
         <div class="row" style="margin-bottom:14px">
-          <input class="input" id="note" aria-label="Add a note to this customer" placeholder="Log a call, a note…">
-          <button class="btn ghost sm" id="add-note">Add</button>
+          <input class="input" id="note" aria-label="${htr("contacts.detail.note-label", "Add a note to this customer")}" placeholder="${htr("contacts.detail.note-place", "Log a call, a note…")}">
+          <button class="btn ghost sm" id="add-note">${htr("contacts.detail.add", "Add")}</button>
         </div>
         ${d.activities.length ? `<div class="tl">${d.activities.map((a) => `
           <div class="tl-i ${['stage', 'note'].includes(a.type) ? 'gray' : ''}">
             <div class="tx">${esc(a.description)}</div><div class="dt">${relTime(a.created_at)}</div>
-          </div>`).join('')}</div>` : '<div class="dim">No activity yet.</div>'}
+          </div>`).join('')}</div>` : `<div class="dim">${htr("contacts.detail.no-activity", "No activity yet.")}</div>`}
       </div>
     </div>
   </div>`
@@ -423,7 +424,7 @@ export async function contactDetailView(id) {
   const portalLink = api.get(`/api/contacts/${id}/portal-link`).then((r) => r.url)
   portalLink.then((url) => { const a = $('#portal-open'); if (a) { a.href = url; a.removeAttribute('aria-disabled') } }, () => {})
   $('#portal-copy').onclick = async () => {
-    try { await copyText(await portalLink, 'Customer portal link copied') } catch (e) { toast(e.message, true) }
+    try { await copyText(await portalLink, tr("contacts.detail.link-copied", "Customer portal link copied")) } catch (e) { toast(e.message, true) }
   }
   $('#new-est').onclick = () => go(`/do/estimate?contact=${id}`)
   /* DELETE /api/contacts/:id has been fully built and carefully guarded since v10 — it refuses a
@@ -435,21 +436,21 @@ export async function contactDetailView(id) {
    *
    * The catch is not optional: without it a 409 throws uncaught inside confirmModal and the dialog
    * just sits there, which is the dead end the route's own wording exists to avoid. */
-  $('#del-contact').onclick = () => confirmModal(`Delete ${c.name}?`,
-    'Their quotes, jobs, proofs and history are deleted with them. A customer who has been invoiced or has paid cannot be deleted — you will be told what is in the way.',
+  $('#del-contact').onclick = () => confirmModal(tr("contacts.detail.delete-title", "Delete {name}?", {name:c.name}),
+    tr("contacts.detail.delete-help", "Their quotes, jobs, proofs and history are deleted with them. A customer who has been invoiced or has paid cannot be deleted — you will be told what is in the way."),
     async () => {
       try {
         await api.del(`/api/contacts/${id}`)
-        toast(`${c.name} deleted`)
+        toast(tr("contacts.detail.deleted", "{name} deleted", {name:c.name}))
         go('/contacts')
       } catch (ex) { toast(ex.message, true) }
-    }, 'Delete')
+    }, tr("contacts.delete", "Delete"))
   const again = $('#same-again')
   if (again) again.onclick = async () => {
     again.disabled = true
     try {
       const r = await api.post(`/api/contacts/${id}/reorder`)
-      toast(`Drafted from ${r.from}`)
+      toast(tr("contacts.detail.drafted", "Drafted from {source}", {source:r.from}))
       go(`/estimates/${r.estimate_id}/edit`)
     } catch (e) { toast(e.message, true); again.disabled = false }
   }

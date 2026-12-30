@@ -2,7 +2,7 @@
 #
 #   cp deploy/fly.toml fly.toml
 #   fly launch --no-deploy --copy-config
-#   fly volumes create printshopcrm_data --size 3
+#   fly volumes create eskiz_data --size 3
 #   fly secrets set PSC_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
 #   fly deploy
 #
@@ -10,7 +10,7 @@
 # the SQLite database is wiped on every deploy and every machine restart. Nothing warns you; the
 # app just comes back as a brand-new empty shop.
 
-app = "printshopcrm"
+app = "eskiz"  # выберите свободное имя перед развёртыванием
 primary_region = "sjc"          # put this near your shop, not near us
 
 [build]
@@ -20,20 +20,20 @@ primary_region = "sjc"          # put this near your shop, not near us
 
 [env]
   PORT = "3333"
-  PSC_DB = "/data/printshop.db"
+  PSC_DB = "/data/eskiz.db"
   PSC_AUTH = "1"
   # Fly's proxy terminates TLS and sets X-Forwarded-For, so exactly one hop is trustworthy here.
   # Set explicitly rather than relying on the default, so the boot warning about an unset value
   # stays meaningful for the deployments that really are exposed directly.
   PSC_TRUST_PROXY = "1"
   # Set this to your real URL once you know it, or customer links are built from the Host header:
-  #   fly secrets set PSC_PUBLIC_URL=https://printshopcrm.fly.dev
+  #   fly secrets set PSC_PUBLIC_URL=https://your-app.fly.dev
   # PSC_PUBLIC_URL = ""
 
 # PSC_SECRET is a secret, never an env entry — `fly secrets set PSC_SECRET=...`
 
 [[mounts]]
-  source = "printshopcrm_data"
+  source = "eskiz_data"
   destination = "/data"
 
 [http_service]

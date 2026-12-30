@@ -5,6 +5,7 @@ import * as util from 'node:util'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { NEW_DB_NAME, resolveDatabasePath } from '../lib/db-paths.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
@@ -49,7 +50,7 @@ export function probeDirectory(directory, { fs = filesystem } = {}) {
     }
     temporary = fs.mkdtempSync(join(current, '.psc-doctor-'))
     file = join(temporary, 'write-check')
-    fs.writeFileSync(file, 'PrintShopCRM temporary storage check\n', { flag: 'wx', mode: 0o600 })
+    fs.writeFileSync(file, 'ЭСКИЗ temporary storage check\n', { flag: 'wx', mode: 0o600 })
   } catch (error) { failure = reason(error) }
   finally {
     if (file) {
@@ -106,7 +107,7 @@ export function runDoctor({ root = ROOT, cwd = process.cwd(), env = process.env,
   const resolvePackage = resolveDependency || createRequire(join(root, 'package.json')).resolve
   const missing = RUNTIME_DEPENDENCIES.filter(name => { try { resolvePackage(name); return false } catch { return true } })
   add('dependencies', missing.length ? 'fail' : 'pass', missing.length ? `Missing runtime dependencies: ${missing.join(', ')}.` : 'All runtime packages resolve from this checkout.',
-    missing.length ? 'Run npm ci in the PrintShopCRM directory, then rerun this check.' : undefined)
+    missing.length ? 'Run npm ci in the ЭСКИЗ directory, then rerun this check.' : undefined)
 
   let database, sqliteFailure = false
   try {
@@ -168,7 +169,16 @@ export function runDoctor({ root = ROOT, cwd = process.cwd(), env = process.env,
   } else add('public-url', 'pass', 'PSC_PUBLIC_URL is an HTTPS origin; DNS and TLS were not contacted or verified.')
 
   const memoryDb = config.PSC_DB === ':memory:'
-  const dbPath = resolve(cwd, config.PSC_DB || join(root, 'data', 'printshop.db'))
+  const requestedDbPath = resolve(cwd, config.PSC_DB || join(root, 'data', NEW_DB_NAME))
+  let dbPath = requestedDbPath
+  if (!memoryDb) {
+    try {
+      dbPath = resolveDatabasePath(requestedDbPath)
+      if (dbPath !== requestedDbPath) add('database-path', 'warn', 'Найдена база прежней установки; будет использован существующий файл вместо создания пустой БД.', 'Проверьте PSC_DB и сохраните резервную копию.')
+    } catch (error) {
+      add('database-path', 'fail', 'Не удалось однозначно определить безопасный файл базы данных.', 'Проверьте наличие eskiz.db, прежнего файла базы и журналов; не удаляйте их без проверенной резервной копии. Укажите точный PSC_DB.')
+    }
+  }
   const dataRoot = memoryDb ? cwd : dirname(dbPath)
   const controlPath = resolve(cwd, config.PSC_CONTROL_DB || join(dataRoot, 'control.db'))
   const uploads = join(root, 'public', 'uploads')
@@ -194,11 +204,11 @@ export function runDoctor({ root = ROOT, cwd = process.cwd(), env = process.env,
   // предполагаемую структуру данных и поясняем, что скрипту нужен этот корень.
   const backupRoot = resolve(cwd, env.DATA_ROOT || dataRoot)
   if (!env.DATA_ROOT) {
-    add('backup-root', 'warn', 'Backup layout is compared with the directory containing PSC_DB; no shell DATA_ROOT was provided.', 'Set DATA_ROOT explicitly when running deploy/backup.sh; it defaults to /var/lib/printshopcrm and does not load DATA_ROOT from .env.')
+    add('backup-root', 'warn', 'Backup layout is compared with the directory containing PSC_DB; no shell DATA_ROOT was provided.', 'Set DATA_ROOT explicitly when running deploy/backup.sh; it defaults to /var/lib/eskiz and does not load DATA_ROOT from .env.')
   }
   const artworkIncluded = sameExistingDirectory(uploads, join(backupRoot, 'uploads'), fs)
   add('backup-artwork', artworkIncluded ? 'pass' : 'warn', artworkIncluded ? 'public/uploads resolves to the uploads directory beneath the selected backup data root.' : 'public/uploads does not resolve to DATA_ROOT/uploads; the Linux backup script may miss customer artwork.',
-    artworkIncluded ? undefined : 'Use the persistent uploads layout in INSTALL.md, or back up public/uploads separately. Set DATA_ROOT explicitly when running deploy/backup.sh; its default is /var/lib/printshopcrm.')
+    artworkIncluded ? undefined : 'Use the persistent uploads layout in INSTALL.md, or back up public/uploads separately. Set DATA_ROOT explicitly when running deploy/backup.sh; its default is /var/lib/eskiz.')
   if (!memoryDb && !contains(backupRoot, dbPath)) {
     add('backup-database', 'warn', 'PSC_DB is outside the selected backup DATA_ROOT.', 'Include its containing data directory in your backup plan. The doctor does not run backups.')
   }
@@ -218,7 +228,7 @@ export function runDoctor({ root = ROOT, cwd = process.cwd(), env = process.env,
 export function formatReport(report) {
   const failures = report.checks.filter(check => check.status === 'fail').length
   const warnings = report.checks.filter(check => check.status === 'warn').length
-  return ['PrintShopCRM self-host check',
+  return ['ЭСКИЗ self-host check',
     'No app databases opened or migrated; no external requests. Storage checks use temporary write probes.', '',
     ...report.checks.map(check => `${check.status.toUpperCase()}  ${check.message}${check.next ? `\n      Next: ${check.next}` : ''}`), '',
     `${failures} blocking issue(s), ${warnings} warning(s). ${failures ? 'Fix the blocking issues, then rerun this check.' : 'Basic checks passed. Review warnings before using real data or exposing the app.'}`,
@@ -230,7 +240,7 @@ const invoked = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(im
 if (invoked) {
   const args = process.argv.slice(2)
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
-    console.log('Usage: node bin/doctor.mjs\nRun from the app directory, as the account that runs PrintShopCRM.\nReads .env with process variables taking precedence; never starts the app.\nExit 0: no blocking issues (warnings may remain). Exit 1: fix a blocking issue.\nSee docs/SELF-HOST-CHECK.md for checks and backup limitations.')
+    console.log('Usage: node bin/doctor.mjs\nRun from the app directory, as the account that runs ЭСКИЗ.\nReads .env with process variables taking precedence; never starts the app.\nExit 0: no blocking issues (warnings may remain). Exit 1: fix a blocking issue.\nSee docs/SELF-HOST-CHECK.md for checks and backup limitations.')
   } else if (args.length) {
     console.error('Usage: node bin/doctor.mjs [--help]')
     process.exitCode = 1

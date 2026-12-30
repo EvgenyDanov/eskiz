@@ -14,7 +14,7 @@ test('money correctness over HTTP: currency precision, paid announcements, line 
     const built = spawnSync(process.execPath, ['bin/demo.mjs', dest, String(server.port)], { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 120000 })
     assert.equal(built.status, 0, built.stderr)
     const env = JSON.parse(readFileSync(join(dest, 'demo-env.json'), 'utf8')); env.PSC_TICK_MS = '3600000'
-    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'printshop.db'))
+    db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'eskiz.db'))
     db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000')
     control = new DatabaseSync(join(dest, 'data/control.db'))
     const owner = control.prepare('SELECT * FROM members LIMIT 1').get()

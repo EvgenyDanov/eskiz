@@ -9,8 +9,8 @@
 # Env:
 #   APP_HOST   user@host of the app server        (required)
 #   SSH_KEY    identity file
-#   APP_ROOT   /opt/printshopcrm-pro
-#   SERVICE    printshopcrm-pro
+#   APP_ROOT   /opt/eskiz
+#   SERVICE    eskiz
 #   DATA_UPLOADS  path the release's public/uploads must symlink to
 #   DATA_ROOT     directory holding control.db + tenants/ (default: dirname of PSC_DB in .env)
 #   PSC_SKIP_BACKUP=1  flip WITHOUT a pre-migration snapshot (you are on your own)
@@ -22,8 +22,8 @@ TAG="${1:-}"
 SUMMARY="${2:-}"
 APP_HOST="${APP_HOST:-}"
 SSH_KEY="${SSH_KEY:-}"
-APP_ROOT="${APP_ROOT:-/opt/printshopcrm-pro}"
-SERVICE="${SERVICE:-printshopcrm-pro}"
+APP_ROOT="${APP_ROOT:-/opt/eskiz}"
+SERVICE="${SERVICE:-eskiz}"
 HEALTH_TRIES="${PSC_HEALTH_TRIES:-10}"
 # Deliberately EMPTY by default. This used to guess "$APP_ROOT/data/uploads", which is not where
 # INSTALL.md puts artwork, and the guess was never checked — see the block that resolves it on the
@@ -102,7 +102,7 @@ if command -v gh >/dev/null 2>&1; then
   else
     PREV_TAG="$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)"
     if gh release create "$TAG" --title "$TAG${SUMMARY:+ — $SUMMARY}" --generate-notes ${PREV_TAG:+--notes-start-tag "$PREV_TAG"} >/dev/null 2>&1; then
-      echo "  release page: https://github.com/ColeLundstrom/printshopcrm/releases/tag/$TAG"
+      echo "  release page: https://github.com/EvgenyDanov/eskiz/releases/tag/$TAG"
     else
       echo "  !  could not create the release page — after the deploy: gh release create $TAG --generate-notes"
     fi
@@ -197,8 +197,8 @@ rsync -a -e "$RSYNC_E" \
 
   # ---- the shop's artwork -----------------------------------------------------------------------
   # This was \`ln -sfn \$APP_ROOT/data/uploads\` against a path nothing had checked existed. On the
-  # layout INSTALL.md documents (PSC_DB=/var/lib/printshopcrm/printshop.db, artwork beside it at
-  # /var/lib/printshopcrm/uploads) that directory is not there, \`ln -sfn\` makes a DANGLING link and
+  # layout INSTALL.md documents (PSC_DB=/var/lib/eskiz/eskiz.db, artwork beside it at
+  # /var/lib/eskiz/uploads) that directory is not there, \`ln -sfn\` makes a DANGLING link and
   # exits 0, and the rsync above already excluded public/uploads so nothing else can save it.
   #
   # Nothing downstream notices: /health probes databases, not the filesystem; verify-sync.sh filters
@@ -337,7 +337,7 @@ rsync -a -e "$RSYNC_E" \
   # rollback never fired. Ask the app itself, over HTTP, the way a customer would.
   #
   # systemctl show, not a grep of the unit file: it resolves drop-in overrides too, and the SHIPPED
-  # deploy/printshopcrm.service carries no Environment=PORT at all — it uses an EnvironmentFile. So
+  # deploy/eskiz.service carries no Environment=PORT at all — it uses an EnvironmentFile. So
   # the old grep found nothing, the old code then fell back to is-active, and the gate quietly
   # became the exact check it was written to replace. Both seds are pipelines, so \`set -e\` never
   # caught the failure to read either file.
@@ -436,7 +436,7 @@ cat <<EOF
 EOF
 
 step "Shipped $TAG"
-echo "  GitHub:  https://github.com/ColeLundstrom/printshopcrm/releases/tag/$TAG"
+echo "  GitHub:  https://github.com/EvgenyDanov/eskiz/releases/tag/$TAG"
 echo "  Server:  $REL_NAME"
 # release.sh rollback, not the raw one-liner. The one-liner never updated .previous-release, so it
 # was a silent one-shot: run it twice and the second is a no-op with exit 0 and a 200 on /health.

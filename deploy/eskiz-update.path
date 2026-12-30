@@ -1,0 +1,9 @@
+[Unit]
+Description=Очередь обновлений ЭСКИЗ
+
+[Path]
+PathExists=/var/lib/eskiz-update/requests/pending.json
+Unit=eskiz-update.service
+
+[Install]
+WantedBy=multi-user.target

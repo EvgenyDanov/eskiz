@@ -1,9 +1,10 @@
+import { t, th, tph } from '../i18n.js'
 import { api, $, el, esc, icon, money0, money, fmtDate, relTime, pill, setPage, empty, dueClass, dueLabel, go, onOnce, skeleton, store } from '../core.js'
 
 const ICON = { estimate: '▤', invoice: '▣', payment: '⊕', job: '▦', stage: '→', art: '◈', contact: '◉', note: '✎' }
 
 export async function dashboardView() {
-  setPage('Dashboard', `<button class="btn primary" id="new-est">+ New estimate</button>`)
+  setPage(t("dashboard.title","Dashboard"), `<button class="btn primary" id="new-est">${th("dashboard.new", "+ New estimate")}</button>`)
   $('#view').innerHTML = skeleton('dashboard')
   const [d, ob] = await Promise.all([api.get('/api/dashboard'), api.get('/api/onboarding').catch(() => null)])
   const k = d.kpis
@@ -11,91 +12,91 @@ export async function dashboardView() {
   const jobRow = (j) => `<tr class="click" data-job="${j.id}">
     <td><div style="font-weight:600">${esc(j.title)}</div><div class="mono">${esc(j.job_number)}</div></td>
     <td class="muted">${esc(j.contact_name || '—')}</td>
-    <td><span class="tag">${esc(j.stage.replace('_', ' '))}</span></td>
+    <td><span class="tag">${th("dashboard.stage."+j.stage,j.stage.replace("_"," "))}</span></td>
     <td class="num"><span class="due ${dueClass(j.due_date)}" style="font-size:12px">${esc(dueLabel(j.due_date))}</span></td>
   </tr>`
 
   $('#view').innerHTML = `
     ${setupCard(ob)}
     <div class="kpis">
-      <div class="kpi"><div class="lbl">Revenue MTD</div><div class="val">${money0(k.revenue_mtd)}</div><div class="sub">Payments received this month</div></div>
-      <div class="kpi warn"><div class="lbl">Outstanding</div><div class="val">${money0(k.outstanding)}</div><div class="sub">${k.overdue > 0 ? `<span style="color:var(--red)">${money0(k.overdue)} overdue</span>` : 'Nothing overdue'}</div></div>
-      <div class="kpi info"><div class="lbl">Open Estimates</div><div class="val">${money0(k.open_estimates)}</div><div class="sub">Quoted, not yet approved</div></div>
-      <div class="kpi ${k.due_this_week > 0 ? 'bad' : ''}"><div class="lbl">On the Floor</div><div class="val">${k.active_jobs}</div><div class="sub">${k.due_this_week} due within 7 days</div></div>
+      <div class="kpi"><div class="lbl">${th("dashboard.revenue", "Revenue MTD")}</div><div class="val">${money0(k.revenue_mtd)}</div><div class="sub">${th("dashboard.payments", "Payments received this month")}</div></div>
+      <div class="kpi warn"><div class="lbl">${th("dashboard.outstanding", "Outstanding")}</div><div class="val">${money0(k.outstanding)}</div><div class="sub">${k.overdue > 0 ? `<span style="color:var(--red)">${th("dashboard.overdue","{amount} overdue",{amount:money0(k.overdue)})}</span>` : th("dashboard.none-overdue","Nothing overdue")}</div></div>
+      <div class="kpi info"><div class="lbl">${th("dashboard.open", "Open Estimates")}</div><div class="val">${money0(k.open_estimates)}</div><div class="sub">${th("dashboard.quoted", "Quoted, not yet approved")}</div></div>
+      <div class="kpi ${k.due_this_week > 0 ? 'bad' : ''}"><div class="lbl">${th("dashboard.floor", "On the Floor")}</div><div class="val">${k.active_jobs}</div><div class="sub">${th("dashboard.due7","{count} due within 7 days",{count:k.due_this_week})}</div></div>
     </div>
 
     <div class="rollup">
       <a class="rup" href="#/pipeline">
         <div class="rup-ic" style="color:var(--violet)">◱</div>
-        <div><div class="rup-v">${money0(d.pipeline?.open_value || 0)}</div><div class="rup-l">Open pipeline · ${d.pipeline?.win_rate == null ? '—' : d.pipeline.win_rate + '% win'}</div></div>
+        <div><div class="rup-v">${money0(d.pipeline?.open_value || 0)}</div><div class="rup-l">${th("dashboard.pipe","Open pipeline")} · ${d.pipeline?.win_rate == null ? '—' : th("dashboard.win","{pct}% win",{pct:d.pipeline.win_rate})}</div></div>
       </a>
       <a class="rup" href="#/conversations">
         <div class="rup-ic" style="color:var(--blue)">▭</div>
-        <div><div class="rup-v">${d.inbox?.unread || 0}${d.inbox?.unread ? ' <span class="rup-dot"></span>' : ''}</div><div class="rup-l">Unread message${d.inbox?.unread === 1 ? '' : 's'}</div></div>
+        <div><div class="rup-v">${d.inbox?.unread || 0}${d.inbox?.unread ? ' <span class="rup-dot"></span>' : ''}</div><div class="rup-l">${tph("dashboard.unread",d.inbox?.unread||0,{one:"Unread message",other:"Unread messages"})}</div></div>
       </a>
       <a class="rup" href="#/automations">
         <div class="rup-ic" style="color:var(--accent)">⟳</div>
-        <div><div class="rup-v">${d.automations_week || 0}</div><div class="rup-l">Auto-actions this week</div></div>
+        <div><div class="rup-v">${d.automations_week || 0}</div><div class="rup-l">${th("dashboard.auto", "Auto-actions this week")}</div></div>
       </a>
     </div>
 
     ${d.at_risk?.length ? `<div class="card riskcard">
-      <div class="card-h"><h3>${icon('alert', 'ico ico-inline')} Deadlines at risk — waiting on customer approval</h3><div class="spacer"></div>
+      <div class="card-h"><h3>${icon('alert', 'ico ico-inline')} ${th("dashboard.risk","Deadlines at risk — waiting on customer approval")}</h3><div class="spacer"></div>
         <span class="pill red">${d.at_risk.length}</span></div>
-      <table class="tbl"><thead><tr><th>Job</th><th>Customer</th><th>Promised</th><th>Really lands</th><th class="num">Proof sitting</th></tr></thead>
+      <table class="tbl"><thead><tr><th>${th("dashboard.job", "Job")}</th><th>${th("dashboard.customer", "Customer")}</th><th>${th("dashboard.promised", "Promised")}</th><th>${th("dashboard.actual", "Really lands")}</th><th class="num">${th("dashboard.proof", "Proof sitting")}</th></tr></thead>
       <tbody>${d.at_risk.map((j) => `<tr class="click" data-job="${j.id}">
-        <td><div style="font-weight:600">${esc(j.title)}</div><div class="mono">${esc(j.job_number)}${j.rush ? ' · <span style="color:var(--red)">RUSH</span>' : ''}</div></td>
+        <td><div style="font-weight:600">${esc(j.title)}</div><div class="mono">${esc(j.job_number)}${j.rush ? ' · <span style="color:var(--red)">${th("dashboard.rush", "RUSH")}</span>' : ''}</div></td>
         <td class="muted">${esc(j.contact_name || '—')}</td>
         <td><span style="text-decoration:line-through;color:var(--txt-3)">${fmtDate(j.due_date)}</span></td>
-        <td><strong style="color:var(--amber)">${fmtDate(j.projected_due)}</strong> <span class="dim" style="font-size:11px">+${j.slip}d</span></td>
-        <td class="num">${j.waiting_days != null ? `<span style="color:${j.waiting_days >= 2 ? 'var(--red)' : 'var(--txt-2)'}">${j.waiting_days} day${j.waiting_days === 1 ? '' : 's'}</span>` : '<span class="dim">no proof sent</span>'}</td>
+        <td><strong style="color:var(--amber)">${fmtDate(j.projected_due)}</strong> <span class="dim" style="font-size:11px">${th("dashboard.slip","+{count}d",{count:j.slip})}</span></td>
+        <td class="num">${j.waiting_days != null ? `<span style="color:${j.waiting_days >= 2 ? 'var(--red)' : 'var(--txt-2)'}">${tph("dashboard.days",j.waiting_days,{one:"{count} day",other:"{count} days"})}</span>` : '<span class="dim">${th("dashboard.no-proof", "no proof sent")}</span>'}</td>
       </tr>`).join('')}</tbody></table>
       <div class="card-b" style="border-top:1px solid var(--line);padding:10px 16px">
-        <span class="dim" style="font-size:11.5px">Turnaround starts at art approval, not at order. These dates already slipped — the customer just doesn't know yet.</span>
+        <span class="dim" style="font-size:11.5px">${th("dashboard.turnaround","Turnaround starts at art approval, not at order. These dates already slipped — the customer just doesn't know yet.")}</span>
       </div>
     </div>` : ''}
 
     <div class="cols">
       <div class="stack">
         <div class="card">
-          <div class="card-h"><h3>Due Today</h3><div class="spacer"></div><a class="btn ghost sm" href="#/board">Open board</a></div>
+          <div class="card-h"><h3>${th("dashboard.due-today", "Due Today")}</h3><div class="spacer"></div><a class="btn ghost sm" href="#/board">${th("dashboard.board", "Open board")}</a></div>
           ${d.due_today.length ? `<table class="tbl"><tbody>${d.due_today.map(jobRow).join('')}</tbody></table>`
-            : empty('today', 'Nothing due today', 'The floor is clear. Check upcoming work below.')}
+            : empty('today', t("dashboard.nothing-due","Nothing due today"), t("dashboard.clear","The floor is clear. Check upcoming work below."))}
         </div>
 
         <div class="card">
-          <div class="card-h"><h3>Upcoming Deadlines</h3></div>
+          <div class="card-h"><h3>${th("dashboard.upcoming", "Upcoming Deadlines")}</h3></div>
           ${d.upcoming.length ? `<table class="tbl">
-            <thead><tr><th>Job</th><th>Customer</th><th>Stage</th><th class="num">Due</th></tr></thead>
+            <thead><tr><th>${th("dashboard.job", "Job")}</th><th>${th("dashboard.customer", "Customer")}</th><th>${th("dashboard.stage", "Stage")}</th><th class="num">${th("dashboard.due", "Due")}</th></tr></thead>
             <tbody>${d.upcoming.map(jobRow).join('')}</tbody></table>`
-            : empty('board', 'No scheduled work', 'Approve an estimate to put a job on the board.')}
+            : empty('board', t("dashboard.no-work","No scheduled work"), t("dashboard.approve","Approve an estimate to put a job on the board."))}
         </div>
 
         ${d.awaiting_art.length ? `<div class="card">
-          <div class="card-h"><h3>Waiting on Customer Art Approval</h3><div class="spacer"></div><span class="pill amber">${d.awaiting_art.length} stuck</span></div>
+          <div class="card-h"><h3>${th("dashboard.waiting", "Waiting on Customer Art Approval")}</h3><div class="spacer"></div><span class="pill amber">${th("dashboard.stuck","{count} stuck",{count:d.awaiting_art.length})}</span></div>
           <table class="tbl"><tbody>${d.awaiting_art.map(jobRow).join('')}</tbody></table></div>` : ''}
       </div>
 
       <div class="stack">
         <div class="card">
-          <div class="card-h"><h3>Outstanding Invoices</h3><div class="spacer"></div><a class="btn ghost sm" href="#/invoices">All</a></div>
+          <div class="card-h"><h3>${th("dashboard.invoices", "Outstanding Invoices")}</h3><div class="spacer"></div><a class="btn ghost sm" href="#/invoices">${th("dashboard.all", "All")}</a></div>
           ${d.outstanding_invoices.length ? `<table class="tbl"><tbody>${d.outstanding_invoices.map((i) => `
             <tr class="click" data-inv="${i.id}">
               <td><div class="mono">${esc(i.invoice_number)}</div><div style="font-size:12px" class="muted">${esc(i.contact_name || '')}</div></td>
               <td>${pill(i.status)}</td>
-              <td class="num"><strong>${money(i.amount_due - i.amount_paid)}</strong><div class="dim" style="font-size:11px">due ${fmtDate(i.due_date)}</div></td>
+              <td class="num"><strong>${money(i.amount_due - i.amount_paid)}</strong><div class="dim" style="font-size:11px">${th("dashboard.due-date","due {date}",{date:fmtDate(i.due_date)})}</div></td>
             </tr>`).join('')}</tbody></table>`
-            : empty('check', 'All paid up', 'No open balances.')}
+            : empty('check', t("dashboard.paid","All paid up"), t("dashboard.balance","No open balances."))}
         </div>
 
         <div class="card">
-          <div class="card-h"><h3>Recent Activity</h3><div class="spacer"></div><a class="btn ghost sm" href="#/activity">All</a></div>
+          <div class="card-h"><h3>${th("dashboard.activity", "Recent Activity")}</h3><div class="spacer"></div><a class="btn ghost sm" href="#/activity">${th("dashboard.all", "All")}</a></div>
           <div class="card-b">
             ${d.activity.length ? `<div class="tl">${d.activity.map((a) => `
               <div class="tl-i ${['stage', 'note'].includes(a.type) ? 'gray' : ''}">
                 <div class="tx">${ICON[a.type] || '•'} ${esc(a.description)}</div>
                 <div class="dt">${relTime(a.created_at)}${a.contact_name ? ` · ${esc(a.contact_name)}` : ''}</div>
-              </div>`).join('')}</div>` : '<div class="dim">No activity yet.</div>'}
+              </div>`).join('')}</div>` : '<div class="dim">${th("dashboard.no-activity", "No activity yet.")}</div>'}
           </div>
         </div>
       </div>
@@ -121,12 +122,12 @@ function setupCard(ob) {
   if (!ob?.onboarding || ob.onboarding.pct >= 100) return ''
   if (store.get('psc-setup-dismissed') === '1') return ''
   const steps = ob.onboarding.steps
-  const chips = steps.map((s) => `<span class="setup-chip ${s.done ? 'done' : s.skipped ? 'skipped' : ''}" ${s.done ? '' : 'data-setup="1"'}>${s.done ? icon('check') : s.skipped ? '–' : `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${s.icon}"></use></svg>`} ${esc(s.title)}</span>`).join('')
+  const chips = steps.map((s) => `<span class="setup-chip ${s.done ? 'done' : s.skipped ? 'skipped' : ''}" ${s.done ? '' : 'data-setup="1"'}>${s.done ? icon('check') : s.skipped ? '–' : `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${s.icon}"></use></svg>`} ${th("onboarding.step."+s.key,s.title)}</span>`).join('')
   return `<div class="setup-card">
-    <div class="setup-card-h"><h3>Finish setting up your shop</h3>
+    <div class="setup-card-h"><h3>${th("dashboard.finish", "Finish setting up your shop")}</h3>
       <div class="spacer"></div><span class="dim" style="font-size:12px">${ob.onboarding.done}/${ob.onboarding.total}</span>
-      <button class="btn ghost sm" data-setup="1" style="margin-left:10px">Resume →</button>
-      <button class="x" id="setup-dismiss" title="Dismiss" aria-label="Dismiss the setup checklist" style="background:none;border:0;color:var(--txt-3);cursor:pointer;font-size:18px;margin-left:4px">&times;</button></div>
+      <button class="btn ghost sm" data-setup="1" style="margin-left:10px">${th("dashboard.resume", "Resume →")}</button>
+      <button class="x" id="setup-dismiss" title="${th("dashboard.dismiss","Dismiss")}" aria-label="${th("dashboard.dismiss-aria","Dismiss the setup checklist")}" style="background:none;border:0;color:var(--txt-3);cursor:pointer;font-size:18px;margin-left:4px">&times;</button></div>
     <div class="setup-chips">${chips}</div>
   </div>`
 }

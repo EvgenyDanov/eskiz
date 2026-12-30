@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -65,14 +66,14 @@ test('real sends use saved buyer/AP identities, stale outbox is held, revisions 
       while(existsSync(${JSON.stringify(hold)}))await new Promise(r=>setTimeout(r,10)); return {messageId:'fixture-only'};}});`)
     const start=()=>server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','--import',pathToFileURL(preload).href,'server.mjs']})
     await start()
-    const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'dylan@example.test',password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})})
+    const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})})
     assert.equal(login.status,200)
     const cookie=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
     const request=(path,body,method=body===undefined?'GET':'POST',auth=cookie)=>fetch(new URL(path,server.base),{method,redirect:'manual',headers:{'Content-Type':'application/json',Cookie:auth},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)})
     const json=async(path,body,method)=>{const r=await request(path,body,method);assert.equal(r.status,200,await r.clone().text());return r.json()}
     const mails=()=>readFileSync(capture,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)
     const waitFor=async(fn)=>{for(let n=0;n<200;n++){if(fn())return;await new Promise(r=>setTimeout(r,10))}assert.fail('Fixture event did not arrive')}
-    db=new DatabaseSync(join(dest,'data/tenants',readdirSync(join(dest,'data/tenants'))[0],'printshop.db'))
+    db=new DatabaseSync(join(dest,'data/tenants',readdirSync(join(dest,'data/tenants'))[0],'eskiz.db'))
     db.exec('UPDATE automations SET enabled=0')
     await json('/api/settings',{smtp_host:'fixture.invalid',smtp_port:'587',smtp_user:'fixture',smtp_pass:'fixture',smtp_from:'shop@example.test',mode_followups:'manual'},'PUT')
     const buyer=await json('/api/contacts',{name:'Buyer Alice',email:'buyer@example.test',company:'Buyer Company',billing_mode:'custom',billing_name:'Pat Payables',billing_email:'ap@example.test'})

@@ -2,8 +2,8 @@
 #
 # Is the deployed server running exactly the code in this repository?
 #
-#   bash deploy/verify-sync.sh user@host /opt/printshopcrm/current
-#   bash deploy/verify-sync.sh rosieadmin@1.2.3.4 /opt/printshopcrm-pro/current ~/.ssh/id_ed25519
+#   bash deploy/verify-sync.sh user@host /opt/eskiz/current
+#   bash deploy/verify-sync.sh rosieadmin@1.2.3.4 /opt/eskiz/current ~/.ssh/id_ed25519
 #
 # Open source only means something if the running service matches the published source, so this is
 # also how an AGPL deployment demonstrates it is serving what it says it is.
@@ -14,7 +14,7 @@
 set -uo pipefail
 
 HOST="${1:-}"
-REMOTE="${2:-/opt/printshopcrm/current}"
+REMOTE="${2:-/opt/eskiz/current}"
 KEY="${3:-}"
 
 [ -n "$HOST" ] || { echo "usage: $0 <user@host|local> [path] [ssh-key]" >&2; exit 1; }

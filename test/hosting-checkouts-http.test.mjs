@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
@@ -131,7 +132,7 @@ test('hosting HTTP keeps one recoverable checkout, exact subscription ownership 
     const built = spawnSync(process.execPath, ['bin/demo.mjs', demo, String(port)], { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 90000 })
     assert.equal(built.status, 0, built.stderr)
     env = JSON.parse(readFileSync(join(demo, 'demo-env.json'), 'utf8'))
-    Object.assign(env, { PSC_TICK_MS: '3600000', PSC_PLATFORM_STRIPE_SECRET: SECRET, PSC_STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, PSC_HOSTING_HTTP_FIXTURE: fixture, PSC_ADMIN_EMAIL: 'dylan@example.test' })
+    Object.assign(env, { PSC_TICK_MS: '3600000', PSC_PLATFORM_STRIPE_SECRET: SECRET, PSC_STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, PSC_HOSTING_HTTP_FIXTURE: fixture, PSC_ADMIN_EMAIL: readDemoEmail(demo) })
     writeFileSync(fixture, JSON.stringify({ sequence: 0, requests: [], creates: [], sessions: {}, subscriptions: {}, subscriptionMetadata: {}, idempotency: {}, unexpected: [], loseNextCreate: false }))
     writeFileSync(join(demo, 'hosting-provider-fixture.mjs'), "import {readFileSync,writeFileSync} from 'node:fs';\n(" + installStripeFixture.toString() + ')();\n')
     control = new DatabaseSync(join(demo, 'data', 'control.db'))
@@ -140,7 +141,7 @@ test('hosting HTTP keeps one recoverable checkout, exact subscription ownership 
     const tenant = () => control.prepare('SELECT plan_tier,subscription_status,stripe_customer_id,stripe_subscription_id FROM tenants WHERE id=?').get(tenantId)
     const intents = id => control.prepare('SELECT * FROM hosting_checkout_intents WHERE tenant_id=? ORDER BY rowid').all(id)
     await start()
-    const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(demo, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+    const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: readDemoEmail(demo), password: readFileSync(join(demo, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
     assert.equal(login.status, 200)
     ownerCookie = cookieFrom(login)
 

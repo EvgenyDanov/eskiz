@@ -2,7 +2,7 @@
 /**
  * The improvement loop — "check, fix, verify, report", the way a careful employee would.
  *
- *   node bin/improve.mjs --target https://pro.printshopcrm.com
+ *   node bin/improve.mjs --target https://shop.example.com
  *
  * It runs a suite of checks against a running instance and writes a report. It does not attempt
  * repairs: every failure here is a config or code regression that wants a human and a diff, and a
@@ -21,7 +21,7 @@ const args = process.argv.slice(2)
 const flag = (n, d = null) => { const i = args.indexOf(`--${n}`); return i >= 0 ? (args[i + 1]?.startsWith('--') ? true : args[i + 1] ?? true) : d }
 const TARGET = String(flag('target', 'http://localhost:3870')).replace(/\/$/, '')
 const JSON_OUT = !!flag('json', false)
-const REPORT_DIR = String(flag('out', '/tmp/psc-improve'))
+const REPORT_DIR = String(flag('out', '/tmp/eskiz-improve'))
 
 const log = (...a) => { if (!JSON_OUT) console.log(...a) }
 
@@ -122,10 +122,13 @@ const CHECKS = [
     id: 'marketing-funnel', severity: 'medium',
     what: 'The marketing site still points at signup',
     async run() {
-      if (!TARGET.includes('printshopcrm.com')) return { ok: true, skipped: 'only meaningful against production' }
-      const r = await fetch('https://printshopcrm.com/', { signal: AbortSignal.timeout(15000) })
+      const marketingUrl = flag('marketing-url')
+      if (!marketingUrl || marketingUrl === true) return { ok: true, skipped: 'optional marketing URL not configured' }
+      const url = new URL(marketingUrl)
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return { ok: false, detail: 'invalid marketing URL' }
+      const r = await fetch(url.href, { signal: AbortSignal.timeout(15000) })
       const html = await r.text()
-      const hasCta = /pro\.printshopcrm\.com\/signup/.test(html)
+      const hasCta = html.includes(new URL('/signup', TARGET).href)
       return hasCta ? { ok: true } : { ok: false, detail: 'pre-JS homepage has no /signup link — crawlers and no-JS visitors see a dead end' }
     },
   },

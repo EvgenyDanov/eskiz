@@ -1,4 +1,6 @@
-import { api, $, esc, money, fmtDate, setPage, on, modal, closeModal, confirmModal, toast, go, empty } from '../core.js'
+import { api, $, esc, money, fmtDate, setPage, on, modal, closeModal, confirmModal, toast, go, empty, routeToken, routeIsCurrent } from '../core.js'
+import { t, th } from '../i18n.js'
+import { isUpdateOperator } from './updates.js'
 
 /**
  * Platform Control Room — the admin's cockpit over every shop on this deployment. Only reachable by
@@ -6,12 +8,15 @@ import { api, $, esc, money, fmtDate, setPage, on, modal, closeModal, confirmMod
  * spin up a client's shop, sign in to set it up for them, suspend/reactivate, and remove accounts.
  */
 export async function adminView() {
-  setPage('Control Room', '<button class="btn primary" id="ad-new">+ New client shop</button>')
+  const token=routeToken()
+  const actions=`<button class="btn primary" id="ad-new">${th('updates.admin_new_shop','+ New client shop')}</button>`
+  setPage(t('nav.control_room','Control Room'),actions)
   let data
   try { data = await api.get('/api/admin/shops') } catch (e) {
+    if(!routeIsCurrent(token))return
     // A shop owner who types #/admin, or a deployment with no PSC_ADMIN_EMAIL, lands here. Say what
     // the screen is and why it is closed, with a way out, instead of a bare line of grey text.
-    setPage('Control Room')
+    setPage(t('nav.control_room','Control Room'))
     const denied = e.status === 401 || e.status === 403 || /admin/i.test(e.message || '')
     $('#view').innerHTML = `<div class="card">${denied
       ? empty('admin', 'Control Room is for the deployment admin', 'This screen manages every shop on this server. It opens for the account set as PSC_ADMIN_EMAIL when the server starts.', '<a class="btn ghost" href="#/">Back to Today</a>')
@@ -19,8 +24,11 @@ export async function adminView() {
     $('#ad-retry')?.addEventListener('click', () => adminView())
     return
   }
+  if(!routeIsCurrent(token))return
+  if(isUpdateOperator(window.__me)) setPage(t('nav.control_room','Control Room'),`<a class="btn ghost" href="#/admin/updates">${th('updates.title','System updates')}</a>${actions}`)
   let usage
   try { usage = await api.get('/api/admin/usage') } catch { usage = {available:false} }
+  if(!routeIsCurrent(token))return
   const shops = (data.shops || []).map(s => ({...s, usage:usage.shops?.find(u=>u.id===s.id)}))
   const active = shops.filter((s) => s.status !== 'suspended').length
   const suspended = shops.length - active

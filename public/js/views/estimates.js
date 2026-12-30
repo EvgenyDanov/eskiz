@@ -1,3 +1,4 @@
+import { t as tr, th as trh, tp as trp, tph as trph } from '../i18n.js'
 import { duplicateEstimateModal } from '../shared/estimate-duplicate.js'
 import { locationPricing, normalizeLocationItem, pickedLocation } from '../shared/location-pricing.js'
 import { unsupportedScreenPrintMethods } from '../shared/capacity-scope.js'
@@ -16,7 +17,7 @@ let listFilter = 'all'
 const DECORATIONS = ['Screen Print', 'DTF Transfer', 'Embroidery', 'UV DTF', 'Vinyl', 'Patch', 'Laser', 'Promo']
 
 export async function estimatesView() {
-  setPage('Estimates', `<button class="btn" id="new">+ New estimate</button>`)
+  setPage(tr("estimates.estimates","Estimates"), `<button class="btn" id="new">${trh("estimates.newEstimateButton","+ New estimate")}</button>`)
   const ls = listState()
   let rows = []
   const cols = { number: (e) => e.estimate_number, customer: (e) => e.contact_name || '', status: (e) => e.status, total: (e) => Number(e.total) || 0, created: (e) => e.created_at || '' }
@@ -26,17 +27,17 @@ export async function estimatesView() {
   const paint = () => {
     const r = applyList(rows, ls, cols, text)
     $('#list').innerHTML = !rows.length
-      ? empty('▤', 'No estimates', 'Quote a job and it shows up here.', '<a class="btn" href="#/do/estimate">Make an estimate</a>')
-      : !r.matched ? empty('▤', 'Nothing matches', `No estimate matches “${esc(ls.q)}”. Try a customer name or an estimate number.`)
+      ? empty('▤', tr("estimates.noEstimates","No estimates"), tr("estimates.noEstimatesHint","Quote a job and it shows up here."), ("<a class=\"btn\" href=\"#/do/estimate\">" + trh("estimates.makeEstimate","Make an estimate") + "</a>"))
+      : !r.matched ? empty('▤', tr("estimates.nothingMatches","Nothing matches"), tr("estimates.noMatch","No estimate matches “{v0}”. Try a customer name or an estimate number.",{v0:ls.q}))
       : `<table class="tbl stack">
-      <thead><tr>${sortTh('Estimate', 'number', ls)}${sortTh('Customer', 'customer', ls)}<th>Items</th>${sortTh('Status', 'status', ls)}${sortTh('Total', 'total', ls, 'num')}${sortTh('Created', 'created', ls, 'num')}</tr></thead>
+      <thead><tr>${sortTh(tr("estimates.estimate","Estimate"), 'number', ls)}${sortTh(tr("estimates.customer","Customer"), 'customer', ls)}<th>${trh("estimates.items","Items")}</th>${sortTh(tr("estimates.status","Status"), 'status', ls)}${sortTh(tr("estimates.total","Total"), 'total', ls, 'num')}${sortTh(tr("estimates.created","Created"), 'created', ls, 'num')}</tr></thead>
       <tbody>${r.rows.map((e) => `<tr class="click" data-id="${e.id}">
-        <td class="mono" data-label="Estimate" style="color:var(--txt)">${esc(e.estimate_number)}</td>
-        <td data-label="Customer"><div style="font-weight:600">${esc(e.contact_name || '—')}</div><div class="dim" style="font-size:12px">${esc(e.company || '')}</div></td>
-        <td class="muted" data-label="Items" style="font-size:12.5px">${esc(e.items[0]?.description || '—')}${e.items.length > 1 ? ` <span class="dim">+${e.items.length - 1}</span>` : ''}</td>
-        <td data-label="Status">${pill(e.status)}</td>
-        <td class="num" data-label="Total"><strong>${money(e.total)}</strong></td>
-        <td class="num dim" data-label="Created" style="font-size:12px">${fmtDate(e.created_at)}</td>
+        <td class="mono" data-label="${trh("estimates.estimate","Estimate")}" style="color:var(--txt)">${esc(e.estimate_number)}</td>
+        <td data-label="${trh("estimates.customer","Customer")}"><div style="font-weight:600">${esc(e.contact_name || '—')}</div><div class="dim" style="font-size:12px">${esc(e.company || '')}</div></td>
+        <td class="muted" data-label="${trh("estimates.items","Items")}" style="font-size:12.5px">${esc(e.items[0]?.description || '—')}${e.items.length > 1 ? ` <span class="dim">+${e.items.length - 1}</span>` : ''}</td>
+        <td data-label="${trh("estimates.status","Status")}">${pill(e.status)}</td>
+        <td class="num" data-label="${trh("estimates.total","Total")}"><strong>${money(e.total)}</strong></td>
+        <td class="num dim" data-label="${trh("estimates.created","Created")}" style="font-size:12px">${fmtDate(e.created_at)}</td>
       </tr>`).join('')}</tbody></table>${listFoot(r, 'estimate')}`
   }
   // Две защиты одного запроса: побеждает последний выбор вкладки, медленный ответ Sent не рисуется
@@ -44,9 +45,9 @@ export async function estimatesView() {
   const nav = routeToken(); let seq = 0
   const render = async () => { const mine = ++seq; const got = await api.get(`/api/estimates?status=${listFilter}`); if (mine !== seq || !routeIsCurrent(nav)) return; rows = got; ls.shown = PAGE; paint() }
 
-  $('#view').innerHTML = `<div class="searchbar"><div class="tabs" id="tabs" role="group" aria-label="Filter estimates by status">
-      ${['all', 'draft', 'sent', 'approved'].map((s) => `<button type="button" data-s="${s}" class="${listFilter === s ? 'on' : ''}" aria-pressed="${listFilter === s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}
-    </div><div class="sp"></div><input class="input" id="list-q" type="search" placeholder="Search estimates or customers" aria-label="Search estimates" autocomplete="off"></div><div class="card" id="list"></div>`
+  $('#view').innerHTML = `<div class="searchbar"><div class="tabs" id="tabs" role="group" aria-label="${trh("estimates.filterEstimates","Filter estimates by status")}">
+      ${['all', 'draft', 'sent', 'approved'].map((s) => `<button type="button" data-s="${s}" class="${listFilter === s ? 'on' : ''}" aria-pressed="${listFilter === s}">${trh('estimates.'+s,s[0].toUpperCase()+s.slice(1))}</button>`).join('')}
+    </div><div class="sp"></div><input class="input" id="list-q" type="search" placeholder="${trh("estimates.searchPlaceholder","Search estimates or customers")}" aria-label="${trh("estimates.searchEstimates","Search estimates")}" autocomplete="off"></div><div class="card" id="list"></div>`
   // Привязываем один раз. paint() заменяет лишь innerHTML #list; привязка внутри него
   // добавляла слушателя при каждом переключении вкладок, как и в списке клиентов.
   on($('#list'), '[data-id]', (_e, t) => go(`/estimates/${t.dataset.id}`))
@@ -108,61 +109,61 @@ export async function estimateEditor(id) {
   const initialShipping = isNew ? selectedCustomer?.shipping_address || initialBilling : est.shipping_address || ''
   const upcharges = () => { try { return JSON.parse(settings.size_upcharges) } catch { return {} } }
 
-  setPage(isNew ? 'New estimate' : `Edit ${est.estimate_number}`, `<button class="btn ghost" id="cancel">Cancel</button><button class="btn" id="save">${isNew ? 'Create estimate' : 'Save'}</button>`,
-    `<a href="#/estimates">Estimates</a> /`)
+  setPage(isNew ? tr("estimates.newEstimate","New estimate") : tr("estimates.editEstimate","Edit {v0}",{v0:est.estimate_number}), `<button class="btn ghost" id="cancel">${trh("estimates.cancel","Cancel")}</button><button class="btn" id="save">${isNew ? tr("estimates.createEstimate","Create estimate") : tr("estimates.save","Save")}</button>`,
+    `<a href="#/estimates">${trh("estimates.estimates","Estimates")}</a> /`)
 
   $('#view').innerHTML = `<div class="card" style="max-width:1000px">
     <div class="card-b">
-      ${!isNew && ['approved','sent','invoiced'].includes(est.status) ? '<p class="dim">Changing the customer, quoted work, price, tax, notes, turnaround, addresses or terms saves a new draft and expires the previous approval link. Send the new link for approval; earlier approval evidence stays in the history.</p>' : ''}
+      ${!isNew && ['approved','sent','invoiced'].includes(est.status) ? ("<p class=\"dim\">" + trh("estimates.revisionHint","Changing the customer, quoted work, price, tax, notes, turnaround, addresses or terms saves a new draft and expires the previous approval link. Send the new link for approval; earlier approval evidence stays in the history.") + "</p>") : ''}
       <div class="grid2">
-        <div class="field"><label>Customer *</label>
+        <div class="field"><label>${trh("estimates.customerRequired","Customer *")}</label>
           <select class="input" id="contact">
-            <option value="" ${!est.contact_id ? 'selected' : ''}>Choose a customer…</option>
+            <option value="" ${!est.contact_id ? 'selected' : ''}>${trh("estimates.customerChoose","Choose a customer…")}</option>
             ${contacts.map((c) => `<option value="${c.id}" ${c.id === est.contact_id ? 'selected' : ''}>${esc(c.name)}${c.company ? `, ${esc(c.company)}` : ''}</option>`).join('')}
-            <option value="__new">＋ Add a new customer…</option>
+            <option value="__new">${trh("estimates.newCustomerOption","＋ Add a new customer…")}</option>
           </select>
         </div>
-        <div class="field"><label>Tax rate (%)</label><input class="input" id="tax" type="number" step="0.001" value="${esc(est.tax_rate ?? settings.tax_rate)}">
-          <div class="dim" id="tax-note" style="font-size:12px;margin-top:4px;display:none">Wholesale account. Sales tax off.</div>
+        <div class="field"><label>${trh("estimates.taxRate","Tax rate (%)")}</label><input class="input" id="tax" type="number" step="0.001" value="${esc(est.tax_rate ?? settings.tax_rate)}">
+          <div class="dim" id="tax-note" style="font-size:12px;margin-top:4px;display:none">${trh("estimates.wholesaleTax","Wholesale account. Sales tax off.")}</div>
         </div>
       </div>
 
-      <div class="field"><label>Line items</label>
+      <div class="field"><label>${trh("estimates.lineItems","Line items")}</label>
         <div class="items" id="items">
-          <div class="ih"><div>Description</div><div>Detail / Decoration</div><div class="num">Qty</div><div class="num">Rate</div><div class="num">Amount</div><div></div></div>
+          <div class="ih"><div>${trh("estimates.description","Description")}</div><div>${trh("estimates.detailDecoration","Detail / Decoration")}</div><div class="num">${trh("estimates.quantity","Qty")}</div><div class="num">${trh("estimates.rate","Rate")}</div><div class="num">${trh("estimates.amount","Amount")}</div><div></div></div>
           <div id="rows"></div>
         </div>
         <div class="wrap-row" style="margin-top:9px">
-          <button class="btn ghost sm" id="add">+ Garment line</button>
-          <button class="btn ghost sm" id="add-fee">+ Fee / setup line</button>
-          <button class="btn ghost sm" id="add-disc">− Discount</button>
-          <button class="btn ghost sm" id="add-matrix">▦ From a price matrix</button>
+          <button class="btn ghost sm" id="add">${trh("estimates.garmentLine","+ Garment line")}</button>
+          <button class="btn ghost sm" id="add-fee">${trh("estimates.feeLine","+ Fee / setup line")}</button>
+          <button class="btn ghost sm" id="add-disc">${trh("estimates.discount","− Discount")}</button>
+          <button class="btn ghost sm" id="add-matrix">${trh("estimates.matrixLine","▦ From a price matrix")}</button>
           <div class="sp"></div>
-          <button class="btn ghost sm" id="read-email">Read from email</button>
-          <button class="btn ghost sm" id="quote-calc">Price calculator</button>
+          <button class="btn ghost sm" id="read-email">${trh("estimates.readEmail","Read from email")}</button>
+          <button class="btn ghost sm" id="quote-calc">${trh("estimates.priceCalculator","Price calculator")}</button>
         </div>
         <div class="totbox">
-          <div><span>Pieces</span><span id="pcs" class="dim">0</span></div>
-          <div><span>Subtotal</span><span id="sub">$0.00</span></div>
-          <div><span>Tax</span><span id="taxv">$0.00</span></div>
-          <div class="g"><span>Total</span><span id="tot">$0.00</span></div>
+          <div><span>${trh("estimates.pieces","Pieces")}</span><span id="pcs" class="dim">0</span></div>
+          <div><span>${trh("estimates.subtotal","Subtotal")}</span><span id="sub">$0.00</span></div>
+          <div><span>${trh("estimates.tax","Tax")}</span><span id="taxv">$0.00</span></div>
+          <div class="g"><span>${trh("estimates.total","Total")}</span><span id="tot">$0.00</span></div>
         </div>
-        <div class="profit-meter" id="margin-guard" role="region" aria-label="Profit meter" hidden></div>
+        <div class="profit-meter" id="margin-guard" role="region" aria-label="${trh("estimates.profitMeter","Profit meter")}" hidden></div>
       </div>
 
-      <details style="margin-bottom:18px" ${initialBilling || initialShipping ? 'open' : ''}><summary>Billing and shipping addresses</summary>
+      <details style="margin-bottom:18px" ${initialBilling || initialShipping ? 'open' : ''}><summary>${trh("estimates.addresses","Billing and shipping addresses")}</summary>
         <div class="grid2" style="margin-top:12px">
-          <div class="field"><label for="estimate-billing-address">Billing address</label><textarea class="input" id="estimate-billing-address" rows="4" maxlength="600">${esc(initialBilling)}</textarea></div>
-          <div class="field"><label for="estimate-shipping-address">Shipping address</label><textarea class="input" id="estimate-shipping-address" rows="4" maxlength="600">${esc(initialShipping)}</textarea></div>
+          <div class="field"><label for="estimate-billing-address">${trh("estimates.billingAddress","Billing address")}</label><textarea class="input" id="estimate-billing-address" rows="4" maxlength="600">${esc(initialBilling)}</textarea></div>
+          <div class="field"><label for="estimate-shipping-address">${trh("estimates.shippingAddress","Shipping address")}</label><textarea class="input" id="estimate-shipping-address" rows="4" maxlength="600">${esc(initialShipping)}</textarea></div>
         </div>
-        <button class="btn ghost sm" type="button" id="load-customer-addresses">Use customer addresses</button>
-        <div class="dim" style="font-size:12px;margin-top:6px">Up to 8 lines each. Saved with this order; changing the customer loads their addresses.</div>
+        <button class="btn ghost sm" type="button" id="load-customer-addresses">${trh("estimates.useCustomerAddresses","Use customer addresses")}</button>
+        <div class="dim" style="font-size:12px;margin-top:6px">${trh("estimates.addressesHint","Up to 8 lines each. Saved with this order; changing the customer loads their addresses.")}</div>
       </details>
-      <div class="field"><label for="estimate-terms">Terms (customer sees these)</label>
+      <div class="field"><label for="estimate-terms">${trh("estimates.terms","Terms (customer sees these)")}</label>
         <textarea class="input" id="estimate-terms" maxlength="12000">${esc(isNew ? settings.estimate_terms : est.terms_snapshot)}</textarea>
-        <p class="dim">Saved with this quote. Changing shop defaults applies to new quotes only.${est.terms_snapshot_source === 'legacy_migration' ? ' This older quote uses the terms configured when snapshot storage was introduced; its original historical terms are unknown.' : ''}</p></div>
-      <div class="field"><label>Notes (customer sees these)</label>
-        <textarea class="input" id="notes" placeholder="Turnaround, art notes…">${esc(est.notes || '')}</textarea></div>
+        <p class="dim">${trh("estimates.termsSaved","Saved with this quote. Changing shop defaults applies to new quotes only.")}${est.terms_snapshot_source === 'legacy_migration' ? trh("estimates.legacyTerms"," This older quote uses the terms configured when snapshot storage was introduced; its original historical terms are unknown.") : ''}</p></div>
+      <div class="field"><label>${trh("estimates.notesCustomer","Notes (customer sees these)")}</label>
+        <textarea class="input" id="notes" placeholder="${trh("estimates.notesPlaceholder","Turnaround, art notes…")}">${esc(est.notes || '')}</textarea></div>
     </div>
   </div>`
 
@@ -179,18 +180,18 @@ export async function estimateEditor(id) {
     try { result=locationPricing(it) } catch(e) { error=e.message }
     return `${error ? `<p role="alert" style="color:var(--red)">${esc(error)}</p>` : ''}
       ${(result?.locations || p.locations).map((l,j)=>`<div class="location-price-row">
-        <div><strong>${esc(l.location)}</strong> · ${esc(l.method)}<div class="dim">${esc(l.matrix?.name||'Manual price')} · ${esc(l.matrix?.row||'')} · ${esc(l.matrix?.col||'')}</div></div>
-        <span>${money(l.price)} ${l.unit==='flat'?'once':'/ piece'}</span>
-        <button type="button" class="btn ghost sm" data-location-edit="${i}" data-location-index="${j}">Edit / reprice</button>
-        <button type="button" class="btn ghost sm" data-location-remove="${i}" data-location-index="${j}" aria-label="Remove ${esc(l.location)} decoration">Remove</button>
+        <div><strong>${esc(l.location)}</strong> · ${esc(l.method)}<div class="dim">${esc(l.matrix?.name||tr("estimates.manualPrice","Manual price"))} · ${esc(l.matrix?.row||'')} · ${esc(l.matrix?.col||'')}</div></div>
+        <span>${money(l.price)} ${l.unit==='flat'?trh("estimates.once","once"):trh("estimates.perPiece","/ piece")}</span>
+        <button type="button" class="btn ghost sm" data-location-edit="${i}" data-location-index="${j}">${trh("estimates.reprice","Edit / reprice")}</button>
+        <button type="button" class="btn ghost sm" data-location-remove="${i}" data-location-index="${j}" aria-label="${trh("estimates.removeLocationAria","Remove {name} decoration",{name:l.location})}">${trh("estimates.remove","Remove")}</button>
       </div>`).join('')}
-      ${result ? `<p class="dim">${result.qty} garments × ${money(result.perPiece)}${result.flat ? ` + ${money(result.flat)} one-time decoration charges` : ''}. ${p.customer_supplied?'No garment or size charges; tax follows the quote setting.':'Size upcharges and tax are added once.'} Saved matrix prices; use Edit / reprice to load current prices.</p>` : ''}`
+      ${result ? `<p class="dim">${trh("estimates.locationTotal","{qty} pcs × {amount}",{qty:result.qty,amount:money(result.perPiece)})}${result.flat ? (" "+trh("estimates.oneTimeExtra","+ {v0} one-time decoration charges",{v0:money(result.flat)})) : ''}. ${p.customer_supplied?trh("estimates.noGarmentCharges","No garment or size charges; tax follows the quote setting."):trh("estimates.sizeTaxOnce","Size upcharges and tax are added once.")} ${trh("estimates.matrixSaved","Saved matrix prices; use Edit / reprice to load current prices.")}</p>` : ''}`
   }
   const locationPanel = (it,i) => `<div class="location-pricing" data-location-panel="${i}">
-    ${it.decoration_pricing ? `<label>Garment-only selling price / piece <input class="input" style="max-width:130px" type="number" min="0" step="0.01" data-garment-price="${i}" value="${esc(it.decoration_pricing.garment_price)}" ${it.decoration_pricing.customer_supplied?'disabled':''}></label><label><input type="checkbox" data-customer-supplied="${i}" ${it.decoration_pricing.customer_supplied?'checked':''}> Customer supplied (no garment or size charges)</label>` : ''}
+    ${it.decoration_pricing ? `<label>${trh("estimates.garmentOnlyPrice","Garment-only selling price / piece")} <input class="input" style="max-width:130px" type="number" min="0" step="0.01" data-garment-price="${i}" value="${esc(it.decoration_pricing.garment_price)}" ${it.decoration_pricing.customer_supplied?'disabled':''}></label><label><input type="checkbox" data-customer-supplied="${i}" ${it.decoration_pricing.customer_supplied?'checked':''}> ${trh("estimates.customerSupplied","Customer supplied (no garment or size charges)")}</label>` : ''}
     <div data-location-breakdown="${i}">${locationBreakdown(it,i)}</div>
-    <button class="btn ghost sm" type="button" data-location-add="${i}">+ Decoration location</button>
-    ${!it.decoration_pricing ? '<span class="dim"> Mix screen printing, embroidery, DTF or your own methods on this garment.</span>' : ''}
+    <button class="btn ghost sm" type="button" data-location-add="${i}">${trh("estimates.addLocation","+ Decoration location")}</button>
+    ${!it.decoration_pricing ? ("<span class=\"dim\"> " + trh("estimates.mixDecoration","Mix screen printing, embroidery, DTF or your own methods on this garment.") + "</span>") : ''}
   </div>`
   const refreshLocation = i => {
     if (!items[i].decoration_pricing) return
@@ -208,13 +209,13 @@ export async function estimateEditor(id) {
   const needsPrice = (it) => !!it.sizes && lineQty(it) > 0 && !(Number(it.unit_price) > 0) && !it.decoration_pricing && !it.matrix
   const szSum = (it, i) => {
     const extra = lineUpcharge(it, up)
-    return `${lineQty(it)} pcs${extra ? ` · <span style="color:var(--amber)">+${money(extra)} size upcharges</span>` : ''}${needsPrice(it) ? ` · <button type="button" class="btn secondary sm" data-autoprice="${i}">Price this line</button>` : ''}`
+    return `${trh("estimates.pieceCount","{qty} pcs",{qty:lineQty(it)})}${extra ? ` · <span style="color:var(--amber)">+${trh("estimates.sizeExtra","{amount} size upcharges",{amount:money(extra)})}</span>` : ''}${needsPrice(it) ? ` · <button type="button" class="btn secondary sm" data-autoprice="${i}">${trh("estimates.priceThisLine","Price this line")}</button>` : ''}`
   }
   const autoPrice = async (i, btn) => {
     const it = items[i]
     if (!needsPrice(it)) return
-    if (!String(it.description || '').trim()) { toast('Say what the item is first, for example “Gildan 5000 tee, 2 color front”', true); $(`.ir[data-i="${i}"] [data-f="description"]`)?.focus(); return }
-    btn.disabled = true; btn.textContent = 'Pricing…'
+    if (!String(it.description || '').trim()) { toast(tr("estimates.sayItem","Say what the item is first, for example “Gildan 5000 tee, 2 color front”"), true); $(`.ir[data-i="${i}"] [data-f="description"]`)?.focus(); return }
+    btn.disabled = true; btn.textContent = tr("estimates.priceBusy","Pricing…")
     try {
       const said = `${lineQty(it)} ${it.description} ${it.detail || ''}`.trim()
       const read = await api.post('/api/ai/intake', { text: said }).catch(() => ({}))
@@ -226,14 +227,14 @@ export async function estimateEditor(id) {
         dark_garment: !!read.dark_garment } })
       const priced = r.priced?.items || []
       const main = priced.find((p) => p.sizes) || priced[0]
-      if (!main || !(Number(main.unit_price) > 0)) throw new Error('Your price book has no price for this yet. Type a rate, or use the Price calculator.')
+      if (!main || !(Number(main.unit_price) > 0)) throw new Error(tr("estimates.noPrice","Your price book has no price for this yet. Type a rate, or use the Price calculator."))
       if (!needsPrice(items[i])) return // Пока запрос выполнялся, пользователь ввёл ставку: его значение имеет приоритет.
       items[i] = { ...items[i], unit_price: main.unit_price, decoration: items[i].decoration || main.decoration || '', detail: items[i].detail || main.detail || '' }
       const extras = priced.filter((p) => p !== main)
       items.splice(i + 1, 0, ...extras)
       markEditorDirty(); draw()
       toast(`Your price book says ${money(main.unit_price)} each${extras.length ? `, plus ${extras.length} setup line${extras.length === 1 ? '' : 's'}` : ''}. Change anything you like.`)
-    } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = 'Price this line' }
+    } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = tr("estimates.priceThisLine","Price this line") }
   }
 
   const rowHtml = (it, i) => {
@@ -241,25 +242,25 @@ export async function estimateEditor(id) {
     const extra = lineUpcharge(it, up)
     const itemUp = lineUpcharges(it, up)
     return `<div class="ir" data-i="${i}">
-      <input class="input" data-f="description" aria-label="Description, line ${i + 1}" value="${esc(it.description)}" placeholder="${gridded ? 'Gildan 5000 Tee, 2 color front' : 'Screen setup, 3 screens'}">
-      <input class="input" data-f="detail" aria-label="Detail or decoration, line ${i + 1}" value="${esc(it.decoration_pricing ? it.decoration_pricing.notes || '' : it.detail || '')}" placeholder="${gridded ? 'Black, 2 colors front' : 'One-time charge'}">
+      <input class="input" data-f="description" aria-label="${trh("estimates.descriptionLine","Description, line {line}",{line:i+1})}" value="${esc(it.description)}" placeholder="${gridded ? trh("estimates.exampleGarment","Gildan 5000 Tee, 2 color front") : trh("estimates.exampleSetup","Screen setup, 3 screens")}">
+      <input class="input" data-f="detail" aria-label="${trh("estimates.detailLine","Detail or decoration, line {line}",{line:i+1})}" value="${esc(it.decoration_pricing ? it.decoration_pricing.notes || '' : it.detail || '')}" placeholder="${gridded ? trh("estimates.exampleBlack","Black, 2 colors front") : trh("estimates.oneTimeCharge","One-time charge")}">
       ${gridded
-        ? `<div class="qtycell" title="Set by the size grid">${lineQty(it)}<span class="dim" style="font-size:10px"> pcs</span></div>`
-        : `<div class="qty-wrap"><input class="input num" data-f="qty" type="number" min="0" aria-label="Quantity, line ${i + 1}" value="${esc(it.qty)}"></div>`}
+        ? `<div class="qtycell" title="${trh("estimates.setByGrid","Set by the size grid")}">${lineQty(it)}<span class="dim" style="font-size:10px"> ${trh("estimates.piecesUnit","pcs")}</span></div>`
+        : `<div class="qty-wrap"><input class="input num" data-f="qty" type="number" min="0" aria-label="${trh("estimates.quantityLine","Quantity, line {line}",{line:i+1})}" value="${esc(it.qty)}"></div>`}
       <div class="rate-cell">
-        <input class="input num" data-f="unit_price" ${it.decoration_pricing ? 'readonly title="Combined garment and location rate. Edit the garment rate or each location below."' : ''} type="number"${gridded ? ' min="0"' : ''} step="0.01" aria-label="Rate, line ${i + 1}" value="${esc(it.unit_price)}">
-        <button class="mx-btn" ${it.decoration_pricing ? 'disabled' : ''} data-mx="${i}" type="button" title="${it.matrix ? `Priced from ${esc(it.matrix.name)}: ${esc(it.matrix.row)} × ${esc(it.matrix.col)}. Click to change.` : 'Price this line from one of your price matrices'}" aria-label="Price from a matrix">▦</button>
+        <input class="input num" data-f="unit_price" ${it.decoration_pricing ? ("readonly title=\"" + trh("estimates.combinedRate","Combined garment and location rate. Edit the garment rate or each location below.") + "\"") : ''} type="number"${gridded ? ' min="0"' : ''} step="0.01" aria-label="${trh("estimates.rateLine","Rate, line {line}",{line:i+1})}" value="${esc(it.unit_price)}">
+        <button class="mx-btn" ${it.decoration_pricing ? 'disabled' : ''} data-mx="${i}" type="button" title="${it.matrix ? trh("estimates.matrixPriced","Priced from {v0}: {v1} × {v2}. Click to change.",{v0:it.matrix.name,v1:it.matrix.row,v2:it.matrix.col}) : trh("estimates.matrixPriceHint","Price this line from one of your price matrices")}" aria-label="${trh("estimates.matrixPrice","Price from a matrix")}">▦</button>
       </div>
       <div class="amt">${displayLineAmount(it, up)}</div>
-      <button class="del" data-del="${i}" title="Remove line" aria-label="Remove line ${i + 1}">&times;</button>
+      <button class="del" data-del="${i}" title="${trh("estimates.removeLine","Remove line")}" aria-label="${trh("estimates.removeLineAria","Remove line {line}",{line:i+1})}">&times;</button>
     </div>
     ${gridded ? `<div class="sizegrid" data-sg="${i}">
       ${sizesFor(it).map((s) => `<label class="sz ${Number(it.sizes[s]) > 0 ? 'on' : ''}">
         <span>${esc(s)}${itemUp[s] ? `<em>+${esc(moneyShort(itemUp[s]))}</em>` : ''}</span>
-        <input type="number" min="0" inputmode="numeric" data-size="${esc(s)}" data-i="${i}" value="${esc(it.sizes[s] || '')}" placeholder="0" aria-label="${esc(s)} quantity, line ${i + 1}">
+        <input type="number" min="0" inputmode="numeric" data-size="${esc(s)}" data-i="${i}" value="${esc(it.sizes[s] || '')}" placeholder="0" aria-label="${trh("estimates.sizeCountAria","{size} quantity, line {line}",{size:s,line:i+1})}">
         <i class="sz-stock" data-st="${esc(s)}"></i>
       </label>`).join('')}
-      <button class="sz-more" data-more="${i}" title="Add another size" aria-label="Add another size to line ${i + 1}">+</button>
+      <button class="sz-more" data-more="${i}" title="${trh("estimates.addSize","Add another size")}" aria-label="${trh("estimates.addSizeLine","Add another size to line {line}",{line:i+1})}">+</button>
       <div class="sz-sum">${szSum(it, i)}</div>
       <div class="stock-line" data-stockline hidden></div>
     </div>
@@ -323,8 +324,8 @@ export async function estimateEditor(id) {
     const unsupported = unsupportedScreenPrintMethods(items)
     if (unsupported.length) {
       paintMeter(g, 'off', floor, null,
-        '<span class="pm-pct">—</span><span class="pm-verdict">Screen print only</span>',
-        `<div class="pm-label">Profit meter</div><div class="mg-sub">Use Job costing for ${esc(unsupported.join(', '))} labor and machine costs. This quick preview supports screen printing only.</div>`)
+        ("<span class=\"pm-pct\">—</span><span class=\"pm-verdict\">" + trh("estimates.screenOnly","Screen print only") + "</span>"),
+        `<div class="pm-label">${trh("estimates.profitMeter","Profit meter")}</div><div class="mg-sub">${trh("estimates.unsupportedMargin","Use Job costing for {methods} labor and machine costs. This quick preview supports screen printing only.",{methods:unsupported.join(', ')})}</div>`)
       return
     }
     let cost = 0, priced = false, minutes = 0, pieces = 0
@@ -380,10 +381,10 @@ export async function estimateEditor(id) {
     if (unknown.length) {
       // Труд и формы известны, цена заготовки нет. Показываем известное значение как верхнюю границу маржи.
       paintMeter(g, 'unknown', floor, null,
-        '<span class="pm-pct">—</span><span class="pm-verdict">No garment cost</span>',
-        `<div class="pm-label">Est. margin unavailable</div>
-        <div class="pm-walk">No blank cost for ${esc(unknown.join(', '))}. Name the garment (for example “Gildan 5000”) or add the line with the Price calculator so its blank cost is known.</div>
-        <div class="mg-sub">Labor and screens alone come to ~${money(m.cost)}, so this quote keeps at most ${m.margin}% before garments.</div>`)
+        ("<span class=\"pm-pct\">—</span><span class=\"pm-verdict\">" + trh("estimates.noGarmentCost","No garment cost") + "</span>"),
+        `<div class="pm-label">${trh("estimates.marginUnavailable","Est. margin unavailable")}</div>
+        <div class="pm-walk">${trh("estimates.blankCostHint","No blank cost for {lines}. Name the garment (for example “Gildan 5000”) or add the line with the Price calculator so its blank cost is known.",{lines:unknown.join(', ')})}</div>
+        <div class="mg-sub">${trh("estimates.partialCost","Labor and screens alone come to ~{amount}, so this quote keeps at most {margin}% before garments.",{amount:money(m.cost),margin:m.margin})}</div>`)
       return
     }
     const v = marginVerdict(m.margin)
@@ -396,23 +397,23 @@ export async function estimateEditor(id) {
     const scalable = items.some((it) => it.sizes && !it.decoration_pricing && sizeTotal(it.sizes) > 0 && Number(it.unit_price) > 0)
     const raised = lastRaise && lastRaise.changes.every((c) => items[c.index] && items[c.index].unit_price === c.to)
     const walkHtml = walk === null
-      ? `<div class="pm-walk">Your ${esc(floor)}% target cannot be reached at any price. Set a target under 100% in Settings.</div>`
+      ? `<div class="pm-walk">${trh("estimates.unreachableMargin","Your {floor}% target cannot be reached at any price. Set a target under 100% in Settings.",{floor})}</div>`
       : below
-        ? `<div class="pm-walk pm-raise"><span><strong>Raise to ${money(walk)}</strong> (${money(walk / pieces)}/pc) to hit your ${esc(floor)}% target.</span>
-          ${scalable ? `<button type="button" class="btn sm pm-apply" data-pm-apply title="Scales every garment line's unit price by the same factor. Fees, discounts and size upcharges keep their amounts.">Apply ${money(walk)}</button>` : ''}</div>`
-        : `<div class="pm-walk">Walk-away price at your ${esc(floor)}% target: <strong>${money(walk)}</strong> (${money(walk / pieces)}/pc)${revenue - walk >= 0.01 ? ` · ${money(revenue - walk)} of room` : ''}.</div>`
+        ? `<div class="pm-walk pm-raise"><span>${trh("estimates.raisePrice","Raise to {amount} ({unit}/pc) to hit your {floor}% target.",{amount:money(walk),unit:money(walk/pieces),floor})}</span>
+          ${scalable ? `<button type="button" class="btn sm pm-apply" data-pm-apply title="${trh("estimates.scaleHint","Scales every garment line's unit price by the same factor. Fees, discounts and size upcharges keep their amounts.")}">${trh("estimates.applyPrice","Apply {amount}",{amount:money(walk)})}</button>` : ''}</div>`
+        : `<div class="pm-walk">${trh("estimates.walkPrice","Walk-away price at your {floor}% target: {amount} ({unit}/pc)",{floor,amount:money(walk),unit:money(walk/pieces)})}${revenue - walk >= 0.01 ? (" "+trh("estimates.priceRoom","· {v0} of room",{v0:money(revenue - walk)})) : ''}.</div>`
     paintMeter(g, tone, floor, m.margin,
-      `<span class="pm-pct">${m.margin}%</span><span class="pm-verdict">${below && m.margin >= 0 ? 'Below target' : esc(v.label)}</span>`,
-      `<div class="pm-label">Est. margin</div>
+      `<span class="pm-pct">${m.margin}%</span><span class="pm-verdict">${below && m.margin >= 0 ? trh("estimates.belowTarget","Below target") : esc(v.label)}</span>`,
+      `<div class="pm-label">${trh("estimates.estMargin","Est. margin")}</div>
       <dl class="pm-stats">
-        <div class="pm-stat pm-profit"><dt>Profit</dt><dd>${money(m.profit)}</dd></div>
-        <div class="pm-stat"><dt>Cost</dt><dd>${money(m.cost)}</dd></div>
-        <div class="pm-stat"><dt>Revenue</dt><dd>${money(m.revenue)}</dd></div>
-        ${minutes > 0 ? `<div class="pm-stat"><dt>Profit / press hr</dt><dd>${money0(perHour)}</dd></div>` : ''}
+        <div class="pm-stat pm-profit"><dt>${trh("estimates.profit","Profit")}</dt><dd>${money(m.profit)}</dd></div>
+        <div class="pm-stat"><dt>${trh("estimates.cost","Cost")}</dt><dd>${money(m.cost)}</dd></div>
+        <div class="pm-stat"><dt>${trh("estimates.revenue","Revenue")}</dt><dd>${money(m.revenue)}</dd></div>
+        ${minutes > 0 ? `<div class="pm-stat"><dt>${trh("estimates.profitHour","Profit / press hr")}</dt><dd>${money0(perHour)}</dd></div>` : ''}
       </dl>
       ${walkHtml}
-      ${raised ? '<button type="button" class="btn ghost sm pm-revert" data-pm-revert>Undo price raise</button>' : ''}
-      <div class="mg-sub">Estimated ${money(m.profit)} profit on ${money(m.cost)} cost${below ? ` · under your ${esc(floor)}% floor` : ''}. Review actual costs in Job costing.</div>`)
+      ${raised ? ("<button type=\"button\" class=\"btn ghost sm pm-revert\" data-pm-revert>" + trh("estimates.undoRaise","Undo price raise") + "</button>") : ''}
+      <div class="mg-sub">${trh("estimates.estimatedProfit","Estimated {profit} profit on {cost} cost",{profit:money(m.profit),cost:money(m.cost)})}${below ? (" "+trh("estimates.belowFloor","· under your {v0}% floor",{v0:floor})) : ''} ${trh("estimates.reviewCosts","Review actual costs in Job costing.")}</div>`)
   }
   // К чему применяется кнопка: себестоимость и минимальная цена, отображаемые индикатором прямо сейчас.
   let meterState = null
@@ -469,22 +470,22 @@ export async function estimateEditor(id) {
     lastRaise = null
     if (!plan.changes.every((c) => items[c.index] && items[c.index].unit_price === c.to)) {
       draw()
-      return toast('Those prices were edited after the raise, so they were left as they are.', true)
+      return toast(tr("estimates.pricesEdited","Those prices were edited after the raise, so they were left as they are."), true)
     }
     for (const c of plan.changes) items[c.index].unit_price = c.from
     markEditorDirty(); draw()
-    toast('Prices put back')
+    toast(tr("estimates.pricesRestored","Prices put back"))
   }
   on($('#margin-guard'), '[data-pm-apply]', () => {
     const s = meterState
     if (!s || !(s.walk > 0)) return
     const plan = raiseToSubtotal(items, s.walk, up)
-    if (!plan) return toast('Add a unit price to a garment line first, then Apply can scale it.', true)
+    if (!plan) return toast(tr("estimates.priceApplyFirst","Add a unit price to a garment line first, then Apply can scale it."), true)
     for (const c of plan.changes) items[c.index].unit_price = c.to
     lastRaise = plan
     markEditorDirty(); draw()
-    const lines = plan.changes.length === 1 ? 'the garment price' : `${plan.changes.length} garment prices`
-    undoable(`Raised ${lines} ${Math.round((plan.factor - 1) * 1000) / 10}% to hit your ${s.floor}% target`,
+    const lines = plan.changes.length === 1 ? tr("estimates.garmentPrice","the garment price") : `${plan.changes.length} garment prices`
+    undoable(tr("estimates.raisePriceResult","Raised {v0} {v1}% to hit your {v2}% target",{v0:lines,v1:Math.round((plan.factor - 1) * 1000) / 10,v2:s.floor}),
       { commit: () => {}, undo: revertRaise, delay: 8000 })
   })
   on($('#margin-guard'), '[data-pm-revert]', revertRaise)
@@ -519,12 +520,12 @@ export async function estimateEditor(id) {
     $('#contact').value = prev // Не оставляем строку добавления выбранной, пока открыт диалог.
     syncTaxExempt(false)
     modal({
-      title: 'New customer',
-      body: `<div class="field"><label>Name *</label><input class="input" id="nc-name" placeholder="Jamie Rivera"></div>
-        <div class="grid2"><div class="field"><label>Company</label><input class="input" id="nc-company" placeholder="Lakeside High School"></div>
-        <div class="field"><label>Email</label><input class="input" id="nc-email" type="email" placeholder="jamie@example.com"></div></div>
+      title: tr("estimates.newCustomer","New customer"),
+      body: `<div class="field"><label>${trh("estimates.nameRequired","Name *")}</label><input class="input" id="nc-name" placeholder="Jamie Rivera"></div>
+        <div class="grid2"><div class="field"><label>${trh("estimates.company","Company")}</label><input class="input" id="nc-company" placeholder="Lakeside High School"></div>
+        <div class="field"><label>${trh("estimates.email","Email")}</label><input class="input" id="nc-email" type="email" placeholder="jamie@example.com"></div></div>
         <div class="dim" id="nc-err" role="alert" style="color:var(--red);font-size:12px;display:none;margin-top:6px"></div>`,
-      footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="nc-save">Create &amp; use</button>`,
+      footer: `<button class="btn ghost" data-close>${trh("estimates.cancel","Cancel")}</button><button class="btn" id="nc-save">${trh("estimates.createUse","Create & use")}</button>`,
       onMount: (bg) => {
         // role="alert" у div озвучивает ошибку, а aria-invalid и aria-describedby связывают
         // её с полем, чтобы пользователь экранного диктора слышал причину отказа при
@@ -535,10 +536,10 @@ export async function estimateEditor(id) {
           if (f) { f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', 'nc-err'); f.focus() }
         }
         // Иначе повторный клик при ожидающем запросе создаёт второго клиента.
-        onceClick($('#nc-save', bg), 'Creating…', async () => {
+        onceClick($('#nc-save', bg), tr("estimates.createBusy","Creating…"), async () => {
           $('#nc-name', bg).removeAttribute('aria-invalid')
           const name = $('#nc-name', bg).value.trim()
-          if (!name) return err('A customer name is required.')
+          if (!name) return err(tr("estimates.customerNameRequired","A customer name is required."))
           try {
             const c = await api.post('/api/contacts', { name, company: $('#nc-company', bg).value.trim(), email: $('#nc-email', bg).value.trim() })
             contacts.push(c)
@@ -547,8 +548,8 @@ export async function estimateEditor(id) {
             const sel = $('#contact'); sel.insertBefore(opt, sel.querySelector('option[value="__new"]'))
             sel.value = String(c.id); est.contact_id = c.id
             markEditorDirty() // Новый клиент сохранён; его выбор в этом предложении ещё не сохранён.
-            closeModal(); syncTaxExempt(true); loadCustomerAddresses(); toast(`Added ${c.name}`)
-          } catch (e) { err(e.message || 'Could not create the customer. Try again.') }
+            closeModal(); syncTaxExempt(true); loadCustomerAddresses(); toast(tr("estimates.addedCustomer","Added {v0}",{v0:c.name}))
+          } catch (e) { err(e.message || tr("estimates.customerCreateFailed","Could not create the customer. Try again.")) }
         })
       },
     })
@@ -577,7 +578,7 @@ export async function estimateEditor(id) {
     refreshLocation(i)
     t.closest('.sz').classList.toggle('on', n > 0)
     const row = $(`.ir[data-i="${i}"]`)
-    row.querySelector('.qtycell').innerHTML = `${lineQty(items[i])}<span class="dim" style="font-size:10px"> pcs</span>`
+    row.querySelector('.qtycell').innerHTML = `${lineQty(items[i])}<span class="dim" style="font-size:10px"> ${trh("estimates.piecesUnit","pcs")}</span>`
     row.querySelector('.amt').textContent = displayLineAmount(items[i], up)
     const extra = lineUpcharge(items[i], up)
     t.closest('.sizegrid').querySelector('.sz-sum').innerHTML = szSum(items[i], i)
@@ -592,7 +593,7 @@ export async function estimateEditor(id) {
     const i = +t.dataset.more
     const shown = sizesFor(items[i])
     const next = SIZES.find((s) => !shown.includes(s))
-    if (!next) return toast('Every size is already on this line')
+    if (!next) return toast(tr("estimates.allSizesPresent","Every size is already on this line"))
     items[i].sizes = { ...items[i].sizes, [next]: 0 }
     markEditorDirty()
     draw()
@@ -608,19 +609,19 @@ export async function estimateEditor(id) {
   const editLocation = (i,j) => {
     const target=items[i], current=target.decoration_pricing?.locations[j], rowRoot=$('#rows')
     const qty=lineQty(target)
-    if(!qty) return toast('Enter the garment quantities first.',true)
-    modal({title:current?'Edit decoration location':'Add decoration location',body:`
-      <div class="field"><label for="location-name">Location</label><input class="input" id="location-name" maxlength="120" value="${esc(current?.location||'')}" placeholder="Left sleeve, front, back…"></div>
-      ${!target.decoration_pricing?`<div class="field"><label for="location-garment">Garment-only selling price / piece</label><input class="input" id="location-garment" type="number" min="0" step="0.01" placeholder="Required — 0 for customer-supplied garments"><p class="dim">Enter only the garment charge. This replaces the current ${money(target.unit_price)} all-in rate; each decoration is added separately. Use decoration-only matrices.</p><label><input type="checkbox" id="location-supplied"> Customer supplied (no garment or size charges)</label></div>`:''}
+    if(!qty) return toast(tr("estimates.enterQuantity","Enter the garment quantities first."),true)
+    modal({title:current?tr("estimates.editLocation","Edit decoration location"):tr("estimates.newLocation","Add decoration location"),body:`
+      <div class="field"><label for="location-name">${trh("estimates.location","Location")}</label><input class="input" id="location-name" maxlength="120" value="${esc(current?.location||'')}" placeholder="${trh("estimates.exampleLocation","Left sleeve, front, back…")}"></div>
+      ${!target.decoration_pricing?`<div class="field"><label for="location-garment">${trh("estimates.garmentOnlyPrice","Garment-only selling price / piece")}</label><input class="input" id="location-garment" type="number" min="0" step="0.01" placeholder="${trh("estimates.garmentPriceRequired","Required — 0 for customer-supplied garments")}"><p class="dim">${trh("estimates.garmentRateHint","Enter only the garment charge. This replaces the current {price} all-in rate; each decoration is added separately. Use decoration-only matrices.",{price:money(target.unit_price)})}</p><label><input type="checkbox" id="location-supplied"> ${trh("estimates.customerSupplied","Customer supplied (no garment or size charges)")}</label></div>`:''}
       <p class="dim">Next, choose any method's matrix and its stitch count, colors, size or other column. This location applies to all ${qty} pieces on the line. Split garments into separate lines when their decorations differ.</p>`,
-      footer:'<button class="btn ghost" data-close>Cancel</button><button class="btn" id="location-next">Choose matrix</button>',
+      footer:("<button class=\"btn ghost\" data-close>" + trh("estimates.cancel","Cancel") + "</button><button class=\"btn\" id=\"location-next\">" + trh("estimates.chooseMatrix","Choose matrix") + "</button>"),
       onMount:bg=>{
         const supplied=$('#location-supplied',bg)
         if(supplied) supplied.onchange=()=>{const f=$('#location-garment',bg);f.disabled=supplied.checked;f.value=supplied.checked?'0':''}
         $('#location-next',bg).onclick=()=>{
         const location=$('#location-name',bg).value.trim()
         const baseField=$('#location-garment',bg),base=baseField?Number(baseField.value):target.decoration_pricing.garment_price
-        if(!location || (baseField&&!baseField.value.trim()) || !Number.isFinite(base)||base<0) return toast('Enter a location and a garment-only price (0 is allowed).',true)
+        if(!location || (baseField&&!baseField.value.trim()) || !Number.isFinite(base)||base<0) return toast(tr("estimates.locationRequired","Enter a location and a garment-only price (0 is allowed)."),true)
         closeModal()
         matrixPickerModal({qty,lockQty:true,onPick:pick=>{
           if(!rowRoot.isConnected || $('#rows')!==rowRoot || !items.includes(target)) return
@@ -695,12 +696,12 @@ export async function estimateEditor(id) {
           markEditorDirty()
           draw()
           return toast(pick.unit === 'flat' || !picked
-            ? `Priced from ${pick.matrix.name}`
-            : `Priced from ${pick.matrix.name} — now spread the ${picked} pieces across sizes`)
+            ? tr("estimates.pricedFrom","Priced from {v0}",{v0:pick.matrix.name})
+            : tr("estimates.pricedSpread","Priced from {v0} — now spread the {v1} pieces across sizes",{v0:pick.matrix.name,v1:picked}))
         }
         markEditorDirty()
         draw()
-        toast(`Priced from ${pick.matrix.name}`)
+        toast(tr("estimates.pricedFrom","Priced from {v0}",{v0:pick.matrix.name}))
       },
     })
   }
@@ -746,23 +747,23 @@ export async function estimateEditor(id) {
       rush_days: rushDays,
     }
     if (!isNew) payload.edit_revision = est.edit_revision || 0 // Не перезаписываем более позднее сохранение коллеги.
-    if (!payload.contact_id) return toast('Choose a customer for this estimate first', true)
-    if (!payload.items.length) return toast('Add at least one line item', true)
+    if (!payload.contact_id) return toast(tr("estimates.estimateCustomerRequired","Choose a customer for this estimate first"), true)
+    if (!payload.items.length) return toast(tr("estimates.lineRequired","Add at least one line item"), true)
     // Сохранение нового предложения — создание. Двойной клик создавал два предложения с разными
     // номерами, после чего мастерская выясняла, какое отправлено клиенту.
-    const btn = $('#save'); btn.disabled = true; btn.textContent = 'Saving…'
+    const btn = $('#save'); btn.disabled = true; btn.textContent = tr("estimates.saveBusy","Saving…")
     try {
       const saved = isNew ? await api.post('/api/estimates', payload) : await api.put(`/api/estimates/${id}`, payload)
       editorDirty = false // Данные уже на сервере, при уходе спрашивать не нужно.
-      toast(isNew ? `Estimate ${saved.estimate_number} created` : saved.quote_revised ? 'Saved as draft. Send the new link for approval.' : 'Estimate saved')
+      toast(isNew ? tr("estimates.estimateCreated","Estimate {v0} created",{v0:saved.estimate_number}) : saved.quote_revised ? tr("estimates.draftSaved","Saved as draft. Send the new link for approval.") : tr("estimates.estimateSaved","Estimate saved"))
       go(`/estimates/${saved.id}`)
     } catch (e) {
-      btn.disabled = false; btn.textContent = isNew ? 'Create estimate' : 'Save'
+      btn.disabled = false; btn.textContent = isNew ? tr("estimates.createEstimate","Create estimate") : tr("estimates.save","Save")
       // Коллега первым сохранил предложение. Его данные не перезаписаны; предлагаем загрузить
       // актуальную версию вместо сообщения и кнопки, которая снова приведёт к отказу.
       if (e.data?.code === 'estimate_edited_elsewhere')
-        return confirmModal('Someone else saved this quote', 'A teammate saved changes while you had it open, so yours were not saved. Reload to see theirs, then make your changes again. Tip: copy anything long you typed before reloading.',
-          () => { editorDirty = false; location.reload() }, 'Reload the quote')
+        return confirmModal(tr("estimates.concurrentSave","Someone else saved this quote"), tr("estimates.concurrentSaveHint","A teammate saved changes while you had it open, so yours were not saved. Reload to see theirs, then make your changes again. Tip: copy anything long you typed before reloading."),
+          () => { editorDirty = false; location.reload() }, tr("estimates.reloadQuote","Reload the quote"))
       toast(e.message, true)
     }
   }
@@ -777,11 +778,11 @@ export async function estimateEditor(id) {
   // меняют hash, а app.js направляет каждое изменение через эту проверку.
   guardLeave((to) => {
     if (!editorDirty) return true
-    confirmModal('Leave without saving?',
+    confirmModal(tr("estimates.leaveQuestion","Leave without saving?"),
       isNew
-        ? 'This quote has never been saved. Leaving now discards it.'
-        : 'The changes you made to this quote are only in this browser. Leaving now discards them.',
-      () => { editorDirty = false; go(to) }, 'Discard changes')
+        ? tr("estimates.newLost","This quote has never been saved. Leaving now discards it.")
+        : tr("estimates.changesLost","The changes you made to this quote are only in this browser. Leaving now discards them."),
+      () => { editorDirty = false; go(to) }, tr("estimates.discard","Discard changes"))
     return false
   })
 
@@ -819,27 +820,27 @@ function mockupCard(mockups) {
       <div class="mk-thumb">${img ? `<img src="${esc(m.url)}" alt="">` : '<span>▤</span>'}</div>
       <div class="mk-body">
         <div class="row" style="gap:7px;align-items:center">
-          <strong style="font-size:13px">v${m.version}</strong><span class="pill ${tone}">${esc(label)}</span>
+          <strong style="font-size:13px">v${m.version}</strong><span class="pill ${tone}">${trh("estimates.mockupStatus."+m.status,label)}</span>
         </div>
         <div class="dim" style="font-size:11.5px;margin-top:3px">${esc(m.original_name || '')}</div>
         ${m.notes && m.status === 'rejected' ? `<div class="mk-note">"${esc(m.notes)}"</div>` : ''}
-        ${m.decided_by && m.decided_at ? `<div class="dim" style="font-size:11px;margin-top:3px">${esc(m.status)} by ${esc(m.decided_by)} · ${fmtDate(m.decided_at)}</div>` : ''}
+        ${m.decided_by && m.decided_at ? `<div class="dim" style="font-size:11px;margin-top:3px">${trh("estimates.mockupDecision","{status} by {person}",{status:tr("estimates.mockupStatus."+m.status,m.status),person:m.decided_by})} · ${fmtDate(m.decided_at)}</div>` : ''}
       </div>
       <div class="mk-act">
-        <button class="btn ghost sm" data-mksend="${m.id}">${m.status === 'draft' ? 'Send for approval' : 'Resend'}</button>
-        <button class="btn ghost sm" data-mkcopy="${m.id}" data-url="${esc(m.share_url)}">Copy link</button>
-        ${m.status === 'draft' || m.status === 'rejected' ? `<button class="btn ghost sm" data-mkdel="${m.id}" style="color:var(--red)">Delete</button>` : ''}
+        <button class="btn ghost sm" data-mksend="${m.id}">${m.status === 'draft' ? trh("estimates.sendApproval","Send for approval") : trh("estimates.resend","Resend")}</button>
+        <button class="btn ghost sm" data-mkcopy="${m.id}" data-url="${esc(m.share_url)}">${trh("estimates.copyLink","Copy link")}</button>
+        ${m.status === 'draft' || m.status === 'rejected' ? `<button class="btn ghost sm" data-mkdel="${m.id}" style="color:var(--red)">${trh("estimates.delete","Delete")}</button>` : ''}
       </div>
     </div>`
   }
-  return `<div class="card"><div class="card-h"><h3>Artwork &amp; Mockups</h3>
-      ${mockups.length ? `<span class="pill ${(MOCKUP_PILL[mockups[0].status] || ['gray'])[0]}">${esc((MOCKUP_PILL[mockups[0].status] || ['', mockups[0].status])[1])}</span>` : ''}
-      <div class="spacer"></div><button class="btn ghost sm" id="mk-add">+ Add mockup</button></div>
+  return `<div class="card"><div class="card-h"><h3>${trh("estimates.artworkMockups","Artwork & Mockups")}</h3>
+      ${mockups.length ? `<span class="pill ${(MOCKUP_PILL[mockups[0].status] || ['gray'])[0]}">${trh('estimates.mockupStatus.'+mockups[0].status,(MOCKUP_PILL[mockups[0].status] || ['',mockups[0].status])[1])}</span>` : ''}
+      <div class="spacer"></div><button class="btn ghost sm" id="mk-add">${trh("estimates.addMockup","+ Add mockup")}</button></div>
     <div class="card-b">
       <input type="file" id="mk-file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,application/pdf" hidden>
       ${mockups.length
         ? `<div class="mk-list">${mockups.map(row).join('')}</div>`
-        : `<p class="dim" style="font-size:12.5px;margin:0;line-height:1.6">Attach the mockup your customer should sign off on. They get a link, they approve or ask for changes in writing, and the answer lands here, so nothing goes to press on a verbal maybe.</p>`}
+        : `<p class="dim" style="font-size:12.5px;margin:0;line-height:1.6">${trh("estimates.attachHint","Attach the mockup your customer should sign off on. They get a link, they approve or ask for changes in writing, and the answer lands here, so nothing goes to press on a verbal maybe.")}</p>`}
     </div></div>`
 }
 
@@ -866,15 +867,15 @@ export async function estimateDetailView(id) {
   const next = e.status === 'draft' ? 'send' : e.status === 'sent' ? 'approve' : canConvert ? 'convert' : ''
   const cls = (id) => (next === id ? 'btn' : 'btn ghost')
   setPage(e.estimate_number, `
-    ${!e.invoice ? `<button class="btn ghost" id="edit">Edit</button>` : ''}
-    ${e.status === 'draft' || e.status === 'sent' ? `<button class="${cls('send')}" id="send">${e.status === 'sent' ? 'Resend' : 'Send to customer'}</button>` : ''}
-    ${e.status === 'sent' ? `<button class="${cls('approve')}" id="approve">Mark approved</button>` : ''}
-    ${canConvert ? `<button class="btn" id="convert">${window.__EDITION === 'lite' ? 'Convert to invoice' : 'Convert to invoice + job'}</button>` : ''}
-    ${e.invoice ? `<a class="btn ghost" href="#/invoices/${e.invoice.id}">View invoice</a>` : ''}
-    ${(e.voided_invoices || []).map((v) => `<a class="btn ghost" href="#/invoices/${v.id}" title="${esc(v.void_reason || 'cancelled')}">${esc(v.invoice_number)} · voided</a>`).join('')}
-    <button class="btn ghost" id="dup">Duplicate</button>
+    ${!e.invoice ? `<button class="btn ghost" id="edit">${trh("estimates.edit","Edit")}</button>` : ''}
+    ${e.status === 'draft' || e.status === 'sent' ? `<button class="${cls('send')}" id="send">${e.status === 'sent' ? trh("estimates.resend","Resend") : trh("estimates.sendCustomer","Send to customer")}</button>` : ''}
+    ${e.status === 'sent' ? `<button class="${cls('approve')}" id="approve">${trh("estimates.markApproved","Mark approved")}</button>` : ''}
+    ${canConvert ? `<button class="btn" id="convert">${window.__EDITION === 'lite' ? trh("estimates.convertInvoice","Convert to invoice") : trh("estimates.convertInvoiceJob","Convert to invoice + job")}</button>` : ''}
+    ${e.invoice ? `<a class="btn ghost" href="#/invoices/${e.invoice.id}">${trh("estimates.viewInvoice","View invoice")}</a>` : ''}
+    ${(e.voided_invoices || []).map((v) => `<a class="btn ghost" href="#/invoices/${v.id}" title="${esc(v.void_reason || 'cancelled')}">${trh("estimates.voidedInvoice","{number} · voided",{number:v.invoice_number})}</a>`).join('')}
+    <button class="btn ghost" id="dup">${trh("estimates.duplicate","Duplicate")}</button>
     <a class="btn ghost" href="/api/estimates/${id}/pdf" target="_blank">PDF</a>`,
-    `<a href="#/estimates">Estimates</a> /`)
+    `<a href="#/estimates">${trh("estimates.estimates","Estimates")}</a> /`)
 
   $('#view').innerHTML = `<div class="cols">
     <div class="card">
@@ -883,59 +884,59 @@ export async function estimateDetailView(id) {
         <a class="dim" href="#/contacts/${e.contact_id}" style="font-size:13px">${esc(e.contact_name || '')} →</a>
       </div>
       <table class="tbl stack doc-lines">
-        <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+        <thead><tr><th>${trh("estimates.description","Description")}</th><th class="num">${trh("estimates.quantity","Qty")}</th><th class="num">${trh("estimates.rate","Rate")}</th><th class="num">${trh("estimates.amount","Amount")}</th></tr></thead>
         <tbody>${e.items.map((i) => {
           const extra = lineUpcharge(i, up)
           return `<tr>
           <td><div style="font-weight:600">${esc(i.description)}</div>
             <div class="dim" style="font-size:12px">${esc([i.detail, i.decoration].filter(Boolean).join(' · '))}</div>
             ${i.sizes ? `<div class="sizetags">${sizeSummary(i.sizes).split(' / ').map((s) => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}</td>
-          <td class="num" data-label="Qty">${lineQty(i)}</td><td class="num" data-label="Rate">${money(i.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} sizes</div>` : ''}${
+          <td class="num" data-label="${trh("estimates.quantity","Qty")}">${lineQty(i)}</td><td class="num" data-label="${trh("estimates.rate","Rate")}">${money(i.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} sizes</div>` : ''}${
             // Внутреннее происхождение цены: мастерская может отследить сумму до
             // исходной таблицы. В документах клиента этого нет.
-            i.matrix ? `<div class="dim" style="font-size:10.5px" title="Priced from your ${esc(i.matrix.name)} matrix">▦ ${esc(i.matrix.name)}</div>` : ''}</td>
-          <td class="num" data-label="Amount"><strong>${money(lineAmount(i, up))}</strong></td>
+            i.matrix ? `<div class="dim" style="font-size:10.5px" title="${trh("estimates.matrixSourceTitle","Priced from your {matrix} matrix",{matrix:i.matrix.name})}">▦ ${esc(i.matrix.name)}</div>` : ''}</td>
+          <td class="num" data-label="${trh("estimates.amount","Amount")}"><strong>${money(lineAmount(i, up))}</strong></td>
         </tr>`}).join('')}</tbody>
       </table>
       <div class="card-b">
         <div class="totbox" style="margin-top:0">
-          ${pieces ? `<div><span>Pieces</span><span>${pieces}</span></div>` : ''}
-          <div><span>Subtotal</span><span>${money(e.subtotal)}</span></div>
-          <div><span>Tax</span><span>${money(e.tax)}</span></div>
-          <div class="g"><span>Total</span><span>${money(e.total)}</span></div>
+          ${pieces ? `<div><span>${trh("estimates.pieces","Pieces")}</span><span>${pieces}</span></div>` : ''}
+          <div><span>${trh("estimates.subtotal","Subtotal")}</span><span>${money(e.subtotal)}</span></div>
+          <div><span>${trh("estimates.tax","Tax")}</span><span>${money(e.tax)}</span></div>
+          <div class="g"><span>${trh("estimates.total","Total")}</span><span>${money(e.total)}</span></div>
         </div>
-        ${e.billing_address || e.shipping_address ? `<details style="margin-top:16px"><summary>Order addresses</summary><div class="grid2" style="margin-top:10px">${[['Billing address',e.billing_address],['Ship to',e.shipping_address]].map(([label,value]) => `<div><strong>${label}</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(value || 'Not set')}</div></div>`).join('')}</div></details>` : ''}
+        ${e.billing_address || e.shipping_address ? `<details style="margin-top:16px"><summary>${trh("estimates.orderAddresses","Order addresses")}</summary><div class="grid2" style="margin-top:10px">${[[trh("estimates.billingAddress","Billing address"),e.billing_address],[trh("estimates.shipTo","Ship to"),e.shipping_address]].map(([label,value]) => `<div><strong>${label}</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(value || tr("estimates.notSet","Not set"))}</div></div>`).join('')}</div></details>` : ''}
         ${e.notes ? `<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
-          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">Notes</div>
+          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">${trh("estimates.notes","Notes")}</div>
           <div class="muted" style="font-size:13px;white-space:pre-wrap">${esc(e.notes)}</div></div>` : ''}
       </div>
     </div>
 
     <div class="stack">
-      <div class="card"><div class="card-h"><h3>Status</h3></div><div class="card-b">
+      <div class="card"><div class="card-h"><h3>${trh("estimates.status","Status")}</h3></div><div class="card-b">
         <div class="tl">
-          <div class="tl-i"><div class="tx">Created</div><div class="dt">${fmtDate(e.created_at)}</div></div>
-          <div class="tl-i ${e.sent_at ? '' : 'gray'}"><div class="tx">${e.sent_at ? 'Sent to customer' : 'Not sent yet'}</div><div class="dt">${e.sent_at ? fmtDate(e.sent_at) : '—'}</div></div>
-          <div class="tl-i ${e.approved_at ? '' : 'gray'}"><div class="tx">${e.approved_at ? 'Approved' : 'Awaiting approval'}</div><div class="dt">${e.approved_at ? fmtDate(e.approved_at) : '—'}</div></div>
-          <div class="tl-i ${e.invoice ? '' : 'gray'}"><div class="tx">${e.invoice ? `Invoiced — ${esc(e.invoice.invoice_number)}` : 'Not invoiced'}</div><div class="dt">${e.invoice ? fmtDate(e.invoice.created_at) : '—'}</div></div>
+          <div class="tl-i"><div class="tx">${trh("estimates.created","Created")}</div><div class="dt">${fmtDate(e.created_at)}</div></div>
+          <div class="tl-i ${e.sent_at ? '' : 'gray'}"><div class="tx">${e.sent_at ? trh("estimates.sentCustomer","Sent to customer") : trh("estimates.notSentYet","Not sent yet")}</div><div class="dt">${e.sent_at ? fmtDate(e.sent_at) : '—'}</div></div>
+          <div class="tl-i ${e.approved_at ? '' : 'gray'}"><div class="tx">${e.approved_at ? trh("estimates.approved","Approved") : trh("estimates.awaitingApproval","Awaiting approval")}</div><div class="dt">${e.approved_at ? fmtDate(e.approved_at) : '—'}</div></div>
+          <div class="tl-i ${e.invoice ? '' : 'gray'}"><div class="tx">${e.invoice ? `Invoiced — ${esc(e.invoice.invoice_number)}` : trh("estimates.notInvoiced","Not invoiced")}</div><div class="dt">${e.invoice ? fmtDate(e.invoice.created_at) : '—'}</div></div>
         </div>
       </div></div>
 
-      ${e.approval_history?.length ? `<details class="card"><summary class="card-h">Approval history</summary><div class="card-b">${e.approval_history.map(h => `<div style="margin-bottom:12px"><strong>Revision ${h.commercial_revision + 1} · ${money(h.snapshot.total)}</strong><p class="dim">${esc(({staff:'Marked approved by staff',staff_conversion:'Recorded during conversion',customer_link:'Approved using customer link',customer_payment:'Approved by paying online',legacy_record:'Historical approval record'})[h.source] || 'Approval record')}${h.approved_at ? ` · ${fmtDate(h.approved_at)}` : ' · original date unknown'}${h.actor ? ` · ${esc(h.actor)}` : ''}${h.revoked_at ? ` · superseded ${fmtDate(h.revoked_at)}` : ' · current acceptance'}</p><details><summary>Accepted quote details</summary><p>${esc(h.snapshot.contact_name || '')}</p>${h.snapshot.items.map(i => `<p><strong>${esc(i?.description || '')}</strong><br>${esc(i?.detail || '')}<br>${lineQty(i || {})} × ${money(i?.unit_price || 0)}${i?.sizes ? `<br>${esc(sizeSummary(i.sizes))}` : ''}</p>`).join('')}<p>Tax: ${money(h.snapshot.tax)} · Total: ${money(h.snapshot.total)}</p>${h.snapshot.billing_address ? `<p style="white-space:pre-wrap">Bill to:<br>${esc(h.snapshot.billing_address)}</p>` : ''}${h.snapshot.shipping_address ? `<p style="white-space:pre-wrap">Ship to:<br>${esc(h.snapshot.shipping_address)}</p>` : ''}${h.snapshot.notes ? `<p style="white-space:pre-wrap">${esc(h.snapshot.notes)}</p>` : ''}<p style="white-space:pre-wrap">${esc(h.snapshot.terms_snapshot)}</p>${h.snapshot.terms_snapshot_source === 'legacy_migration' ? '<p class="dim">Original historical terms are unknown. These terms were frozen from shop settings when snapshot storage was introduced.</p>' : ''}</details></div>`).join('')}</div></details>` : ''}
+      ${e.approval_history?.length ? `<details class="card"><summary class="card-h">${trh("estimates.approvalHistory","Approval history")}</summary><div class="card-b">${e.approval_history.map(h => `<div style="margin-bottom:12px"><strong>${trh("estimates.revisionSummary","Revision {version} · {amount}",{version:h.commercial_revision+1,amount:money(h.snapshot.total)})}</strong><p class="dim">${esc(({staff:tr("estimates.staffApproved","Marked approved by staff"),staff_conversion:tr("estimates.conversionApproved","Recorded during conversion"),customer_link:tr("estimates.linkApproved","Approved using customer link"),customer_payment:tr("estimates.paymentApproved","Approved by paying online"),legacy_record:tr("estimates.historyApproval","Historical approval record")})[h.source] || tr("estimates.approvalRecord","Approval record"))}${h.approved_at ? ` · ${fmtDate(h.approved_at)}` : trh("estimates.unknownDate"," · original date unknown")}${h.actor ? ` · ${esc(h.actor)}` : ''}${h.revoked_at ? (" "+trh("estimates.revokedDate","· superseded {v0}",{v0:fmtDate(h.revoked_at)})) : trh("estimates.currentAcceptance"," · current acceptance")}</p><details><summary>${trh("estimates.acceptedDetails","Accepted quote details")}</summary><p>${esc(h.snapshot.contact_name || '')}</p>${h.snapshot.items.map(i => `<p><strong>${esc(i?.description || '')}</strong><br>${esc(i?.detail || '')}<br>${lineQty(i || {})} × ${money(i?.unit_price || 0)}${i?.sizes ? `<br>${esc(sizeSummary(i.sizes))}` : ''}</p>`).join('')}<p>${trh("estimates.revisionTotals","Tax: {tax} · Total: {total}",{tax:money(h.snapshot.tax),total:money(h.snapshot.total)})}</p>${h.snapshot.billing_address ? `<p style="white-space:pre-wrap">${trh("estimates.billTo","Bill to:")}<br>${esc(h.snapshot.billing_address)}</p>` : ''}${h.snapshot.shipping_address ? `<p style="white-space:pre-wrap">${trh("estimates.shipToColon","Ship to:")}<br>${esc(h.snapshot.shipping_address)}</p>` : ''}${h.snapshot.notes ? `<p style="white-space:pre-wrap">${esc(h.snapshot.notes)}</p>` : ''}<p style="white-space:pre-wrap">${esc(h.snapshot.terms_snapshot)}</p>${h.snapshot.terms_snapshot_source === 'legacy_migration' ? ("<p class=\"dim\">" + trh("estimates.unknownTerms","Original historical terms are unknown. These terms were frozen from shop settings when snapshot storage was introduced.") + "</p>") : ''}</details></div>`).join('')}</div></details>` : ''}
       ${mockups ? mockupCard(mockups) : ''}
 
-      <div class="card"><div class="card-h"><h3>Customer Link</h3></div><div class="card-b">
-        <p class="dim" style="font-size:12.5px;margin-bottom:9px">Customers approve here. No login, no account.</p>
-        <div class="copy" id="share" aria-label="Copy the customer approval link">${esc(location.origin + e.share_url)}</div>
+      <div class="card"><div class="card-h"><h3>${trh("estimates.customerLink","Customer Link")}</h3></div><div class="card-b">
+        <p class="dim" style="font-size:12.5px;margin-bottom:9px">${trh("estimates.approveHere","Customers approve here. No login, no account.")}</p>
+        <div class="copy" id="share" aria-label="${trh("estimates.copyApprovalLink","Copy the customer approval link")}">${esc(location.origin + e.share_url)}</div>
         <div class="row" style="margin-top:10px">
-          <a class="btn ghost sm" href="${esc(e.share_url)}" target="_blank">Open customer view</a>
-          ${!e.invoice ? `<button class="btn danger sm" id="del">Delete</button>` : ''}
+          <a class="btn ghost sm" href="${esc(e.share_url)}" target="_blank">${trh("estimates.openCustomerView","Open customer view")}</a>
+          ${!e.invoice ? `<button class="btn danger sm" id="del">${trh("estimates.delete","Delete")}</button>` : ''}
         </div>
       </div></div>
     </div>
   </div>`
 
-  $('#share').onclick = () => copyText(location.origin + e.share_url, 'Link copied')
+  $('#share').onclick = () => copyText(location.origin + e.share_url, tr("estimates.linkCopied","Link copied"))
 
   // Макеты: привязываемся к созданной текущим рендером карточке, а не к #view; посещения не накапливают обработчики.
   if (mockups) {
@@ -943,46 +944,46 @@ export async function estimateDetailView(id) {
     $('#mk-file').onchange = async () => {
       const file = $('#mk-file').files[0]
       if (!file) return
-      const btn = $('#mk-add'); btn.disabled = true; btn.textContent = 'Uploading…'
+      const btn = $('#mk-add'); btn.disabled = true; btn.textContent = tr("estimates.uploadBusy","Uploading…")
       try {
         const fd = new FormData(); fd.append('file', file)
         const r = await fetch(`/api/estimates/${id}/mockups`, { method: 'POST', body: fd })
         const d = await r.json().catch(() => ({}))
-        if (!r.ok) throw new Error(d.error || 'Upload failed')
-        toast(`Mockup v${d.version} added`)
+        if (!r.ok) throw new Error(d.error || tr("estimates.uploadFailed","Upload failed"))
+        toast(tr("estimates.mockupAdded","Mockup v{v0} added",{v0:d.version}))
         estimateDetailView(id)
-      } catch (ex) { toast(ex.message, true); btn.disabled = false; btn.textContent = '+ Add mockup' }
+      } catch (ex) { toast(ex.message, true); btn.disabled = false; btn.textContent = tr("estimates.addMockup","+ Add mockup") }
     }
     const list = $('.mk-list', $('#view'))
     if (list) {
       on(list, '[data-mksend]', async (_ev, t) => {
-        t.disabled = true; t.textContent = 'Sending…'
+        t.disabled = true; t.textContent = tr("estimates.sendBusy","Sending…")
         try {
           const r = await api.post(`/api/mockups/${t.dataset.mksend}/send`, {})
-          toast(r.email_live && r.emailed_to ? `Sent to ${r.emailed_to}` : 'Marked sent. Copy the link and send it yourself')
+          toast(r.email_live && r.emailed_to ? tr("estimates.sentTo","Sent to {v0}",{v0:r.emailed_to}) : tr("estimates.sentCopy","Marked sent. Copy the link and send it yourself"))
           estimateDetailView(id)
-        } catch (ex) { toast(ex.message, true); t.disabled = false; t.textContent = 'Send for approval' }
+        } catch (ex) { toast(ex.message, true); t.disabled = false; t.textContent = tr("estimates.sendApproval","Send for approval") }
       })
-      on(list, '[data-mkcopy]', (_ev, t) => copyText(location.origin + t.dataset.url, 'Approval link copied'))
-      on(list, '[data-mkdel]', (_ev, t) => confirmModal('Delete this mockup?', 'The customer will no longer be able to open its approval link.', async () => {
-        try { await api.del(`/api/mockups/${t.dataset.mkdel}`); toast('Deleted'); estimateDetailView(id) }
+      on(list, '[data-mkcopy]', (_ev, t) => copyText(location.origin + t.dataset.url, tr("estimates.approvalCopied","Approval link copied")))
+      on(list, '[data-mkdel]', (_ev, t) => confirmModal(tr("estimates.deleteMockupQuestion","Delete this mockup?"), tr("estimates.mockupLinkStops","The customer will no longer be able to open its approval link."), async () => {
+        try { await api.del(`/api/mockups/${t.dataset.mkdel}`); toast(tr("estimates.deleted","Deleted")); estimateDetailView(id) }
         catch (ex) { toast(ex.message, true) }
-      }, 'Delete'))
+      }, tr("estimates.delete","Delete")))
     }
   }
   $('#edit')?.addEventListener('click', () => go(`/estimates/${id}/edit`))
   $('#view').insertAdjacentHTML('beforeend',recipientsPanel(e,'estimate',!e.invoice && window.__me?.can_manage!==false))
   bindRecipientEditor(e,'estimate',()=>estimateDetailView(id))
-  onceClick($('#send'), 'Sending…', async () => {
+  onceClick($('#send'), tr("estimates.sendBusy","Sending…"), async () => {
     const r = await api.post(`/api/estimates/${id}/send`,{recipient_revision:e.recipient_revision})
     // Сообщаем точно: без подключения почты ничего не отправлено, мастерская передаёт ссылку сама.
-    toast(r.email_live && r.emailed_to ? `Emailed to ${r.emailed_to}` : 'Marked sent. No email connected yet, copy the customer link to send it')
+    toast(r.email_live && r.emailed_to ? tr("estimates.emailedTo","Emailed to {v0}",{v0:r.emailed_to}) : tr("estimates.noEmail","Marked sent. No email connected yet, copy the customer link to send it"))
     estimateDetailView(id)
   })
   $('#approve')?.addEventListener('click', async () => {
     try {
       await api.post(`/api/estimates/${id}/approve`, { commercial_revision: e.commercial_revision })
-      toast('Marked approved')
+      toast(tr("estimates.markedApproved","Marked approved"))
       estimateDetailView(id)
     } catch (error) { toast(error.message, true) }
   })
@@ -991,10 +992,10 @@ export async function estimateDetailView(id) {
   // Дублирование всегда учитывало отказы; удалению нужна та же защита. Теперь предложение
   // может содержать заказ, и 409 активного заказа — важное сообщение. Без catch
   // исключение выходило из confirmModal и диалог оставался неподвижным.
-  $('#del')?.addEventListener('click', () => confirmModal('Delete estimate?', `${e.estimate_number} will be permanently removed.`, async () => {
+  $('#del')?.addEventListener('click', () => confirmModal(tr("estimates.deleteEstimateQuestion","Delete estimate?"), tr("estimates.deleteEstimateDetail","{v0} will be permanently removed.",{v0:e.estimate_number}), async () => {
     try {
       await api.del(`/api/estimates/${id}`)
-      toast('Estimate deleted')
+      toast(tr("estimates.estimateDeleted","Estimate deleted"))
       go('/estimates')
     } catch (ex) { toast(ex.message, true) }
   }))
@@ -1007,32 +1008,32 @@ function convertModal(e) {
   // этой редакции нет. Это был самый неудобный тупик сценария lite.
   const lite = window.__EDITION === 'lite'
   modal({
-    title: lite ? 'Convert to invoice' : 'Convert to invoice + job',
+    title: lite ? tr("estimates.convertInvoice","Convert to invoice") : tr("estimates.convertInvoiceJob","Convert to invoice + job"),
     body: `<p class="muted" style="margin-bottom:15px;line-height:1.6">${lite
-        ? `This creates an invoice for <strong>${money(e.total)}</strong> linked to this estimate, ready to send and take payment on.`
-        : `This creates invoice for <strong>${money(e.total)}</strong>, opens a production job on the board, and links all three together.`}</p>
-      <div class="field"><label>${lite ? 'Order name' : 'Job title'}</label><input class="input" name="title" value="${esc(e.items[0]?.description || 'Custom order')}"></div>
-      <div class="field"><label for="convert-payment-term">Payment terms</label><select class="input" id="convert-payment-term" name="payment_term">${[
-        ['due_on_receipt', 'Due on receipt'], ['net_15', 'Net 15'], ['net_30', 'Net 30'], ['net_45', 'Net 45'],
-      ].map(([value, label]) => `<option value="${value}" ${value === (e.customer_payment_term || 'net_15') ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
-      <div class="field"><label for="convert-payment-due">Override payment due date (optional)</label><input class="input" id="convert-payment-due" name="payment_due_date" type="date">
-        <div class="dim" style="font-size:12px;margin-top:4px">Terms count calendar days from invoice creation. An override sets this invoice’s due date only.</div></div>
-      ${lite ? '' : `<div class="field"><label for="convert-production-due">Production due</label><input class="input" id="convert-production-due" name="production_due_date" type="date">
-        <div class="dim" style="font-size:12px;margin-top:4px">Leave blank to use this quote’s turnaround${e.rush_days ? ` (${esc(e.rush_days)} business days)` : ' (10 business days)'}. Payment terms do not change when the job must be ready.</div></div>`}`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="go">${lite ? 'Create invoice' : 'Create invoice + job'}</button>`,
+        ? trh("estimates.convertInvoiceHint","This creates an invoice for {amount} linked to this estimate, ready to send and take payment on.",{amount:money(e.total)})
+        : trh("estimates.convertJobHint","This creates invoice for {amount}, opens a production job on the board, and links all three together.",{amount:money(e.total)})}</p>
+      <div class="field"><label>${lite ? trh("estimates.orderName","Order name") : trh("estimates.jobTitle","Job title")}</label><input class="input" name="title" value="${esc(e.items[0]?.description || 'Custom order')}"></div>
+      <div class="field"><label for="convert-payment-term">${trh("estimates.paymentTerms","Payment terms")}</label><select class="input" id="convert-payment-term" name="payment_term">${[
+        ['due_on_receipt', tr("estimates.dueReceipt","Due on receipt")], ['net_15', tr("estimates.net15","Net 15")], ['net_30', tr("estimates.net30","Net 30")], ['net_45', tr("estimates.net45","Net 45")],
+      ].map(([value, label]) => `<option value="${value}" ${value === (e.customer_payment_term || 'net_15') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>
+      <div class="field"><label for="convert-payment-due">${trh("estimates.overrideDue","Override payment due date (optional)")}</label><input class="input" id="convert-payment-due" name="payment_due_date" type="date">
+        <div class="dim" style="font-size:12px;margin-top:4px">${trh("estimates.paymentHint","Terms count calendar days from invoice creation. An override sets this invoice’s due date only.")}</div></div>
+      ${lite ? '' : `<div class="field"><label for="convert-production-due">${trh("estimates.productionDue","Production due")}</label><input class="input" id="convert-production-due" name="production_due_date" type="date">
+        <div class="dim" style="font-size:12px;margin-top:4px">Leave blank to use this quote’s turnaround${e.rush_days ? (" "+tr("estimates.businessDays","({v0} business days)",{v0:e.rush_days})) : trh("estimates.defaultBusinessDays"," (10 business days)")}. Payment terms do not change when the job must be ready.</div></div>`}`,
+    footer: `<button class="btn ghost" data-close>${trh("estimates.cancel","Cancel")}</button><button class="btn" id="go">${lite ? trh("estimates.createInvoice","Create invoice") : trh("estimates.createInvoiceJob","Create invoice + job")}</button>`,
     onMount: (bg) => {
       $('#go', bg).onclick = async () => {
-        const btn = $('#go', bg); btn.disabled = true; btn.textContent = 'Creating…'
+        const btn = $('#go', bg); btn.disabled = true; btn.textContent = tr("estimates.createBusy","Creating…")
         try {
           const r = await api.post(`/api/estimates/${e.id}/convert`, { ...formData(bg), commercial_revision: e.commercial_revision })
           closeModal()
           // Autopilot и быстрый расчёт Slack создают заказ одновременно с предложением, поэтому преобразование
           // использует его, не создавая вторую карточку для одного заказа. Сообщаем, что произошло.
-          toast(lite ? `Created ${r.invoice_number}`
-            : r.job_reused ? `Created ${r.invoice_number} — linked to ${r.job_number}, already on the board`
-              : `Created ${r.invoice_number} and ${r.job_number}`)
+          toast(lite ? tr("estimates.createdInvoice","Created {v0}",{v0:r.invoice_number})
+            : r.job_reused ? tr("estimates.createdExistingJob","Created {v0} — linked to {v1}, already on the board",{v0:r.invoice_number,v1:r.job_number})
+              : tr("estimates.createdOrderInvoice","Created {v0} and {v1}",{v0:r.invoice_number,v1:r.job_number}))
           go(lite ? `/invoices/${r.invoice_id}` : `/jobs/${r.job_id}`)
-        } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = lite ? 'Create invoice' : 'Create invoice + job' }
+        } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = lite ? tr("estimates.createInvoice","Create invoice") : tr("estimates.createInvoiceJob","Create invoice + job") }
       }
     },
   })

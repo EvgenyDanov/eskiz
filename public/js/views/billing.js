@@ -98,7 +98,7 @@ export async function billingView() {
       <h3>Run it yourself, or let us host it</h3>
       <p>The community builds the same software for everyone. Optional paid hosting covers running it on our server and basic shop setup.</p>
       <p>You keep your data and can move to your own server. There are no paid feature tiers.</p>
-      <a class="btn ghost" href="https://github.com/ColeLundstrom/printshopcrm" target="_blank" rel="noopener noreferrer">Source code and community</a>
+      <a class="btn ghost" href="https://github.com/EvgenyDanov/eskiz" target="_blank" rel="noopener noreferrer">Source code and community</a>
     </div></div>`}
     ${d.live && canManage && st.stripe_customer_id ? '<div class="row" style="justify-content:center;margin-top:18px"><button class="btn ghost" id="manage">Manage hosting</button></div>' : ''}
     ${d.live ? '<p class="dim">Payment covers managed hosting and basic setup. The same software is free to self-host.</p>' : ''}

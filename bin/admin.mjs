@@ -16,9 +16,10 @@
  *
  * Point PSC_DB at the same path the server uses, or run it from the app directory with the same
  * .env the service uses:
- *   PSC_DB=/var/lib/printshopcrm/printshop.db node bin/admin.mjs list-shops
+ *   PSC_DB=/var/lib/eskiz/eskiz.db node bin/admin.mjs list-shops
  */
 import { randomBytes } from 'node:crypto'
+import { dirname, join } from 'node:path'
 
 process.env.PSC_AUTH = '1' // the control-plane tables only exist in multi-tenant mode
 
@@ -29,7 +30,7 @@ const ok = (msg) => console.log(`  ${msg}`)
 
 function usage() {
   console.log(`
-  PrintShopCRM admin
+  ЭСКИЗ admin
 
     node bin/admin.mjs list-shops
         Every shop in this install, with its owner.
@@ -50,7 +51,7 @@ function usage() {
         so this is how the operator creates their own shop. Generates a password if you
         omit it. Works for any address, not just the admin one.
 
-  Database: ${process.env.PSC_DB || '(default: ./data/printshop.db)'}
+  Database: ${process.env.PSC_DB || '(default: ./data/eskiz.db; existing ./data/printshop.db is supported)'}
   Set PSC_DB to the path your server uses, or run with the service's .env.
 `)
 }
@@ -59,6 +60,7 @@ if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') { usage(); proce
 
 // Imported after PSC_AUTH is set — the module opens the control database on import.
 const T = await import('../lib/tenants.mjs')
+const { DB_PATH } = await import('../lib/db.mjs')
 
 /** A password that satisfies any sane policy and is safe to read over the phone. */
 const strongPassword = () => `psc-${randomBytes(9).toString('base64url')}`
@@ -79,13 +81,13 @@ switch (cmd) {
      * Say which database was read, and how to read the right one.
      */
     if (!slugs.length) {
-      const ctl = process.env.PSC_CONTROL_DB || `${(process.env.PSC_DB || 'data/printshop.db').replace(/[^/]*$/, '')}control.db`
+      const ctl = process.env.PSC_CONTROL_DB || join(dirname(DB_PATH), 'control.db')
       die(`No shops in ${ctl}.\n`
         + `  PSC_DB is ${process.env.PSC_DB ? `set to ${process.env.PSC_DB}` : 'UNSET, so this is the built-in default path'}.\n`
         + '  If you expected shops here, this is the wrong database — or .env was not readable,\n'
         + '  which Node reports as ".env not found" and then carries on with defaults.\n'
         + '  Run it as the account that owns the file:\n'
-        + '    sudo -u printshopcrm npm run admin -- list-shops')
+        + '    sudo -u <service-user> npm run admin -- list-shops')
     }
     console.log()
     for (const slug of slugs) {

@@ -1,7 +1,7 @@
 /* Hallmark · pre-emit critique: P5 H4 E4 S5 R5 V4. Existing workbench tokens only. */
 import { api, $, esc, setPage } from '../core.js'
 
-const REPOSITORY = 'https://github.com/ColeLundstrom/printshopcrm'
+const REPOSITORY = 'https://github.com/EvgenyDanov/eskiz'
 
 function supportStyles() {
   if (document.querySelector('link[data-project-support]')) return
@@ -42,7 +42,7 @@ export async function projectSupportView() {
   supportStyles()
   setPage('Support the project')
   $('#view').innerHTML = `<article class="project-support" aria-labelledby="ps-title">
-    <header class="ps-intro"><h2 id="ps-title">Free software, maintained together</h2><p>PrintShopCRM is free and open source under ${external(`${REPOSITORY}/blob/main/LICENSE`, 'AGPL-3.0')}. Every feature is available without a software subscription. You can run your shop manually; AI is optional.</p></header>
+    <header class="ps-intro"><h2 id="ps-title">Free software, maintained together</h2><p>ЭСКИЗ is free and open source under ${external(`${REPOSITORY}/blob/main/LICENSE`, 'AGPL-3.0')}. Every feature is available without a software subscription. You can run your shop manually; AI is optional.</p></header>
     <section class="ps-funding" aria-labelledby="ps-funding-title"><h2 id="ps-funding-title" tabindex="-1">Help maintain the project</h2><p class="ps-funding-description">Voluntary contributions help fund maintenance, documentation, change review and work from outside contributors. All features stay available to every shop.</p><div id="ps-payment-options" aria-busy="true"><p class="ps-loading" role="status">Loading contribution options…</p></div></section>
     <section class="ps-community" aria-labelledby="ps-community-title"><h2 id="ps-community-title">Help in other ways</h2><p>You know what a print shop needs. Share that experience, whether or not you write code.</p>
       <ul class="ps-community-list">

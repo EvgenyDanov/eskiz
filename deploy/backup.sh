@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# Nightly backup of every PrintShopCRM database plus customer artwork.
+# Nightly backup of every ЭСКИЗ database plus customer artwork.
 #
-#   sudo cp deploy/backup.sh /usr/local/bin/printshopcrm-backup
-#   sudo chmod +x /usr/local/bin/printshopcrm-backup
-#   sudo crontab -e     →   0 3 * * * /usr/local/bin/printshopcrm-backup
+#   sudo cp deploy/backup.sh /usr/local/bin/eskiz-backup
+#   sudo chmod +x /usr/local/bin/eskiz-backup
+#   sudo crontab -e     →   0 3 * * * /usr/local/bin/eskiz-backup
 #
 # Uses SQLite's own `.backup`, never `cp`. Copying a live SQLite file can capture a write in
 # progress and produce an archive that restores to a corrupt database — and you find out on the
@@ -17,8 +17,8 @@
 
 set -uo pipefail
 
-DATA_ROOT="${DATA_ROOT:-/var/lib/printshopcrm}"
-BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/printshopcrm}"
+DATA_ROOT="${DATA_ROOT:-/var/lib/eskiz}"
+BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/eskiz}"
 KEEP_DAYS="${KEEP_DAYS:-30}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DEST="$BACKUP_ROOT/$STAMP"
@@ -134,14 +134,14 @@ SIZE="$(du -h "$DEST.tar.gz" 2>/dev/null | cut -f1)"
 # Where the app itself lives, so we can find the uploader.
 #
 # This used to be only `dirname $0/..` — and the header of this very file tells you to install it
-# as /usr/local/bin/printshopcrm-backup, which makes that /usr/local. bin/backup-drive.mjs is not
+# as /usr/local/bin/eskiz-backup, which makes that /usr/local. bin/backup-drive.mjs is not
 # there, the `-f` test below failed, and the script printed "backup ok" having sent NOTHING
 # off-site. An operator who had connected Google Drive believed their backups were leaving the box
 # for as long as it took the box to die. Look in the documented install locations too, and if the
 # uploader still cannot be found while off-site backup is CONFIGURED, say so loudly.
 APP_DIR="${APP_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 if [ ! -f "$APP_DIR/bin/backup-drive.mjs" ]; then
-  for candidate in /opt/printshopcrm-pro/current /opt/printshopcrm/current /opt/printshopcrm; do
+  for candidate in /opt/eskiz/current /opt/eskiz; do
     if [ -f "$candidate/bin/backup-drive.mjs" ]; then APP_DIR="$candidate"; break; fi
   done
 fi
@@ -172,7 +172,7 @@ if [ -z "${PSC_BACKUP_GDRIVE_REFRESH_TOKEN:-}" ] && grep -q '^[[:space:]]*PSC_BA
 fi
 if [ -n "${PSC_BACKUP_GDRIVE_REFRESH_TOKEN:-}" ] && [ ! -f "$APP_DIR/bin/backup-drive.mjs" ]; then
   echo "WARNING: off-site backup is configured, but bin/backup-drive.mjs was not found under $APP_DIR." >&2
-  echo "         THIS BACKUP EXISTS ONLY ON THIS MACHINE. Re-run with APP_DIR=/path/to/printshopcrm." >&2
+  echo "         THIS BACKUP EXISTS ONLY ON THIS MACHINE. Re-run with APP_DIR=/path/to/eskiz." >&2
 fi
 if [ -f "$DEST.tar.gz" ] && [ -n "${PSC_BACKUP_GDRIVE_REFRESH_TOKEN:-}" ] && [ -f "$APP_DIR/bin/backup-drive.mjs" ]; then
   if node --no-warnings "$APP_DIR/bin/backup-drive.mjs" upload "$DEST.tar.gz"; then
@@ -200,8 +200,8 @@ echo "$(date +%Y-%m-%dT%H:%M:%S%z) backup ok — $count database(s), $DEST.tar.g
 # then set PSC_BACKUP_GDRIVE_* in the environment this script runs under.
 #
 # Or use anything else you already have:
-#   rclone copy "$DEST.tar.gz" remote:printshopcrm-backups/
-#   aws s3 cp   "$DEST.tar.gz" s3://your-bucket/printshopcrm/
+#   rclone copy "$DEST.tar.gz" remote:eskiz-backups/
+#   aws s3 cp   "$DEST.tar.gz" s3://your-bucket/eskiz/
 #   scp         "$DEST.tar.gz" you@another-host:/backups/
 #
 # Then actually restore one somewhere else, once, so you know it works. PSC_AUTH=1 matters: the

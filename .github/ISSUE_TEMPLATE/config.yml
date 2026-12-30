@@ -1,11 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Question, idea, or "would you accept a PR for…"
-    url: https://github.com/ColeLundstrom/printshopcrm/discussions
-    about: Discussions are the right place for anything that isn't a specific bug. Ask before building something large.
-  - name: Security vulnerability
-    url: https://github.com/ColeLundstrom/printshopcrm/security/advisories/new
-    about: Please report privately, never as a public issue.
-  - name: Managed hosting and basic setup
-    url: https://printshopcrm.com
-    about: Optional server hosting and basic shop setup. The same software is free and open source.
+  - name: Вопрос или предложение по ЭСКИЗ
+    url: https://github.com/EvgenyDanov/eskiz
+    about: Обсуждение развития собственного проекта и документации.
+  - name: Проблема безопасности
+    url: https://github.com/EvgenyDanov/eskiz/blob/main/SECURITY.md
+    about: Сообщайте об уязвимостях конфиденциально; не публикуйте эксплуатационные детали.

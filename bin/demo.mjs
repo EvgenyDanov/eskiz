@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const [destination, portArg = '4380'] = process.argv.slice(2)
 if (!destination || ['--help', '-h'].includes(destination)) {
-  console.log('Usage: npm run demo -- <new-directory> [port]\nCreates an isolated Dylan demo; never replaces an existing directory. Run start.mjs there to preview.')
+  console.log('Usage: npm run demo -- <new-directory> [port]\nCreates an isolated ЭСКИЗ demo; never replaces an existing directory. Run start.mjs there to preview.')
   process.exit(destination ? 0 : 1)
 }
 const port = Number(portArg)
@@ -50,13 +50,13 @@ mkdirSync(join(dest, 'bin'))
 cpSync(join(ROOT, 'bin/demo-network-guard.mjs'), join(dest, 'bin/demo-network-guard.mjs'))
 const credentials = {
   url: `http://127.0.0.1:${port}/login`,
-  email: 'dylan@example.test',
+  email: 'demo@eskiz.example.test',
   password: randomBytes(24).toString('base64url'),
 }
 const env = { ...cleanEnv, PSC_AUTH: '1', PSC_HOST: '127.0.0.1', PSC_TRUST_PROXY: '0',
-  PSC_SECRET: randomBytes(32).toString('hex'), PSC_DB: join(dest, 'data', 'printshop.db'),
+  PSC_SECRET: randomBytes(32).toString('hex'), PSC_DB: join(dest, 'data', 'eskiz.db'),
   PSC_PUBLIC_URL: `http://127.0.0.1:${port}`, PORT: String(port), PSC_DEMO: '1',
-  PSC_BRAND_TAG: 'Demo shop · Sample data · External services disabled',
+  PSC_BRAND_TAG: 'ЭСКИЗ — Демо · Вымышленные данные · Внешние подключения отключены',
 }
 function run(stage, args, extraEnv = {}) {
   const result = spawnSync(process.execPath, ['--no-warnings', '--import', './bin/demo-network-guard.mjs', ...args], {
@@ -74,20 +74,20 @@ function run(stage, args, extraEnv = {}) {
 }
 run('shop creation', ['--input-type=module', '-e', `
   import {createTenant,saveOnboarding} from './lib/tenants.mjs';
-  const t = await createTenant({shop_name:"Dylan Demo Shop",owner_name:"Dylan",owner_email:process.env.DEMO_EMAIL,password:process.env.DEMO_PASSWORD});
+  const t = await createTenant({shop_name:"ЭСКИЗ — Демо",owner_name:"Администратор ЭСКИЗ",owner_email:process.env.DEMO_EMAIL,password:process.env.DEMO_PASSWORD});
   saveOnboarding(t.id,{done:true});
 `], { DEMO_EMAIL: credentials.email, DEMO_PASSWORD: credentials.password })
 const tenants = readdirSync(join(dest, 'data', 'tenants'))
 if (tenants.length !== 1) throw new Error('Expected exactly one demo shop')
-const tenantDb = join(dest, 'data', 'tenants', tenants[0], 'printshop.db')
+const tenantDb = join(dest, 'data', 'tenants', tenants[0], 'eskiz.db')
 run('sample data seeding', ['seed.mjs'], { PSC_DB: tenantDb })
 run('demo identity setup', ['--input-type=module', '-e', `
   import {DatabaseSync} from 'node:sqlite';
   const d=new DatabaseSync(process.env.DEMO_TENANT_DB);
-  d.prepare('UPDATE settings SET value=? WHERE key=?').run('Dylan Demo Shop','shop_name');
-  d.prepare('UPDATE settings SET value=? WHERE key=?').run('Demo shop · Sample data · External services disabled','brand_tagline');
-  d.prepare('UPDATE settings SET value=? WHERE key=?').run('Fictional customers and orders for evaluation','shop_tagline');
-  d.prepare('UPDATE settings SET value=? WHERE key=?').run('dylan@example.test','shop_email');
+  d.prepare('UPDATE settings SET value=? WHERE key=?').run('ЭСКИЗ — Демо','shop_name');
+  d.prepare('UPDATE settings SET value=? WHERE key=?').run('ЭСКИЗ — Демо · Вымышленные данные · Внешние подключения отключены','brand_tagline');
+  d.prepare('UPDATE settings SET value=? WHERE key=?').run('Вымышленные клиенты и заказы для ознакомления','shop_tagline');
+  d.prepare('UPDATE settings SET value=? WHERE key=?').run('demo@eskiz.example.test','shop_email');
   d.prepare("UPDATE contacts SET email='customer-' || id || '@example.test'").run();
   d.close();
 `], { DEMO_TENANT_DB: tenantDb })

@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -38,7 +39,7 @@ test(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: 'dylan@example.test',
+          email: readDemoEmail(dest),
           password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1]
         })
       })
@@ -104,7 +105,7 @@ test(
       )
       assert.equal((await req('/api/jobs/1/stage', { stage: 'complete' }, 'PATCH')).status, 409)
       const slug = readdirSync(join(dest, 'data', 'tenants'))[0]
-      db = new DatabaseSync(join(dest, 'data', 'tenants', slug, 'printshop.db'))
+      db = new DatabaseSync(join(dest, 'data', 'tenants', slug, 'eskiz.db'))
       const contactCsv = 'Buyer,Reply Address\nMapping Fixture,mapping@example.test'
       const contactMapping = { name: 'buyer', email: 'reply address' }
       const contactCount = () => db.prepare('SELECT count(*) AS n FROM contacts').get().n

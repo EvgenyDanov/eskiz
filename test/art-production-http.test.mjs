@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, renameSync } from 'node:fs'
@@ -28,7 +29,7 @@ test('production artwork HTTP binds a manual technical release to current proof 
       args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'], onOutput: text => { log += text } })
     assert.match(log, /ws \/ws live/)
     const login = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+      body: JSON.stringify({ email: readDemoEmail(dest), password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
     assert.equal(login.status, 200)
     const owner = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
     const request = (path, body, method = 'POST', cookie = owner) => fetch(base + path, {
@@ -129,7 +130,7 @@ test('production artwork HTTP binds a manual technical release to current proof 
     assert.ok(!ticket.includes(assetUrl), 'public work tickets never distribute production download links')
 
     const slug = readdirSync(join(dest, 'data/tenants'))[0]
-    db = new DatabaseSync(join(dest, 'data/tenants', slug, 'printshop.db')); db.exec('PRAGMA busy_timeout=5000')
+    db = new DatabaseSync(join(dest, 'data/tenants', slug, 'eskiz.db')); db.exec('PRAGMA busy_timeout=5000')
     control = new DatabaseSync(join(dest, 'data/control.db')); control.exec('PRAGMA busy_timeout=5000')
     const ownerRow = control.prepare('SELECT * FROM members LIMIT 1').get()
     const staffId = Number(control.prepare('INSERT INTO members(tenant_id,name,email,password_hash,role,status) VALUES(?,?,?,?,?,?)')
@@ -151,7 +152,7 @@ test('production artwork HTTP binds a manual technical release to current proof 
     assert.equal(signup.status, 200, await signup.clone().text())
     const neighbor = signup.headers.getSetCookie().map(c => c.split(';')[0]).join('; ')
     const neighborTenant = control.prepare("SELECT * FROM tenants WHERE owner_email='neighbor-art@example.test'").get()
-    neighborDb = new DatabaseSync(join(dest, 'data/tenants', neighborTenant.slug, 'printshop.db'))
+    neighborDb = new DatabaseSync(join(dest, 'data/tenants', neighborTenant.slug, 'eskiz.db'))
     neighborDb.prepare('INSERT INTO contacts(id,name,email) VALUES(?,?,?)').run(1, 'Neighbor customer', 'customer@neighbor.example.test')
     neighborDb.prepare('INSERT INTO jobs(id,contact_id,job_number,title,status,stage) VALUES(?,?,?,?,?,?)')
       .run(job.id, 1, 'NEIGHBOR-1', 'Same numeric job ID in another shop', 'active', 'new')

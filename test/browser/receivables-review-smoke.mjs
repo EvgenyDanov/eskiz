@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readDemoEmail } from '../helpers/demo-credentials.mjs'
 /** Books & A/R browser evidence, only against a freshly created synthetic demo. */
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -194,7 +195,7 @@ try {
   assert.equal(env.PSC_DEMO, '1'); assert.equal(env.PSC_HOST, '127.0.0.1')
   const tenants = readdirSync(join(destination, 'data/tenants'))
   assert.equal(tenants.length, 1)
-  db = new DatabaseSync(join(destination, 'data/tenants', tenants[0], 'printshop.db'))
+  db = new DatabaseSync(join(destination, 'data/tenants', tenants[0], 'eskiz.db'))
   const fixture = seedReceivablesReview(db)
   await server.start({ cwd: destination, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
   const post = (path, body) => fetch(server.base + path, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) })
@@ -204,7 +205,7 @@ try {
     assert(session); secrets.push(session)
     return { name: 'psc_session', value: session, url: server.base, httpOnly: true, sameSite: 'Lax' }
   }
-  const ownerCookie = cookieFrom(await post('/api/auth/login', { email: 'dylan@example.test', password }))
+  const ownerCookie = cookieFrom(await post('/api/auth/login', { email: readDemoEmail(destination), password }))
   const neighborSignup = await post('/api/auth/signup', { shop_name: 'Empty receivables neighbor', owner_name: 'Synthetic neighbor', owner_email: 'ar-browser-neighbor@example.test', password })
   const neighborSlug = (await neighborSignup.clone().json()).slug
   const neighborCookie = cookieFrom(neighborSignup)

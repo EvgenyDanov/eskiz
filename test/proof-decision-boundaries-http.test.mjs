@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -29,7 +30,7 @@ test('public proof decisions are explicit, tenant-bound and recoverable', { time
     const secondarySlug = created.stdout.trim()
     assert.match(secondarySlug, /^[a-z0-9-]+$/)
     const open = slug => {
-      const db = new DatabaseSync(join(dest, 'data/tenants', slug, 'printshop.db'))
+      const db = new DatabaseSync(join(dest, 'data/tenants', slug, 'eskiz.db'))
       db.exec('PRAGMA busy_timeout=5000; UPDATE automations SET enabled=0')
       databases.push(db)
       return db
@@ -41,7 +42,7 @@ test('public proof decisions are explicit, tenant-bound and recoverable', { time
       assert.equal(response.status, 200)
       return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
     }
-    const cookie = await login('dylan@example.test'), otherCookie = await login('boundary@example.test')
+    const cookie = await login(readDemoEmail(dest)), otherCookie = await login('boundary@example.test')
     const staff = async (path, body, method = 'POST', session = cookie) => {
       const response = await fetch(server.base + path, { method, headers: { Cookie: session, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
       return response

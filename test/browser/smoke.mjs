@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readDemoEmail } from '../helpers/demo-credentials.mjs'
 /** Real Google Chrome UI checks against a disposable demo. Never accepts a production URL. */
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
@@ -212,7 +213,7 @@ try {
   assert.equal(env.PSC_DEMO, '1')
   await server.start({ cwd: destination, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', 'server.mjs'] })
   const login = await fetch(server.base + '/api/auth/login', { method: 'POST', redirect: 'manual',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'dylan@example.test', password }) })
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: readDemoEmail(destination), password }) })
   assert.equal(login.status, 200, 'Synthetic demo sign-in failed')
   const session = login.headers.getSetCookie().find(cookie => cookie.startsWith('psc_session='))?.split(';')[0].slice('psc_session='.length)
   assert(session, 'Synthetic demo session missing')

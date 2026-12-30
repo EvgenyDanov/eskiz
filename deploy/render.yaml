@@ -11,20 +11,20 @@
 
 services:
   - type: web
-    name: printshopcrm
+    name: eskiz
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: starter                 # the free plan has no persistent disk, so it cannot be used
     healthCheckPath: /health
 
     disk:
-      name: printshopcrm-data
+      name: eskiz-data
       mountPath: /data
       sizeGB: 5
 
     envVars:
       - key: PSC_DB
-        value: /data/printshop.db
+        value: /data/eskiz.db
       - key: PSC_AUTH
         value: "1"
       - key: PORT

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 #
-# Deploy a new PrintShopCRM release next to the current one and flip a symlink.
+# Deploy a new ЭСКИЗ release next to the current one and flip a symlink.
 #
-#   sudo -u printshopcrm bash deploy/release.sh v1.1.0
+#   sudo -u eskiz bash deploy/release.sh v1.1.0
 #
 # Layout it maintains:
 #
-#   /opt/printshopcrm/releases/<tag>/     the code, immutable once deployed
-#   /opt/printshopcrm/current  ->         symlink to the live release
-#   /var/lib/printshopcrm/printshop.db    the database  (PSC_DB, outside releases)
-#   /var/lib/printshopcrm/uploads/        customer artwork (outside releases)
+#   /opt/eskiz/releases/<tag>/     the code, immutable once deployed
+#   /opt/eskiz/current  ->         symlink to the live release
+#   /var/lib/eskiz/eskiz.db    the database  (PSC_DB, outside releases)
+#   /var/lib/eskiz/uploads/        customer artwork (outside releases)
 #
 # The two things that must live OUTSIDE a release are the database and the uploads directory.
 # Uploads are easy to get wrong: if public/uploads is a real directory inside the release, every
@@ -26,15 +26,15 @@ TAG="${1:-}"
 SRC="${SRC:-$(cd "$(dirname "$0")/.." && pwd)}"
 
 ##
-## The defaults describe THE INSTALL THIS COPY OF THE SCRIPT BELONGS TO, not /opt/printshopcrm.
+## The defaults describe THE INSTALL THIS COPY OF THE SCRIPT BELONGS TO, not /opt/eskiz.
 ##
 ## They used to be three hardcoded constants, and every caller invokes this script the way ship.sh
 ## and RELEASING.md print it —
 ##
-##     ssh host "sudo bash /opt/printshopcrm-pro/current/deploy/release.sh rollback"
+##     ssh host "sudo bash /opt/eskiz/current/deploy/release.sh rollback"
 ##
 ## — with APP_ROOT and SERVICE unset in that shell. So the "roll the app back" command rolled back
-## /opt/printshopcrm: the marketing WEBSITE. Measured end to end on a simulated server, the full
+## /opt/eskiz: the marketing WEBSITE. Measured end to end on a simulated server, the full
 ## recovery chain ship.sh prints after every deploy exited 0, printed "✓ is live" and "Restored 3
 ## database(s) / 600 contacts" — while the app stayed on the bad release with 541 of its 600
 ## contacts, and the website silently went back a version. Restarting then re-ran the migration
@@ -55,15 +55,15 @@ if [ -z "${APP_ROOT:-}" ]; then
   done
   unset _d _p
 fi
-APP_ROOT="${APP_ROOT:-/opt/printshopcrm}"
-# The unit is named after the root it serves — /opt/printshopcrm-pro is printshopcrm-pro — so a
+APP_ROOT="${APP_ROOT:-/opt/eskiz}"
+# The unit is named after the root it serves — /opt/eskiz is eskiz — so a
 # derived APP_ROOT must carry its SERVICE with it or the rollback restarts the wrong daemon.
 SERVICE="${SERVICE:-$(basename "$APP_ROOT")}"
 # Multi-tenant installs keep control.db and tenants/ under the app root; the single-file layout
 # this script was first written for keeps them in /var/lib. Pick the one that is actually there,
 # so the snapshot and the restore hint both name the databases that hold the shop's work.
 if [ -z "${DATA_ROOT:-}" ]; then
-  if [ -d "$APP_ROOT/data" ]; then DATA_ROOT="$APP_ROOT/data"; else DATA_ROOT="/var/lib/printshopcrm"; fi
+  if [ -d "$APP_ROOT/data" ]; then DATA_ROOT="$APP_ROOT/data"; else DATA_ROOT="/var/lib/eskiz"; fi
 fi
 
 # Say which install is about to be changed. Every defect above was invisible because the script
@@ -75,7 +75,7 @@ echo "→ install   $APP_ROOT  (service $SERVICE, data $DATA_ROOT)" >&2
 ## releases and this script had none — every argument was a version tag.
 ##
 ##   `release.sh rollback` built a NEW release out of $SRC (which, invoked the documented way as
-##   /opt/printshopcrm/current/deploy/release.sh, is the very code you are running away from),
+##   /opt/eskiz/current/deploy/release.sh, is the very code you are running away from),
 ##   named it `releases/rollback`, ran the gate against it, flipped `current` onto it and exited
 ##   0 with "✓ rollback is live". It also burned `predeploy-rollback-<stamp>` into the backup
 ##   namespace, and every later attempt is refused for ever because releases/rollback exists.
@@ -171,7 +171,7 @@ echo "→ release  $RELEASE"
 mkdir -p "$APP_ROOT/releases" "$UPLOADS"
 
 # --- copy the code, never the data -------------------------------------------------------------
-# `current` and `releases`: INSTALL.md builds `current -> /opt/printshopcrm`, so the symlink lives
+# `current` and `releases`: INSTALL.md builds `current -> /opt/eskiz`, so the symlink lives
 # INSIDE the directory it points at. Copied into the release, it points back at its own parent —
 # and anything that then walks the release tree (its own gate, npm, a checksum, verify-sync)
 # descends current/current/current/… until it dies on ELOOP, `set -e` aborts the deploy, and the
@@ -213,7 +213,7 @@ echo "→ running tests against the new release"
 # This backed up "$DATA_ROOT/printshop.db" and nothing else. In multi-tenant mode — which is what
 # every real install runs — that file is the DEFAULT handle, and lib/db.mjs says in as many words
 # that it is never touched for a shop's data. The shops live in $DATA_ROOT/control.db (the registry
-# and every login) and $DATA_ROOT/tenants/<slug>/printshop.db. So the snapshot taken at the single
+# and every login) and $DATA_ROOT/tenants/<slug>/eskiz.db. So the snapshot taken at the single
 # riskiest moment in the whole deploy — immediately before migrations run against real customer
 # data — contained no invoices, no customers, and no way to sign in. 16 KB of nothing.
 #

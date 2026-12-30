@@ -18,17 +18,17 @@ embroidery" is a great issue to open.
   patches, and laser have partial support at best.
 - **Translations.** Nothing is externalised yet — strings are inline. Doing the extraction is a real
   contribution on its own.
-- **Anything labelled [`good first issue`](https://github.com/ColeLundstrom/printshopcrm/labels/good%20first%20issue).**
+- **Anything labelled [`good first issue`](https://github.com/EvgenyDanov/eskiz/labels/good%20first%20issue).**
 
 Not sure if an idea fits? Open a
-[discussion](https://github.com/ColeLundstrom/printshopcrm/discussions) before writing code. Better
+[discussion](https://github.com/EvgenyDanov/eskiz/discussions) before writing code. Better
 to find out early than to have a PR sit.
 
 ## Getting set up
 
 ```bash
-git clone https://github.com/ColeLundstrom/printshopcrm.git
-cd printshopcrm
+git clone https://github.com/EvgenyDanov/eskiz.git
+cd eskiz
 npm ci
 npm run seed      # demo shop, so screens aren't empty
 npm run dev       # restarts on change → http://localhost:3333

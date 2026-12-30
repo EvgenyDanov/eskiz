@@ -1,0 +1,15 @@
+[Unit]
+Description=Подготовка и переключение релиза ЭСКИЗ
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/eskiz/update.sh
+TimeoutStartSec=30min
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/eskiz /var/lib/eskiz /var/lib/eskiz-update /var/backups/eskiz
+NoNewPrivileges=yes
+UMask=0022

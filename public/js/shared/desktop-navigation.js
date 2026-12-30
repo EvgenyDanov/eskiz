@@ -1,5 +1,5 @@
 /** A browser-local layout preference, independent of shop data and mobile drawer state. */
-export function mountDesktopNavigation({ root, sidebar, button, media, read, write, closeMobileDrawer }) {
+export function mountDesktopNavigation({ root, sidebar, button, media, read, write, closeMobileDrawer, translate = (_,fallback) => fallback }) {
   if (!button || !sidebar) return
   let collapsed = false
   try { collapsed = read() === 'collapsed' } catch { /* Storage can be disabled. */ }
@@ -9,7 +9,7 @@ export function mountDesktopNavigation({ root, sidebar, button, media, read, wri
     button.setAttribute('aria-expanded', String(!collapsed))
     // An icon button: the accessible name lives in aria-label (and title, for the mouse tooltip),
     // so the sprite inside it is never replaced.
-    const label = collapsed ? 'Show navigation' : 'Hide navigation'
+    const label = collapsed ? translate('nav.show_navigation','Show navigation') : translate('nav.hide_navigation','Hide navigation')
     button.setAttribute('aria-label', label)
     button.setAttribute('title', label)
     if (hidingFocusedNav) button.focus()
@@ -25,4 +25,5 @@ export function mountDesktopNavigation({ root, sidebar, button, media, read, wri
     render()
   })
   render()
+  return {render}
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PrintShopCRM API — REST + webhooks, every plan</title>
+<title>ЭСКИЗ API — REST и вебхуки</title>
 <style>
   :root { --bg:#0b0d10; --panel:#14171c; --line:#242a33; --txt:#e8ecf1; --dim:#8b95a3; --acc:#10d39a; --amber:#f7b955; }
   * { box-sizing: border-box; }
@@ -30,13 +30,15 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>The PrintShopCRM API</h1>
+  <h1>API ЭСКИЗ</h1>
   <p>REST + signed webhooks, on <strong>every plan</strong> — no top-tier gate, no undisclosed fee, no "Enterprise only".
      Rate limit: <strong>120 requests/min per shop</strong>, published right here.</p>
 
   <h2>Authentication</h2>
   <p>Create a key in <strong>Settings → Developers</strong>, then send it as a bearer token:</p>
-  <pre><code>curl https://pro.printshopcrm.com/api/v1/me \
+  <p>Задайте BASE_URL своей установки (для стандартного локального запуска — <code>http://127.0.0.1:3333</code>).</p>
+  <pre><code>BASE_URL="http://127.0.0.1:3333"
+curl "$BASE_URL/api/v1/me" \
   -H "Authorization: Bearer psc_live_XXXXXXXXXXXX"</code></pre>
   <p>Keys are shop-scoped and can be rotated or revoked at any time. Rotating invalidates the old key immediately.</p>
 
@@ -76,7 +78,7 @@
   </table>
 
   <h3>Create an estimate</h3>
-  <pre><code>curl -X POST https://pro.printshopcrm.com/api/v1/estimates \
+  <pre><code>curl -X POST "$BASE_URL/api/v1/estimates" \
   -H "Authorization: Bearer psc_live_XXXX" -H "Content-Type: application/json" \
   -d '{
     "customer": { "name": "Jamie Rivera", "email": "jamie@example.edu", "company": "Lakeside High School" },
@@ -103,7 +105,7 @@
     <tr><td><code>POST /api/matrices/import</code></td><td>Read a CSV upload or a pasted grid</td></tr>
     <tr><td><code>GET /api/matrices/:id/price</code></td><td>Look one price up</td></tr>
   </table>
-  <pre><code>curl "https://pro.printshopcrm.com/api/matrices/3/price?col=11%20oz&amp;qty=30" -b cookies.txt
+  <pre><code>curl "$BASE_URL/api/matrices/3/price?col=11%20oz&amp;qty=30" -b cookies.txt
 
 { "price": 11.5, "row": "24+", "col": "11 oz", "unit": "piece", "amount": 345 }</code></pre>
   <p><code>row</code> and <code>col</code> take an index <em>or</em> the heading text. Omit <code>row</code> and pass

@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -23,11 +24,11 @@ async function fixture(t) {
   const start = () => server.start({ cwd: dest, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', '--import', new URL('./fixtures/store-payment-provider.mjs', import.meta.url).href, 'server.mjs'], onOutput: (s) => { logs += s } })
   await start()
   const login = await fetch(server.base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'dylan@example.test', password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
+    body: JSON.stringify({ email: readDemoEmail(dest), password: readFileSync(join(dest, 'LOGIN.txt'), 'utf8').match(/Password: (.+)/)[1] }) })
   assert.equal(login.status, 200, logs)
   const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
   const slug = readdirSync(join(dest, 'data/tenants'))[0]
-  db = new DatabaseSync(join(dest, 'data/tenants', slug, 'printshop.db')); db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
+  db = new DatabaseSync(join(dest, 'data/tenants', slug, 'eskiz.db')); db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
   const f = { server, db, slug, base: server.base, log: () => logs, hookSecret: 'whsec_store_fixture' }
   f.state = () => JSON.parse(readFileSync(stateFile, 'utf8'))
   f.mutate = (fn) => { const s = f.state(); fn(s); writeFileSync(stateFile, JSON.stringify(s)) }

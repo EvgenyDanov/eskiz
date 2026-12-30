@@ -1,8 +1,8 @@
 # ЭСКИЗ
 #
-#   docker build -t printshopcrm .
+#   docker build -t eskiz .
 #   docker run -p 3333:3333 -e PSC_AUTH=1 -e PSC_SECRET=$(openssl rand -hex 32) \
-#     -v printshopcrm-data:/data printshopcrm
+#     -v eskiz-data:/data eskiz
 #
 # PSC_AUTH=1 включает вход. Без него любой, кто достигнет порта, получает всё приложение и API.
 # PSC_SECRET подписывает ссылки на клиентские документы; без него используется значение
@@ -42,7 +42,7 @@ COPY . .
 #
 #   /data          базы SQLite (PSC_DB)
 #   /data/uploads  клиентские макеты и логотипы; ссылка из /app/public/uploads
-ENV PSC_DB=/data/printshop.db
+ENV PSC_DB=/data/eskiz.db
 VOLUME ["/data"]
 
 # Пользователь node (uid 1000) есть в базовом образе. Не запускайте публичное приложение

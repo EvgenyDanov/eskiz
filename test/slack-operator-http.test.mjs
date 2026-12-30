@@ -1,3 +1,4 @@
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,writeFileSync,readdirSync,existsSync,rmSync} from 'node:fs'
@@ -19,9 +20,9 @@ test('signed Slack delivery uses linked identity, replies in DM and rejects repl
     let log='';await httpServer.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','--import','./fake-slack.mjs','server.mjs'],onOutput:text=>{log+=text}});child=httpServer.child
     for(let i=0;i<600&&child.exitCode===null&&!log.includes('(ws /ws live');i++)await new Promise(r=>setTimeout(r,50));assert.match(log,/ws \/ws live/)
     const base=httpServer.base
-    const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'dylan@example.test',password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})});assert.equal(login.status,200)
+    const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})});assert.equal(login.status,200)
     const cookie=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
-    const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'printshop.db'));control=new DatabaseSync(join(dest,'data/control.db'))
+    const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'eskiz.db'));control=new DatabaseSync(join(dest,'data/control.db'))
     const owner=control.prepare('SELECT id,tenant_id FROM members LIMIT 1').get(),tenant=control.prepare('SELECT embed_key FROM tenants WHERE id=?').get(owner.tenant_id)
     for(const [k,v]of Object.entries({slack_team_id:'TTEST',slack_bot_token:'xoxb-synthetic',slack_signing_secret:'synthetic-secret'}))db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k,v)
     const cfg=await fetch(base+'/api/slack-operator',{method:'PUT',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({enabled:true,mode:'review',links:[{user_id:'UOWNER',member_id:owner.id}]})});assert.equal(cfg.status,200,await cfg.clone().text())

@@ -43,14 +43,14 @@ const shopName = String(getSettings()?.shop_name || '').trim()
  * and by nothing else. A genuinely blank database still seeds and resets freely, because it has
  * no records.
  */
-const isDemo = shopName === 'Rebel Ink Press'
+const isDemo = shopName === 'ЭСКИЗ — Демо' || shopName === 'Rebel Ink Press'
 console.log(`  seeding ${DB_PATH}`)
 if (existing > 0 && !isDemo && process.env.PSC_SEED_FORCE !== '1') {
   console.error(`\n  Refusing to seed: that database belongs to a real shop.\n`)
   console.error(`    database   ${DB_PATH}`)
   console.error(`    shop       ${shopName || '(unnamed — a shop that never filled in Settings is still a real shop)'}`)
   console.error(`    records    ${existing} across contacts, estimates, invoices, jobs and payments\n`)
-  console.error(`  Seeding DELETES all of them and replaces the shop with the "Rebel Ink Press" demo.`)
+  console.error(`  Seeding DELETES all of them and replaces the shop with the "ЭСКИЗ — Демо" demo.`)
   console.error(`  If you want a demo database, point PSC_DB somewhere else:`)
   console.error(`    PSC_DB=./data/demo.db npm run seed\n`)
   console.error(`  If you really mean to wipe this one, back it up first and then:`)
@@ -72,9 +72,9 @@ seedSettings()
 // customers 7.75% California sales tax. Both were silent. Seeding is opt-in: you only get this
 // identity by asking for the demo data, and `npm run reset` is how you clear it.
 for (const [k, v] of Object.entries({
-  shop_name: 'Rebel Ink Press',
-  shop_tagline: 'Custom apparel since 2011',
-  shop_email: 'orders@example.com',
+  shop_name: 'ЭСКИЗ — Демо',
+  shop_tagline: 'Учебный пример заказного производства',
+  shop_email: 'demo@eskiz.example.test',
   shop_phone: '(714) 555-0142',
   shop_address: '500 Main Street, Springfield, IL 62701',
   tax_rate: '7.75',
@@ -434,7 +434,7 @@ const msg = (contact, direction, channel, body, at, { subject = '', read = 1, ki
     cid[contact], direction, channel, subject, body, kind, read, at)
 
 // Priya — a live back-and-forth about the Pantone match, with an unread reply waiting.
-msg('Priya Nair', 'out', 'email', 'Hi Priya,\n\nProof v1 for the attendee tees is ready. The blue is mixed to Pantone 2925 C exactly.\n\n— Rebel Ink Press', stamp(-1, 9), { subject: 'Proof v1 — Summit tees' })
+msg('Priya Nair', 'out', 'email', 'Hi Priya,\n\nProof v1 for the attendee tees is ready. The blue is mixed to Pantone 2925 C exactly.\n\n— ЭСКИЗ — Демо', stamp(-1, 9), { subject: 'Proof v1 — Summit tees' })
 msg('Priya Nair', 'in', 'email', 'Looks great! One thing — can we nudge the logo up about a quarter inch? Otherwise approved.', stamp(-1, 11), { subject: 'Re: Proof v1 — Summit tees', read: 0, kind: 'inbound' })
 msg('Priya Nair', 'in', 'email', 'Also — any chance we can add 25 more mediums? Headcount went up.', stamp(0, 8), { subject: 'Re: Proof v1 — Summit tees', read: 0, kind: 'inbound' })
 
@@ -443,7 +443,7 @@ msg('Rosie Almeida', 'out', 'sms', 'Hi Rosie — proof for the aprons is in your
 msg('Rosie Almeida', 'in', 'sms', 'Just approved it! You are a lifesaver 🙏', stamp(0, 10), { subject: 'SMS', read: 0, kind: 'inbound' })
 
 // Marcus — settled thread, all read.
-msg('Marcus Chen', 'out', 'email', 'Hi Marcus,\n\nDeposit received, you are on the schedule. Booth confirmed for Saturday 11-7.\n\n— Rebel Ink Press', stamp(-12, 10), { subject: 'Brewfest — confirmed' })
+msg('Marcus Chen', 'out', 'email', 'Hi Marcus,\n\nDeposit received, you are on the schedule. Booth confirmed for Saturday 11-7.\n\n— ЭСКИЗ — Демо', stamp(-12, 10), { subject: 'Brewfest — confirmed' })
 msg('Marcus Chen', 'in', 'email', 'Perfect. See you Saturday.', stamp(-12, 14), { subject: 'Re: Brewfest — confirmed' })
 
 // Terrence — an inbound question with no reply yet (a lead to work).

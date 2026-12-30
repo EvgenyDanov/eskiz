@@ -129,7 +129,7 @@ function render(config) {
     if (!page.isConnected || !priceRows.length) return
     const csv = ['Quantity,Minimum modeled unit price,Sales before tax,Modeled cost before processing,Processing fee,Modeled profit,Modeled margin percent', ...priceRows.map(q => [q.quantity, q.minimum_unit_price, q.sell_total, q.total_cost, q.processing_fee, q.modeled_profit, q.modeled_margin_pct].join(','))].join('\r\n') + '\r\n'
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), link = document.createElement('a')
-    link.href = url; link.download = 'printshopcrm-modeled-price-breaks.csv'; document.body.append(link); link.click(); link.remove()
+    link.href = url; link.download = 'eskiz-modeled-price-breaks.csv'; document.body.append(link); link.click(); link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const productiveHours = machines.reduce((sum, m) => sum + m.hours_week, 0) * 52 / 12 * config.settings.productive_pct / 100

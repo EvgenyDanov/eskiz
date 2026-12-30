@@ -55,6 +55,10 @@
     .hide { display:none; }
     .hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;opacity:0;pointer-events:none}
     .notice{display:none;margin:10px 0 0;padding:10px 12px;border-radius:6px;font-size:14px;line-height:1.45}
+    .language-row { display:flex; align-items:center; justify-content:center; gap:8px; margin:-8px 0 16px; color:var(--dim); font-size:12px; }
+    .language-row select { color:var(--txt); background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:4px 8px; font:inherit; }
+    #auth-language-status { text-align:center; color:var(--dim); margin:0 0 8px; font-size:12px; }
+    #auth-language-status:empty { display:none; }
   </style>
   <style id="edition-skin">__AUTH_SKIN__</style>
 </head>
@@ -64,19 +68,27 @@
       <span class="dot"></span>
       <h1>__BRAND_NAME__</h1>
     </div>
+    <div class="language-row">
+      <span id="auth-language-label">Language</span>
+      <select id="auth-language" aria-labelledby="auth-language-label" disabled>
+        <option value="ru">Русский</option>
+        <option value="en" selected>English</option>
+      </select>
+    </div>
+    <div id="auth-language-status" role="status" aria-live="polite"></div>
     <div class="card">
-      <div class="tabs" role="tablist" aria-label="Sign in or create a shop">
+      <div class="tabs" id="auth-tabs" role="tablist" aria-label="Sign in or create a shop">
         <button id="tab-login" class="on" type="button" role="tab" aria-selected="true" aria-controls="form" onclick="mode('login')">Sign in</button>
         <button id="tab-signup" type="button" role="tab" aria-selected="false" aria-controls="form" onclick="mode('signup')">Create your shop</button>
       </div>
 
       <form id="form" role="tabpanel" onsubmit="return submitForm(event)">
         <div id="signup-fields" class="hide">
-          <h2>Start your shop</h2>
-          <div class="sub">Your own isolated workspace — set up in under a minute.</div>
-          <label for="f-shop">Shop name</label>
+          <h2 id="auth-signup-title">Start your shop</h2>
+          <div class="sub" id="auth-signup-sub">Your own isolated workspace — set up in under a minute.</div>
+          <label id="auth-shop-label" for="f-shop">Shop name</label>
           <input id="f-shop" name="shop_name" placeholder="Rebel Ink Press" autocomplete="organization">
-          <label for="f-owner">Your name</label>
+          <label id="auth-owner-label" for="f-owner">Your name</label>
           <input id="f-owner" name="owner_name" placeholder="Alex Rivera" autocomplete="name">
           <!-- Honeypot. Off-screen rather than type="hidden" so it also catches the bots that only
                fill inputs they can see; a real person can't tab into it or read it. Same field name
@@ -84,13 +96,13 @@
           <input class="hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
         </div>
         <div id="login-head">
-          <h2>Welcome back</h2>
-          <div class="sub">Sign in to your shop.</div>
+          <h2 id="auth-login-title">Welcome back</h2>
+          <div id="auth-login-sub" class="sub">Sign in to your shop.</div>
         </div>
 
         <div id="email-field">
-          <label for="f-email">Email</label>
-          <input id="f-email" name="email" type="email" placeholder="you@yourshop.com" autocomplete="email" required>
+          <label id="auth-email-label" for="f-email">Email</label>
+          <input id="f-email" name="email" type="email" placeholder="you@example.test" autocomplete="email" required>
         </div>
         <div id="password-field">
           <label id="password-label" for="f-password">Password</label>
@@ -101,7 +113,7 @@
         <div class="notice" id="notice" role="status" aria-live="polite" aria-atomic="true"></div>
         <button class="btn" id="submit" type="submit">Sign in</button>
       </form>
-      <div class="foot" id="forgot-foot"><a href="#" onclick="mode('forgot');return false">Forgot your password?</a></div>
+      <div class="foot" id="forgot-foot"><a id="auth-forgot-link" href="#" onclick="mode('forgot');return false">Forgot your password?</a></div>
       <div class="foot" id="foot"><span id="foot-q">New here?</span> <a href="#" onclick="mode('signup');return false" id="foot-a">Create your shop →</a></div>
     </div>
     <!-- AGPL §13: users interacting over a network must be offered the Corresponding Source. -->
@@ -113,7 +125,75 @@
     const RESET_TOKEN = new URLSearchParams(location.search).get('token') || ''
     let M = location.pathname === '/reset' && RESET_TOKEN ? 'reset' : location.pathname === '/signup' ? 'signup' : 'login'
     const $ = (id) => document.getElementById(id)
-    const TITLES = { login: 'Sign in', signup: 'Create shop', forgot: 'Email me a reset link', reset: 'Set new password' }
+    // До загрузки словаря английский fallback не блокирует вход и восстановление доступа.
+    let authTranslate = (_key, fallback, params = {}) => String(fallback).replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g,
+      (token,name) => Object.hasOwn(params,name) ? String(params[name]) : token)
+    let authRuntime = null
+    let knownError = null, knownNotice = null
+    const tr = (key, fallback, params) => authTranslate('auth.' + key, fallback, params)
+    const titles = { login: ['sign_in','Sign in'], signup: ['create_shop','Create shop'],
+      forgot: ['email_reset_link','Email me a reset link'], reset: ['set_new_password','Set new password'] }
+    const titleFor = m => tr(...titles[m])
+    function renderModeText(m,forceButton = false) {
+      const isSignup = m === 'signup', isReset = m === 'reset'
+      $('password-label').textContent = isReset ? tr('new_password','New password') : tr('password','Password')
+      if(forceButton || !$('submit').disabled) $('submit').textContent = titleFor(m)
+      $('foot-q').textContent = isSignup ? tr('already_shop','Already have a shop?') : tr('new_here','New here?')
+      $('foot-a').textContent = isSignup ? tr('sign_in_link','Sign in →') : tr('create_shop_link','Create your shop →')
+    }
+    function renderAuthLanguage() {
+      const text = [
+        ['auth-language-label','language','Language'],['tab-login','sign_in','Sign in'],
+        ['tab-signup','create_shop_tab','Create your shop'],['auth-signup-title','signup_title','Start your shop'],
+        ['auth-signup-sub','signup_sub','Your own isolated workspace — set up in under a minute.'],
+        ['auth-shop-label','shop_name','Shop name'],['auth-owner-label','owner_name','Your name'],
+        ['auth-login-title','welcome_back','Welcome back'],['auth-login-sub','login_sub','Sign in to your shop.'],
+        ['auth-email-label','email','Email'],['auth-forgot-link','forgot_password','Forgot your password?']
+      ]
+      for(const [id,key,fallback] of text) $(id).textContent = tr(key,fallback)
+      $('auth-tabs').setAttribute('aria-label',tr('tabs_label','Sign in or create a shop'))
+      for(const [id,key,fallback] of [['f-shop','shop_placeholder','Rebel Ink Press'],['f-owner','owner_placeholder','Alex Rivera'],['f-email','email_placeholder','you@example.test']])
+        $(id).setAttribute('placeholder',tr(key,fallback))
+      const source = document.querySelector('.source-link')
+      if(source) {
+        source.textContent = tr('source_link','Source · AGPL-3.0')
+        source.setAttribute('title',tr('source_title','Source code of the software (AGPL-3.0).'))
+      }
+      document.documentElement.lang = authRuntime.getLanguage()
+      $('auth-language').value = authRuntime.getLanguage()
+      // Не вызывать mode(): он меняет URL reset/signup и очищает сообщения, а ввод и
+      // состояние отправки при выборе языка должны остаться в текущем документе.
+      renderModeText(M)
+      document.title = tr('title','{mode} · {brand}',{mode:titleFor(M),brand:document.querySelector('.brand h1').textContent})
+      if(knownError && $('err').style.display === 'block') $('err').textContent = knownError()
+      if(knownNotice && $('notice').style.display === 'block') $('notice').textContent = knownNotice()
+    }
+    async function changeAuthLanguage() {
+      const select = $('auth-language'), status = $('auth-language-status'), next = select.value
+      if(!authRuntime || select.disabled) return
+      select.disabled = true
+      status.textContent = ''
+      try {
+        let switched
+        // Выбор в списке — явное согласие. Переключаем на месте: ни перезагрузки,
+        // ни нового запроса авторизации, ни хранения незавершённых полей/пароля.
+        const result = await authRuntime.requestLanguageChange(next,{
+          confirm:() => true,
+          reload:() => { switched = authRuntime.initLanguage({language:next}).then(result => {
+            renderAuthLanguage()
+            if(result.language !== next) status.textContent = tr('language_unavailable','The chosen language could not be loaded. Please try again.')
+          }) }
+        })
+        if(switched) await switched
+        if(result === 'storage-denied') status.textContent = tr('language_storage_denied','Your browser did not allow the language preference to be saved.')
+        else if(result === 'unavailable') status.textContent = tr('language_unavailable','The chosen language could not be loaded. Please try again.')
+      } catch {
+        status.textContent = tr('language_unavailable','The chosen language could not be loaded. Please try again.')
+      } finally {
+        select.value = authRuntime.getLanguage()
+        select.disabled = false
+      }
+    }
     function mode(m) {
       M = m
       const isSignup = m === 'signup', isForgot = m === 'forgot', isReset = m === 'reset'
@@ -131,12 +211,9 @@
       $('password-field').classList.toggle('hide', isForgot)
       document.querySelector('[name=email]').required = !isReset
       document.querySelector('[name=password]').required = !isForgot
-      $('password-label').textContent = isReset ? 'New password' : 'Password'
-      $('submit').textContent = TITLES[m]
+      renderModeText(m,true)
       $('forgot-foot').classList.toggle('hide', m !== 'login')
       $('foot').classList.toggle('hide', isForgot || isReset)
-      $('foot-q').textContent = isSignup ? 'Already have a shop?' : 'New here?'
-      $('foot-a').textContent = isSignup ? 'Sign in →' : 'Create your shop →'
       $('foot-a').setAttribute('onclick', `mode('${isSignup ? 'login' : 'signup'}');return false`)
       // mode() owns the visibility of every control on this card. The expired-reset-link handler
       // below hides the submit button, and it used to be the only code that ever touched it — so
@@ -146,6 +223,7 @@
       $('submit').classList.remove('hide')
       $('err').style.display = 'none'
       $('notice').style.display = 'none'
+      knownError = knownNotice = null
       document.querySelector('[name=password]').setAttribute('autocomplete', isSignup || isReset ? 'new-password' : 'current-password')
       if (!isReset) history.replaceState(null, '', (isSignup ? '/signup' : '/login') + JOB_RETURN_HASH)
     }
@@ -156,10 +234,38 @@
      * page and the shop's public checkout are the two surfaces that never load core.js.
      */
     function httpMsg(status) {
-      if (status === 502 || status === 503 || status === 504) return 'The server is restarting — try that again in a moment.'
-      if (status === 429) return 'Too many attempts just now — wait a moment and try again.'
-      if (!status) return 'No connection to the server.'
-      return `Something went wrong (${status}).`
+      if (status === 502 || status === 503 || status === 504) return tr('http_restart','The server is restarting — try that again in a moment.')
+      if (status === 429) return tr('http_rate','Too many attempts just now — wait a moment and try again.')
+      if (!status) return tr('http_offline','No connection to the server.')
+      return tr('http_unknown','Something went wrong ({status}).',{status})
+    }
+    // Только известные сообщения и публичные коды; неизвестный ответ/fix сохраняем
+    // дословно, чтобы не потерять полезную инструкцию или техническую диагностику.
+    function localizedServerError(d,retryAfter) {
+      const message = d.error == null ? '' : String(d.error)
+      const length = /^Password must be at least (\d+) characters\.$/.exec(message)?.[1]
+      const status = /^This shop's account is ([a-z_]+)\./i.exec(message)?.[1]
+      switch(d.code) {
+        case 'reserved_email': return tr('error_reserved_email',message)
+        case 'dupe_email': return tr('error_duplicate_email',message)
+        case 'weak_password': if(length) return tr('error_weak_password',message,{length}); break
+        case 'missing': return tr('error_missing',message,{details:message})
+        case 'retry': return tr('error_create_retry',message)
+        case 'member_disabled': return tr('error_member_disabled',message)
+        case 'tenant_suspended': if(status) return tr('error_tenant_suspended',message,{status}); break
+        case 'rate_limited': if(/^\d+$/.test(retryAfter || '') && Number(retryAfter)>0) return tr('error_account_rate',message,{seconds:retryAfter}); break
+      }
+      const exact = {
+        'Wrong email or password':'error_wrong_credentials',
+        'Signups are disabled in single-tenant mode':'error_signup_disabled',
+        'Password reset is unavailable in single-tenant mode':'error_reset_disabled',
+        'This install has no email configured, so a reset link cannot be sent.':'error_no_email',
+        'That reset link has expired or already been used.':'error_reset_used',
+        'We could not create your shop just now — please try again.':'error_signup_generic'
+      }
+      if(length) return tr('error_weak_password',message,{length})
+      if(Object.hasOwn(exact,message)) return tr(exact[message],message)
+      return message || tr('unknown_error','Something went wrong')
     }
     async function readJson(r) {
       const text = await r.text()
@@ -168,33 +274,41 @@
     async function submitForm(e) {
       e.preventDefault()
       const f = $('form'); const btn = $('submit'); const err = $('err')
-      err.style.display = 'none'; btn.disabled = true; btn.textContent = '…'
+      err.style.display = 'none'; knownError = null; btn.disabled = true; btn.textContent = '…'
       const data = Object.fromEntries(new FormData(f).entries())
       const URLS = { signup: '/api/auth/signup', login: '/api/auth/login', forgot: '/api/auth/forgot', reset: '/api/auth/reset' }
       if (M === 'reset') data.token = RESET_TOKEN
       try {
         const r = await fetch(URLS[M], { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
         const d = await readJson(r)
-        if (d === null) throw new Error(httpMsg(r.status))
+        if (d === null) throw Object.assign(new Error(httpMsg(r.status)),{render:() => httpMsg(r.status)})
         if (!r.ok) {
           // Carry the server's recovery instructions through the throw. Without this the useful
           // half of a "we cannot email you" answer is dropped and the user is simply stuck.
-          const ex = new Error(d.error || 'Something went wrong')
+          const render = () => localizedServerError(d,r.headers?.get('Retry-After'))
+          const ex = Object.assign(new Error(render()),{render})
           if (d.fix) ex.fix = d.fix
           throw ex
         }
         if (M === 'forgot') {
           // Deliberately the same message whether or not that address has an account.
           $('notice').style.display = 'block'
-          $('notice').textContent = d.message || 'If that email has an account, a reset link is on its way.'
-          btn.disabled = false; btn.textContent = TITLES[M]
+          knownNotice = () => !d.message || d.message === 'If that email has an account, a reset link is on its way.'
+            ? tr('forgot_notice','If that email has an account, a reset link is on its way.') : String(d.message)
+          $('notice').textContent = knownNotice()
+          btn.disabled = false; btn.textContent = titleFor(M)
           return false
         }
         location.href = d.onboarding ? '/#/welcome' : '/' + JOB_RETURN_HASH
       } catch (ex) {
         err.style.display = 'block'
-        err.textContent = ex.fix ? `${ex.message}\n\n${ex.fix}` : ex.message
-        btn.disabled = false; btn.textContent = TITLES[M]
+        knownError = () => {
+          const message = typeof ex.render === 'function' ? ex.render()
+            : ex.message === 'Failed to fetch' ? httpMsg(0) : ex.message
+          return ex.fix ? `${message}\n\n${ex.fix}` : message
+        }
+        err.textContent = knownError()
+        btn.disabled = false; btn.textContent = titleFor(M)
       }
       return false
     }
@@ -216,7 +330,8 @@
         // Unreadable answer (a restart) — leave the form alone rather than declaring the link dead.
         if (d === null || d.valid) return
         $('err').style.display = 'block'
-        $('err').textContent = 'That reset link has expired or already been used. Request a new one.'
+        knownError = () => tr('reset_expired','That reset link has expired or already been used. Request a new one.')
+        $('err').textContent = knownError()
         $('password-field').classList.add('hide')
         $('submit').classList.add('hide')
         setTimeout(() => {
@@ -225,10 +340,23 @@
           // mode() clears #err, so without this the switch also erases the explanation and the
           // person is left looking at a form they never asked for, with no idea why.
           $('notice').style.display = 'block'
-          $('notice').textContent = 'That reset link had expired. Enter your email and we will send you a fresh one.'
+          knownNotice = () => tr('reset_expired_notice','That reset link had expired. Enter your email and we will send you a fresh one.')
+          $('notice').textContent = knownNotice()
         }, 2500)
       }).catch(() => {})
     }
+    // Не блокировать форму даже при недоступном модуле или словаре. Без наблюдателя
+    // всего DOM: только известные подписи, placeholders и живые сообщения этой страницы.
+    if(typeof window !== 'undefined') import('/js/i18n.js').then(async runtime => {
+      await runtime.initLanguage()
+      authRuntime = runtime
+      authTranslate = runtime.t
+      renderAuthLanguage()
+      $('auth-language').addEventListener('change',changeAuthLanguage)
+      $('auth-language').disabled = false
+    }).catch(() => {
+      $('auth-language-status').textContent = tr('language_unavailable','The chosen language could not be loaded. Please try again.')
+    })
   </script>
 </body>
 </html>

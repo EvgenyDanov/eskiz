@@ -1,7 +1,7 @@
 # Publish the container image to GitHub Container Registry, so self-hosters can pull instead of
 # build:
 #
-#   docker run -p 3333:3333 -e PSC_SECRET=... -v psc:/data ghcr.io/colelundstrom/printshopcrm:latest
+#   docker run -p 3333:3333 -e PSC_SECRET=... -v eskiz-data:/data ghcr.io/<owner>/eskiz:latest
 #
 # `latest` tracks validated release tags. Images are multi-arch so they
 # run on a cheap ARM VPS (Ampere, Graviton, Pi) as well as x86.

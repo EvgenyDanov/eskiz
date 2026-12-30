@@ -1,0 +1,101 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, existsSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const file = new URL('../deploy/install-managed.sh', import.meta.url)
+const installer = readFileSync(file, 'utf8')
+const unit = readFileSync(new URL('../deploy/eskiz-managed.service', import.meta.url), 'utf8')
+const updaterPath = readFileSync(new URL('../deploy/eskiz-update.path', import.meta.url), 'utf8')
+
+test('managed fresh install contract: root-only code, independent accounts and constrained runtime', () => {
+  for (const expression of [
+    /root=\/opt\/eskiz/, /data=\/var\/lib\/eskiz/, /queue=\/var\/lib\/eskiz-update/,
+    /backup=\/var\/backups\/eskiz/, /install -d -o root -g root -m 755 "\$root" "\$root\/releases"/,
+    /install -d -o eskiz -g eskiz -m 700 "\$data" "\$data\/uploads"/,
+    /install -d -o root -g root -m 755 "\$queue"/,
+    /install -d -o root -g eskiz -m 770 "\$queue\/requests"/,
+    /install -d -o root -g root -m 700 "\$backup"/,
+    /runuser -u eskiz-build -- env -i HOME=/, /GIT_CONFIG_NOSYSTEM=1/,
+    /git -c http.followRedirects=false clone/, /symbolic-ref --quiet HEAD\) == "refs\/heads\/\$3"/,
+    /git -C "\$HOME\/source" archive HEAD \| tar --no-same-owner -xf -/,
+    /npm ci --omit=dev --ignore-scripts/, /node --test --test-concurrency=1 test\/demo.test.mjs/,
+    /chmod 600 "\$root\/\.env"/, /ln -s "\$data\/uploads" "\$release\/public\/uploads"/,
+    /install -o root -g root -m 755 "\$script_dir\/update.sh"/,
+    /PSC_AUTH=1\nPSC_HOST=127\.0\.0\.1\nPORT=\$port/,
+    /PSC_SOURCE_URL=\nESKIZ_UPDATE_ENABLED=1/,
+    /systemd-run --unit=eskiz-bootstrap --wait --pipe --collect/,
+    /--property=EnvironmentFile="\$root\/\.env"/,
+    /bin\/admin\.mjs create-shop 'ЭСКИЗ' "\$admin"/,
+    /health\?strict=1/, /if\(x\.ok!==true\|\|x\.degraded===true\|\|x\.release!==process.argv\[1\]\)process.exit\(1\)/,
+    /systemctl start "\$service"/, /systemctl enable "\$service"/
+  ]) assert.match(installer,expression)
+  assert(installer.indexOf('\nfresh\n') < installer.indexOf('apt-get update'))
+  assert(installer.indexOf('((ok)) || fail') < installer.indexOf('systemctl enable "$service"'))
+  assert(installer.indexOf('((ok)) || fail') < installer.indexOf('systemctl enable --now "$pathunit"'))
+  assert.match(installer,/systemctl disable --now "\$service"/)
+  assert.match(installer,/systemctl disable --now "\$pathunit"/)
+  assert.doesNotMatch(installer,/PSC_(?:PLATFORM_)?(?:STRIPE|SMTP|TWILIO)_/)
+  assert.match(unit,/^User=eskiz$/m)
+  assert.match(unit,/^Group=eskiz$/m)
+  assert.match(unit,/^WorkingDirectory=\/opt\/eskiz\/current$/m)
+  assert.match(unit,/^EnvironmentFile=\/opt\/eskiz\/\.env$/m)
+  assert.match(unit,/^ExecStart=\/opt\/eskiz\/node\/bin\/node --no-warnings server\.mjs$/m)
+  assert.match(unit,/^ProtectSystem=strict$/m)
+  assert.match(unit,/^ReadWritePaths=\/var\/lib\/eskiz \/var\/lib\/eskiz-update\/requests$/m)
+  assert.match(updaterPath,/^PathExists=\/var\/lib\/eskiz-update\/requests\/pending\.json$/m)
+})
+
+const bash = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/bash.exe')
+  ? 'C:/Program Files/Git/bin/bash.exe' : 'bash'
+const probe = spawnSync(bash,['--version'],{encoding:'utf8'})
+const hasBash = probe.status === 0
+const shell = (source,args=[])=>spawnSync(bash,['-s','--',...args],{input:source,encoding:'utf8',timeout:10000})
+
+test('managed installer bash syntax and help (never performs installation)', {skip:!hasBash}, () => {
+  const syntax = spawnSync(bash,['-n'],{input:installer,encoding:'utf8'})
+  assert.equal(syntax.status,0,syntax.stderr)
+  const help = shell(installer,['--help'])
+  assert.equal(help.status,0,help.stderr)
+  assert.match(help.stdout,/--admin-email/)
+  assert.match(help.stdout,/--repo/)
+})
+
+// Run only the pure argument parsing + validation fragments, with no EUID,
+// system paths or OS commands at all. Never run the install body on test host.
+test('managed installer validation rejects unsafe input before system setup', {skip:!hasBash}, () => {
+  const args = installer.slice(installer.indexOf('admin=\'\''),installer.indexOf('[[ $EUID'))
+  const validation = installer.slice(installer.indexOf('[[ $admin =~'),installer.indexOf('case "$(dpkg'))
+  const source='set -eu\nfail(){ echo "rejected" >&2; exit 97; }\n'+args+validation+'\nprintf "%s|%s|%s|%s" "$admin" "$port" "$repo" "$branch"\n'
+  const good = shell(source,['--admin-email','Owner@example.com'])
+  assert.equal(good.status,0,good.stderr)
+  assert.equal(good.stdout,'owner@example.com|3333|https://github.com/EvgenyDanov/eskiz.git|main')
+  for(const bad of [
+    [],['--admin-email','owner@invalid'],['--admin-email','owner@example.com\nPSC_AUTH=0'],
+    ['--admin-email','x@example.com','--port','00080'],['--admin-email','x@example.com','--port','65536'],
+    ['--admin-email','x@example.com','--repo','https://not-github.com/a/b'],
+    ['--admin-email','x@example.com','--repo','https://github.com/x/y?token=secret'],
+    ['--admin-email','x@example.com','--branch','--upload-pack=bad'],
+    ['--admin-email','x@example.com','--branch','foo;id'],['--admin-email','x@example.com','--branch','../main']
+  ]) assert.equal(shell(source,bad).status,97,JSON.stringify(bad))
+})
+
+test('managed installer chooses exactly one modern Node archive for requested architecture', {skip:!hasBash}, () => {
+  const part=installer.slice(installer.indexOf('mapfile -t matches'),installer.indexOf('(\n  cd "$tmp"'))
+    .replace('"$tmp/sums"','/dev/stdin')
+  // Only selection and version check; input is artificial SHA256 manifest.
+  const source='set -eu\narch=$1\nfail(){ exit 97; }\n'+part+'\nprintf "%s" "$archive"\n'
+  const run=(arch,rows)=>spawnSync(bash,['-c',source,'fixture',arch],{input:rows.join('\n')+'\n',encoding:'utf8',timeout:10000})
+  const sum='a'.repeat(64)
+  const row=filename=>sum+'  '+filename
+  const fixtures=[row('node-v22.21.1-linux-x64.tar.xz'),row('node-v22.21.1-linux-arm64.tar.xz'),row('node-v22.21.1-linux-x64.tar.gz')]
+  for(const arch of ['x64','arm64']){
+    const good=run(arch,fixtures)
+    assert.equal(good.status,0,good.stderr)
+    assert.equal(good.stdout,'node-v22.21.1-linux-'+arch+'.tar.xz')
+  }
+  assert.equal(run('x64',[row('node-v22.12.0-linux-x64.tar.xz')]).status,97)
+  assert.equal(run('x64',[...fixtures,row('node-v22.22.1-linux-x64.tar.xz')]).status,97)
+  assert.equal(run('x64',['bad  node-v22.21.1-linux-x64.tar.xz']).status,97)
+})
