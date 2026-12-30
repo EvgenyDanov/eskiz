@@ -35,7 +35,7 @@ try{
    await context.addCookies([{name:'psc_session',value:session,url:server.base,httpOnly:true,sameSite:'Lax'}])
    await context.addInitScript(lang=>localStorage.setItem('eskiz-interface-language',lang),language)
    await page.goto(server.base+'/#/work-order/job/'+job.id)
-   const card=page.locator('[data-order-tracking]');await card.waitFor()
+   const fold=page.locator('[data-ow-fold=tracking]');await fold.waitFor();if(!await fold.evaluate(n=>n.open))await fold.locator(':scope > summary').click();const card=page.locator('[data-order-tracking]');await card.waitFor()
    const ru=language==='ru',create=ru?'Создать ссылку':'Create link',rotate=ru?'Перевыпустить ссылку':'Reissue link',revoke=ru?'Отозвать ссылку':'Revoke link',confirm=ru?'Подтвердить':'Confirm'
    await card.getByRole('button',{name:mobile?rotate:create,exact:true}).click()
    await card.getByRole('button',{name:confirm,exact:true}).click()

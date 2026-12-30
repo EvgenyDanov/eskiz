@@ -39,8 +39,12 @@ const stageLabel = (key, fallback) => stageLabels[key] ? tr(...stageLabels[key])
 const decorationLabel = (value) => decorationLabels[value] ? tr(decorationLabels[value], value) : value
 
 const boardState = { filter: 'all', assignee: 'all', status: '' }
+let boardVisit=0
 
 export async function boardView() {
+  // Late mutation completions and realtime events must not navigate away from another view.
+  if(location.hash.split('?')[0]!=='#/board')return
+  const request=++boardVisit
   setPage(tr("board.jobBoard","Job Board"), `<a class="btn ghost" href="#/job-statuses">${trh("board.statuses","Statuses")}</a><a class="btn ghost" href="#/calendar">${trh("board.calendar","Calendar")}</a><button class="btn primary" id="new-job">${trh("board.newJobButton","+ New job")}</button>`)
   // Производственная доска — общий экран. Событие board в реальном времени
   // (handleRealtime в app.js), изменение фильтра или исполнителя повторно
@@ -55,10 +59,12 @@ export async function boardView() {
     : null
   // runRouter() рисует загрузочный каркас при входе; обновление в реальном времени оставляет #board на экране.
   const nav = routeToken()
-  const d = await api.get(`/api/board?filter=${boardState.filter}&assignee=${encodeURIComponent(boardState.assignee)}&status=${encodeURIComponent(boardState.status)}`)
+  let d
+  try{d=await api.get(`/api/board?filter=${boardState.filter}&assignee=${encodeURIComponent(boardState.assignee)}&status=${encodeURIComponent(boardState.status)}`)}
+  catch(e){if(routeIsCurrent(nav)&&request===boardVisit){$('#view').innerHTML=`<section class="card card-b"><p role="alert">${trh('board.loadFailed','Could not load the board. Try refreshing.')}</p><button class="btn ghost" id="board-retry" type="button">${trh('board.retry','Retry')}</button></section>`;$('#board-retry').onclick=boardView}return}
   // Пользователь покинул доску во время запроса (обновление и клик по меню). Перерисовка
   // теперь перекрыла бы следующий экран и дала ошибку на #new-job.
-  if (!routeIsCurrent(nav)) return
+  if (!routeIsCurrent(nav)||request!==boardVisit) return
   // Somebody deleted the status this board was filtered on: an empty board with nothing selected
   // reads as "all the jobs are gone". Fall back to everything.
   const statuses = d.statuses || []
@@ -283,7 +289,7 @@ export async function jobForm(job, after) {
   // быть отправлен. datalist использует собственный каталог мастерской. Артикул модели
   // должен оставаться до первого длинного тире: его читает costFor().
   const { garments = [] } = await api.get('/api/products').catch(() => ({ garments: [] }))
-  if (!routeIsCurrent(nav)) return
+  if (!routeIsCurrent(nav)||request!==boardVisit) return
   modal({
     title: job ? tr("board.editJob","Edit {v0}",{v0:job.job_number}) : tr("board.newJob","New job"),
     body: `<div class="field"><label for="job-customer">${trh("board.customerRequired","Customer *")}</label>
@@ -470,7 +476,7 @@ function splitForm(job, lines, rest, after) {
 export async function jobDetailView(id) {
   const nav = routeToken()
   const [j, roi] = await Promise.all([api.get(`/api/jobs/${id}`), api.get(`/api/roi/${id}`).catch(() => null)])
-  if (!routeIsCurrent(nav)) return
+  if (!routeIsCurrent(nav)||request!==boardVisit) return
   const STAGES = [['new', 'New'], ['art_approval', 'Art Approval'], ['prepress', 'Prepress'], ['production', 'Production'], ['qc', 'QC'], ['shipping', 'Shipping'], ['complete', 'Complete']]
   const statuses = j.statuses || [], next = j.next_step
   const grid = (() => { try { return JSON.parse(j.sizes || '{}') } catch { return {} } })()

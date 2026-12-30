@@ -105,10 +105,11 @@ function nextAction(d,L) {
   }
   return `<section class="ow-card ow-next-card" data-ow-next><div class="ow-next-copy"><h3>${H('nextActions','Suggested next step')}</h3><p class="ow-muted">${href?esc(hint):H('nextUnavailable','No next action is available from this workspace.')}</p></div>${href?`<div class="ow-action-grid ow-next">${link(href,label,true)}</div>`:''}</section>`
 }
+const fold=(key,title,body,hint='')=>body?`<details class="ow-secondary" data-ow-fold="${key}"><summary><span class="ow-secondary-title">${esc(title)}</span><span class="ow-secondary-state" data-ow-fold-state aria-live="polite">${esc(hint||T('checkingDetails','Checking records…'))}</span></summary><div class="ow-secondary-body">${body}</div></details>`:''
 function overview(d,L) {
   const c=d.capabilities||{}, j=d.job, e=c.sales===true?d.estimate:null, art=c.production===true||c.sales===true?d.artwork:null, proof=selectedProof(art), tasks=c.production===true?d.tasks:null, po=c.purchasing===true?d.purchasing:null
   const pieces=num(j?.pieces), progress=taskProgress(tasks)
-  return `${heading(T('overview','Overview'),T('overviewIntro','The current state of this order, from the quote to delivery. Open the relevant operation to make changes.'))}
+  return `<h2 class="sr-only">${H('overview','Overview')}</h2>
     ${nextAction(d,L)}
     ${d.constructor_source&&/^[0-9a-f-]{36}$/i.test(d.constructor_source.intake_uid)?card(T('constructorSource','Constructor source'),`<p>${esc(d.constructor_source.source_label)} · № ${esc(String(d.constructor_source.source_order_id))}</p><a class="btn ghost" href="#/move-in?intake=${encodeURIComponent(d.constructor_source.intake_uid)}">${H('constructorOpen','Open immutable request')}</a>`):''}
     <div class="ow-metrics">
@@ -118,10 +119,10 @@ function overview(d,L) {
       ${arrayHasExact(d)&&!tasks?.enrolled?'':metric(T('templateTasks','Template tasks'),progress?T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}):tasks?.enrolled===false?T('templateNotEnrolled','No task template assigned'):T('unknown','Not recorded'))}
       ${c.purchasing===true?metric(T('receiving','Receiving'),po?.total===0?T('noPurchase','No purchases recorded'):po?T('receivedCount','{received} / {ordered} received',{received:count(po.received),ordered:count(po.ordered)}):T('unknown','Not recorded'),T('recordedReceiving','Recorded quantities, not live stock')):''}
     </div>
-    ${card(T('orderDetails','Order details'),`<dl class="ow-details">${info(T('method','Decoration method'),method(j?.decoration))}${info(T('garment','Garment'),value(j?.garment))}${info(T('quantities','Quantity breakdown'),value(j?.quantities))}${info(T('status','Status'),j?status(j.status):e?status(e.status):T('unknown','Not recorded'))}${info(T('estimate','Estimate'),e?value(e.estimate_number):T('unknown','Not recorded'))}</dl>`)}
-    ${orderHandlingPlaceholder(d)}
-    ${orderTrackingPlaceholder(d)}
-    ${pickupProofPlaceholder(d)}
+    ${fold('details',T('orderDetails','Order details'),`<dl class="ow-details">${info(T('method','Decoration method'),method(j?.decoration))}${info(T('garment','Garment'),value(j?.garment))}${info(T('quantities','Quantity breakdown'),value(j?.quantities))}${info(T('status','Status'),j?status(j.status):e?status(e.status):T('unknown','Not recorded'))}${info(T('estimate','Estimate'),e?value(e.estimate_number):T('unknown','Not recorded'))}</dl>`,[j?.decoration?method(j.decoration):'',j?.quantities].filter(Boolean).join(' · ')||T('showDetails','Show details'))}
+    ${fold('handling',t('handling.orderUnits','Order containers'),orderHandlingPlaceholder(d))}
+    ${fold('tracking',t('order-workspace.tracking.title','Client order status'),orderTrackingPlaceholder(d))}
+    ${fold('pickup',t('pickup-proof.title','Verified customer collection'),pickupProofPlaceholder(d))}
     ${d.kind==='estimate'?card(T('linkedJobs','Linked production jobs'),linkedOrders(d)):''}`
 }
 function items(d,L) {
@@ -211,13 +212,35 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     $('#view').innerHTML=renderOrderWorkspace(d,selected)
     const available=visibleTabs(d).map(([k])=>k);selected=available.includes(selected)?selected:'overview'
     const root=$('#view').querySelector('.ow');const buttons=[...root.querySelectorAll('[data-ow-tab]')]
+    const revealTab=()=>{const nav=root.querySelector('.ow-tabs'),button=buttons.find(b=>b.dataset.owTab===selected);if(!nav||!button)return;const box=nav.getBoundingClientRect(),item=button.getBoundingClientRect();if(item.left<box.left)nav.scrollLeft+=item.left-box.left-5;else if(item.right>box.right)nav.scrollLeft+=item.right-box.right+5}
+    revealTab();requestAnimationFrame(()=>{if(current())revealTab()})
     let revisionsMounted=false,trackingMounted=false,nextMounted=false,nextEvidence=null,trackState=null,nextSeq=0
     const enhanced=shouldReviewExact(d)
     const redrawNext=()=>{if(current()&&enhanced&&nextEvidence)renderEnhancedNext(root.querySelector('[data-ow-next]'),chooseOrderNext(d,nextEvidence,trackState))}
     const mountNext=()=>{if(nextMounted||!enhanced||selected!=='overview')return;nextMounted=true;nextEvidence=null;const n=++nextSeq,fresh=()=>current()&&n===nextSeq;renderEnhancedNext(root.querySelector('[data-ow-next]'),null);collectOrderEvidence(d,path=>api.get(path),fresh).then(e=>{if(fresh()&&e){nextEvidence=e;redrawNext()}}).catch(()=>{if(fresh()){nextEvidence={spec:{error:500}};redrawNext()}})}
     const mountRevisions=()=>{if(!revisionsMounted&&selected==='revisions'){const panel=root.querySelector('#ow-panel-revisions');if(panel){revisionsMounted=true;mountSpecRevisions(panel,d,current)}}}
-    const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){trackingMounted=true;mountOrderTracking(panel,d,current,state=>{trackState=state;redrawNext()}).then(()=>{if(current()&&params.get('focus')==='tracking'&&selected==='overview'){const target=panel.querySelector('[data-order-tracking]');target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true})}});mountPickupProof(panel,d,current);mountOrderHandling(panel,d,current)}}}
-    const choose=(key,focus=false)=>{if(!available.includes(key))return;if(key==='overview'&&selected!==key){nextMounted=false;nextSeq++}selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus()} mountRevisions();mountTracking();mountNext() }
+    const seenFolds=new Set()
+    const updateFold=(key,label,{open=false,error=false}={})=>{
+      if(!current())return
+      const section=root.querySelector('[data-ow-fold="'+key+'"]'),state=section?.querySelector('[data-ow-fold-state]')
+      if(!section||!state)return
+      state.textContent=label;section.classList.toggle('ow-secondary-error',error)
+      if(open&&!seenFolds.has(key))section.open=true
+      seenFolds.add(key)
+    }
+    const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){
+      trackingMounted=true
+      const focusTracking=params.get('focus')==='tracking'
+      if(focusTracking){const details=panel.querySelector('[data-ow-fold="tracking"]');if(details)details.open=true}
+      mountOrderTracking(panel,d,current,state=>{
+        trackState=state;redrawNext()
+        const label=state?t('order-workspace.tracking.state.'+state.state,state.state):T('secondaryUnavailable','Unable to check')
+        updateFold('tracking',label+(state?.origin_unavailable?' · '+T('trackingOriginWarning','Public address required'):''),{open:!state||state.origin_unavailable,error:!state||state.origin_unavailable===true})
+      }).then(()=>{if(current()&&focusTracking&&selected==='overview'){const target=panel.querySelector('[data-order-tracking]');target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true})}})
+      mountPickupProof(panel,d,current,state=>updateFold('pickup',state?[state.label,state.reason].filter(Boolean).join(' · '):T('secondaryUnavailable','Unable to check'),{open:!state||state.eligible,error:!state}))
+      mountOrderHandling(panel,d,current,state=>updateFold('handling',state&&Number.isSafeInteger(state.total)?t('handling.orderUnitsTotal','Recorded containers: {n}',{n:shopNumber(state.total)}):T('secondaryUnavailable','Unable to check'),{open:!state||state.total>0,error:!state})).then(()=>{if(!seenFolds.has('handling'))updateFold('handling',T('showDetails','Show details'),{open:true})})
+    }}}
+    const choose=(key,focus=false)=>{if(!available.includes(key))return;if(key==='overview'&&selected!==key){nextMounted=false;nextSeq++}selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus({preventScroll:true})} revealTab();mountRevisions();mountTracking();mountNext() }
     for(const b of buttons){b.addEventListener('click',()=>choose(b.dataset.owTab));b.addEventListener('keydown',e=>{const i=available.indexOf(b.dataset.owTab);let n;if(e.key==='ArrowRight')n=(i+1)%available.length;else if(e.key==='ArrowLeft')n=(i+available.length-1)%available.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=available.length-1;else return;e.preventDefault();choose(available[n],true)})}
     mountRevisions();mountTracking();mountNext()
     const editLines=root.querySelector('#ow-edit-lines');if(editLines)editLines.onclick=()=>openJobLineEditor(id,{after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})

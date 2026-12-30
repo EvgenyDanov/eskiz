@@ -53,7 +53,7 @@ try{
  const file=Buffer.from(header+'\n001-FIXTURE;OPENING-ZERO;piece;0;counted\n001-FIXTURE;OPENING-COUNT;piece;5;counted\n001-FIXTURE;OPENING-UNKNOWN;piece;;unknown\n001-FIXTURE;OPENING-KNOWN;piece;42;counted\n001-FIXTURE;OPENING-BAD;piece;-3;counted\n')
  const pos=sku=>db.prepare('SELECT quantity_minor FROM inventory_positions WHERE warehouse_id=? AND variant_id=?').get(warehouse.id,variants[sku].id)
  const ru=await context(manager,'ru',false),p=ru.p
- await p.goto(server.base+'/#/inventory');await p.locator('[data-action=opening-import]').click()
+ await p.goto(server.base+'/#/inventory');await p.locator('.inv-tools>summary').click();await p.locator('[data-action=opening-import]').click()
  const form=p.locator('#inv-opening-form')
  const dl=p.waitForEvent('download');await form.locator('a[href$="template.xlsx"]').click();const template=await dl
  assert.equal(template.suggestedFilename(),'eskiz-opening-counts.xlsx');assert.deepEqual(readXlsxRows(readFileSync(await template.path())).rows[0].values,header.split(';'))
@@ -81,7 +81,7 @@ try{
  await p.locator('[data-document-id="'+doc.id+'"]').waitFor()
  assert.equal(await p.locator('[data-document-id="'+doc.id+'"] [data-action=reverse]').count(),0)
  // A second operator opening the target after preview invalidates the displayed review.
- await p.locator('[data-action=opening-import]').click()
+ await p.locator('.inv-tools>summary').click();await p.locator('[data-action=opening-import]').click()
  const race=Buffer.from(header+'\n001-FIXTURE;OPENING-RACE;piece;10;counted\n')
  await p.locator('#inv-opening-form input[name=file]').setInputFiles({name:'race.csv',mimeType:'text/csv',buffer:race})
  await p.locator('button[form=inv-opening-form]').click();await p.locator('.inv-opening-counts').waitFor()
@@ -91,7 +91,7 @@ try{
  assert.equal(pos('OPENING-RACE').quantity_minor,2)
  await p.locator('.modal-bg [data-close]').first().click();await ru.end()
  const mob=await context(manager,'en',true)
- await mob.p.goto(server.base+'/#/inventory');await mob.p.locator('[data-action=opening-import]').click()
+ await mob.p.goto(server.base+'/#/inventory');await mob.p.locator('.inv-tools>summary').click();await mob.p.locator('[data-action=opening-import]').click()
  await mob.p.locator('#inv-opening-form input[name=file]').setInputFiles({name:'fixture.csv',mimeType:'text/csv',buffer:file});await mob.p.locator('button[form=inv-opening-form]').click();await mob.p.locator('.inv-opening-counts').waitFor()
  assert.equal(await mob.p.locator('[data-state=ready]').count(),0)
  assert.equal(await mob.p.locator('[data-state=unknown]').count(),1)

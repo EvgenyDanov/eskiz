@@ -179,5 +179,5 @@ export async function collectOrderEvidence(d,call=path=>api.get(path),current=()
 export function renderEnhancedNext(root,choice){
  if(!root)return
  root.setAttribute('aria-busy',choice?'false':'true')
- root.innerHTML='<div class="ow-next-copy"><h3>'+esc(t('order-workspace.nextActions','Suggested next step'))+'</h3><p class="ow-muted" role="status">'+(choice?esc(choice.hint):H('checking'))+'</p>'+(choice?.facts?.length?'<div class="ow-next-facts">'+choice.facts.map(f=>'<span>'+esc(f)+'</span>').join('')+'</div><small class="ow-next-aschecked">'+H('asChecked')+'</small>':'')+'</div>'+(choice?'<div class="ow-action-grid ow-next"><a class="btn ow-link" href="'+esc(choice.href)+'">'+esc(choice.label)+' <span aria-hidden="true">↗</span></a></div>':'')
+ root.innerHTML='<div class="ow-next-copy"><h3>'+esc(t('order-workspace.nextActions','Suggested next step'))+'</h3><p class="ow-muted" role="status">'+(choice?esc(choice.hint):H('checking'))+'</p></div>'+(choice?'<div class="ow-action-grid ow-next"><a class="btn ow-link" href="'+esc(choice.href)+'">'+esc(choice.label)+' <span aria-hidden="true">↗</span></a></div>':'')+(choice?.facts?.length?'<div class="ow-next-detail"><div class="ow-next-facts">'+choice.facts.map(f=>'<span>'+esc(f)+'</span>').join('')+'</div><small class="ow-next-aschecked">'+H('asChecked')+'</small></div>':'')
 }

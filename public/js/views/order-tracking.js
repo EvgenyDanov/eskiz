@@ -21,7 +21,7 @@ export async function mountOrderTracking(panel,d,current,onState=()=>{}){
   function render(){
     if(!current())return
     begin()
-    onState(data&&own(states,data.state)?{state:data.state,can_create:data.can_create===true}:null)
+    onState(data&&own(states,data.state)&&Number.isSafeInteger(data.generation)&&data.generation>=0?{state:data.state,can_create:data.can_create===true,origin_unavailable:data.origin_unavailable===true}:null)
     if(!data||!own(states,data.state)||!Number.isSafeInteger(data.generation)||data.generation<0){root.append(el('p',T('unavailable','Status sharing unavailable.')));return}
     const active=data.state==='active',created=data.state!=='absent',url=active&&validUrl(data.url)?data.url:null,qr=url&&validQr(data.qr)?data.qr:null
     root.append(el('p',T('scope','A private status link for this production job only, using the existing order number. No customer files, payments or collection rights.'),'ow-muted'))

@@ -104,3 +104,32 @@
 .ow-tracking{scroll-margin-top:100px}
 @media(max-width:520px){.ow-next-card .ow-next{width:100%}.ow-next-card .ow-next .btn{width:100%;justify-content:space-between;white-space:normal}.ow-tracking{scroll-margin-top:144px}}
 .ow-next-aschecked{display:block;color:var(--txt-3);font-size:11.5px;margin-top:6px}
+
+/* The overview is a working summary. Secondary sections remain keyboard-accessible and
+   their latest recorded status is visible before expansion. */
+.ow-hero{padding:18px 22px;gap:12px}
+.ow-identity h2{font-size:clamp(21px,2.4vw,28px);margin:7px 0 8px}
+.ow-hero-details{padding:10px 0 0;gap:8px}
+.ow-secondary{border:1px solid var(--line);border-radius:var(--r-lg,14px);background:var(--panel);min-width:0;overflow-wrap:anywhere}
+.ow-secondary>summary{cursor:pointer;min-height:44px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;align-items:center;gap:10px;padding:13px 17px;list-style:none}
+.ow-secondary>summary::-webkit-details-marker{display:none}
+.ow-secondary>summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--txt-2);border-bottom:2px solid var(--txt-2);transform:rotate(45deg);margin:0 4px 4px 2px}
+.ow-secondary[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
+.ow-secondary>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:10px}
+.ow-secondary-title{font-size:14px;font-weight:650;color:var(--txt)}
+.ow-secondary-state{font-size:12px;color:var(--txt-2);text-align:right;line-height:1.45}
+.ow-secondary-error .ow-secondary-state{color:var(--amber)}
+.ow-secondary-body{padding:12px 17px 17px;border-top:1px solid var(--line);min-width:0}
+.ow-secondary-body>.ow-card{border:0;padding:0;box-shadow:none;background:transparent}
+.ow-secondary-body>.ow-card>h3,.ow-secondary-body>.ow-card>.ow-card-head>h3,.ow-secondary-body>.ow-card>.ow-order-units-head>h3{display:none}
+.ow-secondary-body>.ow-card>.ow-card-head:empty,.ow-secondary-body>.ow-card>.ow-card-head:has(>h3:only-child){display:none}
+.ow-secondary-body>.ow-card>.ow-order-units-head{justify-content:flex-end}
+@media(max-width:850px){.ow-hero{padding:14px;gap:8px}.ow-hero-details{gap:4px 10px}.ow-info{padding:2px 0}.ow-info dt{margin-bottom:3px}.ow-hero-actions .ow-link{min-height:34px;padding-block:6px}.ow-identity h2{font-size:21px}}
+@media(max-width:520px){.ow-secondary>summary{grid-template-columns:minmax(0,1fr) auto;gap:4px 9px;padding:12px 14px}.ow-secondary-state{grid-row:2;grid-column:1;text-align:left}.ow-secondary>summary::after{grid-column:2;grid-row:1/3}.ow-secondary-body{padding:11px 14px 14px}.ow-hero-details .ow-info dd{font-size:13px}.ow-hero-details .ow-info dt{font-size:11px}}
+/* Put the suggested action before its secondary evidence on small screens;
+   on wider screens the action sits beside the explanation and evidence. */
+.ow-next-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 13px}
+.ow-next-card .ow-next{grid-column:2;grid-row:1/3;align-self:center}
+.ow-next-detail{grid-column:1;min-width:0}
+.ow-next-detail .ow-next-facts{margin-top:0}
+@media(max-width:520px){.ow-next-card{grid-template-columns:minmax(0,1fr)}.ow-next-card .ow-next{grid-column:1;grid-row:auto}.ow-next-detail{grid-row:auto}.ow-next-copy{min-width:0}}
