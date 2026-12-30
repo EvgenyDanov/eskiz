@@ -1,0 +1,245 @@
+{
+  "operations": [
+    {
+      "id": "cut",
+      "title": "Раскрой",
+      "department_id": "manufacture_cut",
+      "quantity": "line",
+      "when": [
+        {
+          "fact": "supply_source",
+          "values": [
+            "manufactured"
+          ]
+        }
+      ],
+      "requires": [],
+      "choice_group": "supply"
+    },
+    {
+      "id": "stock-prepare",
+      "title": "Подготовить бланк со склада",
+      "department_id": "warehouse_prepare",
+      "quantity": "line",
+      "when": [
+        {
+          "fact": "supply_source",
+          "values": [
+            "from_stock"
+          ]
+        }
+      ],
+      "requires": [],
+      "choice_group": "supply"
+    },
+    {
+      "id": "purchase-receive",
+      "title": "Проверить получение от поставщика",
+      "department_id": "purchase_receive",
+      "quantity": "line",
+      "when": [
+        {
+          "fact": "supply_source",
+          "values": [
+            "purchased"
+          ]
+        }
+      ],
+      "requires": [],
+      "choice_group": "supply"
+    },
+    {
+      "id": "dtf-ready",
+      "title": "DTF на готовом изделии",
+      "department_id": "print_dtf",
+      "quantity": "line",
+      "when": [
+        {
+          "fact": "supply_source",
+          "values": [
+            "from_stock",
+            "purchased"
+          ]
+        },
+        {
+          "fact": "spec.decoration",
+          "values": [
+            "DTF на готовом изделии"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "operation_id": "stock-prepare",
+          "mode": "full",
+          "when": [
+            {
+              "fact": "supply_source",
+              "values": [
+                "from_stock"
+              ]
+            }
+          ]
+        },
+        {
+          "operation_id": "purchase-receive",
+          "mode": "full",
+          "when": [
+            {
+              "fact": "supply_source",
+              "values": [
+                "purchased"
+              ]
+            }
+          ]
+        }
+      ],
+      "choice_group": "decoration"
+    },
+    {
+      "id": "dtf-cut",
+      "title": "DTF на крое",
+      "department_id": "print_dtf",
+      "quantity": "line",
+      "when": [
+        {
+          "fact": "supply_source",
+          "values": [
+            "manufactured"
+          ]
+        },
+        {
+          "fact": "spec.decoration",
+          "values": [
+            "DTF на крое"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "operation_id": "cut",
+          "mode": "quantity",
+          "when": []
+        }
+      ],
+      "choice_group": "decoration"
+    },
+    {
+      "id": "screen-cut",
+      "title": "Шелкография на крое",
+      "department_id": "print_screen",
+      "quantity": "line",
+      "when": [
+        {
+          "fact": "supply_source",
+          "values": [
+            "manufactured"
+          ]
+        },
+        {
+          "fact": "spec.decoration",
+          "values": [
+            "Шелкография на крое"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "operation_id": "cut",
+          "mode": "full",
+          "when": []
+        }
+      ],
+      "choice_group": "decoration"
+    },
+    {
+      "id": "sew",
+      "title": "Отшив обработанного кроя",
+      "department_id": "sewing",
+      "quantity": "line",
+      "when": [
+        {
+          "fact": "supply_source",
+          "values": [
+            "manufactured"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "operation_id": "cut",
+          "mode": "quantity",
+          "when": []
+        },
+        {
+          "operation_id": "dtf-cut",
+          "mode": "quantity",
+          "when": [
+            {
+              "fact": "spec.decoration",
+              "values": [
+                "DTF на крое"
+              ]
+            }
+          ]
+        },
+        {
+          "operation_id": "screen-cut",
+          "mode": "quantity",
+          "when": [
+            {
+              "fact": "spec.decoration",
+              "values": [
+                "Шелкография на крое"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "check-pack",
+      "title": "Контроль, подготовка к упаковке",
+      "department_id": "quality_pack",
+      "quantity": "line",
+      "when": [],
+      "requires": [
+        {
+          "operation_id": "sew",
+          "mode": "full",
+          "when": [
+            {
+              "fact": "supply_source",
+              "values": [
+                "manufactured"
+              ]
+            }
+          ]
+        },
+        {
+          "operation_id": "dtf-ready",
+          "mode": "full",
+          "when": [
+            {
+              "fact": "supply_source",
+              "values": [
+                "from_stock",
+                "purchased"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "choice_groups": [
+    {
+      "id": "supply",
+      "when": []
+    },
+    {
+      "id": "decoration",
+      "when": []
+    }
+  ]
+}
