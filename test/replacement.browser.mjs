@@ -106,6 +106,8 @@ try{
  // Cancellation is an existing requirement workflow. It must not restore the cap silently.
  const firstReplacement=await page.locator('#q-replacements a[href*="#/warehouse-picks?demand="]').getAttribute('href'),childUID=firstReplacement.split('=')[1]
  await page.locator('#q-replacements .q-row a[href^="#/production-demands/job/"]').first().click()
+ await page.getByText(/Все связанные замены исходной потребности: 1 кг/).waitFor()
+ await page.getByText(/Исходное количество без связанных замен: 3 кг/).waitFor()
  const childCancel=page.locator('[data-cancel="'+childUID+'"]')
  await childCancel.click()
  await page.locator('#pd-reason').fill('Отмена после проверки')
@@ -116,7 +118,7 @@ try{
  assert.equal(await page.locator('#q-replacement-create').count(),0)
  assert.match(await page.locator('#q-replacements').innerText(),/Отменённые потребности на замену учитываются/)
  await manager.end()
- await phone.goto(reportURL)
+ await phone.reload({waitUntil:'domcontentloaded'})
  await phone.locator('#q-replacements .q-row').first().waitFor()
  assert.equal(await phone.locator('#q-replacements .q-row').count(),2)
  assert.equal(await phone.locator('#q-replacement-create').count(),0)
