@@ -39,7 +39,7 @@ test('every guided screen is routed, and Home and actions use centralized task h
   }
   assert.match(app, /actionMenuTiles\(/, 'the action menu uses shared workspace-aware task helpers')
   assert.match(read('public/index.html'), /id="new-trigger"/, 'the top bar carries a New button on every screen')
-  assert.match(read('public/js/views/today.js'), /dailyTiles\(me\)/)
+  assert.match(read('public/js/views/today.js'), /dailyTiles\(me,window\.__EDITION\)/)
   assert.match(read('public/index.html'), /\/css\/guided\.css\?v=__ASSET_V__/, 'the stylesheet is version-stamped like the rest')
 })
 

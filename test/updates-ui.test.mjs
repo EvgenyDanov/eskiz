@@ -44,7 +44,7 @@ test('право на интерфейс только у подтверждён�
   const nav=readFileSync(new URL('../public/js/shared/workspace-navigation.js',import.meta.url),'utf8')
   assert.match(nav,/href: '\/admin\/updates'[^\n]*admin: true, operator: true/)
   assert.match(nav,/!\(n\.operator&&!operator\)/)
-  assert.match(app,/navigationModel\(me,isUpdateOperator\(me\)\)/)
+  assert.match(app,/navigationModel\(me,isUpdateOperator\(me\),window\.__EDITION\)/)
   assert.match(app,/route\(\/\^\\\/admin\\\/updates\$\/, updatesView\)/)
   assert.throws(()=>normalizeUpdateStatus({enabled:true,pending:'no'}),/Invalid/)
   assert.equal(canStartUpdate(normalizeUpdateStatus({...base,state:'something'}),normalizeUpdateStatus(available)),false)
