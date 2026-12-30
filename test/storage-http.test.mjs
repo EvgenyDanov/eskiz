@@ -53,6 +53,7 @@ test('storage API: cell hierarchy, idempotency, exact picking and combined immut
   await denied(401,'/storage/locations',undefined,'GET',null);await denied(403,'/storage/locations',loc('bin','A'),'POST',staff)
   const zone=await make('zone','A'),rack=await make('rack','R',zone.uid),a=await make('bin','01',rack.uid),b=await make('bin','02',rack.uid),other=await make('bin','B',null,w2.id)
   assert.equal(a.path,'W / A / R / 01')
+  const renamed=(await ok('/storage/locations/'+zone.uid,{revision:1,name:'Renamed zone'},'PUT')).location;assert.equal(renamed.name,'Renamed zone');assert.equal(renamed.path,zone.path);assert.equal(renamed.revision,2);await denied(409,'/storage/locations/'+zone.uid,{revision:1,name:'Stale'},'PUT')
   await denied(409,'/storage/locations',loc('bin','01',rack.uid));await denied(409,'/storage/locations',loc('bin','bad',a.uid));await denied(409,'/storage/locations',loc('bin','bad',rack.uid,w2.id))
   assert.equal((await ok('/storage/locations',undefined,'GET',staff)).can_manage,false);assert.equal((await ok('/storage/locations',undefined,'GET',otherCookie)).locations.length,0)
   await denied(404,'/storage/locations/'+a.uid,undefined,'GET',otherCookie)
@@ -79,7 +80,7 @@ test('storage API: cell hierarchy, idempotency, exact picking and combined immut
   const job=Number(db.prepare("INSERT INTO jobs(job_number,title,status,stage) VALUES('J-BINS','Bins fixture','active','new')").run().lastInsertRowid)
   const demand=(await ok('/production-demands/job/'+job,{request_id:'bin-demand-example',variant_id:v.id,quantity_minor:1400,source:'from_stock',purpose:'Test from stock'})).demand
   const preview=()=>ok('/storage/pick-preview?demand_uid='+demand.uid,undefined,'GET',staff)
-  let p=await preview();assert.deepEqual(p.lines.map(l=>[l.location.uid,l.quantity_minor]),[[a.uid,500],[b.uid,300]]);assert.deepEqual([p.requested_minor,p.assigned_minor,p.remaining_minor,p.unassigned_stock_minor,p.shortage_minor,p.reserved],[1400,800,600,500,100,false])
+  let p=await preview();assert.equal(p.demand.purpose,undefined);assert.equal(p.demand.created_by,undefined);assert.deepEqual(p.lines.map(l=>[l.location.uid,l.quantity_minor]),[[a.uid,500],[b.uid,300]]);assert.deepEqual([p.requested_minor,p.assigned_minor,p.remaining_minor,p.unassigned_stock_minor,p.shortage_minor,p.reserved],[1400,800,600,500,100,false])
   const h=(await ok('/handling-commands',{request_id:'bin-handling-create',kind:'create',reason:'Test',demand_uid:demand.uid,warehouse_id:w.id})).units[0]
   const pack=qty=>({request_id:'bin-handling-'+(++serial),kind:'pack',reason:'Test',unit_id:h.id,revision:1,quantity_minor:qty})
   await denied(409,'/handling-commands',pack(501));await ok('/handling-commands',pack(300))
@@ -100,7 +101,7 @@ test('storage API: cell hierarchy, idempotency, exact picking and combined immut
    assert.throws(()=>db.prepare("INSERT INTO storage_events(location_uid,variant_id,revision,command_id,quantity_minor,delta_minor) VALUES(?,?,3,?,701,201)").run(a.uid,v.id,sid),/exceeds recorded stock/)
   }finally{db.exec('ROLLBACK')}
   await denied(409,cmd,remove(501,a,2));await ok(cmd,remove(500,a,2));await ok('/storage/locations/'+a.uid,{revision:1,archived:true},'PUT')
-  assert.equal((await detail(a.uid)).location.archived,true);assert.equal((await stock())[0].quantity_minor,0);await denied(409,cmd,place(1,a,3))
+  assert.equal((await detail(a.uid)).location.archived,true);assert.equal((await detail(a.uid)).history_total,3);assert.equal((await stock())[0].quantity_minor,0);await denied(409,cmd,place(1,a,3))
   assert.equal((await pos()).quantity_minor,1300);assert.equal((await pos()).cell_allocated_minor,300)
   await denied(409,'/storage/locations/'+rack.uid,{revision:1,archived:true},'PUT')
   await ok('/inventory/documents',doc('issue',[line(w.id,700,2)]));assert.equal((await pos()).quantity_minor,600)
