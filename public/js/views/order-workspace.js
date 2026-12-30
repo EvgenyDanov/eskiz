@@ -3,6 +3,7 @@ import { t, th } from '../i18n.js'
 import { specRevisionsPlaceholder, mountSpecRevisions } from './spec-revisions.js'
 import { orderTrackingPlaceholder, mountOrderTracking } from './order-tracking.js'
 import {openJobLineEditor,jobLineT} from './job-line-editor.js'
+import {actualItems,shouldReviewExact,collectOrderEvidence,chooseOrderNext,renderEnhancedNext} from './order-next.js'
 
 // A read-only view over existing job, estimate and production records. All editing stays in the
 // established screens, so the workspace cannot create a second source of prices or statuses.
@@ -77,7 +78,9 @@ function nextAction(d,L) {
   const c=d.capabilities||{},j=d.job,e=d.estimate
   const tab=(name)=>recordLink('work-order/'+d.kind,d.id)+'?tab='+name
   let href='', label='', hint=''
-  if(j&&c.sales===true&&['new','art_approval','prepress'].includes(j.stage)&&L.job) {
+  if(j&&j.status==='active'&&c.sales===true&&['new','art_approval','prepress'].includes(j.stage)&&L.job&&!actualItems(d)){
+    href=tab('items');label=T('next.items','Fill order items');hint=T('next.itemsHint','No actual production item quantity is recorded. Enter or review the items; a referenced estimate is not a production plan.')
+  } else if(j&&c.sales===true&&['new','art_approval','prepress'].includes(j.stage)&&L.job) {
     href=tab('revisions');label=T('nextSpec','Open specification versions')
     hint=T('nextSpecHint','Review the specification and record a version when the order details are ready. Recording a draft does not approve the order.')
   } else if(j?.stage==='complete'&&c.documents===true) {
@@ -96,7 +99,7 @@ function nextAction(d,L) {
     href=L.job;label=T('nextEdit','Open order details')
     hint=T('nextReviewHint','Review the recorded order details.')
   }
-  return `<section class="ow-card ow-next-card"><div class="ow-next-copy"><h3>${H('nextActions','Suggested next step')}</h3><p class="ow-muted">${href?esc(hint):H('nextUnavailable','No next action is available from this workspace.')}</p></div>${href?`<div class="ow-action-grid ow-next">${link(href,label,true)}</div>`:''}</section>`
+  return `<section class="ow-card ow-next-card" data-ow-next><div class="ow-next-copy"><h3>${H('nextActions','Suggested next step')}</h3><p class="ow-muted">${href?esc(hint):H('nextUnavailable','No next action is available from this workspace.')}</p></div>${href?`<div class="ow-action-grid ow-next">${link(href,label,true)}</div>`:''}</section>`
 }
 function overview(d,L) {
   const c=d.capabilities||{}, j=d.job, e=c.sales===true?d.estimate:null, art=c.production===true||c.sales===true?d.artwork:null, proof=selectedProof(art), tasks=c.production===true?d.tasks:null, po=c.purchasing===true?d.purchasing:null
@@ -202,12 +205,15 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     $('#view').innerHTML=renderOrderWorkspace(d,selected)
     const available=visibleTabs(d).map(([k])=>k);selected=available.includes(selected)?selected:'overview'
     const root=$('#view').querySelector('.ow');const buttons=[...root.querySelectorAll('[data-ow-tab]')]
-    let revisionsMounted=false,trackingMounted=false
+    let revisionsMounted=false,trackingMounted=false,nextMounted=false,nextEvidence=null,trackState=null
+    const enhanced=shouldReviewExact(d)
+    const redrawNext=()=>{if(current()&&enhanced&&nextEvidence)renderEnhancedNext(root.querySelector('[data-ow-next]'),chooseOrderNext(d,nextEvidence,trackState))}
+    const mountNext=()=>{if(nextMounted||!enhanced||selected!=='overview')return;nextMounted=true;renderEnhancedNext(root.querySelector('[data-ow-next]'),null);collectOrderEvidence(d,path=>api.get(path),current).then(e=>{if(current()&&e){nextEvidence=e;redrawNext()}}).catch(()=>{if(current()){nextEvidence={spec:{error:500}};redrawNext()}})}
     const mountRevisions=()=>{if(!revisionsMounted&&selected==='revisions'){const panel=root.querySelector('#ow-panel-revisions');if(panel){revisionsMounted=true;mountSpecRevisions(panel,d,current)}}}
-    const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){trackingMounted=true;mountOrderTracking(panel,d,current)}}}
-    const choose=(key,focus=false)=>{if(!available.includes(key))return;selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus()} mountRevisions();mountTracking() }
+    const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){trackingMounted=true;mountOrderTracking(panel,d,current,state=>{trackState=state;redrawNext()}).then(()=>{if(current()&&params.get('focus')==='tracking'&&selected==='overview'){const target=panel.querySelector('[data-order-tracking]');target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true})}})}}}
+    const choose=(key,focus=false)=>{if(!available.includes(key))return;selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus()} mountRevisions();mountTracking();mountNext() }
     for(const b of buttons){b.addEventListener('click',()=>choose(b.dataset.owTab));b.addEventListener('keydown',e=>{const i=available.indexOf(b.dataset.owTab);let n;if(e.key==='ArrowRight')n=(i+1)%available.length;else if(e.key==='ArrowLeft')n=(i+available.length-1)%available.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=available.length-1;else return;e.preventDefault();choose(available[n],true)})}
-    mountRevisions();mountTracking()
+    mountRevisions();mountTracking();mountNext()
     const editLines=root.querySelector('#ow-edit-lines');if(editLines)editLines.onclick=()=>openJobLineEditor(id,{after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})
     root.querySelector('[data-ow-review-spec]')?.addEventListener('click',()=>choose('revisions',true))
     if(fill&&editLines){choose('items');await openJobLineEditor(id,{guided:true,after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})}
