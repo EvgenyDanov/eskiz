@@ -30,6 +30,7 @@ import { pricePercentageFees } from './public/js/shared/fee-presets.js'
 import { readFeePresets, createFeePreset, updateFeePreset } from './lib/fee-presets.mjs'
 import { forgetMember } from './lib/member-cleanup.mjs'
 import { orderWorkspace } from './lib/order-workspace.mjs'
+import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent } from './lib/spec-revisions.mjs'
 import { registerProductionRoutes } from './lib/production-routes.mjs'
 import { tvSnapshot } from './lib/tv.mjs'
 import { shopInsights } from './lib/insights.mjs'
@@ -4608,6 +4609,20 @@ app.get('/api/order-workspace/:kind/:id', wrap((req,res)=>{
     res.json(orderWorkspace(req.params.kind,id,{manager:hasRole(req,'manager')}));
   } catch(e) { if(e.status)return res.status(e.status).json({error:e.message}); throw e; }
 }))
+
+// Версионность ТЗ: только отдельная история. Ни отправки клиенту, ни смены этапов/оплаты.
+const specRevisionOptions = req => ({manager:hasRole(req,'manager'),actor:{id:req.member?.id??null,name:req.member?.name||'Shop operator'},uploads:UPLOADS})
+const specId = value => /^[1-9]\d*$/.test(value) ? Number(value) : NaN
+const specRoute = fn => wrap((req,res)=>{
+  res.set('Cache-Control','private, no-store')
+  try { res.json(fn(req,specRevisionOptions(req))) }
+  catch(e) { if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code}); throw e }
+})
+const specPath='/api/order-workspace/:kind/:id/spec-revisions'
+app.get(specPath,specRoute((req,opts)=>listSpecRevisions(req.params.kind,specId(req.params.id),opts)))
+app.get(specPath+'/:revisionId',specRoute((req,opts)=>getSpecRevision(req.params.kind,specId(req.params.id),specId(req.params.revisionId),opts)))
+app.post(specPath,requireRole('manager'),specRoute((req,opts)=>createSpecRevision(req.params.kind,specId(req.params.id),req.body,opts)))
+app.post(specPath+'/:revisionId/events',requireRole('manager'),specRoute((req,opts)=>recordSpecRevisionEvent(req.params.kind,specId(req.params.id),specId(req.params.revisionId),req.body,opts)))
 
 app.get('/api/jobs/:id', wrap((req, res) => {
   const j = get(`SELECT j.*, c.name AS contact_name, c.email AS contact_email, c.phone AS contact_phone, c.company,

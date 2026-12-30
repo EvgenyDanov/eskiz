@@ -1,12 +1,13 @@
 import { api, $, esc, fmtDate, shopLocale, shopNumber, setPage, routeToken, routeIsCurrent, announce } from '../core.js'
 import { t, th } from '../i18n.js'
+import { specRevisionsPlaceholder, mountSpecRevisions } from './spec-revisions.js'
 
 // A read-only view over existing job, estimate and production records. All editing stays in the
 // established screens, so the workspace cannot create a second source of prices or statuses.
 const T = (key, fallback, vars) => t('order-workspace.' + key, fallback, vars)
 const H = (key, fallback, vars) => th('order-workspace.' + key, fallback, vars)
 const tabs = [
-  ['overview', 'Overview'], ['items', 'Items & artwork'], ['production', 'Production'],
+  ['overview', 'Overview'], ['items', 'Items & artwork'], ['revisions', 'Specification versions'], ['production', 'Production'],
   ['purchasing', 'Supply'], ['finance', 'Finance'], ['documents', 'Documents & history'],
 ]
 const stageKeys = Object.freeze({new:['board.newStage','New'],art_approval:['board.approvalStage','Art approval'],prepress:['board.prepressStage','Prepress'],production:['board.productionStage','Production'],qc:['board.qcStage','Quality control'],shipping:['board.shippingStage','Shipping'],complete:['board.completeStage','Complete']})
@@ -132,14 +133,14 @@ function documents(d,L) {
 }
 function visibleTabs(d) {
   const c=d.capabilities||{}
-  return tabs.filter(([key])=>key==='overview'||key==='items'||key==='production'&&c.production===true||key==='purchasing'&&c.purchasing===true||key==='finance'&&c.finance===true||key==='documents'&&c.documents===true)
+  return tabs.filter(([key])=>key==='overview'||key==='items'||key==='revisions'&&(d.kind==='job'&&c.production===true||d.kind==='estimate'&&c.sales===true)||key==='production'&&c.production===true||key==='purchasing'&&c.purchasing===true||key==='finance'&&c.finance===true||key==='documents'&&c.documents===true)
 }
 export function renderOrderWorkspace(d, requested='overview') {
   const c=d.capabilities||{}, j=d.job||null, e=c.sales===true?d.estimate:null, L=workspaceLinks(d), available=visibleTabs(d), active=available.some(([k])=>k===requested)?requested:'overview'
   const number=j?.job_number||e?.estimate_number||T('unknown','Not recorded'), title=j?.title||T('estimateWorkspace','Estimate workspace'), progress=c.production===true?taskProgress(d.tasks):null
   const name=d.contact?.name, company=d.contact?.company
   const customer=[name,company].filter(Boolean).join(' · ') || T('unknown','Not recorded')
-  const views={overview,items,production,purchasing,finance,documents}
+  const views={overview,items,revisions:specRevisionsPlaceholder,production,purchasing,finance,documents}
   const warns=arr(d.warnings)
   return `<section class="ow" aria-label="${H('workspace','Order workspace')}">
     <header class="ow-hero"><div class="ow-identity"><div class="ow-overline">${H('workspace','Order workspace')} · <span class="mono">${esc(number)}</span></div><h2>${esc(title)}</h2><div class="ow-hero-status">${pill(j?stage(j.stage):status(e?.status))}${j?.rush?pill(T('rush','Rush'),'warn'):''}${progress?pill(T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}),progress.resolved===progress.total?'good':'neutral'):''}</div></div><div class="ow-hero-actions">${link(L.job,T('openJob','Open full job'),true)}${link(L.estimate,T('openEstimate','Open estimate'),!L.job)}${!L.job&&L.production?link(L.production,T('openProduction','Open production'),true):''}${link(L.contact,T('openContact','Open customer'))}</div>
@@ -169,8 +170,11 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     $('#view').innerHTML=renderOrderWorkspace(d,selected)
     const available=visibleTabs(d).map(([k])=>k);selected=available.includes(selected)?selected:'overview'
     const root=$('#view').querySelector('.ow');const buttons=[...root.querySelectorAll('[data-ow-tab]')]
-    const choose=(key,focus=false)=>{if(!available.includes(key))return;selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus()} }
+    let revisionsMounted=false
+    const mountRevisions=()=>{if(!revisionsMounted&&selected==='revisions'){const panel=root.querySelector('#ow-panel-revisions');if(panel){revisionsMounted=true;mountSpecRevisions(panel,d,current)}}}
+    const choose=(key,focus=false)=>{if(!available.includes(key))return;selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus()} mountRevisions() }
     for(const b of buttons){b.addEventListener('click',()=>choose(b.dataset.owTab));b.addEventListener('keydown',e=>{const i=available.indexOf(b.dataset.owTab);let n;if(e.key==='ArrowRight')n=(i+1)%available.length;else if(e.key==='ArrowLeft')n=(i+available.length-1)%available.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=available.length-1;else return;e.preventDefault();choose(available[n],true)})}
+    mountRevisions()
     if(initialTab)announce(T('refreshed','Order updated.'))
   }catch(error){if(!current())return;$('#view').innerHTML=`<div class="card card-b ow-loading" role="alert"><h3>${H('unavailable','Order workspace unavailable')}</h3><p>${[403,404].includes(error?.status)?H('noAccess','This record does not exist or you do not have access.'):H('loadFailed','Could not load the order. Try refreshing.')}</p></div>`}
   finally{if(current()){const b=$('#ow-refresh');if(b){b.disabled=false;b.onclick=()=>orderWorkspaceView(kind,id,selected)}}}
