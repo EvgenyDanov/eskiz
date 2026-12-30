@@ -1,4 +1,4 @@
-import { api, $, esc, setPage, routeToken, routeIsCurrent, fmtDate, shopLocale } from '../core.js'
+import { api, $, esc, setPage, routeToken, routeIsCurrent, fmtDate, shopLocale, confirmModal } from '../core.js'
 import { t } from '../i18n.js'
 import { parseMinor, minorText } from '../shared/inventory-quantity.js'
 
@@ -22,7 +22,7 @@ const en = {
  preview:'Preview route', previewIntro:'Open this page from a production demand to calculate a proposed route for its recorded quantity and the selected saved version of rules.', demand:'Demand identifier', invalidDemand:'Invalid demand identifier. Open the link from the demand screen.', factIntro:'Fill every referenced fact explicitly. These values are preview inputs, not an approved order specification.', systemFacts:'Provided automatically by the demand', noFacts:'These rules require no manually entered facts.', supplySource:'Supply source', demandKind:'Demand type', variantId:'Variant identifier',
  calculate:'Calculate proposed route', calculating:'Calculating…', useSaved:'Calculates using the selected saved version, not unsaved edits.', previewFailed:'Could not calculate the complete route.', previewResult:'Proposed route (not activated)', noDependencies:'No prerequisites — may run in parallel', eligible:'No dependency block', blocked:'Blocked by prerequisites', held:'On hold', complete:'Complete', ceiling:'Upper bound from dependencies', previewNote:'A dependency bound is not stock availability, a reservation, or permission to start. No operation has been activated.', revisionUsed:'Using saved rules, version {n}.',
  noVersion:'Save rules first to calculate a preview.', noVersionReason:'Enter a reason of 1–500 characters.', conflict:'A rule or demand changed. Reload and verify the source.', invalidFacts:'Choose a value for every explicit fact. Integer facts must be safe whole numbers.',
- errorDetail:'Details: {message}', previewEmpty:'The route contains no operations.', cancelReload:'Discard unsaved editor changes and reload?', cancelCopy:'Replace the current draft with this saved version?', previewFor:'Demand: {uid}', departmentShort:'Department: {id}',
+ errorDetail:'Details: {message}', previewEmpty:'The route contains no operations.', cancelReload:'Discard unsaved editor changes and reload?', cancelCopy:'Replace the current draft with this saved version?', discardTitle:'Discard draft changes', discardAction:'Discard changes', replaceTitle:'Replace draft', replaceAction:'Replace draft', previewFor:'Demand: {uid}', departmentShort:'Department: {id}',
 }
 const T=(k,vars)=>t('production-rules.'+k,en[k]??k,vars), H=(k,vars)=>esc(T(k,vars)), E=v=>esc(v??'')
 const A=x=>Array.isArray(x)?x:[]
@@ -249,8 +249,19 @@ export async function productionRulesView(){
   if(a==='save'){save();return}
   if(a==='preview'){preview();return}
   if(a==='inspect'){inspect(Number(p));return}
-  if(a==='reload'){if(!data||!state.reason&&!state.draft.operations.length||window.confirm(T('cancelReload')))reload();return}
-  if(a==='copy-version'&&state.inspected){if(window.confirm(T('cancelCopy'))){setDraft(pickRules(state.inspected.ruleset));display()}return}
+  if(a==='reload'){
+   let dirty=Boolean(state.reason.trim())
+   try{dirty ||= JSON.stringify(draftPayload())!==JSON.stringify(rulesFromDraft(draftFromRules(pickRules(data?.current?.ruleset))))}
+   catch{dirty ||= state.mode==='advanced'||state.draft.operations.length>0||state.draft.choice_groups.length>0}
+   if(!data||!dirty)reload()
+   else confirmModal(T('discardTitle'),T('cancelReload'),()=>{if(current())return reload()},T('discardAction'))
+   return
+  }
+  if(a==='copy-version'&&state.inspected){
+   const version=state.inspected
+   confirmModal(T('replaceTitle'),T('cancelCopy'),()=>{if(current()){setDraft(pickRules(version.ruleset));display()}},T('replaceAction'))
+   return
+  }
   if(a==='to-advanced'&&state.mode!=='advanced'){try{state.json=JSON.stringify(!state.draft.operations.length&&!state.draft.choice_groups.length?{operations:[],choice_groups:[]}:rulesFromDraft(state.draft),null,2);state.mode='advanced';state.message=''}catch{message('saveInvalid',true)}display();return}
   if(a==='to-guided'&&state.mode==='advanced'){try{state.draft=parseRulesJSON(state.json);state.mode='guided';state.message=''}catch{message('jsonInvalid',true)}display();return}
   if(a==='add-operation'){const l=state.draft.operations;l.push({id:nextId(l,'operation-'),title:'',department_id:'',quantity:quantityDraft('line'),when:[],requires:[],choice_group:''})}
