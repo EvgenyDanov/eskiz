@@ -1,3 +1,4 @@
+import {workInbox} from './lib/work-inbox.mjs'
 import { customerLanguage, customerText as pt, customerStage, customerTemplate } from './lib/customer-language.mjs'
 import { usageEligible, USAGE_KINDS } from './lib/usage.mjs'
 import { ownProfileAllowed, profileWriteAllowed, validateProfileFields, profilePublic, profilePreferences } from './lib/profile.mjs'
@@ -2728,6 +2729,13 @@ const sayDate = (iso) => {
   try { return new Intl.DateTimeFormat(getSettings().locale || 'en-US', opts).format(at) } catch { return new Intl.DateTimeFormat('en-US', opts).format(at) }
 }
 
+app.get('/api/work-inbox',requireRole('staff'),(req,res,next)=>{
+  res.set('Cache-Control','private, no-store')
+  try{
+    const active=!!req.tenant&&req.member?.tenant_id===req.tenant.id&&req.member.status==='active'&&['owner','manager','staff'].includes(req.member.role)
+    res.json(workInbox({actor:{id:req.member?.id,active},uploads:UPLOADS},req.query))
+  }catch(e){if(e.status)return res.status(e.status).json({error:'Personal work inbox unavailable.',code:e.code});next(e)}
+})
 app.get('/api/today', wrap((req, res) => {
   const today = todayIso()
   const role = req.role || 'owner'
