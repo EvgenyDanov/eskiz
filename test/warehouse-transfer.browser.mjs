@@ -106,7 +106,7 @@ try{
  await phone.locator('.wt-history').getByText('Расхождение зафиксировано').waitFor()
  a=await position(src.id);b=await position(dst.id);assert.deepEqual([a.outbound_transit_minor,b.inbound_transit_minor],[1500,1500])
  assert.equal(await phone.locator('[data-wt-action=return]').count(),0)
- assert(await phone.locator('.wt').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Transfer mobile overflow')
+ assert(await phone.locator('.wt').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Transfer mobile overflow: '+JSON.stringify(await phone.locator('.wt').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,wide:[...el.querySelectorAll('*')].filter(x=>x.scrollWidth>x.clientWidth+3).map(x=>[x.tagName,x.className,x.clientWidth,x.scrollWidth]).slice(0,12)}))))
  await phone.locator('.wt-label img').waitFor();assert(await phone.locator('.wt-label img').evaluate(el=>el.complete&&el.naturalWidth>0))
  await staff.end()
 
