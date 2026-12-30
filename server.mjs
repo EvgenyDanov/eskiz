@@ -117,6 +117,7 @@ import { registerHandlingRoutes } from './lib/handling-routes.mjs'
 import { registerCatalogRoutes } from './lib/catalog-routes.mjs'
 import { registerCatalogExportRoutes } from './lib/catalog-export-routes.mjs'
 import { registerInventoryRoutes } from './lib/inventory-routes.mjs'
+import { registerInventoryOpeningRoutes } from './lib/inventory-opening-routes.mjs'
 import { registerRouteRuleRoutes } from './lib/route-rule-routes.mjs'
 import { registerProductionExecutionRoutes } from './lib/production-execution-routes.mjs'
 import { registerProductionStatsRoutes } from './lib/production-stats-routes.mjs'
@@ -6461,6 +6462,7 @@ app.get('/api/suppliers/lookup', async (req, res) => {
 app.get('/api/suppliers/status', wrap((_req, res) => res.json(supplierStatus(getSettings()))))
 registerCatalogExportRoutes(app,{requireRole})
 registerInventoryRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
+registerInventoryOpeningRoutes(app,{requireRole,reTenant,broadcast:rtBroadcast})
 registerCatalogRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
 registerHandlingRoutes(app,{requireRole,publicOrigin})
 registerStorageRoutes(app,{requireRole,hasRole,publicOrigin,broadcast:rtBroadcast})
