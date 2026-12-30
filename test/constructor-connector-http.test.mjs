@@ -50,7 +50,9 @@ test('constructor submit-only key is exact source-bound, tenant-isolated and rep
     '/api/production/departments','/api/production/departments/qa/roster',
     '/api/storage/counts/'+fake,'/api/storage/receipt-placement/1',
     '/api/jobs/1/pickup-proof','/api/costing/jobs/1/recorded-time','/api/production-demands/'+fake+'/execution',
-    '/api/storage/locations/'+fake+'/qr','/api/internal-lookup?code=QA','/api/auth/me']){
+    '/api/storage/locations/'+fake+'/qr','/api/internal-lookup?code=QA','/api/auth/me',
+    '/api/export/all.json','/api/export/contacts.csv','/api/export/quickbooks.iif','/api/xero/invoices.csv',
+    '/api/catalog/export.xlsx','/api/handling-groups','/api/handling-groups/'+fake+'/label.svg']){
     const r=await req(path,{key:a.token,cookie:manager.cookie})
     assert.equal(r.status,403,path)
     assert.equal(r.body.code,'agent_scope_denied',path)

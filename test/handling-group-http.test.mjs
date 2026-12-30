@@ -62,6 +62,12 @@ test('manager logical group exact order/address membership, idempotency, stale f
   assert.equal((await ok(lookup(qr))).matches[0].kind,'handling_group');assert.equal((await ok(lookup(g.display_code))).matches[0].href,qr);assert.equal((await ok(lookup(g.display_code),undefined,'GET',staff.cookie)).matches.length,0)
   await denied(403,lookup('#/handling-groups/'+g.uid+'?shop=group-other'));await denied(400,lookup('#/handling-groups/'+g.uid))
   const label=await fetch(server.base+'/api'+path+'/label.svg',{headers:{Cookie:manager.cookie}});assert.equal(label.status,200);assert.equal(label.headers.get('cache-control'),'private, no-store');assert.match(await label.text(),/Logical group/)
+  for(const [cookie,status] of [[null,401],[staff.cookie,403],[foreign.cookie,404]]){
+   const deniedLabel=await fetch(server.base+'/api'+path+'/label.svg',{headers:cookie?{Cookie:cookie}:{}})
+   assert.equal(deniedLabel.status,status)
+   assert(!((await deniedLabel.text()).includes(g.display_code)))
+   assert(!deniedLabel.headers.get('content-type').includes('svg'))
+  }
   assert.equal((await ok(P+'/candidates?job_id='+j.id+'&group_uid='+g.uid)).rows[0].id,u3.id)
   const add=cmd('add',{unit:proof(u3)});g=(await ok(path+'/commands',add)).group;assert.equal(g.member_count,3);assert.equal((await ok(path+'/commands',add)).replayed,true)
   await denied(409,path+'/commands',cmd('remove',{revision:g.revision-1,unit_id:u2.id}));await denied(409,path+'/commands',cmd('add',{unit:proof(u4)}))

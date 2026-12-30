@@ -43,6 +43,7 @@ import { shopInsights } from './lib/insights.mjs'
 import { registerPortalRoutes } from './lib/portal-routes.mjs'
 import { registerMerchRoutes } from './lib/merch-stores.mjs'
 import { registerReportRoutes } from './lib/reports.mjs'
+import { csvCell } from './lib/spreadsheet-csv.mjs'
 import { shippingView, mutateShipment, legacyOrderTracking } from './lib/shipping.mjs'
 import { registerShippingLabelRoutes } from './lib/shipping-labels.mjs'
 import { guardWorkflowStage, workflow as productionWorkflow } from './lib/production.mjs'
@@ -8991,28 +8992,6 @@ app.post('/api/qbo/queue/:id/requeue', requireRole('manager'), wrap((req, res) =
  * drop line items, customers who stay only because leaving means losing their history.
  * This exists so switching away from us is never the reason to stay.
  */
-// A plain negative number. NOT a formula, and the exception that makes the guard below usable:
-// a leading apostrophe forces Excel and Sheets to treat the cell as TEXT, so every credit,
-// discount, refund and negative adjustment was silently skipped by the bookkeeper's SUM. On a
-// $300.00 document whose lines are 400.00 and -100.00, the column added up to $400.00 — always
-// overstating, never flagged, in the file a shop hands to its accountant.
-const CSV_NUMBER = /^-\d+(\.\d+)?([eE][-+]?\d+)?$/
-const csvCell = (v) => {
-  let s = v === null || v === undefined ? '' : String(v)
-  // Neutralize CSV/spreadsheet formula injection: a cell starting with = + - @ (or tab/CR) is
-  // treated as a formula by Excel/Sheets. Attacker-controlled fields (contact names from public
-  // lead/gang-sheet forms) reach these exports, so prefix a quote to force it to a literal string.
-  // `-7.75` is the one shape that is unambiguously a number rather than a formula, and it is the
-  // shape money actually takes here — round2 writes plain decimals. Everything else that starts
-  // with a formula character, including `-2+3+cmd|…`, still gets quoted.
-  if (/^[=+\-@\t\r]/.test(s) && !CSV_NUMBER.test(s)) s = `'${s}`
-  // \r is quoted for the same reason \n is: Excel and Google Sheets both treat a LONE carriage
-  // return as a record terminator, so an unquoted one ends the row mid-field and every remaining
-  // column starts a new row shifted left. The injection guard one line up already lists \r as
-  // dangerous; it just did not also quote it. Free text reaches these exports unfiltered (str()
-  // passes control characters through), and a CR with its LF stripped is an ordinary paste.
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
 /**
  * Each export is a CURSOR, not an array.
  *
@@ -9178,6 +9157,7 @@ const exportTableNames = () => all("SELECT name FROM sqlite_master WHERE type='t
   .map((r) => r.name).filter((n) => !EXPORT_SKIP.has(n))
 
 app.get('/api/export/all.json', requireRole('manager'), wrap(async (_req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store')
   res.type('application/json').setHeader('Content-Disposition', 'attachment; filename="eskiz-export.json"')
   const write = async (chunk) => { if (!res.write(chunk)) await drainOnce(res) }
 
@@ -9320,6 +9300,7 @@ app.get('/api/export/quickbooks.iif', requireRole('manager'), wrap((req, res) =>
     lines.push(`SPL\tPAYMENT\t${d(p.created_at)}\tAccounts Receivable\t${name}\t${money2(-p.amount)}\t${docnum}\t`)
     lines.push('ENDTRNS')
   }
+  res.setHeader('Cache-Control', 'private, no-store')
   res.type('text/plain').setHeader('Content-Disposition', 'attachment; filename="eskiz-quickbooks.iif"')
   res.send(lines.join('\n'))
 }))
