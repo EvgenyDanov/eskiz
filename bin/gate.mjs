@@ -3393,7 +3393,10 @@ section('a second click does not make a second record')
     const read = (f) => readFileSync(join(root, f), 'utf8')
     // A second job number means a second purchase order, print package, work ticket and capacity
     // claim, with nothing on the board saying they are the same order.
-    assert.match(read('public/js/views/board.js'), /onceClick\(\$\('#save', bg\)/, 'New Job')
+    const board = read('public/js/views/board.js')
+    assert.match(board, /onceClick\(\$\('#save',\s*bg\)[^\n]+saveJob\(false\)/, 'New Job')
+    assert.match(board, /onceClick\(\$\('#save-and-fill',\s*bg\)[^\n]+saveJob\(true\)/, 'New Job and fill')
+    assert.match(board, /const saveJob\s*=\s*async guided\s*=>\s*\{\s*if\(saving\)return/, 'Both job buttons share one submission guard')
     // A second customer splits that customer's job history, lifetime value and A/R balance across
     // two rows, and there is no merge anywhere in the product.
     assert.match(read('public/js/views/contacts.js'), /onceClick\(\$\('#save', bg\)/, 'New Customer')
