@@ -25,6 +25,8 @@ export function presets(today) {
   ]
 }
 
+const R=(k,f,v)=>settingT('settings-extra.management.'+k,f,v), RH=(k,f,v)=>settingH('settings-extra.management.'+k,f,v)
+const number=(n)=>new Intl.NumberFormat(shopLocale(),{maximumFractionDigits:2}).format(n)
 const fmtMonth = (ym, style = 'short') => new Date(`${ym}-15T12:00:00`).toLocaleDateString(shopLocale(), { month: style, year: style === 'short' ? '2-digit' : 'numeric' })
 const fmtDay = (d) => d ? new Date(`${d}T12:00:00`).toLocaleDateString(shopLocale(), { month: 'short', day: 'numeric', year: 'numeric' }) : '—'
 
@@ -34,6 +36,7 @@ export async function reportsView() {
   const query = new URLSearchParams()
   for (const k of ['from', 'to']) if (params.get(k)) query.set(k, params.get(k))
   setPage(settingT("settings-extra.reports.kdacca3cba3f3","Reports"))
+  if(window.__me?.can_manage===false){$('#view').innerHTML=empty('alert',R('managerOnly','Manager access required'),R('managerOnlyHelp','Financial reports are available to managers.'));return}
   $('#view').innerHTML = skeleton('cards')
   let d
   try { d = await api.get('/api/reports' + (query.toString() ? '?' + query : '')) } catch (e) {
@@ -64,22 +67,45 @@ function render(d, customOpen) {
         <label for="rpt-to">${settingH("settings-extra.reports.kf4b06ef6d3c8","To")}</label><input class="input" type="date" id="rpt-to" name="to" value="${esc(d.to)}" required>
         <button class="btn primary sm">${settingH("settings-extra.reports.k31e392d1c037","Apply")}</button>
       </form>
-      <p class="rpt-range">${fmtDay(d.from)} – ${fmtDay(d.to)}</p>
+      <p class="rpt-range">${esc(fmtDay(d.from))} – ${esc(fmtDay(d.to))}</p>
     </div>
 
-    <div class="kpis rpt-kpis">
-      ${kpi(settingT("settings-extra.reports.kafd8524a992d","Invoiced"), money0(s.invoiced), settingH('settings-extra.reports.invoicesavg','Invoices: {count} · avg {average}',{count:s.invoices,average:money0(s.avg_order_value)}))}
-      ${kpi(settingT("settings-extra.reports.k1533d367e933","Collected"), money0(s.collected), settingT("settings-extra.reports.kc34b391c9dde","Payments received, net of refunds"), 'info')}
-      ${kpi(settingT("settings-extra.reports.ka38f08c6e6b5","Open A/R"), money0(s.open_ar), s.overdue_ar > 0 ? settingH('settings-extra.reports.overdue','{amount} past due today',{amount:money0(s.overdue_ar)}) : settingT("settings-extra.reports.k4f6f2632c903","Nothing past due"), s.overdue_ar > 0 ? 'warn' : '')}
-      ${kpi(settingT("settings-extra.reports.k0a2bb7e9c5e0","Sales tax invoiced"), money(s.sales_tax_invoiced), settingH('settings-extra.reports.taxcollected','{amount} collected',{amount:money(s.sales_tax_collected)}))}
-      ${kpi(settingT("settings-extra.reports.keac4aa0b9d80","Estimates won"), String(s.estimates_won), `${s.win_rate == null ? settingT("settings-extra.reports.ka30edf5923b9","No decisions yet") : settingH('settings-extra.reports.win','{percent}% win rate',{percent:s.win_rate})} · ${settingH("settings-extra.reports.sent","{count} sent",{count:s.estimates_sent})}`)}
-      ${kpi(settingT("settings-extra.reports.kf281513a97cf","Jobs completed"), String(s.jobs_completed), settingH('settings-extra.reports.wonbefore','{amount} won before tax',{amount:money0(s.estimates_won_value)}))}
-    </div>
+    <section class="rpt-summary" aria-labelledby="rpt-period-title">
+      <div class="rpt-heading"><h2 id="rpt-period-title">${RH('period','Selected period')}</h2><p>${RH('periodHelp','Invoices use their issue dates and current amounts after credits; payments use their transaction dates. They may relate to different orders; the difference is not profit or debt.')}</p></div>
+      <div class="kpis rpt-kpis">
+        ${kpi(R('invoiced','Issued invoices'), money(s.invoiced),R('invoicedHelp','{count} invoices; after credits, including known tax',{count:number(s.invoices)}))}
+        ${kpi(R('collected','Payments received, net'), money(s.collected),R('collectedHelp','Recorded payments less refunds and reversals'),s.collected<0?'warn':'info')}
+        ${kpi(R('sales','Invoiced sales before tax'), money(s.sales_pre_tax),R('salesHelp','Not equivalent to payments received'))}
+        ${kpi(R('jobs','Orders marked complete'), number(s.jobs_completed),R('jobsHelp','Recorded completed orders, not profit'))}
+      </div>
+      ${!s.invoices&&!s.collected&&!s.jobs_completed?`<p class="rpt-muted">${RH('noPeriod','There is no recorded invoicing, net receipts or completed orders for this period. Zero net receipts may also mean offsetting payments and refunds.')}</p>`:''}
+    </section>
+    <section class="rpt-summary" aria-labelledby="rpt-debt-title">
+      <div class="rpt-heading"><h2 id="rpt-debt-title">${RH('debtNow','Outstanding today')}</h2><p>${RH('debtHelp','As of {date}, independent of the selected period. Current balances on non-void invoices.',{date:fmtDay(d.ar_aging.as_of)})}</p></div>
+      <div class="kpis rpt-kpis rpt-debt">
+        ${kpi(R('debt','Total outstanding'),money(s.open_ar),R('debtTotalHelp','Unpaid invoice balances'))}
+        ${kpi(R('overdue','Past due'),money(s.overdue_ar),s.overdue_ar>0?R('overdueHelp','Review due invoices and payment history'):R('overdueNone','No past-due balance'),s.overdue_ar>0?'warn':'')}
+        <a class="rpt-kpi-link card" href="#/books"><strong>${RH('reviewDebt','Review receivables')}</strong><span>${RH('reviewDebtHelp','Invoices and recorded payments')} →</span></a>
+      </div>
+    </section>
+    <section class="rpt-summary" aria-labelledby="rpt-cost-title">
+      <div class="rpt-heading"><h2 id="rpt-cost-title">${RH('costPlanning','Costing and planning')}</h2><p>${RH('costHelp','Separate models and entered production cost records. This is not a profit-and-loss statement or bank balance; stock movements and task reports alone do not establish money spent.')}</p></div>
+      <div class="rpt-cost-links">
+        <a class="card" href="#/roi"><strong>${RH('modelMargin','Modeled order margins')}</strong><span>${RH('modelMarginHelp','Estimate coverage and modeled costs')} →</span></a>
+        <a class="card" href="#/costing"><strong>${RH('costRecords','Cost records')}</strong><span>${RH('costRecordsHelp','Recorded production time and rate-based costs')} →</span></a>
+        <a class="card" href="#/profit-planner"><strong>${RH('planning','Price planning')}</strong><span>${RH('planningHelp','Scenario calculator, not actual sales')} →</span></a>
+      </div>
+    </section>
+    <details class="card rpt-card rpt-extra"><summary>${RH('additional','Additional period statistics')}</summary><div class="kpis rpt-kpis">
+      ${kpi(R('tax','Known tax invoiced'), money(s.sales_tax_invoiced),R('taxHelp','Payment-allocated tax: {amount}',{amount:money(s.sales_tax_collected)}))}
+      ${kpi(R('accepted','Accepted estimates'),number(s.estimates_won),R('acceptedHelp','{count} estimates sent; accepted value before tax: {amount}',{count:number(s.estimates_sent),amount:money(s.estimates_won_value)}))}
+      ${kpi(R('winRate','Acceptance rate'),s.win_rate==null?'—':number(s.win_rate)+'%',s.win_rate==null?R('noDecisions','No decisions on estimates sent in this period'):R('winRateHelp','Current decisions on estimates sent in this period'))}
+    </div></details>
 
     <section class="card rpt-card">
-      <div class="card-h"><h3>${settingH("settings-extra.reports.kfdc5aeab5807","Sales by month")}</h3><div class="spacer"></div>
+      <div class="card-h"><h3>${RH('monthlyTrend','Monthly invoice and payment trend')}</h3><div class="spacer"></div>
         <span class="rpt-key"><i class="rpt-inv"></i>${settingH("settings-extra.reports.kafd8524a992d","Invoiced")}</span><span class="rpt-key"><i class="rpt-col"></i>${settingH("settings-extra.reports.k1533d367e933","Collected")}</span>${csv('sales-by-month')}</div>
-      <div class="card-b">${chart(d.sales_by_month)}</div>
+      <div class="card-b"><p class="rpt-muted">${RH('chartPeriod','Up to 12 months ending on the selected end date; earlier months are shown for context. Negative amounts indicate net reversals.')}</p>${chart(d.sales_by_month)}</div>
     </section>
 
     <div class="rpt-cols">
@@ -134,28 +160,23 @@ const none = (msg) => `<p class="rpt-none">${esc(msg)}</p>`
 
 /** Twelve months of invoiced vs collected as paired bars — the same inline-SVG approach as Today's pulse card. */
 export function chart(all) {
-  // Start at the first month with any money in it (but never show fewer than six): a shop three
-  // months old had nine empty slots and its real bars squeezed into the right-hand quarter.
   const firstLive = all.findIndex((m) => m.invoiced || m.collected)
-  const months = all.slice(Math.max(0, Math.min(firstLive < 0 ? 0 : firstLive, all.length - 6)))
-  const W = 720, H = 190, pad = 18, left = 46, n = months.length || 1
-  // A round axis top and two gridlines to read against, instead of one raw maximum ("$176,924").
-  const top = niceMax(Math.max(1, ...months.flatMap((m) => [m.invoiced, m.collected])))
-  const slot = (W - left - pad) / n, bw = Math.max(4, Math.min(22, slot * 0.3))
-  const base = H - 24
-  const y = (v) => base - (Math.max(0, v) / top) * (H - 44)
-  const bars = months.map((m, k) => {
-    const x = left + k * slot + slot / 2
-    const label = fmtMonth(m.month)
-    return `<g><title>${esc(fmtMonth(m.month, 'long'))}: ${esc(money0(m.invoiced))} invoiced, ${esc(money0(m.collected))} collected</title>
-      <rect class="rpt-inv" x="${(x - bw - 1).toFixed(1)}" y="${y(m.invoiced).toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - y(m.invoiced)).toFixed(1)}" rx="2"/>
-      <rect class="rpt-col${k === n - 1 ? ' now' : ''}" x="${(x + 1).toFixed(1)}" y="${y(m.collected).toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - y(m.collected)).toFixed(1)}" rx="2"/>
-      <text x="${x.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(label)}</text></g>`
+  if(firstLive<0)return none(R('noTrend','No invoiced or net payment amounts in this trend period.'))
+  const months = all.slice(Math.max(0, Math.min(firstLive, all.length - 6)))
+  const W=720,H=210,pad=18,left=70,n=months.length
+  const values=months.flatMap(m=>[m.invoiced,m.collected])
+  const positive=Math.max(0,...values),negative=Math.min(0,...values)
+  const top=positive>0?niceMax(positive):0,bottom=negative<0?-niceMax(-negative):0
+  const y=v=>16+(top-v)/(top-bottom)*(H-48),base=y(0)
+  const slot=(W-left-pad)/n,bw=Math.max(4,Math.min(22,slot*.3))
+  const bar=(value,x,cls,kind)=>`<rect class="${cls}" data-series="${kind}" data-value="${value}" x="${x.toFixed(1)}" y="${Math.min(base,y(value)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.abs(y(value)-base).toFixed(1)}" rx="2"/>`
+  const bars=months.map((m,k)=>{
+    const x=left+k*slot+slot/2,label=fmtMonth(m.month)
+    return `<g><title>${RH('chartPoint','{month}: invoiced {invoiced}; net payments {collected}',{month:fmtMonth(m.month,'long'),invoiced:money(m.invoiced),collected:money(m.collected)})}</title>${bar(m.invoiced,x-bw-1,'rpt-inv','invoiced')}${bar(m.collected,x+1,'rpt-col'+(k===n-1?' now':'')+(m.collected<0?' rpt-negative':''),'collected')}<text x="${x.toFixed(1)}" y="${H-6}" text-anchor="middle">${esc(label)}</text></g>`
   }).join('')
-  const grid = [1, 0.5].map((f) => `<line class="rpt-axis" x1="${left}" x2="${W - pad}" y1="${y(top * f).toFixed(1)}" y2="${y(top * f).toFixed(1)}" stroke-dasharray="2 4" opacity=".55"/>
-    <text class="rpt-max" x="${left - 6}" y="${(y(top * f) + 4).toFixed(1)}" text-anchor="end">${esc(moneyShort(top * f))}</text>`).join('')
-  const axis = `${grid}<line class="rpt-axis" x1="${left}" x2="${W - pad}" y1="${base}" y2="${base}"/>`
-  return `<svg class="rpt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Invoiced and collected per month, last ${months.length} months">${axis}${bars}</svg>`
+  const ticks=[0];for(const v of [top,bottom,top/2,bottom/2])if(ticks.every(old=>Math.abs(y(v)-y(old))>=14))ticks.push(v);ticks.sort((a,b)=>b-a)
+  const axis=ticks.map(v=>`<line class="rpt-axis" x1="${left}" x2="${W-pad}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" ${v?'stroke-dasharray="2 4" opacity=".55"':''}/><text class="rpt-max" x="${left-6}" y="${(y(v)+4).toFixed(1)}" text-anchor="end">${esc(moneyShort(v))}</text>`).join('')
+  return `<svg class="rpt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${RH('chartLabel','Invoicing and net payments by month: {count} months',{count:months.length})}">${axis}${bars}</svg>`
 }
 
 /** The next "round" number at or above v: 1, 2, 2.5, 5 or 10 times a power of ten. */

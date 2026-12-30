@@ -82,6 +82,11 @@ test('reports total invoices, payments, tax and aging on the shop calendar, mana
 
     assert.equal((await fetchAs('/api/reports', null)).status, 401)
     assert.equal((await fetchAs('/api/reports', 'psc_session=reports-staff')).status, 403, 'staff cannot read money reports')
+    for(const path of ['/api/roi','/api/roi/1']){
+      assert.equal((await fetchAs(path,'psc_session=reports-staff')).status,403)
+      assert.equal((await fetchAs(path)).status,200)
+      assert.equal((await fetchAs(path,null)).status,401)
+    }
     assert.equal((await fetchAs('/api/reports/sales-by-month.csv', 'psc_session=reports-staff')).status, 403)
     for (const q of ['from=2025-02-30', 'from=2025-03-31&to=2025-03-01', 'to=nope', 'from=2025-3-1']) assert.equal((await fetchAs('/api/reports?' + q)).status, 400, q)
 
