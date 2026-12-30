@@ -1,6 +1,7 @@
 import { t as px, th as pxh } from '../i18n.js'
 import { api, esc, money0, setPage, shopLocale, shopNumber, fmtTime, shopTimezone, acceptRoute } from '../core.js'
 import { departmentLabel } from './production.js'
+import {syncThemeColor} from '../shop-branding.js'
 import { minorText } from '../shared/inventory-quantity.js'
 
 /**
@@ -233,6 +234,7 @@ function teardown() {
   removeEventListener('focusin', state.onMove)
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
   document.documentElement.setAttribute('data-theme', state.theme)
+  syncThemeColor()
   document.body.classList.remove('tv-on')
   state.root?.remove()
   state = null
@@ -270,6 +272,7 @@ export async function tvView() {
   root.querySelector('[data-department]').onchange=e=>selectDepartment(current,e.target.value)
   // A wall screen reads best dark whatever the desk theme is; the desk theme comes back on exit.
   document.documentElement.setAttribute('data-theme', 'dark')
+  syncThemeColor()
   const exit = () => {
     // Never use an opaque history length to send a directly opened screen off-site.
     const previous=globalThis.navigation?.entries?.()[globalThis.navigation?.currentEntry?.index-1]

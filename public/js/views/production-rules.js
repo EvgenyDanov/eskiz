@@ -7,6 +7,7 @@ import { parseMinor, minorText } from '../shared/inventory-quantity.js'
 import {SPEC_FACT_KEYS,variantFactKey} from '../shared/route-facts.js'
 
 const en = {
+ setup:'Production settings', setupHelp:'Work centers, opening calendars and release conditions.', policyCurrent:'Loaded release condition: {mode}',
  factValues:'Values used in rules: {values}', reservedValues:'System parameters: supply_source (manufactured, purchased, from_stock), demand_kind (customer_order, stock_replenishment), and variant_id (integer). These are provided by the demand.',
  title:'Production rules', intro:'Configure reusable operations once. The proposed route is calculated separately for each demand from its facts and the saved rules.',
  warning:'Planning preview only. Saving rules or calculating a route does not approve a specification, reserve stock, create work or authorize production.',
@@ -129,7 +130,7 @@ function operationCard(o,i,draft){
 }
 function guided(draft,characteristic){
  const characteristicKey=variantFactKey(characteristic||'')
- return describe('idHelp')+describe('reservedValues')+`<details class="rr-card rr-sources"><summary>${H('sourceGuide')}</summary>${describe('sourceGuideHelp')}<p><code>${E(SPEC_FACT_KEYS.join(' · '))}</code></p><label class="rr-field" for="rr-characteristic"><span>${H('sourceCharacteristic')}</span><input id="rr-characteristic" class="input" type="text" maxlength="60" value="${E(characteristic||'')}"></label><label class="rr-field" for="rr-characteristic-key"><span>${H('sourceCharacteristicKey')}</span><input class="input" id="rr-characteristic-key" value="${E(characteristicKey||'')}" readonly></label><p class="rr-muted" id="rr-characteristic-help">${H('sourceCharacteristicHelp')}</p></details><datalist id="rr-known-facts">${[...Object.keys(reserved),...SPEC_FACT_KEYS,...(characteristicKey?[characteristicKey]:[])].map(k=>`<option value="${E(k)}"></option>`).join('')}</datalist>${title('operations')}${draft.operations.map((o,i)=>operationCard(o,i,draft)).join('')}${action('add-operation','operations','addOperation',draft.operations.length>=100?'disabled':'')}
+ return `<details class="rr-card rr-sources"><summary>${H('sourceGuide')}</summary>${describe('idHelp')}${describe('reservedValues')}${describe('sourceGuideHelp')}<p><code>${E(SPEC_FACT_KEYS.join(' · '))}</code></p><label class="rr-field" for="rr-characteristic"><span>${H('sourceCharacteristic')}</span><input id="rr-characteristic" class="input" type="text" maxlength="60" value="${E(characteristic||'')}"></label><label class="rr-field" for="rr-characteristic-key"><span>${H('sourceCharacteristicKey')}</span><input class="input" id="rr-characteristic-key" value="${E(characteristicKey||'')}" readonly></label><p class="rr-muted" id="rr-characteristic-help">${H('sourceCharacteristicHelp')}</p></details><datalist id="rr-known-facts">${[...Object.keys(reserved),...SPEC_FACT_KEYS,...(characteristicKey?[characteristicKey]:[])].map(k=>`<option value="${E(k)}"></option>`).join('')}</datalist>${title('operations')}${draft.operations.map((o,i)=>operationCard(o,i,draft)).join('')}${action('add-operation','operations','addOperation',draft.operations.length>=100?'disabled':'')}
  <details class="rr-card" ${draft.choice_groups.length?'open':''}><summary>${H('choiceGroups')}</summary>${describe('choiceHelp')}${draft.choice_groups.map((g,i)=>`<div class="rr-condition"><div class="rr-top">${title('group',{n:i+1})}${action('remove','choice_groups.'+i,'remove')}</div>${field('identifier',input('choice_groups.'+i+'.id',g.id,'maxlength="80"'))}${conditions('choice_groups.'+i+'.when',g.when)}</div>`).join('')}${action('add-group','choice_groups','addGroup',draft.choice_groups.length>=32?'disabled':'')}</details>`
 }
 function quantityLabel(q){const a=minorText(q?.quantity_minor,q?.precision,shopLocale().startsWith('ru')?',':'.');return a===null?'—':a+' '+(['piece','kg','g','m','cm','mm','l','ml','m2','cm2','pack','roll','set'].includes(q?.unit)?t('inventory.'+q.unit,q.unit):String(q?.unit??''))}
@@ -151,7 +152,7 @@ function registryPanel(state){
  <details class="rr-card rr-departments" ${state.registryOpen?'open':''}><summary>${H('departmentRegistry')}</summary>${describe('departmentRegistryHelp')}
  ${state.registryMessage?`<p role="status">${E(state.registryMessage)}</p>`:''}
  <div class="rr-history">${rows.length?rows.map(d=>`<section class="rr-condition"><strong>${E(d.code)}</strong> · ${H(d.archived?'departmentArchived':d.can_archive?'departmentAvailable':'departmentInUse')}
- <label class="rr-field"><span>${H('departmentName')}</span><input class="input" data-dept-name="${E(d.code)}" maxlength="120" value="${E(d.name)}" ${d.archived?'readonly':''}></label>
+ <label class="rr-field"><span>${H('departmentName')}</span><input class="input" data-dept-name="${E(d.code)}" maxlength="120" value="${E(state.departmentNames?.get(d.code)??d.name)}" ${d.archived?'readonly':''}></label>
  <p class="rr-muted">${H('departmentLegacy')}: ${E(d.legacy_department??T('departmentNone'))}<br>${H('departmentRoute')}: ${E(d.route_department_id??T('departmentNone'))}</p>
  ${action('dept-roster',d.code,'departmentRoster')} ${!d.archived?action('dept-rename',d.code,'departmentRename')+(d.can_archive?action('dept-archive',d.code,'departmentArchive'):''):''}</section>`).join(''):describe('departmentEmpty')}</div>
  <div class="rr-grid"><label class="rr-field"><span>${H('departmentCode')}</span><input class="input" data-dept-field="code" maxlength="80" value="${E(f.code)}"></label>
@@ -173,15 +174,15 @@ export function renderProductionRules(data,state){
  const cur=data?.current, saved=state.selectedRules??cur,previewFields=requiredPreviewFacts(saved?.ruleset),sys=previewFields.filter(k=>own(reserved,k)),manual=previewFields.filter(k=>!own(reserved,k))
  return `<section class="rr-page"><div class="rr-intro">${describe('intro')}<p class="rr-notice">${H('warning')}</p></div>
  ${state.message?`<p class="rr-message ${state.error?'rr-error':''}" role="${state.error?'alert':'status'}">${E(state.message)}</p>`:''}
- <section class="rr-card"><div class="rr-top">${title('edit')}<strong>${cur?H('revision',{n:cur.revision}):H('noRules')}</strong></div><div class="rr-row"><button type="button" class="btn ${state.mode==='guided'?'primary':'ghost'}" data-rr-action="to-guided">${H('guided')}</button><button type="button" class="btn ${state.mode==='advanced'?'primary':'ghost'}" data-rr-action="to-advanced">${H('advanced')}</button>${action('reload','','refresh')}</div>
- ${paymentPolicyPanel(state)}
+ <section class="rr-card"><div class="rr-top">${title('edit')}<strong>${cur?H('revision',{n:cur.revision}):H('noRules')}</strong></div><div class="rr-row"><button type="button" class="btn ${state.mode==='guided'?'primary':'ghost'}" data-rr-action="to-guided">${H('guided')}</button><button type="button" class="btn ${state.mode==='advanced'?'primary':'ghost'}" data-rr-action="to-advanced">${H('advanced')}</button>${action('reload','','refresh')}${action('open-config','','setup')}</div>
  ${renderRouteStarter(state.registry,state.starter)}
- ${registryPanel(state)}
- ${renderDepartmentCalendar(state.registry,state.calendar)}
  ${state.mode==='advanced'?describe('advancedHelp')+`<label class="rr-field"><span>${H('advanced')}</span><textarea rows="15" class="input rr-json" id="rr-json">${E(state.json)}</textarea></label>${action('to-guided','','applyJson')}`:guided(state.draft,state.characteristic)}
  <div class="rr-row rr-save">${field('reason',{id:'rr-reason',html:`<input class="input" id="rr-reason" maxlength="500" value="${E(state.reason)}">`})}<button class="btn primary" type="button" data-rr-action="save" ${state.busy?'disabled':''}>${H('save')}</button></div></section>
- <section class="rr-card">${title('history')}${A(data?.history).length?`<div class="rr-history">${data.history.map(h=>`<div class="rr-history-row"><div><strong>${H('revision',{n:h.revision})}</strong><p>${E(h.reason)} · ${E(h.actor)} · ${E(fmtDate(h.created_at))}</p></div>${action('inspect',String(h.revision),'historical')}</div>`).join('')}</div>`:describe('historyEmpty')}${data.truncated?describe('historyMore'):''}
- ${state.inspected?`<div class="rr-inspected">${title('inspect',{n:state.inspected.revision})}<pre class="rr-json">${E(JSON.stringify(pickRules(state.inspected.ruleset),null,2))}</pre>${action('copy-version','','copyVersion')}</div>`:''}</section>
+ <p class="rr-muted" role="${state.paymentPolicy?'status':'alert'}">${state.paymentPolicy?H('policyCurrent',{mode:T(state.paymentPolicy.mode==='full_payment'?'paymentPolicyFull':'paymentPolicyManual')}):H('paymentPolicyLoad')}</p>
+ <details class="rr-card rr-config" ${state.configOpen?'open':''}><summary>${H('setup')}</summary>${describe('setupHelp')}
+ ${paymentPolicyPanel(state)}${registryPanel(state)}${renderDepartmentCalendar(state.registry,state.calendar)}</details>
+ <details class="rr-card rr-rule-history" ${state.historyOpen?'open':''}><summary>${H('history')} · ${A(data?.history).length}</summary>${A(data?.history).length?`<div class="rr-history">${data.history.map(h=>`<div class="rr-history-row"><div><strong>${H('revision',{n:h.revision})}</strong><p>${E(h.reason)} · ${E(h.actor)} · ${E(fmtDate(h.created_at))}</p></div>${action('inspect',String(h.revision),'historical')}</div>`).join('')}</div>`:describe('historyEmpty')}${data.truncated?describe('historyMore'):''}
+ ${state.inspected?`<div class="rr-inspected">${title('inspect',{n:state.inspected.revision})}<pre class="rr-json">${E(JSON.stringify(pickRules(state.inspected.ruleset),null,2))}</pre>${action('copy-version','','copyVersion')}</div>`:''}</details>
  <section class="rr-card" id="rr-preview">${title('preview')}${describe('previewIntro')}${state.demand?uuidPattern.test(state.demand)?describe('previewFor',{uid:state.demand}):`<p class="rr-error">${H('invalidDemand')}</p>`:''}
  ${saved?field('chooseVersion',{id:'rr-version',html:`<select class="input" id="rr-version">${A(data.history).map(h=>option(h.revision,T('revision',{n:h.revision}),saved.revision)).join('')}</select>`}):describe('noVersion')}
  ${state.demand&&uuidPattern.test(state.demand)&&saved?describe('factIntro')+(sys.length?`<p class="rr-muted">${H('systemFacts')}: ${sys.map(k=>H(reserved[k])).join(' · ')}</p>`:'')+(manual.length?manual.map((k,i)=>`<div class="rr-row rr-fact"><strong>${E(k)}</strong>${describe('factValues',{values:factValues(saved.ruleset,k)})}${valueEditor('facts.'+i,state.facts[i]??{kind:'',value:''})}</div>`).join(''):describe('noFacts'))+describe('useSaved')+`<button data-rr-action="preview" type="button" class="btn primary" ${state.busy?'disabled':''}>${H(state.previewBusy?'calculating':'calculate')}</button>`:''}
@@ -204,25 +205,27 @@ export async function productionRulesView(){
  if(window.__me?.can_manage!==true){view.innerHTML=`<section class="rr-card"><p role="alert">${H('noAccess')}</p></section>`;return}
  view.innerHTML=`<p class="rr-muted" role="status">${H('loading')}</p>`
  const demand=new URLSearchParams(location.hash.split('?')[1]||'').get('demand')||''
- const state={draft:{operations:[],choice_groups:[]},mode:'guided',json:'',reason:'',facts:[],factKeys:[],demand,characteristic:'',selectedRules:null,inspected:null,preview:null,message:'',error:false,busy:false,previewBusy:false,registry:null,registryOpen:false,departmentForm:{},registryMessage:'',calendar:calendarState(),paymentPolicy:null,paymentPolicyMode:'manual',paymentPolicyReason:'',paymentPolicyOpen:false,paymentPolicyMessage:'',starter:routeStarterState()}
+ const state={draft:{operations:[],choice_groups:[]},mode:'guided',json:'',reason:'',facts:[],factKeys:[],demand,characteristic:'',selectedRules:null,inspected:null,preview:null,message:'',error:false,busy:false,previewBusy:false,registry:null,registryOpen:false,configOpen:false,historyOpen:false,departmentNames:new Map(),departmentForm:{},registryMessage:'',calendar:calendarState(),paymentPolicy:null,paymentPolicyMode:'manual',paymentPolicyReason:'',paymentPolicyOpen:false,paymentPolicyMessage:'',starter:routeStarterState()}
  let data=null,lastRequest=null
  const resetFacts=()=>{state.factKeys=requiredPreviewFacts((state.selectedRules??data.current)?.ruleset).filter(k=>!own(reserved,k));state.facts=state.factKeys.map(()=>({kind:'',value:''}));state.preview=null}
  const message=(k,error=false,vars)=>{state.message=T(k,vars);state.error=error}
  const display=()=>{if(current()){
-  const focused=document.activeElement?.dataset?.rrPath
+  const focusKeys=['id','data-rr-path','data-rs-field','data-cp-field','data-dept-field','data-dept-name','data-payment-policy-field']
+  const active=document.activeElement,focused=view.contains?.(active)&&focusKeys.map(k=>[k,active.getAttribute(k)]).find(([k,v])=>v)
+  for(const [selector,key] of [['.rr-config','configOpen'],['.rr-departments','registryOpen'],['.rr-rule-history','historyOpen']]){const d=view.querySelector(selector);if(d)state[key]=d.open}
   const policyDetails=view.querySelector('.rr-payment-policy');if(policyDetails)state.paymentPolicyOpen=policyDetails.open
   const starterDetails=view.querySelector('.rr-starter');if(starterDetails)state.starter.open=starterDetails.open
   const calendarDetails=view.querySelector('.rr-calendar');if(calendarDetails)state.calendar.open=calendarDetails.open
   view.innerHTML=renderProductionRules(data,state)
   if(state.busy)view.querySelectorAll('button,input,select,textarea').forEach(el=>{el.disabled=true})
-  else if(focused)Array.from(view.querySelectorAll('[data-rr-path]')).find(el=>el.dataset.rrPath===focused)?.focus()
+  else if(focused)Array.from(view.querySelectorAll('['+focused[0]+']')).find(el=>el.getAttribute(focused[0])===focused[1])?.focus({preventScroll:true})
  }}
  const draftPayload=()=>state.mode==='advanced'?rulesFromDraft(parseRulesJSON(state.json)):rulesFromDraft(state.draft)
  function setDraft(raw){state.draft=draftFromRules(raw);state.mode='guided';state.json='';state.reason='';lastRequest=null}
- async function reload(){
+ async function reload({resetPolicy=false}={}){
   if(!current())return
   state.busy=true;state.preview=null
-  try {const response=await api.get('/api/production/route-rules');if(!current())return;data=response;try{state.registry=await api.get('/api/production/departments')}catch{state.registry=null}try{state.paymentPolicy=await api.get('/api/production/release-payment-policy');state.paymentPolicyMode=state.paymentPolicy.mode}catch{state.paymentPolicy=null}if(!current())return;setDraft(pickRules(data.current?.ruleset));state.starter.result=null;state.selectedRules=data.current;state.inspected=null;state.message='';resetFacts();state.busy=false;display();return true}
+  try {const response=await api.get('/api/production/route-rules');if(!current())return;data=response;try{state.registry=await api.get('/api/production/departments')}catch{state.registry=null}try{const p=await api.get('/api/production/release-payment-policy');if(resetPolicy||!state.paymentPolicy||(!state.paymentPolicyReason&&state.paymentPolicyMode===state.paymentPolicy.mode)){state.paymentPolicy=p;state.paymentPolicyMode=p.mode;state.paymentPolicyReason=''}}catch{if(resetPolicy||!state.paymentPolicy)state.paymentPolicy=null}if(!current())return;setDraft(pickRules(data.current?.ruleset));state.starter.result=null;state.selectedRules=data.current;state.inspected=null;state.message='';resetFacts();state.busy=false;display();return true}
   catch(e){if(!current())return false;state.busy=false;view.innerHTML=`<section class="rr-card" role="alert"><p>${H(e.status===403?'noAccess':'loadError')}</p><button class="btn ghost" type="button" data-rr-action="reload">${H('retry')}</button></section>`}
  }
  async function save(){
@@ -265,7 +268,7 @@ export async function productionRulesView(){
     await api.post('/api/production/departments',{code:f.code??'',name:f.name??'',legacy_department:f.legacy_department||null,route_department_id:f.route_department_id||null})
     state.departmentForm={}
    }else await api.put('/api/production/departments/'+encodeURIComponent(code),{revision:d.revision,...(actionName==='dept-archive'?{archived:true}:{name:updatedName})})
-   state.registry=await api.get('/api/production/departments');state.starter.result=null;if(state.calendar.data){const updated=state.registry.departments.find(d=>d.code===state.calendar.data.department.code);if(updated){state.calendar.data.department=updated;if(updated.archived)state.calendar.preview=null}}state.registryMessage=T('departmentSaved')
+   state.registry=await api.get('/api/production/departments');state.departmentNames.delete(code);state.starter.result=null;if(state.calendar.data){const updated=state.registry.departments.find(d=>d.code===state.calendar.data.department.code);if(updated){state.calendar.data.department=updated;if(updated.archived)state.calendar.preview=null}}state.registryMessage=T('departmentSaved')
   }catch{state.registryMessage=T('departmentError')}
   finally{if(current()){state.busy=false;display()}}
  }
@@ -285,7 +288,8 @@ export async function productionRulesView(){
   if(el.dataset.paymentPolicyField){if(el.dataset.paymentPolicyField==='mode')state.paymentPolicyMode=el.value;else state.paymentPolicyReason=el.value;return}
   if(routeStarterInput(state.starter,el,display))return
   if(calendarInput(state.calendar,el,display))return
-  if(el.dataset.deptField)state.departmentForm[el.dataset.deptField]=el.value
+  if(el.dataset.deptName)state.departmentNames.set(el.dataset.deptName,el.value)
+  else if(el.dataset.deptField)state.departmentForm[el.dataset.deptField]=el.value
   else if(el.id==='rr-json')state.json=el.value
   else if(el.id==='rr-reason')state.reason=el.value
   else if(el.id==='rr-characteristic'){
@@ -334,6 +338,7 @@ export async function productionRulesView(){
   const el=e.target.closest?.('[data-rr-action]');if(!el)return
   const a=el.dataset.rrAction,p=el.dataset.rrTarget??''
   state.registryOpen=view.querySelector('.rr-departments')?.open??false
+  if(a==='open-config'){const panel=view.querySelector('.rr-config');if(panel){panel.open=true;panel.querySelector('summary')?.focus();panel.scrollIntoView({block:'start'})}return}
   if(a==='dept-roster'){departmentRosterDialog(p,current);return}
   if(a==='payment-policy-save'){savePaymentPolicy();return}
   if(a==='dept-create'||a==='dept-rename'){saveDepartment(a,p);return}
@@ -342,11 +347,11 @@ export async function productionRulesView(){
   if(a==='preview'){preview();return}
   if(a==='inspect'){inspect(Number(p));return}
   if(a==='reload'){
-   let dirty=Boolean(state.reason.trim())
+   let dirty=Boolean(state.reason.trim()||state.paymentPolicyReason.trim()||(state.paymentPolicy&&state.paymentPolicyMode!==state.paymentPolicy.mode))
    try{dirty ||= JSON.stringify(draftPayload())!==JSON.stringify(rulesFromDraft(draftFromRules(pickRules(data?.current?.ruleset))))}
    catch{dirty ||= state.mode==='advanced'||state.draft.operations.length>0||state.draft.choice_groups.length>0}
-   if(!data||!dirty)reload()
-   else confirmModal(T('discardTitle'),T('cancelReload'),()=>{if(current())return reload()},T('discardAction'))
+   if(!data||!dirty)reload({resetPolicy:true})
+   else confirmModal(T('discardTitle'),T('cancelReload'),()=>{if(current())return reload({resetPolicy:true})},T('discardAction'))
    return
   }
   if(a==='copy-version'&&state.inspected){

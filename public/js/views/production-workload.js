@@ -19,6 +19,7 @@ const en={
 Object.assign(en,{"normTitle": "Manual planning norm", "normNo": "No norm configured", "normDisabled": "Norm disabled", "normUnavailable": "Norm estimate unavailable", "normRequired": "Indicative required effort", "normSetup": "Setup per not-yet-started task, minutes", "normPerUnit": "Processing minutes per unit", "normVersion": "Norm version {n}", "normPartial": "Incomplete estimate — no overall total", "normUnstarted": "Unstarted tasks: setup + remaining processing", "normStarted": "Previously started: processing remainder only; setup status unknown", "normExcluded": "Held or unverified tasks excluded: {n}", "normEdit": "Configure norm and history", "normScope": "Exact scope: {unit}, decimal precision {precision}. Changes apply only to this saved operation and rule version.", "normMethod": "Setup × unopened tasks + minutes per unit × reported remaining quantity. Started tasks exclude unknown setup; elapsed time is not subtracted. Held or unverified tasks are excluded. This estimates required effort, not dates, staffing, utilization or cost; do not combine parallel stages or subtract it from opening minutes.", "normReason": "Reason for this norm version", "normSave": "Save norm version", "normDisable": "Disable norm", "normHistory": "Show norm history", "normHistoryEmpty": "No saved versions yet.", "normHistoryMore": "Latest 50 versions shown.", "normActive": "Active", "normSaved": "Manual norm saved. No route or task was changed.", "normError": "Could not save the norm. Check exact scope, minute values, reason and current version.", "normHistoryError": "Could not load norm history.", "normFormat": "Use up to three decimal places in minutes; setup may be zero, processing must be positive."})
 Object.assign(en,{"normLibrary": "Saved norms (including completed queues)", "normLibraryLoad": "Open saved norms", "normLibraryEmpty": "No saved norms. Configure one from a current operation card.", "normLibraryHint": "Saved configuration only, not current workload estimates.", "normPrevious": "Previous", "normNext": "Next", "normPage": "Page {n}"})
 Object.assign(en,{"normValues":"Setup: {setup} min/task · processing: {per} min/{unit}"})
+Object.assign(en,{filterPeriods:'Reporting periods',applyPeriods:'Apply periods',refreshQueue:'Refresh current queue',appliedPeriods:'Calendar: {calendar} · Observations: {pace}'})
 const T=(k,v)=>t('production-stats.workload.'+k,en[k]??k,v),H=(k,v)=>esc(T(k,v)),E=x=>esc(x??'')
 const checked=r=>new Intl.DateTimeFormat(shopLocale(),{dateStyle:'medium',timeStyle:'short',hourCycle:'h23',timeZone:r.calendar_period.timezone||'UTC'}).format(new Date(r.as_of))+' · '+(r.calendar_period.timezone||'UTC')
 const nf=n=>new Intl.NumberFormat(shopLocale(),{maximumFractionDigits:2}).format(n)
@@ -47,7 +48,7 @@ function normPanel(g){
  else if(e.status==='partial')result=`<strong>${H('normPartial')}</strong>${e.unstarted_milli_minutes===null?'':`<small>${H('normUnstarted')}: ${E(minuteText(e.unstarted_milli_minutes))}</small>`}${e.started_variable_milli_minutes===null?'':`<small>${H('normStarted')}: ${E(minuteText(e.started_variable_milli_minutes))}</small>`}${e.excluded_tasks?`<small>${H('normExcluded',{n:nf(e.excluded_tasks)})}</small>`:''}`
  else result=`<strong>${H(e.status==='not_configured'?'normNo':e.status==='disabled'?'normDisabled':e.status==='registry'?'normLibraryHint':'normUnavailable')}</strong>`
  const identity=E(JSON.stringify(normIdentity(g)))
- return `<section class="workload-norm"><small>${H('normTitle')}</small>${result}
+ return `<section class="workload-norm ${e.status==='not_configured'?'workload-norm-empty':''}"><small>${H('normTitle')}</small>${result}
  ${n?`<small>${H('normVersion',{n:n.revision})} · ${H(n.enabled?'normActive':'normDisabled')}</small><small>${H('normValues',{setup:normInput(n.setup_milli_minutes),per:normInput(n.per_unit_milli_minutes),unit:t('inventory.'+g.unit,g.unit)})}</small>`:''}
  <details><summary>${H('normEdit')}</summary><p class="dim">${H('normScope',{unit:t('inventory.'+g.unit,g.unit),precision:g.precision})}</p>${n?`<p class="dim">${E(n.reason)} · ${E(n.actor)} · ${E(fmtDate(n.created_at))}</p>`:''}<p class="dim">${H('normMethod')}</p>
  <form class="workload-norm-form" data-norm-identity="${identity}" data-norm-revision="${n?.revision??0}">
@@ -85,20 +86,24 @@ export async function productionWorkloadView(){
  if(window.__me?.can_manage!==true){root.innerHTML='<p role="alert">'+H('forbidden')+'</p>';return}
  const input=(key,label)=>`<label class="workload-field">${H(label)}<input name="${key}" class="input" type="date" required></label>`
  root.innerHTML=`<section class="stack workload-page"><p class="workload-notice">${H('intro')}</p>
- <form id="workload-filter" class="card card-b workload-filters" hidden>
+ <div class="workload-toolbar"><details class="card card-b workload-filter-panel"><summary>${H('filterPeriods')} <small id="workload-periods"></small></summary><form id="workload-filter" class="workload-filters" hidden>
  <fieldset><legend>${H('calendarRange')}</legend>${input('from','calFrom')}${input('to','calTo')}<span id="workload-zone" class="dim"></span></fieldset>
- <fieldset><legend>${H('paceRange')}</legend>${input('pace_from','paceFrom')}${input('pace_to','paceTo')}</fieldset><button type="submit" class="btn primary">${H('refresh')}</button></form>
+ <fieldset><legend>${H('paceRange')}</legend>${input('pace_from','paceFrom')}${input('pace_to','paceTo')}</fieldset><button type="submit" class="btn primary">${H('applyPeriods')}</button></form></details><button type="button" id="workload-refresh" class="btn ghost">${H('refreshQueue')}</button></div>
  <p id="workload-status" role="status">${H('loading')}</p><div id="workload-results" class="stack"></div></section>`
  const form=root.querySelector('#workload-filter'),message=root.querySelector('#workload-status'),results=root.querySelector('#workload-results')
- let generation=0
- async function load(params=''){
+ let generation=0,appliedParams=''
+ async function load(params='',preserveDraft=false){
   const gen=++generation
   results.innerHTML='';message.textContent=T('loading')
   try{
    const r=await api.get('/api/production/executions/workload'+params)
    if(!current()||gen!==generation)return false
    form.hidden=false
-   Object.entries({from:r.calendar_period.from,to:r.calendar_period.to,pace_from:r.pace_period.from,pace_to:r.pace_period.to}).forEach(([k,v])=>form.elements.namedItem(k).value=v)
+   const dates={from:r.calendar_period.from,to:r.calendar_period.to,pace_from:r.pace_period.from,pace_to:r.pace_period.to}
+   appliedParams='?'+new URLSearchParams(dates)
+   if(!preserveDraft)Object.entries(dates).forEach(([k,v])=>form.elements.namedItem(k).value=v)
+   const date=v=>new Intl.DateTimeFormat(shopLocale(),{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(v+'T00:00:00Z'))
+   root.querySelector('#workload-periods').textContent=T('appliedPeriods',{calendar:date(dates.from)+' – '+date(dates.to),pace:date(dates.pace_from)+' – '+date(dates.pace_to)})
    form.querySelector('#workload-zone').textContent=r.calendar_period.timezone||T('timezone_changed')
    message.textContent=''
    results.innerHTML=renderWorkload(r);return true
@@ -115,7 +120,7 @@ export async function productionWorkloadView(){
   try{
    await api.post('/api/production/operation-norm',payload)
    if(!current())return
-   if(target.isConnected){const ok=await load('?'+new URLSearchParams(new FormData(form)));if(current()&&ok)message.textContent=T('normSaved')}
+   if(target.isConnected){const ok=await load(appliedParams,true);if(current()&&ok)message.textContent=T('normSaved')}
   }catch{if(target.isConnected)feedback.textContent=T('normError')}
   finally{if(target.isConnected){target.dataset.busy='0';target.querySelectorAll('button,input').forEach(el=>el.disabled=false)}}
  })
@@ -138,6 +143,7 @@ export async function productionWorkloadView(){
   }catch{if(target.isConnected)target.querySelector('[data-norm-message]').textContent=T('normHistoryError')}
   finally{if(btn.isConnected)btn.disabled=false}
  })
- form.onsubmit=e=>{e.preventDefault();load('?'+new URLSearchParams(new FormData(form)))}
+ form.onsubmit=async e=>{e.preventDefault();if(await load('?'+new URLSearchParams(new FormData(form)))&&current())form.closest('details').open=false}
+ root.querySelector('#workload-refresh').onclick=()=>load(appliedParams,true)
  await load()
 }

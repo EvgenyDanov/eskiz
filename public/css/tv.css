@@ -168,3 +168,11 @@ body.tv-on .app { visibility: hidden; }
   .tv.department .tv-ticker { flex-basis:100%; }
 }
 .tv-tags .tv-held { color: var(--amber); }
+
+@media(max-width:560px){
+ .tv.department .tv-stats{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+ .tv.department .tv-stat{grid-column:span 3;padding:.65em .8em;min-width:0}
+ .tv.department .tv-stat:nth-child(n+5){grid-column:span 2;padding:.65em .6em}
+ .tv.department .tv-stat:nth-child(n+5) .tv-stat-v{font-size:1.9em}
+ .tv.department .tv-stat-l{font-size:.77em;letter-spacing:0;line-height:1.25;overflow-wrap:anywhere}
+}

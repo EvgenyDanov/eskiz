@@ -18,3 +18,5 @@
 .workload-norm-library-row{border-top:1px solid var(--line);margin:10px 0;padding-top:10px;overflow-wrap:anywhere}
 
 .workload-task .task-planning-summary{border-left:3px solid #6f9fd3;padding:.35rem .5rem;margin:.45rem 0;background:rgba(96,140,200,.08);overflow-wrap:anywhere;min-width:0}
+
+.workload-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:start}.workload-filter-panel{flex:1 1 270px}.workload-filter-panel>summary{padding:0}.workload-filter-panel>summary small{display:block;font-weight:400;margin:4px 0;color:var(--txt-2)}.workload-filter-panel[open]>summary{margin-bottom:12px}.workload-norm-empty{border-left:0;background:transparent;border:1px solid var(--line);border-radius:8px;margin:6px 0;padding:7px 10px}.workload-norm-empty summary{padding:6px 0}

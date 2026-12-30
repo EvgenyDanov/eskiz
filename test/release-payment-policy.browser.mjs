@@ -26,7 +26,7 @@ try{
  }
  const ru=await context(f.manager.cookie,'ru',false),p=ru.p
  await p.goto(f.server.base+'/#/production-rules')
- await p.locator('.rr-payment-policy summary').click()
+ await p.locator('.rr-config > summary').click();await p.locator('.rr-payment-policy summary').click()
  const field=k=>p.locator('[data-payment-policy-field="'+k+'"]')
  assert.equal(await field('mode').inputValue(),'manual')
  await field('mode').selectOption('full_payment');await field('reason').fill('После согласования ТЗ и оплаты')

@@ -21,7 +21,8 @@ const localText=x=>{
  try{return new Intl.DateTimeFormat(shopLocale(),{dateStyle:'medium',timeStyle:'short',hourCycle:'h23',timeZone:'UTC'}).format(new Date(x+':00Z'))}
  catch{return String(x??'')}
 }
-export const plannedText=w=>w?localText(w.local_start)+' – '+localText(w.local_end)+' · '+w.timezone:P('none')
+const localEnd=w=>w.local_start.slice(0,10)===w.local_end.slice(0,10)?w.local_end.slice(11):localText(w.local_end)
+export const plannedText=w=>w?localText(w.local_start)+' – '+localEnd(w)+' · '+w.timezone:P('none')
 const actualText=x=>fmtDate(x)+' '+fmtTime(x)
 export function planningSummary(w,actualStart,actualReport,{showEmpty=false}={}){
  if(!w&&!actualStart&&!actualReport&&!showEmpty)return ''

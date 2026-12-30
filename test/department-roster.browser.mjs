@@ -25,7 +25,7 @@ try{
  await f.expect(201,'/production/departments',{code:'print-team',name:'Print team',route_department_id:'printing'},f.manager.cookie)
  const {d,e}=await f.release(f.variant.id,5)
  const ru=await context(f.manager.cookie,'ru',false),p=ru.p
- await p.goto(f.server.base+'/#/production-rules');await p.locator('.rr-departments summary').click()
+ await p.goto(f.server.base+'/#/production-rules');await p.locator('.rr-config > summary').click();await p.locator('.rr-departments summary').click()
  await p.locator('[data-rr-action=dept-roster][data-rr-target=sew-team]').click()
  const form=p.locator('#department-roster-form'),root=p.locator('#department-roster-root')
  await form.locator('[data-roster-search]').fill('stats-worker')
@@ -44,7 +44,7 @@ try{
  await p.waitForFunction(({id,worker})=>document.querySelector('[data-ex-assign="'+id+'"] select')?.value===String(worker),{id:e.tasks[0].task_id,worker:f.other.id})
  await ru.end()
  const en=await context(f.manager.cookie,'en',true),m=en.p
- await m.goto(f.server.base+'/#/production-rules');await m.locator('.rr-departments summary').click()
+ await m.goto(f.server.base+'/#/production-rules');await m.locator('.rr-config > summary').click();await m.locator('.rr-departments summary').click()
  await m.locator('[data-rr-action=dept-roster][data-rr-target=print-team]').click()
  const mf=m.locator('#department-roster-form'),mr=m.locator('#department-roster-root')
  await mf.locator('input[type=checkbox][value="'+f.worker.id+'"]').check();await mf.locator('[name=reason]').fill('Second department')

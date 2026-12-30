@@ -23,6 +23,7 @@ try{
   return {p,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[]);await c.close()}}
  }
  async function filter(p){
+  await p.locator('.workload-filter-panel > summary').click()
   for(const [name,value] of [['from','2026-12-28'],['to','2027-01-03'],['pace_from',f.day],['pace_to',f.day]])await p.locator('#workload-filter input[name="'+name+'"]').fill(value)
   await p.locator('#workload-filter button').click()
   await p.locator('.workload-cal strong').filter({hasText:/1[\s\u00a0\u202f]?920/}).waitFor()
@@ -45,7 +46,10 @@ try{
  await ru.end()
  const en=await context(f.manager.cookie,'en',true)
  await en.p.goto(f.server.base+'/#/production-workload');await en.p.locator('.workload-dept-head').waitFor();await filter(en.p)
- assert.match(await en.p.locator('.workload-page').innerText(),/Measured pace: past reporting period/)
+ assert.match(await en.p.locator('.workload-filter-panel > summary').innerText(),/Reporting periods/)
+ await en.p.locator('.workload-filter-panel > summary').click()
+ assert.match(await en.p.locator('.workload-filter-panel').innerText(),/Measured pace: past reporting period/)
+ await en.p.locator('.workload-filter-panel > summary').click()
  assert.match(await en.p.locator('.workload-pace').filter({hasText:'2,5 min'}).innerText(),/5 eligible sessions/)
  assert(await en.p.locator('.workload-page').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Workload page overflows mobile')
  if(shotDir)await en.p.locator('.workload-dept-head').screenshot({path:join(shotDir,'workload-mobile.png'),animations:'disabled'})
