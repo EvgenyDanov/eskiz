@@ -25,6 +25,8 @@ test('agent keys store hashes, expire, revoke independently and follow current s
   assert.equal(requiredAgentScope('GET','/API/v1/jobs/12/'),'jobs:read')
   assert.equal(requiredAgentScope('POST','/api/v1/jobs/12/tasks/2/action'),'production:write')
   assert.equal(requiredAgentScope('GET','/api/v1/webhooks'),null)
+  assert.equal(requiredAgentScope('POST','/api/v1/constructor/intake'),'constructor:intake')
+  assert.equal(requiredAgentScope('GET','/api/v1/constructor/intake'),null)
   assert.equal(requiredAgentScope('DELETE','/api/v1/jobs/12'),null)
   assert.equal(requiredAgentScope('POST','/api/v1/estimates/12/send'),null)
   db.close()

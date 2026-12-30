@@ -7,16 +7,17 @@ import { SIZES } from '../public/js/shared/pricing.js'
 const schema=JSON.parse(readFileSync(new URL('../public/openapi.json',import.meta.url),'utf8'))
 
 test('agent schema describes actual routes and scopes; exports only permitted tools',()=>{
-  const server=readFileSync(new URL('../server.mjs',import.meta.url),'utf8'), names=new Set()
+  const server=readFileSync(new URL('../server.mjs',import.meta.url),'utf8'), connector=readFileSync(new URL('../lib/constructor-manifest-preview-routes.mjs',import.meta.url),'utf8'), names=new Set()
+  assert.ok(server.includes('registerConstructorManifestPreviewRoutes(app,'))
   for(const [path,methods] of Object.entries(schema.paths))for(const [method,operation] of Object.entries(methods)) {
     assert.ok(!names.has(operation.operationId)); names.add(operation.operationId)
     const route='/api/v1'+path.replace(/\{([^}]+)\}/g,':$1')
-    assert.ok(server.includes(`app.${method}('${route}'`),route+' must exist')
+    assert.ok((route==='/api/v1/constructor/intake'?connector:server).includes(`app.${method}('${route}'`),route+' must exist')
     assert.equal(requiredAgentScope(method.toUpperCase(),'/api/v1'+path.replace(/\{[^}]+\}/g,'1')),operation['x-printshopcrm-scope'])
     for(const name of path.matchAll(/\{([^}]+)\}/g))assert.ok(operation.parameters.some(p=>p.in==='path'&&p.name===name[1]&&p.required))
     if(method!=='get')assert.equal(operation['x-printshopcrm-writes-immediately'],true)
   }
-  assert.equal(names.size,22)
+  assert.equal(names.size,23)
   assert.deepEqual(schema.components.schemas.EstimateLine.properties.sizes.propertyNames.enum,SIZES)
   const readonly=Object.keys(AGENT_SCOPES).filter(scope=>scope.endsWith(':read'))
   const filtered=scopedAgentSchema(schema,readonly,'https://shop.example.test/somewhere?secret=discard')
@@ -26,6 +27,8 @@ test('agent schema describes actual routes and scopes; exports only permitted to
   assert.ok(schema.paths['/estimates'].post,'source remains unchanged')
   const writer=scopedAgentSchema(schema,['estimates:write'],'http://127.0.0.1:4382')
   assert.deepEqual(Object.keys(writer.paths).sort(),['/estimates','/me'])
+  const intake=scopedAgentSchema(schema,['constructor:intake'],'https://shop.example.test')
+  assert.deepEqual(Object.keys(intake.paths).sort(),['/constructor/intake','/me'])
   assert.deepEqual(Object.keys(writer.paths['/estimates']),['post'])
   assert.ok(writer.paths['/estimates'].post.parameters.some(p=>p.name==='Idempotency-Key'))
   assert.deepEqual(Object.keys(scopedAgentSchema(schema,[],'https://example.test').paths),['/me'])

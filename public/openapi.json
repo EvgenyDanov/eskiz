@@ -1498,6 +1498,119 @@
         },
         "x-printshopcrm-writes-immediately": true
       }
+    },
+    "/constructor/intake": {
+      "post": {
+        "operationId": "submitConstructorIntake",
+        "summary": "Submit a constructor manifest to the review queue",
+        "description": "Dedicated constructor:intake key only. Key name is the fixed source code; the request cannot choose a tenant or source. Submit exact root manifest v1 file bytes as canonical base64 (max 512 KiB) and SHA-256. A repeated identical source order replays; changed bytes conflict. Does not create jobs, customers, prices or financial, warehouse or production records.",
+        "x-printshopcrm-scope": "constructor:intake",
+        "x-printshopcrm-writes-immediately": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "manifest_base64",
+                  "sha256"
+                ],
+                "properties": {
+                  "manifest_base64": {
+                    "type": "string",
+                    "maxLength": 699052,
+                    "contentEncoding": "base64"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved source bytes, no actual order created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "request_id",
+                    "sha256",
+                    "replayed"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "request_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Saved source bytes, no actual order created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "request_id",
+                    "sha256",
+                    "replayed"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "request_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid manifest or envelope"
+          },
+          "401": {
+            "description": "Invalid, expired or revoked key"
+          },
+          "403": {
+            "description": "Dedicated scope required"
+          },
+          "409": {
+            "description": "Source hash or order conflict"
+          },
+          "413": {
+            "description": "File or intake capacity limit"
+          },
+          "429": {
+            "description": "Retry later"
+          }
+        }
+      }
     }
   },
   "components": {
