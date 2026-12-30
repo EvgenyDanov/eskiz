@@ -1,5 +1,6 @@
 import { api, esc, fmtDate, fmtTime, shopNumber, announce } from '../core.js'
 import { t, th } from '../i18n.js'
+import { mountSpecMaterialDemands } from './spec-material-demands.js'
 
 const T=(k,f,p)=>t('order-workspace.spec.'+k,f,p)
 const H=(k,f,p)=>th('order-workspace.spec.'+k,f,p)
@@ -130,6 +131,11 @@ export function mountSpecRevisions(panel,workspace,isCurrent){
     panel.innerHTML=list?renderSpecPanel(list,detail,workspace,{selected,message,error,busy}):specRevisionsPlaceholder()+(message?statusLine(message,error):'')
     if(!list){if(message){const retry=document.createElement('button');retry.type='button';retry.className='btn ghost';retry.textContent=T('refresh','Refresh');retry.onclick=()=>load();panel.append(retry)}return}
     const p=allowed(list,workspace)
+    if(p.write&&workspace.kind==='job'&&detail?.revision?.status==='recorded'&&detail.revision.id===list.latest_id&&!busy){
+      const host=document.createElement('section');host.className='ow-card ow-smd'
+      const detailPanel=panel.querySelector('.ow-sr-detail');const approvalNotice=detailPanel.querySelector('.ow-notice');if(approvalNotice)approvalNotice.after(host);else detailPanel.append(host)
+      mountSpecMaterialDemands(host,workspace.id,detail.revision.id,current)
+    }
     panel.querySelector('[data-spec-refresh]').onclick=()=>load(selected)
     for(const b of panel.querySelectorAll('[data-spec-version]'))b.onclick=()=>{if(!busy)select(Number(b.dataset.specVersion))}
     const capture=panel.querySelector('.ow-sr-capture')
