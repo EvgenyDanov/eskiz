@@ -2204,6 +2204,7 @@ const updateRoute = (fn, successStatus=200) => async (req,res) => {
   catch (error) { const result=updateErrorResponse(error); res.status(result.status).json(result.body) }
 }
 app.get('/api/admin/updates/status',updateRoute(()=>managedUpdates.status()))
+app.get('/api/admin/updates/branches',updateRoute(()=>managedUpdates.listBranches()))
 app.get('/api/admin/updates/check',updateRoute(req=>managedUpdates.check(req.query.branch)))
 app.post('/api/admin/updates/start',updateRoute(req=>managedUpdates.start(req.body),202))
 

@@ -4,6 +4,8 @@ import {t, th} from '../i18n.js'
 
 const BASE = '/api/admin/updates'
 const SHA = /^[a-f0-9]{40}$/
+const MAX_DISCOVERED_BRANCHES=300
+const validBranch=b=>typeof b==='string' && /^[a-zA-Z0-9][a-zA-Z0-9._\/-]{0,99}$/.test(b) && !b.includes('..') && !b.endsWith('.') && b.split('/').every(s=>s&&!s.startsWith('.')&&!s.endsWith('.lock'))
 const KNOWN_STATES = new Set(['disabled','idle','queued','checking','building','backup','restarting','rollback','succeeded','failed','reverted','running','unavailable'])
 const TERMINAL = new Set(['idle','succeeded','failed','reverted'])
 const WAIT_MS = 3000
@@ -36,7 +38,8 @@ export function normalizeUpdateStatus(value) {
     current_sha:sha(value.current_sha), latest_sha:sha(value.latest_sha), target_sha:sha(value.target_sha),
     repository:text(value.repository), branch:text(value.branch), reason:text(value.reason),
     branch_selection:value.branch_selection===true, helper_upgrade:value.branch_selection===false,
-    branches:Array.isArray(value.branches)?value.branches.filter(b=>typeof b==='string'&&b.length<=100).slice(0,12):[],
+    branch_mode:value.branch_mode==='repository'?'repository':'allowlist',
+    branches:Array.isArray(value.branches)?value.branches.filter(validBranch).slice(0,MAX_DISCOVERED_BRANCHES):[],
     default_branch:text(value.default_branch),checked_branch:text(value.checked_branch),target_branch:text(value.target_branch),
     fast_forward:value.fast_forward!==false,
     updated_at:text(value.updated_at), request_id:text(value.request_id), code:text(value.code),
@@ -44,8 +47,13 @@ export function normalizeUpdateStatus(value) {
   }
 }
 
+function normalizeBranchList(value) {
+  if(!value||!Array.isArray(value.branches)||value.branches.length>MAX_DISCOVERED_BRANCHES||value.branches.some(b=>!validBranch(b))||typeof value.truncated!=='boolean'||!Number.isInteger(value.unsupported)||value.unsupported<0||value.unsupported>MAX_DISCOVERED_BRANCHES)
+    throw new Error(t('updates.invalid_response','Invalid update status received from the server.'))
+  return {branches:[...new Set(value.branches)],truncated:value.truncated,unsupported:value.unsupported}
+}
 function sameConfig(a,b) {
-  return !!a && !!b && a.current_sha === b.current_sha && a.repository === b.repository && a.branch === b.branch
+  return !!a && !!b && a.current_sha === b.current_sha && a.repository === b.repository && a.branch === b.branch && a.branch_mode===b.branch_mode
 }
 
 export function canCheckUpdate(status) {
@@ -70,12 +78,12 @@ export function createUpdateController({
 }) {
   let status = null, checked = null, busy = '', error = null, notice = '', waiting = false
   let timer = null, until = null, disposed = false, uncertain = false
-  let attemptedTarget = null, selectedBranch=null
+  let attemptedTarget = null, selectedBranch=null, branchList=null, branchError=null
   const alive = () => !disposed && active()
   const clear = () => { if (timer !== null) cancel(timer); timer = null }
   const model = () => ({
-    status, checked, busy, error, notice, waiting, attemptedTarget, selectedBranch,
-    canCheck:!busy && !waiting && canCheckUpdate(status),
+    status, checked, busy, error, notice, waiting, attemptedTarget, selectedBranch, branchList, branchError,
+    canCheck:!busy && !waiting && canCheckUpdate(status) && (!status?.branch_selection || status.branches.includes(selectedBranch)),
     canInstall:!busy && !waiting && canStartUpdate(status,checked) && (!status?.branch_selection || checked.checked_branch===selectedBranch)
   })
   const paint = () => { if (alive()) publish(model()) }
@@ -92,7 +100,7 @@ export function createUpdateController({
       status=null; checked=null; uncertain=false; until=null
       paint(); return
     }
-    timer=schedule(() => {timer=null; void load()},WAIT_MS)
+    timer=schedule(() => {timer=null; void load(false)},WAIT_MS)
   }
   function markUnavailable(e) {
     stopWaiting(); checked=null
@@ -100,9 +108,12 @@ export function createUpdateController({
     notice=''; error=e
   }
   function ingest(raw, fromCheck=false) {
+    const previous=status
     status=normalizeUpdateStatus(raw)
+    if(previous && (previous.repository!==status.repository||previous.branch_mode!==status.branch_mode)){branchList=null;branchError=null}
     if(status.branch_selection) {
-      if(!status.branches.includes(selectedBranch))selectedBranch=status.branches.includes(status.branch)?status.branch:status.default_branch
+      if(status.branch_mode==='repository')status.branches=branchList?.branches||[]
+      if(!status.branches.includes(selectedBranch))selectedBranch=status.branches.includes(status.branch)?status.branch:status.branches.includes(status.default_branch)?status.default_branch:status.branches[0]||null
       if(fromCheck && (status.checked_branch!==selectedBranch || typeof raw.fast_forward!=='boolean')) { checked=null; throw new Error(t('updates.invalid_response','Invalid update status received from the server.')) }
     } else selectedBranch=status.branch
     if (fromCheck && status.enabled && !status.pending && (!status.latest_sha || typeof raw.available!=='boolean')) {
@@ -125,12 +136,24 @@ export function createUpdateController({
     } else notice=''
     error=null
   }
-  async function load() {
+  async function load(refreshBranches=true) {
     if (!alive() || busy) return
     clear(); busy='status'; paint()
     try {
       const result=await transport.getStatus()
       if (alive()) ingest(result)
+      if (alive() && (refreshBranches || (!branchList&&!branchError)) && status?.enabled && status.branch_selection && status.branch_mode==='repository' && !status.pending) {
+        checked=null; branchList=null; branchError=null; status.branches=[]; paint()
+        try {
+          const discovered=normalizeBranchList(await transport.getBranches())
+          if(!alive())return
+          branchList=discovered;status.branches=discovered.branches
+          if(!status.branches.includes(selectedBranch))selectedBranch=status.branches.includes(status.branch)?status.branch:status.branches.includes(status.default_branch)?status.default_branch:status.branches[0]||null
+        } catch(e) {
+          if(e?.status===401 || e?.status===403)throw e
+          branchError=e;selectedBranch=null
+        }
+      }
     } catch (e) {
       if (!alive()) return
       checked=null
@@ -147,7 +170,7 @@ export function createUpdateController({
     } finally {busy=''; paint()}
   }
   async function check() {
-    if (!alive() || busy || waiting || !canCheckUpdate(status)) return
+    if (!alive() || busy || waiting || !canCheckUpdate(status) || (status.branch_selection&&!status.branches.includes(selectedBranch))) return
     clear(); busy='check'; checked=null; notice=''; error=null; paint()
     try {
       const result=await transport.check(status.branch_selection?selectedBranch:undefined)
@@ -233,6 +256,8 @@ const ERRORS={
   update_in_progress:['updates.error.update_in_progress','Another update is already in progress. Checking its status.'],
   invalid_target:['updates.error.invalid_target','The requested revision is invalid. Check for updates again.'],
   branch_not_allowed:['updates.error.branch_not_allowed','This branch is not allowed by the server configuration.'],
+  branch_missing:['updates.error.branch_missing','This branch no longer exists on GitHub. Refresh the branch list.'],
+  branch_list_unavailable:['updates.error.branch_list_unavailable','Could not retrieve the branch list from GitHub. Refresh status to retry.'],
   helper_upgrade_required:['updates.error.helper_upgrade_required','Refresh the managed root helper on the server before choosing a branch.'],
   not_fast_forward:['updates.error.not_fast_forward','The selected branch is behind or diverged. Merge the changes first or use a separate test installation.']
 }
@@ -252,7 +277,7 @@ function statusText(x) {
   if (!x.status) return x.busy==='status' ? t('updates.loading','Reading service status…') : t('updates.state.unavailable','The update service could not report a usable status.')
   if (!x.status.enabled) return messageFor(REASONS,x.status.reason,t('updates.state.disabled','Updates are disabled.'))
   if (!x.status.current_sha) return t('updates.untracked','The installed revision could not be verified. Installation from this screen is unavailable.')
-  const stateText=x.status.code==='not_fast_forward'||x.status.code==='branch_not_allowed' ? messageFor(ERRORS,x.status.code,'') : messageFor(STATES,x.status.state,t('updates.state.unavailable','The update service could not report a usable status.'))
+  const stateText=['not_fast_forward','branch_not_allowed','branch_missing','target_changed','remote_unavailable','already_current'].includes(x.status.code) ? messageFor(ERRORS,x.status.code,'') : messageFor(STATES,x.status.state,t('updates.state.unavailable','The update service could not report a usable status.'))
   if (!x.status.pending && x.checked && x.checked.latest_sha) {
     const checkedText=x.checked.fast_forward===false? t('updates.error.not_fast_forward','The selected branch is behind or diverged. Merge the changes first or use a separate test installation.') : x.checked.available && x.checked.latest_sha!==x.status.current_sha
       ? t('updates.available','An update is available.')
@@ -292,7 +317,7 @@ export async function updatesView() {
       <div class="kv"><span class="dim">${th('updates.installed','Installed revision')}</span><code id="upd-current">—</code></div>
       <div class="kv"><span class="dim">${th('updates.latest','Latest checked revision')}</span><code id="upd-latest">${th('updates.not_checked','Not checked')}</code></div>
     </div>
-    <div id="upd-branch-choice" hidden><label for="upd-select" class="dim">${th('updates.select_branch','Branch to install')}</label><select id="upd-select" class="input" style="width:100%;margin-top:5px"></select><p class="dim">${th('updates.branch_help','Only branches allowed by the server operator can be selected. A branch must include the installed revision; downgrades and divergent histories are not supported.')}</p></div>
+    <div id="upd-branch-choice" hidden><label for="upd-select" class="dim">${th('updates.select_branch','Branch to install')}</label><select id="upd-select" class="input" style="width:100%;margin-top:5px"></select><p class="dim">${th('updates.branch_help','The list comes from the configured repository; the server may restrict it. A branch must include the installed revision; downgrades and divergent histories are not supported.')}</p><p id="upd-branch-info" class="dim" role="status" hidden></p></div>
     <p id="upd-helper-note" class="dim" hidden>${th('updates.error.helper_upgrade_required','Refresh the managed root helper on the server before choosing a branch.')}</p>
     <p class="dim">${th('updates.warning','The update service creates a backup before activation and restarts the server. Save open work before installing; other users may temporarily lose access.')}</p>
     <div class="row wrap" style="gap:8px">
@@ -322,8 +347,10 @@ export async function updatesView() {
       if(JSON.stringify(existing)!==JSON.stringify(v.branches)){
         select.replaceChildren(...v.branches.map(b=>{const option=document.createElement('option');option.value=b;option.textContent=b;return option}))
       }
-      select.value=x.selectedBranch || ''; select.disabled=!!x.busy || x.waiting || v.pending
+      select.value=x.selectedBranch || ''; select.disabled=!!x.busy || x.waiting || v.pending || !v.branches.length
     }
+    const branchInfo=v?.branch_selection && v.branch_mode==='repository' && !v.pending && !x.waiting ? [x.branchError?detailError(x.branchError):x.busy==='status'&&!x.branchList?t('updates.branch_loading','Loading branches from GitHub:'):!x.branchList?.branches.length?t('updates.branch_empty','No supported branches found. Refresh status to retry.'):'' ,x.branchList?.truncated?t('updates.branch_truncated','Showing at most the first 300 branches. The repository has reached the display limit.'):'' ,x.branchList?.unsupported?t('updates.branch_unsupported','Some unsupported branch names were omitted.'): ''].filter(Boolean).join(' ') : ''
+    set('upd-branch-info',branchInfo);$('#upd-branch-info',card).hidden=!branchInfo
     field('upd-current',v?.current_sha)
     field('upd-latest',x.checked?.latest_sha || (v?.pending?v.target_sha:null) || t('updates.not_checked','Not checked'))
     const msg=statusText(x)
@@ -356,7 +383,7 @@ export async function updatesView() {
     }
   }
   const controller=createUpdateController({
-    transport:{getStatus,check:branch=>api.get(BASE+'/check'+(branch?'?branch='+encodeURIComponent(branch):'')),start:body=>api.post(BASE+'/start',body)},
+    transport:{getStatus,getBranches:()=>api.get(BASE+'/branches'),check:branch=>api.get(BASE+'/check'+(branch?'?branch='+encodeURIComponent(branch):'')),start:body=>api.post(BASE+'/start',body)},
     active,publish:render,
     confirm:({target,repository,branch})=>window.confirm(t('updates.confirm','Install revision {target} from {repository} ({branch})? The update service will back up data and restart the entire server. Save open work before continuing.',{target,repository,branch}))
   })

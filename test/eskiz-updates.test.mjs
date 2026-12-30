@@ -10,7 +10,7 @@ import express from 'express'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
 import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import {
-  UPDATE_PATHS, updateConfiguration, fetchUpdateHead, fetchFastForward, isUpdateOperator, createUpdateService,
+  UPDATE_PATHS, updateConfiguration, fetchUpdateHead, fetchFastForward, fetchUpdateBranches, isUpdateOperator, createUpdateService,
   installedUpdates, updateMaintenanceMiddleware, updateErrorResponse,
 } from '../lib/updates.mjs'
 
@@ -32,7 +32,7 @@ const write=(file,value)=>writeFileSync(file,JSON.stringify(value)+'\n')
 const rejectsCode=(promise,code,status)=>assert.rejects(promise,e=>e.code===code&&e.status===status)
 
 test('repository and branch are strict fixed HTTPS GitHub configuration', ()=>{
-  assert.deepEqual(config,{repository:'https://github.com/EvgenyDanov/eskiz.git',owner:'EvgenyDanov',repo:'eskiz',branch:'main',branches:['main']})
+  assert.deepEqual(config,{repository:'https://github.com/EvgenyDanov/eskiz.git',owner:'EvgenyDanov',repo:'eskiz',branch:'main',branches:['main'],branchMode:'repository'})
   assert.equal(updateConfiguration({ESKIZ_UPDATE_REPOSITORY:'https://github.com/owner/repo',ESKIZ_UPDATE_BRANCH:'release/2026.1'}).branch,'release/2026.1')
   for(const repository of ['http://github.com/a/b','https://user:password@github.com/a/b','https://github.com/a/b?secret=yes','https://github.com/a/b#x','https://github.com.evil.test/a/b','https://github.com/a/b/','https://github.com/a/../b','https://github.com/a/%2e%2e','https://github.com/a/.git','https://github.com/a/b;touch','https://github.com/a/b\n','https://github.com:443/a/b'])
     assert.throws(()=>updateConfiguration({ESKIZ_UPDATE_REPOSITORY:repository}),{code:'configuration_invalid'})
@@ -67,7 +67,7 @@ test('remote check uses one fixed API, exact ref, no redirects or secret headers
 test('check is read-only, strict start validates current branch and publishes only a fixed pending record',async()=>{
   let checks=0
   const {paths,service}=fixture(async()=>{checks++;return B})
-  assert.deepEqual(service.status(),{enabled:true,current_sha:A,repository:config.repository,branch:'main',state:'idle',pending:false})
+  assert.deepEqual(service.status(),{enabled:true,current_sha:A,repository:config.repository,branch:'main',branch_selection:false,branches:['main'],default_branch:'main',state:'idle',pending:false})
   const checked=await service.check()
   assert.equal(checked.latest_sha,B);assert.equal(checked.available,true);assert.equal(existsSync(paths.pending),false)
   for(const body of [null,[],{}, {target_sha:[B]}, {target_sha:B.toUpperCase()}, {target_sha:B+'\n'}, {target_sha:B,repository:'https://evil.test'}, {target_sha:B,path:'/etc/passwd'}, {target_sha:B+';pwd'}])
@@ -195,17 +195,20 @@ test('actual server admin routes refuse wrong roles, other owner, support sessio
     const r=await req(url+'/status',{cookie:ownerCookie})
     assert.equal(r.status,200);assert.deepEqual(await r.json(),{enabled:false,reason:'disabled',current_sha:null,state:'disabled',pending:false})
     assert.equal((await req(url+'/check',{cookie:ownerCookie})).status,503)
+    assert.equal((await req(url+'/branches',{cookie:ownerCookie})).status,503)
+    assert.equal((await req(url+'/branches')).status,401)
     assert.equal((await req(url+'/start',{cookie:ownerCookie,method:'POST',body:{target_sha:B}})).status,503)
     assert.equal((await req(url+'/status',{cookie:ownerCookie,headers:{Authorization:'Bearer psc_live_fake'}})).status,403)
     for(const role of ['staff','manager','owner']){
       const cookie=await login(emails[role])
-      for(const path of ['/status','/check'])assert.equal((await req(url+path,{cookie})).status,403,role)
+      for(const path of ['/status','/check','/branches'])assert.equal((await req(url+path,{cookie})).status,403,role)
       assert.equal((await req(url+'/start',{method:'POST',cookie,body:{target_sha:B}})).status,403,role)
     }
     const create=await req('/api/admin/shops',{method:'POST',cookie:ownerCookie,body:{shop_name:'Synthetic unrelated shop',owner_name:'Unrelated owner',owner_email:'unrelated-update@example.test',password:'synthetic-unrelated-password'}})
     assert.equal(create.status,200)
     const unrelated=await login('unrelated-update@example.test','synthetic-unrelated-password')
     assert.equal((await req(url+'/status',{cookie:unrelated})).status,403)
+    assert.equal((await req(url+'/branches',{cookie:unrelated})).status,403)
     const support=await req('/api/admin/shops/'+owner.tenant_id+'/signin',{method:'POST',cookie:ownerCookie})
     assert.equal(support.status,200)
     const supportCookie=support.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
@@ -290,4 +293,41 @@ test('managed private self-host refuses public signup page and API, operator log
     assert.equal(deny.status,403);assert.equal((await deny.json()).code,'public_signup_disabled');assert.equal(control.prepare('SELECT COUNT(*) AS n FROM tenants').get().n,before)
     const login=await post('/api/auth/login',{email:operatorEmail,password});assert.equal(login.status,200)
   }finally{control?.close();await server.close()}
+})
+
+test('automatic repository branch discovery paginates exact trusted endpoint, deduplicates and omits unsupported names',async()=>{
+  const seen=[]
+  const row=name=>({name,commit:{sha:B}})
+  const first=Array.from({length:100},(_,i)=>row(i===0?'main':'feature/test-'+i))
+  const result=await fetchUpdateBranches(config,async(url,opts)=>{
+    seen.push(url);assert.equal(opts.redirect,'error');assert.equal(opts.method,'GET');assert.equal(new Headers(opts.headers).has('authorization'),false)
+    return Response.json(seen.length===1?first:[row('feature/test-1'),row('new/branch'),row('bad//ref'),row('refs/pull/../head')])
+  })
+  assert.equal(result.branches.length,101);assert.equal(result.branches[0],'main');assert(result.branches.includes('new/branch'));assert.equal(result.unsupported,2);assert.equal(result.truncated,false)
+  assert.deepEqual(seen,[1,2].map(page=>'https://api.github.com/repos/EvgenyDanov/eskiz/branches?per_page=100&page='+page))
+  let calls=0
+  const capped=await fetchUpdateBranches(config,()=>{calls++;return Response.json(Array.from({length:100},(_,i)=>row('branch-'+calls+'-'+i)))})
+  assert.equal(capped.truncated,true);assert.equal(calls,3);assert.equal(capped.branches.length,300)
+  for(const respond of [()=>{throw Error('network private details')},()=>Response.json({error:'bogus'}),()=>Response.json([{name:'main',commit:{sha:'bad'}}]),()=>new Response('x'.repeat(131073)),()=>new Response('secret',{status:403})]){
+    await assert.rejects(fetchUpdateBranches(config,respond),e=>e.code==='branch_list_unavailable'&&!e.message.includes('secret')&&!e.message.includes('private'))
+  }
+})
+test('automatic branch choice does not trust discovery SHA and refuses removed/moved/diverged head before enqueue',async()=>{
+  const branch='feature/new-dynamic'
+  let actual=B, discovered=0
+  const options={branchSwitch:true,discover:async()=>{discovered++;return {branches:['main',branch],truncated:false,unsupported:0}},fastForward:async()=>true}
+  const f=fixture(async name=>{
+    assert.equal(name,branch);if(!actual)return fetchUpdateHead({...config,branch},()=>new Response('',{status:404}));return actual
+  },options)
+  assert.equal(f.service.status().branch_mode,'repository');assert.deepEqual(f.service.status().branches,[])
+  assert.deepEqual(await f.service.listBranches(),{branches:['main',branch],truncated:false,unsupported:0})
+  assert.equal(discovered,1);assert.equal(existsSync(f.paths.pending),false)
+  const checked=await f.service.check(branch);assert.equal(checked.latest_sha,B)
+  actual=C;await rejectsCode(f.service.start({target_sha:B,branch}),'target_changed',409)
+  actual=null;await rejectsCode(f.service.start({target_sha:C,branch}),'branch_missing',409)
+  assert.equal(existsSync(f.paths.pending),false)
+  actual=C;await rejectsCode(f.service.check('refs/heads/../bad'),'branch_not_allowed',400)
+  const diverged=fixture(async()=>C,{...options,fastForward:async()=>false});assert.equal((await diverged.service.check(branch)).available,false);await rejectsCode(diverged.service.start({target_sha:C,branch}),'not_fast_forward',409)
+  const done=await f.service.start({target_sha:C,branch});assert.equal(done.target_branch,branch)
+  const legacy=fixture(async()=>B);await rejectsCode(legacy.service.listBranches(),'helper_upgrade_required',409)
 })

@@ -151,3 +151,17 @@ test('branch selection invalidates checked target and confirms exactly the chose
   await c.start();assert.deepEqual(events,[['check','main'],['check','feature/test'],['confirm','feature/test'],['start',{target_sha:target,branch:'feature/test'}]])
   c.dispose()
 })
+
+test('automatic branch discovery refreshes once, handles failure, empty/deleted list and invalidates target',async()=>{
+  const b={...base,branch_selection:true,branch_mode:'repository',branches:[],default_branch:'main'}
+  let list={branches:['main','feature/new'],truncated:false,unsupported:0},checks=0,loads=0
+  const c=createUpdateController({transport:{getStatus:async()=>b,getBranches:async()=>{loads++;if(list instanceof Error)throw list;return list},check:async branch=>{checks++;return {...b,latest_sha:target,available:true,checked_branch:branch,fast_forward:true}},start:async()=>pending},publish:()=>{},confirm:()=>false})
+  list=failure(502,'branch_list_unavailable');await c.load();assert.equal(c.model().canCheck,false);assert.equal(c.model().branchError.status,502)
+  await c.check();assert.equal(checks,0)
+  list={branches:['main','feature/new'],truncated:false,unsupported:0};await c.load();assert.equal(c.model().canCheck,true)
+  c.selectBranch('feature/new');await c.check();assert.equal(c.model().canInstall,true)
+  await c.load(false);assert.equal(loads,2);assert.equal(c.model().canInstall,true,'status polling does not fetch list or discard valid selection')
+  list={branches:['main'],truncated:false,unsupported:0};await c.load();assert.equal(c.model().selectedBranch,'main');assert.equal(c.model().canInstall,false)
+  list={branches:[],truncated:false,unsupported:0};await c.load();assert.equal(c.model().canCheck,false)
+  c.dispose()
+})

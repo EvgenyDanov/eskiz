@@ -45,7 +45,8 @@ try {
     page.on('pageerror',e=>errors.push(String(e.message || e)))
     let disabled=true,polls=0,terminal=null,started=false
     const testBranch='feature/test', selectable=mobile
-    const enabled={...baseEnabled,...(selectable?{branch_selection:true,branches:['main',testBranch],default_branch:'main'}:{})}
+    let branchRequests=0
+    const enabled={...baseEnabled,...(selectable?{branch_selection:true,branch_mode:'repository',branches:[],default_branch:'main'}:{})}
     const reply=(route,json,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(json)})
     // Только точный синтетический origin. Авторизация подменена исключительно для проверки видимости UI.
     await context.route(server.base+'/api/auth/me',async route=>{
@@ -71,6 +72,11 @@ try {
           return reply(route,{...enabled,state:'succeeded',current_sha:target,target_sha:target,request_id:'ui-test',code:'<img src=x onerror=alert(1)>'})
         }
         return reply(route,enabled)
+      }
+      if(path.endsWith('/branches')&&req.method()==='GET'){
+        assert(selectable);branchRequests++
+        if(branchRequests===1)return reply(route,{error:'branch list unavailable',code:'branch_list_unavailable'},502)
+        return reply(route,{branches:['main',testBranch],truncated:false,unsupported:0})
       }
       if(path.endsWith('/check')&&req.method()==='GET'){
         const branch=url.searchParams.get('branch'); if(selectable)assert(['main',testBranch].includes(branch));else assert.equal(branch,null)
@@ -113,10 +119,16 @@ try {
       assert.equal(await page.locator('#nav a[aria-current="page"]').getAttribute('href'),'#/admin/updates')
       disabled=false
       await page.locator('#upd-refresh').click()
+      if(selectable){
+        await page.getByText(/Не удалось получить список веток/).waitFor()
+        assert.equal(await page.locator('#upd-check').isDisabled(),true)
+        await page.locator('#upd-refresh').click()
+      }
       await page.waitForFunction(()=>!document.querySelector('#upd-check').disabled)
       await page.locator('#upd-check').click()
       await page.locator('#upd-install').waitFor({state:'visible'})
       if(selectable){
+        assert.equal(branchRequests,2)
         assert.equal(await page.locator('#upd-select').isVisible(),true);assert.equal(await page.locator('#upd-select').inputValue(),'main')
         await page.locator('#upd-select').selectOption(testBranch)
         assert.equal(await page.locator('#upd-install').isVisible(),false,'branch change invalidates check')

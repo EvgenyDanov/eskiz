@@ -159,10 +159,11 @@ test('explicit helper refresh verifies the reviewed remote object and quiesces b
 })
 
 test('root worker validates versioned requested branch from dotenv allowlist and enforces git ancestry before activation',()=>{
-  assert.match(script,/^# ESKIZ_UPDATE_REQUEST_VERSION=2$/m)
+  assert.match(script,/^# ESKIZ_UPDATE_REQUEST_VERSION=3$/m)
+  assert.match(script,/^# ESKIZ_UPDATE_REQUEST_VERSION=2$/m,'new helper must remain detectable by previous app during migration')
   assert.match(script,/x.version===2&&Object.keys\(x\).length===5/)
   assert.match(script,/ESKIZ_UPDATE_ALLOWED_BRANCHES/)
-  assert.match(script,/[[ ",$allowed_branches," == *","?$requested_branch,"?* ]]/)
+  assert.ok(script.includes('[[ $allowed_branches == "*" || ",$allowed_branches," == *",$requested_branch,"* ]]'))
   assert.match(script,/git -C "\$HOME\/source" merge-base --is-ancestor "\$5" "\$4" \|\| exit 42/)
   assert.match(script,/failure_code=not_fast_forward/)
   assert.match(script,/printf '%s\\n' "\$branch" > "\$release\/branch"/)
@@ -179,7 +180,7 @@ test('actual root request parser rejects arbitrary additional fields, unsafe bra
   assert.equal(run(base).status,0)
   assert.deepEqual(run({...base,version:2,branch:'feature/test'}).stdout.trim().split(/\r?\n/),[base.request_id,base.target_sha,'feature/test'])
   for(const payload of [
-    {...base,version:2,branch:'feature/test\nextra'}, {...base,version:2,branch:'--option'}, {...base,version:2,branch:'x,y'},
+    {...base,version:2,branch:'feature/test\nextra'}, {...base,version:2,branch:'--option'}, {...base,version:2,branch:'x,y'},{...base,version:2,branch:'feature/../bad'},{...base,version:2,branch:'feature//bad'},
     {...base,version:2,branch:'feature/test',repo:'https://evil.test'}, {...base,version:1,branch:'feature/test'},
     {...base,requested_at:'bad'}, {...base,target_sha:[base.target_sha]}, {...base,version:3}
   ])assert.notEqual(run(payload).status,0,JSON.stringify(payload))
@@ -194,7 +195,32 @@ test('actual root dotenv parser rejects an invalid branch allowlist, preserves c
       writeFileSync(file,'PSC_AUTH=1\nESKIZ_UPDATE_ENABLED=1\nPORT=3333\nPSC_HOST=127.0.0.1\nESKIZ_UPDATE_BRANCH=main\nESKIZ_UPDATE_ALLOWED_BRANCHES='+allow+'\n')
       return spawnSync(process.execPath,['--input-type=module','-e',js.replace('import path from "node:path"','import {posix as path} from "node:path"'),file],{encoding:'utf8'})
     }
+    const auto=get('');assert.equal(auto.status,0,auto.stderr);assert.equal(auto.stdout.trim().split(/\r?\n/).at(-1),'*')
     const good=get('feature/test,main,release/2');assert.equal(good.status,0,good.stderr);assert.equal(good.stdout.trim().split(/\r?\n/).at(-1),'main,feature/test,release/2')
     for(const allow of ['*','feature/../bad','feature//bad','x,','x,'.repeat(12)+'main'])assert.notEqual(get(allow).status,0,allow)
   }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('actual worker Git preflight rejects moved/deleted/diverged branch and accepts descendant exact HEAD', {skip:!hasBash},()=>{
+  const begin=script.indexOf('cd "$1"\nmkdir -m 700 "$HOME"')
+  const end=script.indexOf('\n# ',script.indexOf('merge-base --is-ancestor',begin))
+  assert(begin>=0&&end>begin)
+  const preflight=process.platform==='win32'?script.slice(begin,end).replace('mkdir -m 700 "$HOME"','mkdir "$HOME"'):script.slice(begin,end)
+  const fixture=[
+    'set -eu',"temp=$(mktemp -d \"/tmp/eskiz-branch-fixture.XXXXXXXX\"); trap 'case \"$temp\" in /tmp/eskiz-branch-fixture.*) rm -rf -- \"$temp\";; esac' EXIT",
+    'repo="$temp/repository"; git init -q -b main "$repo"','git -C "$repo" config user.name Fixture; git -C "$repo" config user.email fixture@example.test',
+    'printf first > "$repo/f"; git -C "$repo" add .; git -C "$repo" commit -qm first; first=$(git -C "$repo" rev-parse HEAD)',
+    'printf main > "$repo/f"; git -C "$repo" commit -qam main; old=$(git -C "$repo" rev-parse HEAD)',
+    'git -C "$repo" checkout -qb feature/test; printf new > "$repo/f"; git -C "$repo" commit -qam feature; exact=$(git -C "$repo" rev-parse HEAD)',
+    'git -C "$repo" checkout -qb diverged "$first"; printf diverged > "$repo/f"; git -C "$repo" commit -qam diverged; diverged=$(git -C "$repo" rev-parse HEAD)',
+    'probe() ( local release; release=$(mktemp -d "$temp/probe.XXXXXXXX"); export HOME="$release/.build" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null; set -- "$release" "$repo" "$1" "$2" "$old"',
+    preflight,')',
+    'probe feature/test "$exact"',
+    'rc=0; probe feature/test "$old" || rc=$?; test "$rc" = 44',
+    'rc=0; probe diverged "$diverged" || rc=$?; test "$rc" = 42',
+    'git -C "$repo" branch -D feature/test >/dev/null',
+    'rc=0; probe feature/test "$exact" || rc=$?; test "$rc" = 43'
+  ].join('\n')+'\n'
+  const run=spawnSync(bash,['-s'],{input:fixture,encoding:'utf8',timeout:20000})
+  assert.equal(run.status,0,run.stderr)
 })

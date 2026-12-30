@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
+# ESKIZ_UPDATE_REQUEST_VERSION=3
 # ESKIZ_UPDATE_REQUEST_VERSION=2
 # Управляемое обновление ЭСКИЗ. Устанавливается root из доверенной версии.
-# HTTP-процесс может запросить только SHA; URL репозитория и ветка — из конфигурации оператора.
+# HTTP-сервер передаёт SHA и имя ветки; доверенный URL и ограничения - только из корневой конфигурации.
 set -euo pipefail
 umask 022
 [[ $EUID -eq 0 ]] || { echo "Требуется root." >&2; exit 1; }
@@ -26,7 +27,8 @@ raw=$(timeout 5 runuser -u eskiz-app -- head -c 8193 "$request") || { rm -f -- "
 mapfile -t req < <(printf '%s' "$raw" | "$runtime" --input-type=module -e '
 import fs from "node:fs";
 const x=JSON.parse(fs.readFileSync(0,"utf8"));
-if(!x||typeof x!=="object"||Array.isArray(x)||!((x.version===1&&Object.keys(x).length===4)||(x.version===2&&Object.keys(x).length===5&&typeof x.branch==="string"&&x.branch.length<=100&&/^[a-zA-Z0-9][a-zA-Z0-9._\/-]*$/.test(x.branch)))||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x.request_id)||typeof x.target_sha!=="string"||!(/^[a-f0-9]{40}$/).test(x.target_sha)||typeof x.request_id!=="string"||typeof x.requested_at!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(x.requested_at)||!Number.isFinite(Date.parse(x.requested_at))||!Object.keys(x).every(k=>["version","request_id","target_sha","requested_at",...(x.version===2?["branch"]:[])].includes(k)))process.exit(1);
+const validBranch=b=>typeof b==="string"&&b.length<=100&&/^[a-zA-Z0-9][a-zA-Z0-9._\/-]*$/.test(b)&&!b.includes("..")&&!b.endsWith(".")&&b.split("/").every(s=>s&&!s.startsWith(".")&&!s.endsWith(".lock"));
+if(!x||typeof x!=="object"||Array.isArray(x)||!((x.version===1&&Object.keys(x).length===4)||(x.version===2&&Object.keys(x).length===5&&validBranch(x.branch)))||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x.request_id)||typeof x.target_sha!=="string"||!(/^[a-f0-9]{40}$/).test(x.target_sha)||typeof x.request_id!=="string"||typeof x.requested_at!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(x.requested_at)||!Number.isFinite(Date.parse(x.requested_at))||!Object.keys(x).every(k=>["version","request_id","target_sha","requested_at",...(x.version===2?["branch"]:[])].includes(k)))process.exit(1);
 console.log(x.request_id);console.log(x.target_sha);console.log(x.version===2?x.branch:"");
 ')
 if [[ ${#req[@]} -ne 3 ]]; then rm -f -- "$request"; exit 1; fi
@@ -42,7 +44,8 @@ const control=v.PSC_CONTROL_DB||"/var/lib/eskiz/control.db";
 const host=v.PSC_HOST;
 const validBranch=b=>typeof b==="string"&&b.length<=100&&/^[a-zA-Z0-9][a-zA-Z0-9._\/-]*$/.test(b)&&!b.includes("..")&&!b.endsWith(".")&&b.split("/").every(s=>s&&!s.startsWith(".")&&!s.endsWith(".lock"));
 const pinned=v.ESKIZ_UPDATE_BRANCH||"main";
-const extras=v.ESKIZ_UPDATE_ALLOWED_BRANCHES?v.ESKIZ_UPDATE_ALLOWED_BRANCHES.split(",").map(s=>s.trim()):[];
+const restriction=v.ESKIZ_UPDATE_ALLOWED_BRANCHES?.trim()||"";
+const extras=restriction?restriction.split(",").map(s=>s.trim()):[];
 if(!validBranch(pinned)||extras.length>=12||extras.some(b=>!validBranch(b)))process.exit(1);
 const allowed=[...new Set([pinned,...extras])];
 if(host!=="127.0.0.1"&&host!=="0.0.0.0")process.exit(1);
@@ -54,7 +57,7 @@ console.log(v.PORT||"3333");
 console.log(path.resolve(db));
 console.log(path.resolve(control));
 console.log(host);
-console.log(allowed.join(","));
+console.log(restriction?allowed.join(","):"*");
 ' "$config")
 repo=${settings[0]:-}
 branch=${settings[1]:-}
@@ -165,7 +168,7 @@ trap 'exit 1' TERM INT
 status running checking
 [[ ${#settings[@]} -eq 7 && ( $host == 127.0.0.1 || $host == 0.0.0.0 ) ]]
 if [[ -n $requested_branch ]]; then
-  [[ ",$allowed_branches," == *",$requested_branch,"* ]] || { failure_code=branch_not_allowed; exit 1; }
+  [[ $allowed_branches == "*" || ",$allowed_branches," == *",$requested_branch,"* ]] || { failure_code=branch_not_allowed; exit 1; }
   branch=$requested_branch
 fi
 [[ $repo =~ ^https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]+(\.git)?$ && $repo != *..* ]]
@@ -175,7 +178,10 @@ git check-ref-format "refs/heads/$branch" >/dev/null
 [[ "$old" == "$root/releases/"* && -f "$old/revision" && ! -L "$old/revision" ]]
 oldrev=$(cat "$old/revision")
 [[ $oldrev =~ ^[a-f0-9]{40}$ ]]
-if [[ $target == "$oldrev" ]]; then status succeeded done; exit 0; fi
+if [[ $target == "$oldrev" ]]; then
+  if [[ -n $requested_branch ]]; then failure_code=already_current; exit 1; fi
+  status succeeded done; exit 0
+fi
 release=$(mktemp -d "$root/releases/build-XXXXXXXX")
 chown eskiz-build:eskiz-build "$release"
 status running building
@@ -191,9 +197,9 @@ systemd-run --unit=eskiz-update-build.service --wait --pipe --collect --quiet \
   /bin/bash -eu -o pipefail -s -- "$release" "$repo" "$branch" "$target" "$oldrev" <<'BUILD' || build_rc=$?
 cd "$1"
 mkdir -m 700 "$HOME"
-git -c http.followRedirects=false clone --quiet --no-checkout --single-branch --branch "$3" -- "$2" "$HOME/source"
-[[ $(git -C "$HOME/source" symbolic-ref HEAD) == "refs/heads/$3" ]]
-[[ $(git -C "$HOME/source" rev-parse HEAD) == "$4" ]]
+git -c http.followRedirects=false clone --quiet --no-checkout --single-branch --branch "$3" -- "$2" "$HOME/source" || exit 43
+[[ $(git -C "$HOME/source" symbolic-ref HEAD) == "refs/heads/$3" ]] || exit 44
+[[ $(git -C "$HOME/source" rev-parse HEAD) == "$4" ]] || exit 44
 # Не допускаем откат или смену истории без отдельной операции оператора.
 git -C "$HOME/source" merge-base --is-ancestor "$5" "$4" || exit 42
 # Не используем GNU tar внутри RestrictSUIDSGID: Ubuntu 26.04 блокирует openat2.
@@ -205,7 +211,9 @@ npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 node --test --test-concurrency=1 test/demo.test.mjs
 BUILD
 if ((build_rc != 0)); then
-  if ((build_rc == 42)); then failure_code=not_fast_forward; fi
+  if ((build_rc == 42)); then failure_code=not_fast_forward;
+  elif ((build_rc == 43)); then failure_code=remote_unavailable;
+  elif ((build_rc == 44)); then failure_code=target_changed; fi
   exit 1
 fi
 [[ -d $release && ! -L $release && -d $release/public && ! -L $release/public && -d $release/.build && ! -L $release/.build ]]

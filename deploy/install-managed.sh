@@ -341,7 +341,8 @@ PSC_SOURCE_URL=
 ESKIZ_UPDATE_ENABLED=1
 ESKIZ_UPDATE_REPOSITORY=$repo
 ESKIZ_UPDATE_BRANCH=$branch
-# Дополнительные доверенные ветки через запятую (только root).
+# По умолчанию список веток получается из доверенного репозитория GitHub.
+# При необходимости root может ограничить список веток через запятую.
 # ESKIZ_UPDATE_ALLOWED_BRANCHES=main,feature/example
 EOF
 )
