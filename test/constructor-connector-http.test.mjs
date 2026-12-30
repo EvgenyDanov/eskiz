@@ -42,6 +42,26 @@ test('constructor submit-only key is exact source-bound, tenant-isolated and rep
   assert.equal((await submit(read.token)).status,403)
   assert.equal((await req('/api/v1/jobs',{key:a.token,cookie:manager.cookie})).status,403)
   assert.equal((await req('/api/integrations/constructor/intake',{key:a.token,cookie:manager.cookie})).status,403)
+  // The submit-only credential must not inherit a browser's manager authority
+  // on any of the newly integrated operational and finance surfaces.
+  const fake='123e4567-e89b-42d3-a456-426614174000'
+  for(const path of ['/api/v1/customers','/api/v1/estimates','/api/v1/invoices','/api/v1/payments','/api/v1/pricing','/api/v1/production/queue','/api/v1/production/team',
+    '/api/inventory/replenishment','/api/procurement/demands','/api/procurement/orders/'+fake+'/receipts/1/evidence',
+    '/api/production/departments','/api/production/departments/qa/roster',
+    '/api/storage/counts/'+fake,'/api/storage/receipt-placement/1',
+    '/api/jobs/1/pickup-proof','/api/costing/jobs/1/recorded-time','/api/production-demands/'+fake+'/execution',
+    '/api/storage/locations/'+fake+'/qr','/api/internal-lookup?code=QA','/api/auth/me']){
+    const r=await req(path,{key:a.token,cookie:manager.cookie})
+    assert.equal(r.status,403,path)
+    assert.equal(r.body.code,'agent_scope_denied',path)
+    assert(!JSON.stringify(r.body).includes('constructor-connector-other'))
+  }
+  for(const path of ['/api/storage/counts','/api/storage/receipt-placement','/api/jobs/1/pickup-proof',
+    '/api/procurement/orders/'+fake+'/receipts/1/evidence','/api/production/departments/qa/roster']){
+    const r=await req(path,{method:'POST',key:a.token,cookie:neighbor.cookie,body:{request_id:'blocked-test-credential'}})
+    assert.equal(r.status,403,path);assert.equal(r.body.code,'agent_scope_denied')
+  }
+
   assert.equal((await submit(a.token,{...envelope(source),source:'fake'})).status,400)
   assert.equal((await submit(a.token,{...envelope(source),manifest_base64:source.toString('base64')+'!'})).status,400)
   assert.equal((await submit(a.token,{...envelope(source),sha256:'0'.repeat(64)})).status,409)
