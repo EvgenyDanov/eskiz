@@ -30,6 +30,7 @@ import { pricePercentageFees } from './public/js/shared/fee-presets.js'
 import { readFeePresets, createFeePreset, updateFeePreset } from './lib/fee-presets.mjs'
 import { forgetMember } from './lib/member-cleanup.mjs'
 import { orderWorkspace } from './lib/order-workspace.mjs'
+import { orderTracking, changeOrderTracking, publicOrderStatus } from './lib/order-tracking.mjs'
 import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent } from './lib/spec-revisions.mjs'
 import { registerProductionRoutes } from './lib/production-routes.mjs'
 import { tvSnapshot } from './lib/tv.mjs'
@@ -4612,6 +4613,30 @@ app.get('/api/order-workspace/:kind/:id', wrap((req,res)=>{
     res.json(orderWorkspace(req.params.kind,id,{manager:hasRole(req,'manager')}));
   } catch(e) { if(e.status)return res.status(e.status).json({error:e.message}); throw e; }
 }))
+
+// Public status sharing is explicit and manager-only. The ordinary order number remains the same.
+// The bearer is in a URL fragment (never in an HTTP path/query/referrer), sent only in a POST body.
+const trackingContext = req => ({secret:SECRET,slug:curSlug(),actor:{id:req.member?.id??null,name:req.member?.name||'Shop operator'}})
+const trackingManager = (req,res,next) => {
+  res.set('Cache-Control','private, no-store');res.set('Referrer-Policy','no-referrer')
+  if(!AUTH_ENABLED)return res.status(403).json({error:'Enable staff authentication before sharing order status.',code:'tracking_auth_required'})
+  return requireRole('manager')(req,res,next)
+}
+const trackingPrivateRoute = fn => wrap((req,res)=>{
+  try {
+    const id=/^[1-9]\d*$/.test(req.params.id)?Number(req.params.id):NaN
+    let origin
+    try {const u=new URL(trustedOrigin(req));if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash&&u.origin.length<=512)origin=u.origin}catch{}
+    if(req.method==='POST'&&['create','rotate'].includes(req.body?.action)&&!origin)return res.status(409).json({error:'Set a valid public web address.',code:'tracking_public_origin'})
+    const result=fn(id,req,trackingContext(req));const {path,...meta}=result
+    if(!path)return res.json({...meta,url:null,qr:null})
+    if(!origin)return res.json({...meta,url:null,qr:null,origin_unavailable:true})
+    const url=origin+path,qr='data:image/svg+xml;base64,'+Buffer.from(qrSvg(url,{size:180,label:'QR'})).toString('base64')
+    res.json({...meta,url,qr})
+  }catch(e){if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code});throw e}
+})
+app.get('/api/jobs/:id/order-tracking',trackingManager,trackingPrivateRoute((id,req,ctx)=>orderTracking(id,ctx)))
+app.post('/api/jobs/:id/order-tracking',trackingManager,trackingPrivateRoute((id,req,ctx)=>changeOrderTracking(id,req.body,ctx)))
 
 // Версионность ТЗ: только отдельная история. Ни отправки клиенту, ни смены этапов/оплаты.
 const specRevisionOptions = req => ({manager:hasRole(req,'manager'),actor:{id:req.member?.id??null,name:req.member?.name||'Shop operator'},uploads:UPLOADS})
@@ -10182,6 +10207,28 @@ const pPage = (fn) => (req, res) => {
 
 // One customer-portal link per customer, indexing the /p/ links below — see lib/portal-routes.mjs.
 const portal = registerPortalRoutes(app,{pPage,page,esc,logoImg,joinDot,token,shareUrl,paymentsReady:(s)=>paymentsReady(s),proofIsCurrent,publicOrigin,wrap})
+// Only an inert shell on GET; the fragment never reaches this server, nginx access logs or a
+// Referrer. POST is a read, not an order transition. No customer portal or file link is returned.
+const trackingPublicHeaders=(req,res,next)=>{
+  res.set('Cache-Control','private, no-store');res.set('Referrer-Policy','no-referrer')
+  res.set('X-Robots-Tag','noindex, nofollow, noarchive');res.set('X-Frame-Options','DENY')
+  res.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
+  next()
+}
+const trackingUnavailable=res=>res.status(404).json({error:pt('Order status unavailable. Ask the shop for a new link.','Статус недоступен. Запросите новую ссылку у организации.')})
+const trackingRoute='/p/order-status/:publicId'
+app.get(trackingRoute,trackingPublicHeaders,wrap((req,res)=>{
+  if(!AUTH_ENABLED||!/^[a-f0-9]{32}$/.test(req.params.publicId))return trackingUnavailable(res)
+  res.send(page(pt('Order status','Статус заказа'),`<main class="wrap"><section class="card" aria-labelledby="tracking-title"><h1 id="tracking-title">${pt('Order status','Статус заказа')}</h1><p>${pt('Status of this production job','Статус конкретного производственного заказа')}</p><p id="tracking-message" role="status">${pt('Loading status…','Загружаем статус…')}</p><div id="tracking-detail" hidden><div class="doc" id="tracking-number"></div><ol id="tracking-stages" class="pt-steps" aria-label="${pt('Production progress','Ход производства')}"></ol><p id="tracking-state" aria-live="polite"></p></div><p class="muted">${pt('This link shows production status only. It is not proof of collection or delivery.','Ссылка показывает только ход производства. Она не подтверждает право на получение заказа или факт доставки.')}</p><noscript>${pt('Enable JavaScript to view the status.','Включите JavaScript для просмотра статуса.')}</noscript></section></main><script src="/js/order-tracking-public.js" defer></script>`))
+}))
+app.post(trackingRoute,trackingPublicHeaders,rateLimit({windowMs:60_000,max:60,keyFn:clientIp,bucket:'public-order-status'}),wrap((req,res)=>{
+  if(!AUTH_ENABLED||!/^[a-f0-9]{32}$/.test(req.params.publicId)||typeof req.query.s!=='string'||!/^[a-z0-9][a-z0-9-]{0,80}$/.test(req.query.s)||!req.body||Object.keys(req.body).length!==1||typeof req.body.k!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(req.body.k))return trackingUnavailable(res)
+  const tenant=getTenantBySlug(req.query.s)
+  if(!tenantOpen(tenant))return trackingUnavailable(res)
+  const result=withTenant(tenant.slug,()=>publicOrderStatus(req.params.publicId,req.body.k,{secret:SECRET,slug:tenant.slug}))
+  if(!result)return trackingUnavailable(res)
+  res.json(result)
+}))
 // Team stores can take payment at checkout (1.40). Everything they need from the payment core is
 // handed in, so the store never builds a second money path of its own.
 const merchStores = registerMerchRoutes(app,{pPage,page,esc,logoImg,joinDot,publicOrigin,wrap,requireRole,orderLimit:ipLimit(60),authEnabled:AUTH_ENABLED,syncPipeline,

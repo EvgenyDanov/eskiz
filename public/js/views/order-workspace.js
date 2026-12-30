@@ -1,6 +1,7 @@
 import { api, $, esc, fmtDate, shopLocale, shopNumber, setPage, routeToken, routeIsCurrent, announce } from '../core.js'
 import { t, th } from '../i18n.js'
 import { specRevisionsPlaceholder, mountSpecRevisions } from './spec-revisions.js'
+import { orderTrackingPlaceholder, mountOrderTracking } from './order-tracking.js'
 
 // A read-only view over existing job, estimate and production records. All editing stays in the
 // established screens, so the workspace cannot create a second source of prices or statuses.
@@ -85,6 +86,7 @@ function overview(d,L) {
       ${card(T('nextActions','Where to work next'),`<p class="ow-muted">${H('nextHint','Updates here are read-only. Use the existing screens to review files, change tasks, enter receiving, or work on the quote.')}</p><div class="ow-action-grid">${link(L.job,T('openJob','Open full job'),true)}${link(L.production,T('openProduction','Open production'))}${link(L.receiving,T('openReceiving','Record receiving'))}${link(L.mockup,T('openMockup','Prepare mockup'))}${link(L.estimate,T('openEstimate','Open estimate'))}${link(L.costing,T('openCosting','Job costing'))}</div>`)}
       ${card(T('orderDetails','Order details'),`<dl class="ow-details">${info(T('method','Decoration method'),method(j?.decoration))}${info(T('garment','Garment'),value(j?.garment))}${info(T('quantities','Quantity breakdown'),value(j?.quantities))}${info(T('status','Status'),j?status(j.status):e?status(e.status):T('unknown','Not recorded'))}${info(T('estimate','Estimate'),e?value(e.estimate_number):T('unknown','Not recorded'))}</dl>`)}
     </div>
+    ${orderTrackingPlaceholder(d)}
     ${d.kind==='estimate'?card(T('linkedJobs','Linked production jobs'),linkedOrders(d)):''}`
 }
 function items(d,L) {
@@ -171,11 +173,12 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     $('#view').innerHTML=renderOrderWorkspace(d,selected)
     const available=visibleTabs(d).map(([k])=>k);selected=available.includes(selected)?selected:'overview'
     const root=$('#view').querySelector('.ow');const buttons=[...root.querySelectorAll('[data-ow-tab]')]
-    let revisionsMounted=false
+    let revisionsMounted=false,trackingMounted=false
     const mountRevisions=()=>{if(!revisionsMounted&&selected==='revisions'){const panel=root.querySelector('#ow-panel-revisions');if(panel){revisionsMounted=true;mountSpecRevisions(panel,d,current)}}}
-    const choose=(key,focus=false)=>{if(!available.includes(key))return;selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus()} mountRevisions() }
+    const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){trackingMounted=true;mountOrderTracking(panel,d,current)}}}
+    const choose=(key,focus=false)=>{if(!available.includes(key))return;selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus()} mountRevisions();mountTracking() }
     for(const b of buttons){b.addEventListener('click',()=>choose(b.dataset.owTab));b.addEventListener('keydown',e=>{const i=available.indexOf(b.dataset.owTab);let n;if(e.key==='ArrowRight')n=(i+1)%available.length;else if(e.key==='ArrowLeft')n=(i+available.length-1)%available.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=available.length-1;else return;e.preventDefault();choose(available[n],true)})}
-    mountRevisions()
+    mountRevisions();mountTracking()
     if(initialTab)announce(T('refreshed','Order updated.'))
   }catch(error){if(!current())return;$('#view').innerHTML=`<div class="card card-b ow-loading" role="alert"><h3>${H('unavailable','Order workspace unavailable')}</h3><p>${[403,404].includes(error?.status)?H('noAccess','This record does not exist or you do not have access.'):H('loadFailed','Could not load the order. Try refreshing.')}</p></div>`}
   finally{if(current()){const b=$('#ow-refresh');if(b){b.disabled=false;b.onclick=()=>orderWorkspaceView(kind,id,selected)}}}
