@@ -1,180 +1,224 @@
-# Installing PrintShopCRM
+# Установка ЭСКИЗ
 
-Three paths:
+Три способа:
 
-- **[Try it locally](#try-it-locally)** — an isolated sample shop on Linux, macOS, or Windows.
-- **[Docker](deploy/DEPLOY.md#docker)** — container installation and persistent storage.
-- **[Production install](#production-install)** — a Linux server on your own domain with SSL.
+- **[Локальная демонстрация](#try-it-locally)** — изолированная мастерская с вымышленными данными на Linux, macOS или Windows.
+- **[Docker](deploy/DEPLOY.md#docker)** — установка в контейнере с постоянным хранилищем.
+- **[Рабочая установка](#production-install)** — Linux-сервер с собственным доменом и SSL.
 
-Deploying to Fly.io or Render instead? [deploy/DEPLOY.md](deploy/DEPLOY.md) covers those, and
-compares all the options.
+Хотите развернуть приложение на Fly.io или Render? В [deploy/DEPLOY.md](deploy/DEPLOY.md)
+описаны и сравнены все варианты.
 
-The complete application is free to self-host. You maintain the computer, updates and backups.
-Optional paid hosting is described in [HOSTING.md](HOSTING.md).
+Полное приложение можно бесплатно разместить самостоятельно. Обслуживание компьютера,
+обновления и резервное копирование остаются на вашей стороне.
+Необязательный платный хостинг оригинального проекта описан в [HOSTING.md](HOSTING.md).
 
 ---
 
-## Requirements
+<a id="requirements"></a>
 
-| | |
+## Требования
+
+| Параметр | Требование |
 |---|---|
-| **Node.js** | **22.13.0 or newer.** Non-negotiable — the app uses the built-in `node:sqlite` module, which is flagged off before 22.13. |
-| OS | Linux, macOS, or Windows — all three are covered by CI. Production instructions below assume Ubuntu/Debian. |
-| Database | None to install. SQLite is inside Node. |
-| RAM | Depends on records, concurrent work and artwork. Evaluate with your expected workload. |
-| Disk | Allow room for the application, dependencies, databases, artwork and retained backups. |
+| **Node.js** | **22.13.0 или новее.** Это обязательное условие: приложение использует встроенный модуль `node:sqlite`, который до 22.13 был отключён по умолчанию. |
+| ОС | Linux, macOS или Windows — все три платформы проверяются в CI. Инструкция рабочей установки ниже рассчитана на Ubuntu/Debian. |
+| База данных | Отдельная установка не требуется. SQLite входит в Node. |
+| ОЗУ | Зависит от количества записей, параллельной работы и макетов. Проверьте с ожидаемой нагрузкой. |
+| Диск | Предусмотрите место для приложения, зависимостей, баз данных, макетов и хранимых резервных копий. |
 
-Check your version:
+Проверьте версию:
 
 ```bash
 node --version
 ```
 
-If that prints anything below `v22.13.0`, install Node 22 first — see
-[Installing Node 22](#installing-node-22) below.
+Если версия ниже `v22.13.0`, сначала установите Node 22 — см.
+[Установка Node 22](#installing-node-22) ниже.
 
 ---
 
-## Try it locally
+<a id="try-it-locally"></a>
 
-Start with fictional customers in a separate evaluation directory. This path does not open
-your working databases or load your existing `.env`, and its launcher blocks outbound
-application connections. No hosted account, provider key or real customer information is needed.
+## Локальная демонстрация
+
+Начните с вымышленных клиентов в отдельном каталоге для ознакомления. Этот способ не открывает
+рабочие базы и не загружает существующий `.env`; программа запуска запрещает исходящие
+подключения приложения. Не нужны облачная учётная запись, ключ провайдера или реальные данные клиентов.
 
 ```bash
-git clone https://github.com/ColeLundstrom/printshopcrm.git
-cd printshopcrm
+git clone https://github.com/EvgenyDanov/eskiz.git
+cd eskiz
 npm ci
 npm run doctor
 npm run demo -- ../printshopcrm-evaluation 4380
 node ../printshopcrm-evaluation/start.mjs
 ```
 
-Open **http://127.0.0.1:4380/login**. Read the local username and generated password in
-`../printshopcrm-evaluation/LOGIN.txt`; keep that file and `demo-env.json` private and outside Git.
-The destination must not already exist. If the name is taken, use a different new directory in
-both commands instead of replacing anything.
+Откройте **http://127.0.0.1:4380/login**. Локальное имя пользователя и сгенерированный пароль
+находятся в файле `../printshopcrm-evaluation/LOGIN.txt`. Сохраняйте его и `demo-env.json`
+в тайне, не добавляйте их в Git.
 
-Follow the [first print-job walkthrough](docs/FIRST-JOB.md) to check a quote, customer approval,
-art proof, production record and fictional partial payments. The [demo guide](docs/DEMO.md)
-explains the isolation and limits. Use its generated `start.mjs` to restart the same evaluation;
-you do not need to seed it again.
+Каталог назначения не должен существовать заранее. Если такое имя уже занято, укажите другой новый
+каталог в обеих командах, ничего не заменяя.
 
-The demo is local evaluation only. Its application-level network guard is not an operating-system
-sandbox or a production security configuration. Do not expose it publicly or enter real data.
+Пройдите сценарий [первого заказа на печать](docs/FIRST-JOB.md), чтобы проверить коммерческое
+предложение, согласование клиентом, пробный макет, производственную запись и вымышленные
+частичные платежи. В [руководстве по демонстрации](docs/DEMO.md) объясняются изоляция и ограничения.
+Для повторного запуска той же демонстрации используйте сгенерированный ею `start.mjs`;
+загружать демонстрационные записи повторно не нужно.
 
-### Start a blank local shop
+Демонстрация предназначена только для локального ознакомления. Её сетевые ограничения на уровне
+приложения не являются песочницей операционной системы или рабочей конфигурацией безопасности.
+Не открывайте к ней публичный доступ и не вводите реальные данные.
 
-Use a separate, fresh checkout if you want to begin without sample records. After `npm ci`,
-check the computer and bind the app to loopback:
+<a id="start-a-blank-local-shop"></a>
+
+### Запуск пустой локальной мастерской
+
+Если вы хотите начать без демонстрационных записей, создайте отдельную свежую рабочую копию.
+После `npm ci` проверьте компьютер и привяжите приложение к loopback-адресу:
 
 ```bash
 npm run doctor
 node --no-warnings --env-file-if-exists=.env --input-type=module -e "process.env.PSC_HOST='127.0.0.1'; await import('./server.mjs')"
 ```
 
-Open **http://127.0.0.1:3333**. The database initializes on first start; no seeding is required.
-This ordinary local app can use configured external services, unlike the isolated demo.
-Complete the [production setup](#production-install) before public access or real shop use.
+Откройте **http://127.0.0.1:3333**. База данных инициализируется при первом запуске;
+заполнять её демонстрационными данными не требуется.
 
-`seed` and `reset` are **demo** scripts for development, not first-install or recovery steps. They refuse
-a non-demo database containing records, but should never be pointed at a working shop. Use
-[backup and restore](#backups) for recovery, and a new isolated directory for another evaluation.
+Обычное локальное приложение может обращаться к настроенным внешним службам, в отличие от
+изолированной демонстрации. Завершите [рабочую настройку](#production-install) перед открытием
+публичного доступа или использованием с реальными данными мастерской.
+
+`seed` и `reset` — это **демонстрационные** сценарии для разработки, а не для первой установки
+или восстановления. Они отказываются работать с недемонстрационной базой, содержащей записи,
+но направлять их на рабочую мастерскую всё равно нельзя. Для восстановления пользуйтесь
+[резервным копированием и восстановлением](#backups), а для новой демонстрации — отдельным
+изолированным каталогом.
 
 ---
 
-## Production install
+<a id="production-install"></a>
 
-The reference deployment: one small VPS, nginx terminating SSL, the app on `127.0.0.1:3870`,
-systemd keeping it alive.
+## Рабочая установка
 
-### 1. Installing Node 22
+Эталонное развёртывание: небольшой VPS, nginx для завершения SSL, приложение на
+`127.0.0.1:3870` и systemd для поддержания работы службы.
+
+Внутренние имена пользователя, службы и каталогов `printshopcrm`, а также переменные окружения
+`PSC_*` сохранены для совместимости со сценариями установки и восстановления. Это технические
+идентификаторы, а не название интерфейса ЭСКИЗ.
+
+<a id="1-installing-node-22"></a>
+<a id="installing-node-22"></a>
+
+### 1. Установка Node 22
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
-node --version      # expect v22.13.0 or newer
+node --version      # ожидается v22.13.0 или новее
 ```
 
-### 2. Make the account the service runs as
+<a id="2-make-the-account-the-service-runs-as"></a>
 
-`deploy/printshopcrm.service` ships `User=printshopcrm`, and nothing creates that account for you.
-Do this before anything else, because the two directories below have to belong to it — systemd
-refuses a unit whose `User=` does not exist (`status=217/USER`), and `Restart=always` then retries
-it forever.
+### 2. Создание учётной записи службы
+
+В `deploy/printshopcrm.service` задано `User=printshopcrm`, но автоматически эта учётная запись
+не создаётся. Создайте её до остальных действий: два каталога ниже должны принадлежать ей.
+systemd не запустит службу, если пользователя из `User=` не существует (`status=217/USER`),
+а `Restart=always` будет без конца повторять попытки.
 
 ```bash
 sudo useradd --system --home-dir /var/lib/printshopcrm --shell /usr/sbin/nologin printshopcrm
 ```
 
-If you'd rather run it as some other account, that is fine — use that name everywhere below and in
-the unit file's `User=`/`Group=`. What must not happen is the app running as one account while its
-database and uploads belong to another: you get `PrintShopCRM could not create its data directory`
-or `attempt to write a readonly database`, on a service that otherwise looks like it started.
+Можно выбрать другого пользователя — тогда используйте его имя везде ниже и в полях
+`User=`/`Group=` файла службы. Недопустимо запускать приложение под одной учётной записью,
+если база и файлы принадлежат другой: получится ошибка `PrintShopCRM could not create its data directory`
+или `attempt to write a readonly database`, хотя внешне служба могла успешно запуститься.
 
-### 3. Get the code
+<a id="3-get-the-code"></a>
+
+### 3. Получение кода
 
 ```bash
 sudo mkdir -p /opt/printshopcrm
 sudo chown -R printshopcrm:printshopcrm /opt/printshopcrm
-sudo -u printshopcrm git clone https://github.com/ColeLundstrom/printshopcrm.git /opt/printshopcrm
+sudo -u printshopcrm git clone https://github.com/EvgenyDanov/eskiz.git /opt/printshopcrm
 cd /opt/printshopcrm
 sudo -u printshopcrm npm ci --omit=dev
-# The service runs `current`, never the checkout directly. Point it at the checkout now and a
-# hand-managed install behaves exactly as it always has; deploy/release.sh then re-points it at
-# releases/<tag>/ on every deploy, and rolling back is repointing it at the previous one. Without
-# this symlink the unit has nothing to run — and if you point the unit at the checkout instead,
-# release.sh will flip `current` on every deploy while the service keeps serving the original
-# clone, forever, with /health and verify-sync.sh both reporting success.
+# Служба запускает current, а не саму рабочую копию. Сейчас направьте ссылку на неё:
+# ручная установка продолжит работать по-прежнему. deploy/release.sh при каждой
+# публикации перенаправляет её на releases/<tag>/, а при откате — на прошлый выпуск.
+# Без ссылки служба не сможет запуститься. Если направить службу на рабочую копию,
+# release.sh будет менять current, но служба бесконечно продолжит использовать старую
+# копию, несмотря на успешные проверки /health и verify-sync.sh.
 sudo -u printshopcrm ln -sfn /opt/printshopcrm /opt/printshopcrm/current
 ```
 
-### 4. Put your data outside the app directory
+<a id="4-put-your-data-outside-the-app-directory"></a>
 
-This matters more than it looks. Two things must live where an upgrade cannot touch them: the
-**database** and the **uploads directory**.
+### 4. Размещение данных вне каталога приложения
+
+Это особенно важно. Две составляющие должны находиться там, где их не затронет обновление:
+**база данных** и **каталог загруженных файлов**.
+
+Следующие команды рассчитаны на свежую установку. Если в существующем каталоге `public/uploads`
+уже есть данные, сначала сохраните их и проверьте резервную копию — удаление каталога без
+сохранения файлов приведёт к потере макетов.
 
 ```bash
 sudo mkdir -p /var/lib/printshopcrm/uploads
-# The account in the unit file's User=, not your login. This is the single most common cause of a
-# service that starts and then cannot write.
+# Владелец — пользователь из User= файла службы, а не ваша учётная запись.
+# Иначе служба часто успешно запускается, но не может записывать данные.
 sudo chown -R printshopcrm:printshopcrm /var/lib/printshopcrm
-# public/uploads ships as a real directory (it holds a tracked .gitkeep), and `ln -sfn` pointed at
-# an existing directory creates the link INSIDE it — you get public/uploads/uploads, exit status 0,
-# and no warning. Artwork then writes to the app directory, the backup archives an empty
-# /var/lib/printshopcrm/uploads, and both look fine until an upgrade deletes the originals.
+# public/uploads поставляется как обычный каталог (в нём отслеживается .gitkeep).
+# ln -sfn для уже существующего каталога создаёт ссылку ВНУТРИ него:
+# public/uploads/uploads, с кодом выхода 0 и без предупреждения.
+# Макеты тогда записываются в каталог приложения, резервная копия архивирует пустой
+# /var/lib/printshopcrm/uploads, и проблема обнаружится лишь при удалении оригиналов обновлением.
 sudo rm -rf /opt/printshopcrm/public/uploads
 sudo -u printshopcrm ln -sfn /var/lib/printshopcrm/uploads /opt/printshopcrm/public/uploads
-# Verify: this must print the symlink, not a directory.
+# Проверка: должна выводиться символическая ссылка, а не обычный каталог.
 ls -ld /opt/printshopcrm/public/uploads
 ```
 
-`public/uploads` holds customer artwork. If you leave it as a real directory inside the app and
-later deploy by copying a fresh checkout over the top, every proof uploaded before that deploy
-becomes a broken image — the files are still on disk, just in the directory you replaced. Making it
-a symlink to persistent storage on day one avoids the whole class of problem.
+`public/uploads` содержит клиентские макеты. Если оставить его обычным каталогом внутри
+приложения и позднее развернуть свежую рабочую копию поверх старой, каждый пробный макет,
+загруженный до развёртывания, перестанет отображаться. Файлы были на диске, но находились в
+заменённом каталоге. Символическая ссылка на постоянное хранилище с первого дня исключает
+этот класс ошибок.
 
-[`deploy/release.sh`](deploy/release.sh) does this correctly if you'd rather deploy with a script:
-it keeps releases in `releases/<tag>/`, symlinks uploads and `.env` into each one, runs the test
-suite before flipping `current`, and rolls back automatically if the service fails to start.
+Сценарий [`deploy/release.sh`](deploy/release.sh) автоматически выполняет эти операции,
+если вы предпочитаете обновление через сценарий: хранит выпуски в `releases/<tag>/`,
+создаёт в каждом ссылки на загруженные файлы и `.env`, запускает тесты перед переключением
+`current` и автоматически откатывается, если служба не запускается.
 
-### 5. Configure
+<a id="5-configure"></a>
+
+### 5. Настройка
 
 ```bash
 sudo -u printshopcrm cp .env.example .env
-sudo chmod 600 /opt/printshopcrm/.env    # see below — this one is not optional
+sudo chmod 600 /opt/printshopcrm/.env    # см. ниже — это обязательный шаг
 node -e "console.log('PSC_SECRET=' + require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-`cp` leaves the copy at the mode your umask gives it — usually `0644` — and
-`/opt/printshopcrm` is `0755`, so without the `chmod` every account on the box can read this
-file. **`PSC_SECRET` signs every customer link the product issues**: estimate approval, payment,
-proof, work ticket. Anyone who can read that one line can mint a valid link to any customer's
-documents on any shop on this install, with nothing in any log to distinguish it from a real one.
-Your SMTP password, Stripe secret, QuickBooks refresh token and Drive backup token are on the
-lines beneath it.
+`cp` создаёт копию с правами, заданными umask, обычно `0644`. Каталог `/opt/printshopcrm`
+имеет права `0755`, поэтому без `chmod` любой пользователь системы сможет прочитать файл.
+**`PSC_SECRET` подписывает каждую клиентскую ссылку, выдаваемую приложением**:
+согласование предложения, оплата, пробный макет и производственный лист. Знающий эту строку
+может создать действительную ссылку на документ любого клиента любой мастерской в данной
+установке, причём в журнале не будет признака, отличающего её от настоящей ссылки.
 
-Edit `.env`. The minimum for a production install:
+Ниже в файле также находятся пароль SMTP, секрет Stripe, токен обновления QuickBooks и токен
+резервного копирования Drive.
+
+Отредактируйте `.env`. Минимальная конфигурация рабочей установки
+(вместо `<the value you just generated>` вставьте только что сгенерированное значение, а вместо
+`COMMIT` — идентификатор фактически развёрнутого коммита, содержащего полный соответствующий исходный код):
 
 ```ini
 PORT=3870
@@ -184,268 +228,332 @@ PSC_SECRET=<the value you just generated>
 PSC_DB=/var/lib/printshopcrm/printshop.db
 PSC_PUBLIC_URL=https://shop.example.com
 PSC_AUTH=1
+PSC_SOURCE_URL=https://github.com/EvgenyDanov/eskiz/tree/COMMIT
 ```
 
-**`PSC_HOST=127.0.0.1` is what puts the app behind nginx.** Without it the server binds every
-interface, so it also answers directly on the box's LAN and public addresses — around nginx, and
-around the TLS nginx is terminating. Leave it unset in Docker, where the container needs to accept
-connections from outside itself.
+**`PSC_HOST=127.0.0.1` помещает приложение за nginx.** Без этого параметра сервер привязывается
+ко всем интерфейсам и отвечает также на локальных и публичных адресах, в обход nginx
+и TLS, который он завершает. В Docker этот параметр оставляют незаданным, поскольку контейнер
+должен принимать соединения извне.
 
-**`PSC_SECRET` is required.** Customer share links — estimate approvals, art proofs — are HMACs
-derived from it. Anyone who knows it can forge a link to any customer's documents. Generate it
-randomly, never commit it, and don't reuse one across installs.
+**`PSC_SECRET` обязателен.** Публичные клиентские ссылки на согласование предложений и макетов
+подписываются HMAC на основе этого значения. Зная его, можно подделать ссылку на документ
+любого клиента. Генерируйте случайный секрет, никогда не добавляйте его в Git и не
+используйте один секрет для разных установок.
 
-**`PSC_AUTH=1` turns on logins.** Leave it off only if the app is on a private network or behind
-another authentication layer, because without it anyone who can reach the port has full access.
+**`PSC_AUTH=1` включает авторизацию.** Не включать её допустимо только при размещении приложения
+в закрытой сети или за другим уровнем аутентификации. Без неё полный доступ получит любой, кто
+может подключиться к порту приложения.
 
-**`PSC_PUBLIC_URL`** should be your real external URL. Without it the app falls back to the
-incoming `Host` header to build customer links, and a proxy can spoof that.
+**`PSC_PUBLIC_URL`** должен содержать реальный внешний URL вашей установки. Без него приложение
+использует входящий заголовок `Host` для формирования клиентских ссылок, который может
+подменить прокси.
 
-`.env.example` documents every other variable.
+**Для рабочей установки обязательно настройте HTTPS** через nginx и certbot (шаг 7 ниже),
+`PSC_AUTH=1`, защищённый `PSC_SECRET` и корректный внешний `PSC_PUBLIC_URL`.
+Не открывайте публичный доступ, пока эти настройки не проверены.
 
-### 6. Run it as a service
+Для соблюдения AGPL задайте `PSC_SOURCE_URL` в соответствии с [LICENSE](LICENSE):
+ссылка на полный исходный код именно развёрнутой модифицированной версии должна быть
+доступна пользователям. Например, это может быть публичный архив или конкретный коммит ЭСКИЗ.
 
-A ready unit file is in [`deploy/printshopcrm.service`](deploy/printshopcrm.service):
+Остальные параметры описаны в `.env.example`.
+
+<a id="6-run-it-as-a-service"></a>
+
+### 6. Запуск как службы
+
+Готовый файл службы находится в [`deploy/printshopcrm.service`](deploy/printshopcrm.service):
 
 ```bash
 sudo cp deploy/printshopcrm.service /etc/systemd/system/
-sudo nano /etc/systemd/system/printshopcrm.service     # only if you changed the paths or the account
+sudo nano /etc/systemd/system/printshopcrm.service     # только если изменили пути или пользователя
 sudo systemctl daemon-reload
 sudo systemctl enable --now printshopcrm
 systemctl status printshopcrm
 ```
 
-Logs:
+Журналы:
 
 ```bash
 journalctl -u printshopcrm -f
 ```
 
-### 7. nginx and SSL
+<a id="7-nginx-and-ssl"></a>
 
-Copy both config files — [`deploy/nginx.conf`](deploy/nginx.conf) and
-[`deploy/upgrade-map.conf`](deploy/upgrade-map.conf) — and replace `shop.example.com` with your
-domain (and `3870` with your `PORT`):
+### 7. nginx и SSL
+
+Скопируйте оба конфигурационных файла — [`deploy/nginx.conf`](deploy/nginx.conf) и
+[`deploy/upgrade-map.conf`](deploy/upgrade-map.conf) — и замените `shop.example.com` на
+свой домен (а `3870` — на свой `PORT`):
 
 ```bash
 sudo cp deploy/upgrade-map.conf /etc/nginx/conf.d/
 sudo cp deploy/nginx.conf /etc/nginx/sites-available/printshopcrm
-sudo nano /etc/nginx/sites-available/printshopcrm     # set your domain and port
+sudo nano /etc/nginx/sites-available/printshopcrm     # укажите домен и порт
 sudo ln -s /etc/nginx/sites-available/printshopcrm /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Both files are needed. `upgrade-map.conf` defines `$connection_upgrade`, which the vhost
-references; without it nginx refuses to start with `unknown "connection_upgrade" variable`.
+Необходимы оба файла. `upgrade-map.conf` определяет переменную `$connection_upgrade`,
+на которую ссылается конфигурация виртуального хоста. Без неё nginx откажется запускаться
+с ошибкой `unknown "connection_upgrade" variable`.
 
-Then issue a certificate — certbot rewrites the vhost for TLS and sets up auto-renewal:
+Затем выпустите сертификат — certbot настроит TLS в виртуальном хосте и автоматическое продление:
 
 ```bash
 sudo apt-get install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d shop.example.com
 ```
 
-Point your domain's A record at the server before running certbot, or validation fails.
+До запуска certbot направьте A-запись своего домена на сервер; иначе проверка завершится ошибкой.
 
-The supplied config already proxies WebSocket upgrades, which the app uses for live board updates.
-Without those two `proxy_set_header` lines the board silently stops updating in real time.
+Поставляемая конфигурация уже проксирует обновление соединения WebSocket, которое используется
+приложением для обновления производственной доски в реальном времени. Без двух строк
+`proxy_set_header` доска незаметно перестанет обновляться в реальном времени.
 
-### 8. Firewall
+<a id="8-firewall"></a>
+
+### 8. Межсетевой экран
 
 ```bash
 sudo ufw allow 22,80,443/tcp
 sudo ufw enable
 ```
 
-The app port (3870) must **not** be open — nginx reaches it over loopback.
+Порт приложения (3870) **не должен** быть открыт — nginx подключается к нему по loopback.
+Если SSH использует нестандартный порт, разрешите именно его до включения межсетевого экрана,
+чтобы не потерять доступ к серверу.
 
-### 9. First login
+<a id="9-first-login"></a>
 
-Visit `https://shop.example.com`. With `PSC_AUTH=1` you'll get a signup screen; the first account
-you create is the shop owner. Then go to **Settings** and set your shop name, address, tax rate,
-hourly rate, and utilization — the costing engine needs those to tell you the truth about margin.
+### 9. Первый вход
 
-Set the shop's time zone in **Settings → Shop** (or `PSC_TIMEZONE` in `.env`) if the server does
-not run in the shop's own zone — most servers run in UTC. It decides when "today" rolls over for due
-dates, overdue invoices and ship dates. See [docs/TIMEZONE.md](docs/TIMEZONE.md).
+Откройте `https://shop.example.com`. При `PSC_AUTH=1` появится экран регистрации;
+первый созданный аккаунт станет владельцем мастерской. Затем откройте **Settings (Настройки)**
+и укажите название мастерской, адрес, налоговую ставку, почасовую ставку и коэффициент
+загрузки — эти данные необходимы механизму расчёта для достоверной оценки маржи.
+
+Задайте часовой пояс мастерской в **Settings → Shop (Настройки → Мастерская)**
+(или через `PSC_TIMEZONE` в `.env`), если часовой пояс сервера отличается от местного:
+большинство серверов работают в UTC. От часового пояса зависит, когда наступает
+следующий день для сроков, просроченных счетов и дат отправки. См. [docs/TIMEZONE.md](docs/TIMEZONE.md).
 
 ---
 
-## Backups
+<a id="backups"></a>
 
-**Do this on day one, not the day after you need it.**
+## Резервное копирование
 
-[`deploy/backup.sh`](deploy/backup.sh) handles all of it — every database (control plus one per
-shop in multi-tenant mode), customer artwork, verification, and retention:
+**Настройте его в первый день, а не на следующий день после того, как оно понадобится.**
+
+Сценарий [`deploy/backup.sh`](deploy/backup.sh) полностью выполняет резервное копирование:
+включает все базы данных (управляющую и отдельные базы каждой мастерской в многопользовательском
+режиме), клиентские макеты, проверку и хранение архивов.
 
 ```bash
 sudo apt-get install -y sqlite3
 sudo cp deploy/backup.sh /usr/local/bin/printshopcrm-backup
 sudo chmod +x /usr/local/bin/printshopcrm-backup
 
-# run it once by hand to confirm it works
+# выполните один раз вручную для проверки
 sudo DATA_ROOT=/var/lib/printshopcrm BACKUP_ROOT=/var/backups/printshopcrm printshopcrm-backup
 ```
 
-Then nightly, via `/etc/cron.d/printshopcrm-backup`:
+Затем запускайте каждую ночь через `/etc/cron.d/printshopcrm-backup`:
 
 ```cron
 0 3 * * * root DATA_ROOT=/var/lib/printshopcrm BACKUP_ROOT=/var/backups/printshopcrm KEEP_DAYS=30 /usr/local/bin/printshopcrm-backup >> /var/log/printshopcrm-backup.log 2>&1 || echo "PrintShopCRM backup FAILED $(date) — see /var/log/printshopcrm-backup.log"
 ```
 
-The `|| echo` is load-bearing. **cron mails you on OUTPUT, not on exit status** — with the
-redirect alone, a night that failed is a line in a log file nobody reads. The `echo` fires only on
-a non-zero exit, so a failure becomes mail and a good night stays silent.
+Конструкция `|| echo` здесь принципиальна. **cron отправляет почту при наличии ВЫВОДА, а не
+по коду завершения.** Если оставить только перенаправление вывода, неудачная ночная операция
+превратится в незамеченную строку журнала. Команда `echo` выполняется лишь при ненулевом коде
+завершения: об ошибке будет отправлено письмо, а успешное выполнение останется без уведомления
+(при условии настроенной системной отправки почты).
 
-Three things that script does which a naive `cp` does not, and which all matter:
+У сценария есть три важных отличия от простого `cp`:
 
-- **Uses SQLite's `.backup`, never a file copy.** Copying a live database can capture a write in
-  progress and produce an archive that restores to a corrupt file — and you discover that on the
-  one day it matters.
-- **Backs up every tenant database and the control database.** A tenant database without its
-  control row is an orphan you cannot log into.
-- **Includes `uploads/`, and verifies each snapshot opens** with `PRAGMA quick_check` before
-  declaring success. Skip the artwork and restored proofs come back as broken images.
+- **Использует SQLite `.backup`, а не копирование файлов.** При копировании активной базы можно
+  захватить запись в процессе изменения и получить архив с повреждённой базой после восстановления.
+  Проблема обнаружится именно в тот день, когда восстановление понадобится.
+- **Сохраняет каждую базу мастерской и управляющую базу.** База отдельной мастерской без
+  соответствующей управляющей записи становится недоступной для входа.
+- **Сохраняет `uploads/` и проверяет открытие каждого снимка** с помощью `PRAGMA quick_check`,
+  прежде чем сообщить об успехе. Без макетов после восстановления изображения пробных макетов
+  перестанут отображаться.
 
-### Get a copy off the machine — Google Drive is built in
+<a id="get-a-copy-off-the-machine--google-drive-is-built-in"></a>
 
-A backup on the disk that just failed is not a backup. Backing up to **your own** Google Drive is
-one-time setup:
+### Хранение копии вне сервера — встроенная интеграция с Google Drive
 
-1. At [Google Cloud credentials](https://console.cloud.google.com/apis/credentials), create an
-   OAuth client of type **Web application**, and enable the **Google Drive API** for that project.
-2. Add `http://127.0.0.1:4765` to that client's **Authorized redirect URIs**. Google retired the
-   old copy-a-code flow in 2022, so authorization has to come back to a loopback address.
-3. Put the client id and secret in your `.env` as `PSC_BACKUP_GDRIVE_CLIENT_ID` /
-   `PSC_BACKUP_GDRIVE_CLIENT_SECRET`.
-4. Run the consent flow:
+Копия на диске, который только что вышел из строя, не является резервной копией.
+Для отправки архивов на **свой** Google Drive достаточно один раз настроить интеграцию:
+
+1. В [разделе учётных данных Google Cloud](https://console.cloud.google.com/apis/credentials)
+   создайте клиент OAuth типа **Web application** и включите **Google Drive API** для этого проекта.
+2. Добавьте `http://127.0.0.1:4765` в список **Authorized redirect URIs** клиента.
+   Google прекратил поддержку старого способа с копированием кода в 2022 году, поэтому
+   авторизация должна возвращать браузер на локальный loopback-адрес.
+3. Укажите идентификатор клиента и секрет в своём `.env` в переменных
+   `PSC_BACKUP_GDRIVE_CLIENT_ID` и `PSC_BACKUP_GDRIVE_CLIENT_SECRET`.
+4. Запустите процесс предоставления доступа:
 
    ```bash
    sudo -u printshopcrm npm run drive -- connect
    ```
 
-   It prints a URL and waits for the redirect. **On a headless server**, either forward the port
-   from your laptop first:
+   Команда выведет URL и будет ожидать перенаправления. **На сервере без графического интерфейса**
+   можно сначала пробросить порт со своего ноутбука:
 
    ```bash
    ssh -L 4765:127.0.0.1:4765 user@your-server
    ```
 
-   or skip the port entirely and paste the redirected URL back instead:
+   Или обойтись без проброса порта и вручную вставить URL перенаправления:
 
    ```bash
    sudo -u printshopcrm npm run drive -- connect --manual
    ```
 
-   (The browser will show a "can't reach this page" error at `127.0.0.1` — that's expected. Copy
-   the whole address out of the URL bar; the code is in it.)
+   (Браузер покажет ошибку «Не удаётся открыть эту страницу» на `127.0.0.1` — это ожидаемо.
+   Скопируйте весь адрес из адресной строки: код содержится в нём.)
 
-5. Put the refresh token it prints in `.env` as `PSC_BACKUP_GDRIVE_REFRESH_TOKEN`.
+5. Вставьте выведенный командой токен обновления в `.env` в поле
+   `PSC_BACKUP_GDRIVE_REFRESH_TOKEN`.
 
-Port 4765 is the default; set `PSC_BACKUP_GDRIVE_PORT` if it clashes, and use the matching URI in
-Google Cloud.
+Порт 4765 используется по умолчанию. Если он занят, задайте другой через
+`PSC_BACKUP_GDRIVE_PORT` и укажите соответствующий URI в Google Cloud.
 
-From then on `backup.sh` uploads every nightly archive automatically and keeps the most recent 30
-in Drive. Check it any time with `sudo -u printshopcrm npm run drive -- status`.
+После этого `backup.sh` автоматически загружает каждый ночной архив и хранит последние 30
+копий на Drive. Проверить состояние можно в любой момент командой
+`sudo -u printshopcrm npm run drive -- status`.
 
-`backup.sh` reads the `PSC_BACKUP_GDRIVE_*` lines straight out of `/opt/printshopcrm/.env`, because
-cron does not load that file the way `npm run` does. If your app lives somewhere else, add
-`APP_DIR=/path/to/printshopcrm` to the cron entry. If the token is in `.env` but the script cannot
-read it, the run says so and exits non-zero rather than reporting a backup that never left the box.
+`backup.sh` читает строки `PSC_BACKUP_GDRIVE_*` непосредственно из `/opt/printshopcrm/.env`,
+поскольку cron не загружает этот файл так, как `npm run`. Если приложение расположено
+в другом месте, добавьте `APP_DIR=/path/to/printshopcrm` в запись cron. Если токен есть
+в `.env`, но сценарий не может прочитать файл, он явно сообщит об этом и завершится
+с ненулевым кодом, вместо того чтобы объявить об успешной копии, никуда не отправленной с сервера.
 
-**This is your Drive and your Google account.** The credentials live in your own environment; there
-is no shared account and no default destination. Two things worth knowing:
+**Это ваш Drive и ваша учётная запись Google.** Учётные данные находятся в вашей среде;
+нет общей учётной записи или стандартного места назначения. Важно знать две вещи:
 
-- The scope is `drive.file`, the narrowest Google offers — this can only ever see files it created
-  itself. It cannot read your existing documents, and revoking access at
-  [myaccount.google.com/permissions](https://myaccount.google.com/permissions) leaves your Drive
-  exactly as it was apart from the backup folder.
-- Retention only ever deletes from that one folder, oldest first, and never the newest archive.
+- Область доступа — `drive.file`, наиболее узкая из предлагаемых Google. Сценарий видит
+  только файлы, созданные им самим. Он не может читать существующие документы. При отзыве
+  доступа на [myaccount.google.com/permissions](https://myaccount.google.com/permissions)
+  содержимое Drive останется прежним, за исключением последующего управления папкой
+  резервных копий этим сценарием.
+- Очистка архивов удаляет файлы лишь в этой папке, начиная с самых старых, и никогда
+  не удаляет самый свежий архив.
 
-Prefer something else? The script's footer has one-liners for `rclone`, `aws s3 cp`, and `scp` —
-add whichever you already use to the same cron entry.
+Предпочитаете другое хранилище? Внизу сценария приведены однострочные команды для
+`rclone`, `aws s3 cp` и `scp`: добавьте подходящую в ту же запись cron.
 
-**Restore one, once, somewhere else.** An untested backup is a hope:
+**Хотя бы один раз восстановите копию в отдельном месте.** Непроверенная резервная копия —
+это лишь надежда на восстановление:
+
+В примере ниже `verify-only` используется исключительно для локальной проверки на отдельной
+копии, а не для рабочего сервера. Выполняйте тест только в изолированной среде без
+публичного доступа; не разрешайте внешним интеграциям тестовой копии отправлять сообщения
+или обрабатывать платежи реальных клиентов.
 
 ```bash
 tar xzf 20260823-030000.tar.gz
 
-# Does the archive still name every shop it should?
+# Содержит ли архив все нужные мастерские?
 PSC_DB=$PWD/20260823-030000/printshop.db npm run admin -- list-shops
 
-# Then bring it up and sign in as one of them.
-PSC_DB=$PWD/20260823-030000/printshop.db PSC_AUTH=1 PSC_SECRET=verify-only PORT=3999 npm start
+# Затем запустите приложение и войдите в одну из мастерских.
+PSC_DB=$PWD/20260823-030000/printshop.db PSC_AUTH=1 PSC_SECRET=verify-only PSC_HOST=127.0.0.1 PORT=3999 npm start
 ```
 
-Open <http://localhost:3999>, sign in with a shop owner's address, and look at Customers. If that
-shop's records are there, you have backups. If you have never done it, you don't.
+Откройте <http://localhost:3999>, войдите с адресом владельца мастерской и проверьте
+Customers (Клиенты). Наличие записей этой мастерской подтверждает, что резервная копия
+действительно восстанавливается. Если вы ещё ни разу не сделали такой проверки, успешное
+создание архива само по себе этого не гарантирует.
 
-**`PSC_AUTH=1` is not optional in that command.** Your shops live in
-`20260823-030000/tenants/<slug>/printshop.db`, and the registry that lets anyone sign in is
-`20260823-030000/control.db`. The `printshop.db` in the root of the archive is the single-shop
-default handle, and on a `PSC_AUTH=1` install — which is what the multi-tenant setup above
-configures — it holds nothing but the built-in settings defaults.
+**`PSC_AUTH=1` в этой команде обязателен.** Мастерские хранятся в
+`20260823-030000/tenants/<slug>/printshop.db`, а реестр, позволяющий войти, —
+в `20260823-030000/control.db`. Файл `printshop.db` в корне архива — стандартное
+подключение базы для режима одной мастерской. В установке с `PSC_AUTH=1`, описанной выше,
+в нём хранятся только встроенные настройки по умолчанию.
 
-Without `PSC_AUTH=1` the app serves that file: you get a server that starts, answers `{"ok":true}`
-on `/health`, and shows an **empty customer list**, on a perfectly good archive. That looks exactly
-like a lost shop, and the day you are testing a backup is the worst possible day to learn it.
+Без `PSC_AUTH=1` приложение откроет именно этот файл. Сервер запустится, ответ
+`{"ok":true}` на `/health` будет успешным, а список клиентов окажется **пустым**,
+несмотря на полностью исправный архив. Это выглядит как потеря мастерской, что особенно
+неприятно обнаружить в день проверки резервной копии.
 
-### Putting a backup back
+<a id="putting-a-backup-back"></a>
+
+### Восстановление из резервной копии
 
 ```bash
-tar xzf 20260823-030000.tar.gz          # if you are restoring from a nightly archive
+tar xzf 20260823-030000.tar.gz          # если восстанавливаете ночной архив
 sudo systemctl stop printshopcrm
-sudo -u printshopcrm npm run restore -- 20260823-030000 --data-root /var/lib/printshopcrm        # shows the plan
-sudo -u printshopcrm npm run restore -- 20260823-030000 --data-root /var/lib/printshopcrm --yes  # does it
+sudo -u printshopcrm npm run restore -- 20260823-030000 --data-root /var/lib/printshopcrm        # показывает план
+sudo -u printshopcrm npm run restore -- 20260823-030000 --data-root /var/lib/printshopcrm --yes  # выполняет восстановление
 sudo systemctl start printshopcrm
 ```
 
-`sudo -u printshopcrm`, not bare and not plain `sudo`. Your `.env` is `chmod 600` and owned by the
-service account (that is what the install step above told you to do), and Node reports a file it
-cannot *read* exactly as it reports one that is not there — `.env not found. Continuing without
-it.`, exit 0 — so as any other user this reads the wrong `PSC_DB` and restores into the wrong
-place. Running as root has the same problem in reverse: it leaves root-owned databases the service
-cannot write.
+Используйте именно `sudo -u printshopcrm`, а не команду от своего пользователя и не обычное
+`sudo`. У файла `.env` права `chmod 600`, владелец — пользователь службы (согласно
+инструкции установки). Node сообщает о файле, который не может *прочитать*, так же, как
+о несуществующем: `.env not found. Continuing without it.`, код выхода 0. Поэтому от
+другого пользователя будут прочитаны неверные значения `PSC_DB`, а восстановление произойдёт
+не в том месте. Запуск от root создаёт обратную проблему: базы с владельцем root,
+в которые служба не сможет писать.
 
-The first run changes nothing. It prints what it would replace and what with — "500 customers"
-over "1000 customers" — so you can see you have the right archive before anything is overwritten.
+Первый запуск команды ничего не изменяет. Он выводит план замен: например, «500 клиентов»
+вместо «1000 клиентов». Так вы можете убедиться, что выбран нужный архив, прежде чем
+что-либо перезаписывать.
 
-**Do not use `cp`.** Every PrintShopCRM database runs in WAL mode, so a crash — the thing you are
-usually recovering from — leaves a `printshop.db-wal` on disk holding committed pages. SQLite
-validates that log by its own internal checksums, not against the database it sits beside, so
-copying a backup over the `.db` and leaving the log there means the next start replays the
-crash-time log straight over what you just restored. It exits 0, `PRAGMA quick_check` says `ok`,
-and you are back to the state you were trying to undo. `bin/restore.mjs` moves the `-wal` and
-`-shm` aside instead of leaving or deleting them, so the last few minutes of work are still
-recoverable if you need them.
+**Не используйте `cp`.** Каждая база ЭСКИЗ работает в режиме WAL. После аварийного
+завершения — обычной причины восстановления — на диске остаётся `printshop.db-wal`,
+содержащий зафиксированные страницы. SQLite проверяет этот журнал по собственным внутренним
+контрольным суммам, не сопоставляя его с лежащей рядом базой. Если скопировать резервную
+копию поверх `.db`, но оставить журнал, при следующем запуске поверх восстановленной базы
+будут повторно применены изменения из журнала на момент аварии. Команда завершится с
+кодом 0, `PRAGMA quick_check` вернёт `ok`, но состояние вернётся к тому, которое вы
+пытались отменить. `bin/restore.mjs` перемещает файлы `-wal` и `-shm` в сторону,
+не оставляя на месте и не удаляя их. Так при необходимости можно восстановить последние
+несколько минут работы.
 
-It restores the **artwork** as well as the databases. `deploy/backup.sh` writes an
-`uploads.tar.gz` beside them, and that is the half of your data you cannot re-derive — every
-approved proof, every mockup, your shop logo. A restore that put the databases back and left the
-files behind came up looking perfectly healthy with every image on every screen broken. If the
-backup you point it at has no artwork in it, it says so in as many words rather than reporting
-success. `--skip-art` leaves the files on disk alone, if that is what you actually want.
+Восстановление возвращает **макеты** вместе с базами данных. `deploy/backup.sh`
+сохраняет рядом с ними `uploads.tar.gz`. Это часть данных, которая не может быть
+восстановлена повторным расчётом: все утверждённые пробные макеты, визуализации и логотип
+мастерской. При восстановлении только баз и без файлов приложение выглядело бы полностью
+работоспособным, но все изображения на экранах оказались бы повреждёнными ссылками.
+Если в указанном архиве нет макетов, сценарий явно сообщает об этом вместо сообщения
+об успехе. При необходимости намеренно оставить файлы на диске неизменными используйте
+`--skip-art`.
 
-It also verifies the backup *before* touching the live database, refuses to run while anything
-still has a database open, keeps a copy of everything it replaced in
-`/var/lib/printshopcrm/backups/pre-restore-<timestamp>/` so the restore is itself undoable, and
-puts the original owner and permissions back — otherwise a `sudo` restore leaves root-owned files
-and the service comes up with "attempt to write a readonly database".
+Кроме того, сценарий проверяет архив *до* изменения рабочей базы, отказывается выполняться,
+если какая-либо база ещё открыта, сохраняет копию всего заменённого в каталоге
+`/var/lib/printshopcrm/backups/pre-restore-<timestamp>/` (чтобы можно было отменить
+само восстановление) и возвращает прежнего владельца и права доступа. Иначе после восстановления
+под `sudo` остались бы файлы root, а служба при запуске вывела бы
+`attempt to write a readonly database`.
 
 ---
 
-## Upgrading
+<a id="upgrading"></a>
+
+## Обновление
 
 ```bash
 cd /opt/printshopcrm
-# Every database, not just one. /var/lib/printshopcrm/printshop.db is the single-shop DEFAULT
-# HANDLE; with PSC_AUTH=1 your shops are in control.db and tenants/<slug>/printshop.db, and a
-# snapshot of printshop.db alone holds no customers and nothing you could sign in to. This is the
-# only backup taken before migrations run against real shop data, so it has to be all of it.
-# bin/snapshot.mjs uses SQLite's own VACUUM INTO, needs no sqlite3 binary, and verifies each file.
-# The snapshot goes UNDER the data root, not into /var/backups: /var/backups is root-owned 0755 on
-# a stock Ubuntu box, and this command runs as the service account, so it could not write there.
-# && between every step on purpose — if the backup fails, the upgrade must not happen.
+# Все базы данных, а не только одна. /var/lib/printshopcrm/printshop.db — подключение
+# по умолчанию для режима одной мастерской. При PSC_AUTH=1 мастерские находятся
+# в control.db и tenants/<slug>/printshop.db. Снимок только printshop.db не содержит
+# клиентов и учётных записей, позволяющих войти. Это единственный снимок перед
+# миграциями рабочих данных, поэтому он должен содержать все базы.
+# bin/snapshot.mjs использует встроенную операцию SQLite VACUUM INTO, не требует
+# отдельной программы sqlite3 и проверяет каждый файл.
+# Снимок размещается ВНУТРИ каталога данных, а не в /var/backups: в стандартной
+# Ubuntu /var/backups принадлежит root и имеет права 0755, поэтому пользователь службы
+# не смог бы туда записать.
+# && между шагами установлен намеренно: если резервное копирование не удалось,
+# обновление не должно выполняться.
 sudo -u printshopcrm npm run snapshot -- /var/lib/printshopcrm \
   /var/lib/printshopcrm/backups/pre-upgrade-$(date +%Y%m%d%H%M%S) \
   && git pull \
@@ -454,113 +562,149 @@ sudo -u printshopcrm npm run snapshot -- /var/lib/printshopcrm \
 journalctl -u printshopcrm -n 30
 ```
 
-Schema migrations run automatically at startup and are additive — they add columns and tables, they
-don't drop them. Take the snapshot anyway; it is exactly what `bin/restore.mjs` puts back:
+Миграции схемы автоматически выполняются при запуске и являются аддитивными:
+добавляют столбцы и таблицы, но не удаляют их. Снимок всё равно нужен — именно его
+можно вернуть с помощью `bin/restore.mjs`.
+
+Для отката укажите фактическое имя каталога, созданного командой `snapshot` выше.
+Например, замените слово `STAMP` в следующем пути на отметку времени в формате
+YYYYMMDDHHMMSS из имени созданного снимка:
 
 ```bash
 sudo systemctl stop printshopcrm
-sudo -u printshopcrm npm run restore -- /var/backups/pre-upgrade-<stamp> \
+sudo -u printshopcrm npm run restore -- /var/lib/printshopcrm/backups/pre-upgrade-STAMP \
   --data-root /var/lib/printshopcrm --yes
 sudo systemctl start printshopcrm
 ```
 
-To verify before restarting, run the tests against the new code:
+Для проверки нового кода перед перезапуском запустите тесты:
 
 ```bash
 node bin/gate.mjs
 ```
 
-### Confirming the server runs what the repo says
+<a id="confirming-the-server-runs-what-the-repo-says"></a>
+
+### Проверка соответствия сервера репозиторию
 
 ```bash
 bash deploy/verify-sync.sh user@your-server /opt/printshopcrm/current
 ```
 
-Compares a checksum of every runtime file against your working tree and reports anything that
-drifted — a hand-edit made on the server during an incident and then forgotten, or a deploy that
-half-finished. Exit 0 means the running service is byte-for-byte the published source, which is
-also how an AGPL deployment demonstrates it is serving what it claims to.
+Команда сравнивает контрольные суммы всех файлов исполняемой части приложения с рабочей
+копией и выявляет расхождения: например, ручное изменение на сервере во время инцидента,
+которое забыли включить в Git, или незавершённое развёртывание.
+
+Код выхода 0 означает побайтовое соответствие работающей службы проверяемому исходному коду.
+Так при использовании AGPL можно подтвердить соответствие опубликованной версии той,
+которая фактически используется. Эта проверка дополняет, а не заменяет выполнение остальных
+условий лицензии.
 
 ---
 
-## Troubleshooting
+<a id="troubleshooting"></a>
 
-**Locked out — forgot the password, and the reset email never arrives**
+## Устранение неполадок
 
-Expected on a fresh install: password reset goes out by email, and a new install has no mail
-configured yet. Recover it from the server, where you have filesystem access anyway:
+**Не удаётся войти: пароль забыт, а письмо для восстановления не приходит**
+
+На свежей установке это ожидаемо: сброс пароля выполняется по электронной почте,
+но почтовая служба ещё не настроена. Восстановите пароль через сервер, где у вас
+и так есть доступ к файловой системе:
 
 ```bash
 cd /opt/printshopcrm/current
-sudo -u printshopcrm npm run admin -- list-shops                       # the shops and their owners
+sudo -u printshopcrm npm run admin -- list-shops                       # список мастерских и их владельцев
 sudo -u printshopcrm npm run admin -- reset-password owner@yourshop.com
 ```
 
-That prints a new password immediately — no email involved. `npm run admin` on its own lists every
-command (there's also `list-users` and `promote`, for when the only owner has left the business).
+Команда сразу выведет новый пароль без отправки письма. Самостоятельная команда
+`npm run admin` выводит все команды; также есть `list-users` и `promote`
+для случая, когда единственный владелец покинул компанию.
 
-Set `PSC_DB` if your database isn't at the default path:
+Если база находится не по стандартному пути, задайте `PSC_DB`:
 
 ```bash
 sudo -u printshopcrm PSC_DB=/var/lib/printshopcrm/printshop.db npm run admin -- list-shops
 ```
 
-If `list-shops` says **"No shops in …"** on a server you know has shops, it is telling you which
-database it read — that is the wrong path, or `.env` was not readable. See the next entry.
+Если на сервере точно есть мастерские, но `list-shops` пишет **"No shops in …"**,
+посмотрите, какую базу данных он прочитал. Указан неверный путь или `.env` не удалось
+прочитать. См. следующий пункт.
 
 **`.env not found. Continuing without it.`**
-Usually not an error: Node says this when there is no `.env` file, which is normal for a local
-trial, and the app runs on its defaults.
 
-**It is an error when you are not the user that owns the file.** `.env` is `chmod 600`, and Node
-prints this same line for a file it cannot READ — then carries on with defaults, exit 0. So
-`npm run admin`, `npm run restore` and `npm run drive` all quietly operate on the built-in default
-paths instead of yours. Check with:
+Обычно это не ошибка: Node пишет так при отсутствии `.env`, что нормально для локальной
+проверки. Приложение использует настройки по умолчанию.
+
+**Но это ошибка, если вы не владелец файла.** У `.env` права `chmod 600`; Node выводит
+ту же строку, когда не может его ПРОЧИТАТЬ, и продолжает работу с настройками по умолчанию,
+код выхода 0. Поэтому `npm run admin`, `npm run restore` и `npm run drive` в таком случае
+незаметно используют встроенные пути вместо ваших. Проверьте:
 
 ```bash
-sudo -u printshopcrm head -1 /opt/printshopcrm/.env    # prints a line: readable, all is well
+sudo -u printshopcrm head -1 /opt/printshopcrm/.env    # вывод строки подтверждает возможность чтения
 ```
 
-If that works and a bare `head -1` does not, prefix every `npm run` on this box with
-`sudo -u printshopcrm`.
+Выполняйте эту проверку в приватном терминале: первая строка файла может содержать секрет.
+Не копируйте её вывод и не публикуйте его. Если команда с `sudo -u printshopcrm`
+работает, а обычная `head -1` — нет, добавляйте `sudo -u printshopcrm` перед каждой
+командой `npm run` на этом сервере.
 
-**`SyntaxError` or "node:sqlite not found" on start**
-Node is older than 22.13.0 — `node:sqlite` is flagged off before that, so 22.4 and 22.12 fail here
-too, not just Node 20. Check `node --version`. If you installed 22.13 but systemd runs an old one,
-put the absolute path in the unit's `ExecStart` (`which node`).
+**`SyntaxError` или "node:sqlite not found" при запуске**
 
-**"SQLite is an experimental feature" warning**
-Expected and harmless. `--no-warnings` in the start script suppresses it.
+Установленная версия Node — ниже 22.13.0. До этого выпуска `node:sqlite` был
+отключён по умолчанию, поэтому здесь не работают также 22.4 и 22.12, а не только Node 20.
+Проверьте `node --version`. Если установлен 22.13, но systemd запускает старую версию,
+укажите абсолютный путь в `ExecStart` файла службы (найдите его с помощью `which node`).
+
+**Предупреждение "SQLite is an experimental feature"**
+
+Это ожидаемое и безвредное предупреждение. Флаг `--no-warnings` в сценарии запуска его подавляет.
 
 **502 Bad Gateway**
-The app isn't running or nginx has the wrong port. `systemctl status printshopcrm`, then confirm
-`proxy_pass` matches `PORT`.
 
-**Board doesn't update live**
-The WebSocket upgrade isn't getting through. Check for the `Upgrade` / `Connection` headers in your
-nginx location block.
+Приложение не запущено или в nginx указан неверный порт. Выполните
+`systemctl status printshopcrm`, а затем проверьте, что `proxy_pass` соответствует `PORT`.
 
-**Customer approval links 404 or "invalid link"**
-`PSC_SECRET` changed. Links are HMACs of it, so rotating invalidates every previously-sent link.
-Set it once and keep it.
+**Доска не обновляется в реальном времени**
 
-**Emails aren't arriving**
-Nothing is lost — undeliverable mail is recorded in **Outbox**, tagged `logged`. Check mail settings
-per shop in Settings. Google and Microsoft both reject a normal account password over SMTP; you need
-an app password.
+Не проходит обновление соединения WebSocket. Проверьте наличие заголовков
+`Upgrade` и `Connection` в блоке location конфигурации nginx.
 
-**Permission denied writing the database**
-The service `User=` must own `PSC_DB`'s directory and `public/uploads/`.
+**Клиентские ссылки для согласования возвращают 404 или "invalid link"**
+
+Изменился `PSC_SECRET`. Ссылки подписываются HMAC на его основе, поэтому при смене секрета
+все уже отправленные ссылки становятся недействительными. Задайте его один раз
+и храните в безопасности.
+
+**Письма не приходят**
+
+Сообщения, которые не удалось доставить, сохраняются в **Outbox (Исходящие)** с отметкой
+`logged`. Проверьте настройки почты каждой мастерской в Settings. Для SMTP Google и
+Microsoft не подходят обычные пароли учётной записи; требуется пароль приложения
+(если провайдер и политика вашей организации разрешают такой способ).
+
+**Permission denied при записи базы данных**
+
+Пользователю службы из `User=` должны принадлежать каталог из `PSC_DB` и `public/uploads/`.
 
 ---
 
-## Uninstalling
+<a id="uninstalling"></a>
+
+## Удаление
+
+Следующие команды удаляют установку и данные мастерских без возможности восстановления
+из удалённых каталогов. Перед запуском сохраните полную резервную копию (базы и макеты)
+на другом носителе и убедитесь, что она восстанавливается. Убедитесь и в том, что удаляется
+именно нужная установка.
 
 ```bash
 sudo systemctl disable --now printshopcrm
 sudo rm /etc/systemd/system/printshopcrm.service
 sudo rm /etc/nginx/sites-enabled/printshopcrm
 sudo systemctl reload nginx
-# your data — copy it somewhere first if you want it
+# Данные — сначала сохраните их в другом месте, если они ещё нужны.
 sudo rm -rf /opt/printshopcrm /var/lib/printshopcrm
 ```

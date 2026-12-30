@@ -14,13 +14,13 @@
     "sqlite",
     "self-hosted"
   ],
-  "homepage": "https://github.com/ColeLundstrom/printshopcrm#readme",
+  "homepage": "https://github.com/EvgenyDanov/eskiz#readme",
   "bugs": {
-    "url": "https://github.com/ColeLundstrom/printshopcrm/issues"
+    "url": "https://github.com/EvgenyDanov/eskiz/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ColeLundstrom/printshopcrm.git"
+    "url": "git+https://github.com/EvgenyDanov/eskiz.git"
   },
   "license": "AGPL-3.0-or-later",
   "scripts": {

@@ -1,131 +1,77 @@
-# Try your first print job in PrintShopCRM
+# Первый тестовый заказ на печать в ЭСКИЗ
 
-Follow one fictional order from a quote to a proof, production record and paid invoice.
-Use it to decide whether the workflow fits your shop before importing customer records.
-The complete application is free to self-host under
-[AGPL-3.0-or-later](../LICENSE); [paid hosting](../HOSTING.md) is optional.
+Пройдите один вымышленный заказ от коммерческого предложения до согласования макета, производственного задания и оплаченного счёта. Это позволит оценить рабочий процесс до импорта клиентских данных. Систему можно бесплатно разворачивать самостоятельно на условиях [AGPL-3.0-or-later](../LICENSE). Размещение на собственном сервере не требует подписки.
 
-**Start here: [install an isolated sample shop](../INSTALL.md#try-it-locally).**
-Already running the evaluation? Keep this checklist beside it. For a specific version,
-review the [published releases](https://github.com/ColeLundstrom/printshopcrm/releases)
-and the documentation bundled with that version.
+**Начните с [создания изолированной демонстрационной организации](../INSTALL.md#try-it-locally).**
+Если демо уже запущено, держите этот список проверок рядом. Для конкретной версии используйте документацию, поставляемую вместе с ней. Исходная версия: [релизы PrintShopCRM](https://github.com/ColeLundstrom/printshopcrm/releases); адаптация ЭСКИЗ развивается в собственном репозитории.
 
-## What you will check
+## Что будем проверять
 
-- One customer, one estimate, one linked production job and one invoice
-- 48 shirts: 24 medium and 24 large
-- Fictional rate of $12 per shirt, plus one $24 setup fee, with 0% tax
-- Expected invoice total: $600. A $200 sample payment leaves $400; another $400 leaves $0
-- Current artwork approval, saved records after restart and a fresh draft for a repeat order
+- Один клиент, одно коммерческое предложение, связанное производственное задание и один счёт.
+- 48 футболок: 24 размера M и 24 размера L.
+- Вымышленная цена 12 долларов за футболку и разовый сбор за подготовку 24 доллара. Налоговая ставка 0%.
+- Ожидаемая сумма счёта: 600 долларов. Вымышленный платёж 200 долларов оставляет баланс 400 долларов; следующий платёж 400 долларов обнуляет баланс.
+- Согласование актуального макета, сохранность данных после перезапуска и новый черновик повторного заказа.
 
-These are synthetic USD evaluation amounts, not suggested selling prices or tax advice.
-Use your shop's own pricing and tax treatment when configuring a real installation.
+Это тестовые суммы в USD, а не рекомендации по реальным ценам или налогообложению. Для рабочей установки используйте собственные тарифы и применимые налоговые правила. Названия элементов оригинального интерфейса приведены на английском, чтобы их было проще найти до завершения перевода.
 
-## 1. Keep the evaluation separate
+## 1. Не смешивайте демо и реальные данные
 
-Use the generated `start.mjs` from the [isolated demo](DEMO.md). The banner identifies sample
-data and disabled external services. Use only fictional names, `example.test` email addresses
-and artwork you created for testing. Keep the generated login files private.
+Запускайте сгенерированный `start.mjs` из [изолированной демонстрационной среды](DEMO.md). В баннере указано, что данные вымышлены, а внешние сервисы отключены. Используйте исключительно вымышленные имена, email в домене example.test и свои тестовые макеты. Файлы с данными для входа должны оставаться закрытыми.
 
-The demo blocks outbound application connections, including email, SMS, payment processors,
-supplier services, cloud AI and accounting integrations. You will open customer links yourself
-on the same computer and record fictional payments. A send label or success notification in
-this demo is not evidence of email delivery. Do not connect real accounts or enter credentials.
+Демо блокирует исходящие подключения приложения, включая почту, SMS, платёжных провайдеров, поставщиков, облачные модели ИИ и бухгалтерские сервисы. Вы сами откроете клиентские ссылки на том же компьютере и зарегистрируете вымышленные платежи. Надпись «отправить» или уведомление об успехе не подтверждает доставку письма. Не подключайте реальные аккаунты и не вводите учётные данные.
 
-## 2. Create a quote you can reconcile
+## 2. Создайте проверяемое коммерческое предложение
 
-1. Open **Estimates → + New estimate**. Select one of the fictional customers, or use
-   **Add a new customer** for a clearly labeled evaluation customer.
-2. Describe the line as `Evaluation shirts`, select **Screen Print**, and enter **24 M / 24 L**
-   in the size grid. Set the rate to **12.00** and every other size to zero.
-3. Add a **Fee / setup line** called `Evaluation setup`, quantity **1**, rate **24.00**.
-4. Set **Tax rate (%)** to **0** for this example. Confirm **48 pieces**, **$600 subtotal**,
-   **$0 tax** and **$600 total**, then choose **Create estimate**.
+1. Откройте **Estimates → + New estimate**. Выберите вымышленного клиента или нажмите **Add a new customer**, явно обозначив его как тестового.
+2. Опишите позицию как `Evaluation shirts`, выберите **Screen Print** и введите в размерной сетке **24 M / 24 L**. Установите ставку **12.00**, остальные размеры оставьте нулевыми.
+3. Добавьте **Fee / setup line** под названием `Evaluation setup`, количество **1**, ставка **24.00**.
+4. Установите в поле **Tax rate (%)** значение **0** для примера. Проверьте **48 изделий**, **$600 до налога**, **$0 налог**, **$600 итого**. Выберите **Create estimate**.
 
-If the total differs, inspect line quantities, rates, size upcharges and any extra fees before
-proceeding. The check is useful because you know the expected result. After this first pass,
-repeat it with **From a price matrix** and a copy of your own rates. Review
-[price matrices](../README.md#price-matrices) and
-[per-location pricing](LOCATION-PRICING.md) for mixed decoration methods.
+Если сумма не совпадает, сначала проверьте количества, ставки, надбавки за размеры и дополнительные сборы. Здесь известен ожидаемый результат, поэтому такая проверка полезна. Затем повторите с **From a price matrix** и копией своих тарифов. Изучите [ценовые матрицы](../README.md#price-matrices) и [расчёт по местам нанесения](LOCATION-PRICING.md) для сочетания разных технологий.
 
-## 3. Review the customer's quote
+## 3. Проверьте предложение глазами клиента
 
-Choose **Open customer view** in the estimate's **Customer Link** section on the same computer.
-Check the customer, size breakdown,
-total and saved terms, then approve the fictional quote. Return to the staff screen and refresh
-if needed. The estimate should show its approval and make **Convert to invoice + job** available.
-No email is necessary for this local check.
+В секции **Customer Link** выберите **Open customer view** на том же компьютере. Проверьте клиента, размерную разбивку, итог и сохранённые условия, затем согласуйте вымышленное предложение. Вернитесь в интерфейс сотрудника, при необходимости обновите страницу. Предложение должно отображать согласование и доступность **Convert to invoice + job**. Для локальной проверки почта не нужна.
 
-For real orders, commercial changes such as price, quantities, notes or terms require a fresh
-approval. Earlier acceptance remains in the history. A staff **Mark approved** action records
-staff acceptance; do not use it as evidence that a customer clicked their link.
+В реальных заказах изменение цены, количества, примечаний или условий требует нового согласования; прежнее принятие остаётся в истории. Действие сотрудника **Mark approved** фиксирует принятие сотрудником, но не доказывает, что клиент перешёл по своей ссылке и согласовал заказ.
 
-## 4. Create the invoice and production record
+## 4. Создайте счёт и производственное задание
 
-Choose **Convert to invoice + job**. Review **Payment terms** and **Production due** separately.
-The current options include Due on receipt, Net 15, Net 30 and Net 45, with an optional invoice
-date override. Terms count calendar days from invoice creation using the server's UTC date;
-they do not set the production promise.
+Выберите **Convert to invoice + job**. Отдельно проверьте **Payment terms** и **Production due**. Среди текущих условий — Due on receipt, Net 15, Net 30 и Net 45; можно переопределить дату счёта. Условия оплаты считают календарные дни от создания счёта по UTC сервера и не задают обещанный срок производства.
 
-Choose **Create invoice + job**, then check that the job links to the original estimate and its
-invoice. Compare the 48-piece size breakdown and $600 invoice against the quote. Reopening the
-quote should show **View invoice**, without offering a second conversion for that invoice.
+Нажмите **Create invoice + job**. Проверьте, что производственное задание связано с исходным предложением и счётом. Сверьте разбивку 48 изделий и счёт $600. Повторное открытие предложения должно показать **View invoice** без возможности повторной конвертации для уже созданного счёта.
 
-## 5. Check a proof before production
+## 5. Согласуйте макет перед производством
 
-In the job's **Art & Proofs**, upload a small sample PNG, JPG, WebP, SVG or PDF that you own.
-Choose **Send for approval**, then open **Proof link** yourself. This evaluation still sends no
-external email. Check the displayed version and approve it as the fictional customer.
+В **Art & Proofs** производственного задания загрузите небольшой собственный тестовый PNG, JPG, WebP, SVG или PDF. Нажмите **Send for approval**, затем сами откройте **Proof link**. Демо не отправляет внешних писем. Проверьте отображаемую версию и согласуйте её от имени вымышленного клиента.
 
-Return to the job and inspect its **Work ticket** and production board entry. Confirm the
-current approved proof and quantities. If you upload a replacement, approval must clear until
-that new version is reviewed. Earlier proof versions remain history.
+Вернитесь в задание, проверьте **Work ticket** и запись на производственной доске: актуальный согласованный макет и количества. При загрузке замены согласование должно сброситься до проверки новой версии. Прежние версии макетов остаются в истории.
 
-Customer approval covers appearance. Prepared production files and a staff technical release
-are a separate workflow; a mockup does not certify print dimensions, separations or embroidery
-files. Read [artwork and production release](ARTWORK.md) before relying on the production controls.
-Do not disable a technical hold just to make an evaluation job advance.
+Клиентское согласование относится к внешнему виду. Подготовленные файлы в производство и технический выпуск сотрудником — отдельный этап. Мокап не подтверждает размеры печати, цветоделение или файлы вышивки. Изучите [подготовку макетов и технический выпуск](ARTWORK.md). Не отключайте техническую блокировку только ради продвижения тестового задания.
 
-## 6. Reconcile two fictional payments
+## 6. Сверьте два вымышленных платежа
 
-Open the linked invoice and choose **Record payment**. Enter **200.00**, select **other**,
-and add the note `Fictional evaluation deposit`. Confirm a partial payment and a **$400 balance**.
-Record **400.00** with the note `Fictional evaluation balance`. Confirm **$600 paid**, **$0 balance**
-and the **paid** status. Both payment records should remain visible.
+Откройте связанный счёт и выберите **Record payment**. Введите **200.00**, способ **other** и примечание `Fictional evaluation deposit`. Убедитесь, что платёж частичный, остаток **$400**. Зарегистрируйте **400.00** с примечанием `Fictional evaluation balance`. Проверьте **$600 оплачено**, **$0 осталось**, статус **paid**. Обе записи должны оставаться видимыми.
 
-Manual payment entry records bookkeeping; it does not collect money. Online checkout, refunds
-and provider callbacks need separate acceptance with your own provider's sandbox and intended
-HTTPS installation. See [payment setup and limits](PAYMENTS.md).
+Ручная регистрация платежа — бухгалтерская запись, она не списывает деньги. Онлайн-оплата, возвраты и обратные вызовы провайдера требуют отдельной проверки в его тестовой среде и с предполагаемой HTTPS-установкой. См. [настройку и ограничения оплат](PAYMENTS.md).
 
-## 7. Reopen the work and try a repeat order
+## 7. Повторно откройте заказ и создайте повтор
 
-Stop the evaluation with Ctrl+C in its terminal and restart the same generated `start.mjs`.
-Do not run seed or reset. Sign in again and check the customer, quote, invoice, both payments,
-size breakdown and proof file. An ordinary restart check does not replace testing backup restore.
+Остановите демо сочетанием Ctrl+C в терминале и перезапустите тот же сгенерированный `start.mjs`. Не запускайте seed или reset. Войдите снова и проверьте клиента, предложение, счёт, оба платежа, размерную разбивку и файл макета. Обычный перезапуск не заменяет проверку восстановления резервной копии.
 
-Open the original estimate and choose **Duplicate**. In **Customer for the new quote**, keep the
-fictional customer or select another existing one, then choose **Create draft & edit**. Review the
-new draft's customer, copied lines, previous prices and customer-specific notes before saving. A repeat order needs its own acceptance, invoice,
-payments and production work; prior approval or completion must not carry over.
+Откройте исходное предложение, нажмите **Duplicate**. В **Customer for the new quote** оставьте вымышленного клиента или выберите другого существующего. Нажмите **Create draft & edit**. До сохранения проверьте клиента, скопированные позиции, прежние цены и индивидуальные примечания. Повторный заказ требует собственного согласования, счёта, платежей и производства; прежнее согласование или завершение не переносится.
 
-## Before using it for real work
+## Что проверить перед реальным использованием
 
-- [ ] The example reconciles across quote, job and invoice, including after restart.
-- [ ] Your own pricing, sizes, decoration methods, payment terms and due dates have been tested.
-- [ ] Your team has checked its phone/tablet workflow, PDFs and actual artwork formats.
-- [ ] Authentication, HTTPS, persistent databases/artwork and updates follow the
-  [production install guide](../INSTALL.md#production-install).
-- [ ] A complete [backup](../INSTALL.md#backups) has been restored into a separate installation
-  using the [restore procedure](../INSTALL.md#putting-a-backup-back), including artwork.
-- [ ] Any imported data has been reconciled using the [migration checklist](MIGRATION.md).
-- [ ] Required email, supplier, payment and accounting connections have their own acceptance.
+- [ ] Суммы и количества совпадают в предложении, производственном задании и счёте, в том числе после перезапуска.
+- [ ] Проверены ваши цены, размеры, технологии нанесения, условия оплаты и сроки.
+- [ ] Команда проверила работу на телефонах и планшетах, PDF и реально используемые форматы макетов.
+- [ ] Авторизация, HTTPS, постоянное хранение баз и макетов, обновления следуют [руководству production-установки](../INSTALL.md#production-install).
+- [ ] Полная [резервная копия](../INSTALL.md#backups) восстановлена в отдельной установке с макетами по [инструкции восстановления](../INSTALL.md#putting-a-backup-back).
+- [ ] Импортированные данные сверены по [списку миграции](MIGRATION.md).
+- [ ] Почта, поставщики, оплата и бухгалтерские подключения проверены отдельно.
 
-Review the [documented workflow limits](CORE-READINESS.md) before choosing a migration date.
-Capacity estimates, supplier ordering, carrier services, accounting and artwork preparation
-have different boundaries. A local walkthrough does not verify a production deployment or
-every external integration.
+Прежде чем планировать переход, изучите [ограничения рабочих процессов](CORE-READINESS.md). Расчёт мощности, заказ у поставщика, перевозчики, бухгалтерия и подготовка макетов имеют разные границы готовности. Локальное демонстрационное прохождение не подтверждает работоспособность публичного развёртывания или каждой внешней интеграции.
 
-**Ready for your own installation? [Read the production guide](../INSTALL.md#production-install).**
-You provide the computer or server and maintain updates and tested backups. Domains, email and
-other external services can have their own costs. If you prefer operating help,
-[optional paid hosting](../HOSTING.md) uses the same application.
+**Готовы к собственной установке? [Руководство для production](../INSTALL.md#production-install).** Вы предоставляете компьютер или сервер и отвечаете за обновления и проверенные резервные копии. Домены, почта и другие внешние сервисы могут требовать отдельной оплаты.

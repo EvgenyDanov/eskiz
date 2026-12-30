@@ -1,91 +1,49 @@
-# Security Policy
+# Политика безопасности ЭСКИЗ
 
-## Reporting a vulnerability
+## Как сообщить об уязвимости
 
-**Please don't open a public issue for a security problem.**
+**Не создавайте публичную задачу GitHub для проблемы безопасности.**
 
-Use GitHub's private
-[Report a vulnerability](https://github.com/ColeLundstrom/printshopcrm/security/advisories/new)
-form. Include the affected version, installation mode, reproduction steps, and impact. Use
-synthetic data where possible; do not include real customer records, passwords, or API keys.
+Для уязвимости исходного PrintShopCRM используйте закрытую форму GitHub [Report a vulnerability](https://github.com/ColeLundstrom/printshopcrm/security/advisories/new). О проблеме, возникающей только в адаптации ЭСКИЗ, сообщите владельцу форка конфиденциально, не публикуя воспроизводящие данные. Укажите версию, режим установки, шаги воспроизведения и возможные последствия. Используйте синтетические данные; не включайте реальные записи клиентов, пароли или ключи API.
 
-We aim to acknowledge reports within **three working days**. This is a target, not a guaranteed
-response time. Customer-data exposure, account takeover, and access across shop boundaries receive
-priority. Follow up in the same private channel if you have not heard back; keep reproduction
-details private while maintainers investigate and coordinate a fix.
+Исходный проект указывает целевой, но не гарантированный срок подтверждения получения сообщения — три рабочих дня. Для ЭСКИЗ отдельный срок пока не установлен. Утечки клиентских данных, захват учётных записей и доступ между организациями требуют приоритетного внимания. При необходимости продолжайте переписку в том же закрытом канале, пока готовится исправление.
 
-## Supported versions
+## Поддерживаемые версии
 
-Security fixes are developed on `main`; older versions have no separate long-term support branches.
-Use the advisory and release notes to identify a version containing a fix, and back up before updating.
+В исходном проекте исправления безопасности разрабатываются в `main`, отдельных долгосрочных веток старых версий нет. По уведомлениям об уязвимостях и примечаниям к релизам определяйте версию с исправлением; резервное копирование обязательно до обновления. Проверяйте, что исправление действительно перенесено в используемый коммит ЭСКИЗ.
 
-## Deploying it safely
+## Безопасное развёртывание
 
-- **Set a strong, unique `PSC_SECRET`.** It signs document and file links. Generate it randomly
-  (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`), keep it out of
-  version control, and preserve it securely between restarts. Changing it invalidates existing signed links.
-- **Set `PSC_AUTH=1` on anything reachable from the internet.** Without it there is no login and
-  role checks do not restrict access. Unauthenticated mode belongs only behind a separate trusted
-  access boundary.
-- **Serve over HTTPS behind a correctly configured proxy.** Cookies use `HttpOnly` and `SameSite=Lax`;
-  `Secure` depends on the detected request protocol. Keep the application port private and have the
-  proxy overwrite forwarded headers rather than trusting client-supplied values.
-- **Set `PSC_PUBLIC_URL` to the public HTTPS address.** Some link generation otherwise falls back
-  to a learned shop origin or the request's `Host` header.
-- **Don't run it as root.** The supplied systemd unit runs as a dedicated user with
-  `ProtectSystem=strict` and a narrow `ReadWritePaths`.
-- **Protect and back up the complete installation data.** Include the control/default and tenant
-  databases, uploaded artwork and logos, and separately protected configuration/secrets. Database-only
-  `bin/snapshot.mjs` does not include uploads. See [installation and backups](INSTALL.md) and
-  [the backup script](deploy/backup.sh); verify a restore and keep an off-server copy.
+- **Задайте уникальный стойкий `PSC_SECRET`.** Он подписывает ссылки на документы и файлы. Сгенерируйте случайное значение (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`), не помещайте его в Git и храните между перезапусками. Изменение значения аннулирует существующие подписанные ссылки.
+- **Для любой доступной из интернета установки задайте `PSC_AUTH=1`.** Без него вход отсутствует, а роли не ограничивают доступ. Режим без авторизации допустим только внутри отдельной доверенной границы доступа.
+- **Используйте HTTPS за правильно настроенным обратным прокси.** Cookies имеют флаги HttpOnly и SameSite=Lax; Secure зависит от определённого протокола запроса. Порт приложения должен быть закрыт от внешнего доступа, а прокси должен заменять заголовки пересылки вместо доверия клиентским.
+- **Задайте `PSC_PUBLIC_URL` — внешний HTTPS-адрес.** Иначе при создании ссылок может использоваться ранее сохранённый адрес организации или входящий заголовок Host.
+- **Не запускайте приложение от root.** Штатная служба systemd работает от отдельного пользователя с ProtectSystem=strict и ограниченными ReadWritePaths.
+- **Защищайте и резервируйте все данные установки.** Включите управляющую и стандартную базы данных, базы организаций, загруженные макеты и логотипы, раздельно защищённые конфигурацию и секреты. Скрипт `bin/snapshot.mjs`, создающий только снимок базы, не сохраняет загрузки. См. [установку и резервное копирование](INSTALL.md) и [скрипт резервирования](deploy/backup.sh). Проверьте восстановление и держите внешнюю копию.
+- Для модифицированной сетевой установки укажите `PSC_SOURCE_URL` на точную реально запущенную версию исходников в соответствии с AGPL.
 
-## What the app already does
+## Какие меры уже реализованы в основе
 
-- **Shop access:** authenticated requests select a shop's separate SQLite database and apply member
-  roles. Public document links and uploaded files have their own access checks. This does not isolate
-  shops from the server operator, who controls the shared process and files.
-- **Passwords and recovery:** passwords use asynchronous scrypt with random salts. Reset tokens are
-  stored as hashes, expire after 60 minutes, and are consumed after use. Password changes invalidate
-  the member's existing sessions.
-- **Settings credentials:** listed secret settings are blanked in ordinary settings responses, with
-  `<key>_set` flags. Newly created API credentials are intentionally shown once to their authorized
-  creator; protect them like passwords.
-- **API access:** the public API is shop-bound and limited to 120 requests per minute per shop.
-  Scoped agent keys add expiry, revocation, and explicit permissions. The legacy shop API key has
-  broader access; prefer scoped keys for an external agent. See [API documentation](docs/API.md).
-- **Developer webhook subscriptions:** delivery validates resolved addresses and pins the connection
-  to a checked address, retains the hostname for HTTPS verification, and does not follow redirects.
-  Signed deliveries include a timestamp. Persisted delivery rows retain automatic retry state across
-  restarts. Receivers must verify signatures and handle duplicate events;
-  a signature alone does not provide exactly-once delivery.
-- **Offline cache:** the service worker caches public app-shell assets, excludes API responses,
-  document pages and uploads, and clears its caches on logout. Downloads and other browser storage
-  remain the device owner's responsibility.
+- **Доступ организаций:** авторизованные запросы выбирают отдельную SQLite-базу организации и учитывают роли сотрудников. Публичные ссылки на документы и загрузки имеют собственные проверки доступа. Это не защищает организации от оператора сервера, контролирующего общий процесс и файлы.
+- **Пароли и восстановление:** асинхронный scrypt со случайной солью. Токены сброса хранятся как хеши, действуют 60 минут и погашаются после использования. Изменение пароля аннулирует текущие сессии сотрудника.
+- **Секреты в настройках:** перечисленные секретные параметры скрываются в обычных ответах настроек, остаются флаги `<key>_set`. Новые ключи API показываются один раз уполномоченному создателю; защищайте их как пароли.
+- **Доступ к API:** публичное API ограничено одной организацией и 120 запросами в минуту на организацию. Ключи внешних агентов с областями доступа имеют срок действия, отзыв и явно заданные разрешения. У старого ключа организации права шире — предпочитайте ключи с ограниченными областями для внешнего агента. См. [API](docs/API.md).
+- **Подписки на вебхуки разработчиков:** доставка проверяет разрешённые адреса, закрепляет соединение за проверенным адресом, сохраняет имя хоста для проверки HTTPS и не следует перенаправлениям. Подписанные сообщения включают временную метку. Записи доставки сохраняют состояние повторов после перезапуска. Получатели должны проверять подпись и обрабатывать повторные события: подпись сама по себе не гарантирует доставку ровно один раз.
+- **Автономный кеш:** service worker кеширует общедоступные ресурсы оболочки приложения, исключая ответы API, страницы документов и загрузки, и очищает свой кеш при выходе. Загруженные на устройство файлы и другие хранилища браузера остаются ответственностью его владельца.
 
-## Account recovery
+## Восстановление учётной записи
 
-UI password reset needs the **server's mail configuration**, not only a shop's SMTP settings.
-An authorized server operator can reset an existing account using the correct installation's
-database paths and service account:
+Сброс пароля через интерфейс требует **почтовой конфигурации сервера**, а не только SMTP организации. Уполномоченный оператор может сбросить пароль существующей учётной записи, используя правильные пути баз и сервисного пользователя текущей установки:
 
 ```bash
 npm run admin -- reset-password owner@yourshop.com
 ```
 
-The command generates and prints a password when one is not supplied. Keep its output private.
-It requires database write access; it is not a recovery route available to an ordinary remote user.
+Команда генерирует и показывает пароль, если он не был указан. Не публикуйте вывод. Команде нужен доступ на запись в базу; для обычного удалённого пользователя этот путь восстановления недоступен.
 
-## Known limitations
+## Известные ограничения
 
-- Stored business data and reusable integration credentials are not encrypted by the application
-  at rest. Restrict filesystem and backup access; use host/storage encryption where needed. A server
-  administrator or compromised service account can read them.
-- Signed document URLs are bearer access: anyone with a valid link can use it. Internal work-ticket
-  links can expose costs and staff notes without a login; share them only with staff. Search-engine
-  `noindex` metadata is not access control.
-- AI is optional. When enabled, relevant prompts and shop context go to the configured model provider;
-  Slack and other integrations also receive data for their enabled functions. Review provider terms,
-  agent scopes and automation settings before connecting them. Model output is not a security boundary
-  or a guarantee of correct estimates. The core CRM works without a model connection.
-- Automated tests and security controls do not establish that every deployment or integration is
-  secure. Keep the application, runtime and host patched, and report suspected gaps privately.
+- Бизнес-данные и повторно используемые секреты интеграций не шифруются самим приложением при хранении. Ограничивайте доступ к файлам и резервным копиям; при необходимости используйте шифрование хоста или дисков. Администратор сервера или скомпрометированная служебная учётная запись могут читать данные.
+- Подписанные URL документов дают доступ по предъявлению ссылки: любой обладатель действительной ссылки может открыть документ. Внутренние ссылки рабочих заданий могут раскрывать стоимость и примечания сотрудников без входа; передавайте их только сотрудникам. Метаданные noindex для поисковиков не являются контролем доступа.
+- ИИ необязателен. При подключении соответствующие запросы и контекст организации передаются выбранному провайдеру модели. Slack и другие интеграции также получают сведения для разрешённых функций. Перед подключением проверяйте условия провайдера, области доступа агента и настройки автоматизации. Ответ модели не служит границей безопасности или гарантией правильного расчёта. Основная CRM работает без подключения модели.
+- Автотесты и защитные механизмы не доказывают безопасность каждой установки или интеграции. Своевременно обновляйте приложение, среду выполнения и хост; о предполагаемых проблемах сообщайте конфиденциально.
