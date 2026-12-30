@@ -4,6 +4,7 @@ import { t as tr, th as trh, tp as trp, tph as trph } from '../i18n.js'
 import { api, store, $, $$, el, esc, icon, money, fmtDate, relTime, pill, setPage, empty, toast, undoable, go, on, modal, closeModal, confirmModal, formData, dueClass, dueLabel, daysOut, initials, onceClick, routeToken, routeIsCurrent } from '../core.js'
 import { SIZES, sizeSummary, sizeKeys } from '../shared/pricing.js'
 import { changedJobFields } from '../shared/job-edit-delta.js'
+import {openJobLineEditor} from './job-line-editor.js'
 import { mountArtProduction } from '../art-production.js'
 import { statusOptions, statusChip, statusValue, stageOfChoice, saveJobStatus } from '../shared/job-status.js'
 
@@ -383,6 +384,7 @@ export async function jobForm(job, after) {
           // выставления счёта, а это обычная ситуация. Поэтому этот экран действительно позволяет
           // исправить данные, а не отправляет пользователя в недоступную форму.
           if (e.data?.code === 'multi_garment_quantities') return splitForm(job, e.data.lines || [], payload, after)
+          if(job&&e.data?.code==='line_metadata_review'&&window.__me?.can_manage===true)return openJobLineEditor(job.id,{rest:payload,after})
           toast(e.message, true)
         }
       })
@@ -398,6 +400,7 @@ export async function jobForm(job, after) {
  * меняются фактические данные для печати и закупки.
  */
 function splitForm(job, lines, rest, after) {
+  if(job&&window.__me?.can_manage===true)return openJobLineEditor(job.id,{rest,after})
   // Все размеры, используемые любой моделью заказа, чтобы можно было переносить изделия между
   // размерами, плюс стандартный ряд для добавления ещё не рассчитанного размера. Объединяем
   // размеры каждой строки через sizeKeys (сохраняет неизвестные SIZES) с обычными
