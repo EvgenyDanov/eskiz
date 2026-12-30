@@ -34,6 +34,7 @@ import { orderTracking, changeOrderTracking, publicOrderStatus } from './lib/ord
 import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent } from './lib/spec-revisions.mjs'
 import { registerProductionRoutes } from './lib/production-routes.mjs'
 import { tvSnapshot } from './lib/tv.mjs'
+import {tvDepartments,tvDepartmentSnapshot} from './lib/tv-department.mjs'
 import { shopInsights } from './lib/insights.mjs'
 import { registerPortalRoutes } from './lib/portal-routes.mjs'
 import { registerMerchRoutes } from './lib/merch-stores.mjs'
@@ -4577,7 +4578,17 @@ const STAGE_KEYS = JOB_STAGE_KEYS
 
 // Shop TV wallboard. Revenue follows the same manager line as the rest of the app; ?money=0 lets a
 // manager hide it on a screen customers can see.
+app.get('/api/tv/departments',requireRole('staff'),wrap((req,res)=>{
+  res.set('Cache-Control','private, no-store')
+  try{res.json(tvDepartments())}catch(e){if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code});throw e}
+}))
 app.get('/api/tv', wrap((req, res) => {
+  if(Object.hasOwn(req.query,'department')){
+    res.set('Cache-Control','private, no-store')
+    if(!hasRole(req,'staff'))return res.status(403).json({error:'Staff access required.',code:'forbidden'})
+    try{return res.json(tvDepartmentSnapshot(req.query.department,{manager:hasRole(req,'manager'),memberId:req.member?.id??null,uploads:UPLOADS}))}
+    catch(e){if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code});throw e}
+  }
   res.json(tvSnapshot({ includeMoney: hasRole(req, 'manager') && req.query.money !== '0' }))
 }))
 
