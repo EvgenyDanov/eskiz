@@ -77,7 +77,7 @@ test('warehouse dispatch locks actual stock, partial receipts and returns resolv
   const endpoint='/warehouse-transfers',managerId=memberId('hu-manager')
   const dispatch=(q,extra={})=>({request_id:key(),from_warehouse_id:w.id,to_warehouse_id:w2.id,variant_id:v.id,quantity_minor:q,from_revision:2,to_revision:1,receiver_id:staffId,reason:'Physically dispatched',...extra})
   await denied(401,endpoint,undefined,'GET',null);await denied(403,endpoint,dispatch(1),'POST',staff);await denied(403,endpoint+'/members',undefined,'GET',staff)
-  assert((await ok(endpoint+'/members')).members.some(m=>m.id===staffId))
+  const memberList=await ok(endpoint+'/members',undefined,'GET',manager);assert(memberList.members.some(m=>m.id===staffId));assert.equal(memberList.self_id,managerId)
   await denied(400,endpoint,dispatch(1,{receiver_id:managerId}),'POST',manager)
   await denied(400,endpoint,dispatch(1,{receiver_id:999999}),'POST',manager)
   await denied(409,endpoint,dispatch(1,{to_warehouse_id:unknown.id,to_revision:1}),'POST',manager)
