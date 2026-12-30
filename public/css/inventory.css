@@ -28,3 +28,4 @@
 @media(max-width:680px){.inv-opening-toolbar .btn{font-size:12px}.inv-opening-scroll{max-height:42vh}}
 .inv-opening-modal .inv-field{display:grid;gap:6px;color:var(--txt-2);font-size:12px;font-weight:600;line-height:1.4}
 .inv-opening-modal .inv-field .input{font-size:14px}
+.inv-export fieldset{display:grid;gap:12px;border:0;padding:0;min-width:0}.inv-export label{display:grid;gap:5px}.inv-export input,.inv-export select{width:100%;min-width:0}.inv-export p{overflow-wrap:anywhere}

@@ -86,6 +86,8 @@ try{
  assert((await p.locator('#sl-cr-results').innerText()).includes('Складской остаток не был известен'))
  await p.locator('#sl-cr-form select[name=filter]').selectOption('unresolved');await p.locator('#sl-cr-form [type=submit]').click()
  await p.locator('[data-cr-receipt]').waitFor();assert.equal(await p.locator('.sl-cr-row.observation').count(),1)
+ const ruReportPromise=p.waitForEvent('download');await p.locator('#sl-cr-export').click();const ruReport=await ruReportPromise
+ const ruReportBytes=readFileSync(await ruReport.path());assert.deepEqual([...ruReportBytes.subarray(0,3)],[239,187,191]);assert(ruReportBytes.toString().includes('Код склада'));assert(ruReportBytes.toString().includes('COUNT-U-UI'));assert(!ruReportBytes.toString().includes('COUNT-A-UI'))
  await p.locator('[data-cr-receipt]').click();await p.locator('#sl-count-history details[open]').waitFor()
  assert((await p.locator('#sl-count-history').innerText()).includes('Проверено'))
  await p.locator('#sl-count-back').click();await p.locator('[data-cr-receipt]').waitFor()
@@ -93,6 +95,13 @@ try{
  await p.locator('#sl-cr-form select[name=mode]').selectOption('coverage');await p.locator('#sl-cr-form select[name=filter]').selectOption('unobserved');await p.locator('#sl-cr-form [type=submit]').click()
  await p.locator('.sl-cr-row a[href="#/storage/'+uncounted.uid+'"]').waitFor();assert.equal(await p.locator('.sl-cr-row').count(),1)
  await p.locator('.sl-cr-row a').click();await p.waitForURL(server.base+'/#/storage/'+uncounted.uid);await p.locator('.sl-bin').waitFor()
+ assert.equal(count(),1);assert.equal(physical(),5000)
+ await p.goto(server.base+'/#/inventory');await p.locator('select[name=warehouse] option[value="'+w.id+'"]').waitFor({state:'attached'});await p.locator('select[name=warehouse]').selectOption(String(w.id))
+ await p.locator('[data-action=balance-export]').click();await p.locator('#inv-export-form select[name=warehouse_id] option[value="'+w.id+'"]').waitFor({state:'attached'})
+ assert.equal(await p.locator('#inv-export-form select[name=warehouse_id]').inputValue(),String(w.id))
+ await p.locator('#inv-export-form input[name=q]').fill('COUNT-')
+ const ruStockPromise=p.waitForEvent('download');await p.locator('button[form=inv-export-form]').click();const ruStock=await ruStockPromise
+ const ruStockBytes=readFileSync(await ruStock.path());assert.deepEqual([...ruStockBytes.subarray(0,3)],[239,187,191]);assert(ruStockBytes.toString().includes('COUNT-A-UI'));assert(ruStockBytes.toString().includes('COUNT-U-UI'));assert(ruStockBytes.toString().includes('Неизвестен'));assert(ruStockBytes.toString().includes('5,000'))
  assert.equal(count(),1);assert.equal(physical(),5000)
  await manager.end()
  const mob=await context(owner,true,'en'),m=mob.p
@@ -116,13 +125,22 @@ try{
  await m.locator('#sl-cr-form select[name=filter]').selectOption('zero');await m.locator('#sl-cr-form [type=submit]').click();await m.locator('.sl-cr-row.observation').first().waitFor()
  assert.equal(await m.locator('.sl-cr-row.observation').count(),2)
  assert.equal(count(),2);assert.equal(physical(),5000)
+ const enReportPromise=m.waitForEvent('download');await m.locator('#sl-cr-export').click();const enReport=await enReportPromise
+ const enReportBytes=readFileSync(await enReport.path());assert(enReportBytes.toString().includes('Warehouse code'));assert(enReportBytes.toString().includes('Observed then'));assert(enReportBytes.toString().includes('0.000'))
+ await m.locator('.modal-f [data-close]').click();await m.goto(server.base+'/#/inventory')
+ await m.locator('[data-action=balance-export]').click();await m.locator('#inv-export-form select[name=warehouse_id] option[value="'+w.id+'"]').waitFor({state:'attached'})
+ await m.locator('#inv-export-form select[name=warehouse_id]').selectOption(String(w.id));await m.locator('#inv-export-form select[name=scope]').selectOption('known')
+ const enStockPromise=m.waitForEvent('download');await m.locator('button[form=inv-export-form]').click();const enStock=await enStockPromise
+ const enStockBytes=readFileSync(await enStock.path());assert(enStockBytes.toString().includes('Recorded physical'));assert(enStockBytes.toString().includes('COUNT-A-UI'));assert(!enStockBytes.toString().includes('COUNT-U-UI'));assert(enStockBytes.toString().includes('5.000'))
+ assert(await m.locator('.modal').evaluate(x=>x.scrollWidth<=x.clientWidth+2),'Export fits mobile')
  await mob.end()
  const employee=await context(staffToken,true),s=employee.p
  await s.goto(server.base+'/#/storage/'+cell.uid);await s.locator('.sl-bin').waitFor()
  assert.equal(await s.locator('[data-storage-action=count]').count(),0)
  assert.equal(await s.locator('[data-storage-action=count-history]').count(),0)
  assert.equal(await s.locator('[data-storage-action=count-report]').count(),0)
+ await s.goto(server.base+'/#/inventory');await s.locator('.inv-readonly').waitFor();assert.equal(await s.locator('[data-action=balance-export]').count(),0)
  await employee.end()
- console.log('Count report UI: RU desktop latest/unknown filter, exact receipt and return, active uncounted addresses and drill to cell, EN mobile zero filter, staff report hidden, no stock mutation or external traffic.')
+ console.log('Count report UI: RU desktop latest/unknown filter, exact receipt and return, active uncounted addresses and drill to cell, EN mobile zero filter, actual RU and EN stock/report CSV downloads with BOM and filters, staff exports hidden, no stock mutation or external traffic.')
 }catch(e){console.error(redact(String(e?.stack||e),secrets));process.exitCode=1}
 finally{await browser?.close();db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true})}

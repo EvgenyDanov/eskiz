@@ -27,10 +27,11 @@ test('manager count report is bounded by exact warehouse and local period, track
   const cell=(await post('/storage/locations',{kind:'bin',code:'A',name:'A',parent_uid:null,warehouse_id:w.id})).location
   const item=(await post('/catalog/items',{article:'COUNT-I',name:'Count product',kind:'product',unit:'kg',precision:3})).item
   const variant=async(sku)=>(await post('/catalog/items/'+item.id+'/variants',{sku,parameters:{variant:sku}})).variant
-  const a=await variant('COUNT-A'),b=await variant('COUNT-B'),u=await variant('COUNT-U')
+  const a=await variant('COUNT-A'),b=await variant('COUNT-B'),u=await variant('COUNT-U'),evil=await variant('=2+3'),leading=await variant('000123'),archivedSku=await variant('COUNT-ARCHIVED')
   let serial=0;const key=()=> 'count-test-'+(++serial)
   const doc=(kind,lines)=>post('/inventory/documents',{kind,request_id:key(),reason:'Test',lines})
-  await doc('opening',[{warehouse_id:w.id,variant_id:a.id,quantity_minor:100,revision:0},{warehouse_id:w.id,variant_id:b.id,quantity_minor:0,revision:0},{warehouse_id:w2.id,variant_id:a.id,quantity_minor:0,revision:0}])
+  await doc('opening',[{warehouse_id:w.id,variant_id:a.id,quantity_minor:100,revision:0},{warehouse_id:w.id,variant_id:b.id,quantity_minor:0,revision:0},{warehouse_id:w2.id,variant_id:a.id,quantity_minor:0,revision:0},{warehouse_id:w.id,variant_id:archivedSku.id,quantity_minor:0,revision:0}])
+  assert.equal((await api('/inventory/variants/'+archivedSku.id,{revision:1,archived:true},owner,'PUT')).status,201)
   await post('/storage/commands',{kind:'place',request_id:key(),variant_id:a.id,quantity_minor:40,to_uid:cell.uid,to_revision:0})
   const job=Number(db.prepare("INSERT INTO jobs(job_number,title,status,stage) VALUES('COUNT-J','Count fixture','active','new')").run().lastInsertRowid)
   const demand=(await post('/production-demands/job/'+job,{request_id:key(),variant_id:a.id,quantity_minor:80,source:'from_stock',purpose:'Count fixture'})).demand
@@ -48,6 +49,25 @@ test('manager count report is bounded by exact warehouse and local period, track
   const physicalTables=['inventory_positions','inventory_documents','inventory_movements','picking_tasks','picking_lines','handling_units','handling_commands','handling_events','invoices','payments','production_demands',...db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'quarantine_%' OR name LIKE 'warehouse_transfer_%')").all().map(r=>r.name).filter(n=>/^[a-z_]+$/.test(n))]
   const snapshot=tables=>JSON.stringify(tables.map(t=>db.prepare('SELECT * FROM '+t+' ORDER BY rowid').all()))
   const physical=snapshot(physicalTables),full=()=>snapshot([...physicalTables,'storage_commands','storage_events','storage_counts','storage_count_observations'])
+  const exportCsv=async(path,q,auth=owner)=>{const r=await fetch(server.base+'/api'+path+'?'+new URLSearchParams(q),{headers:auth?{Cookie:auth}:{}});const buffer=Buffer.from(await r.arrayBuffer());return {status:r.status,headers:r.headers,buffer,text:buffer.toString('utf8')}}
+  const parse=(text,delimiter)=>{const rows=[];let row=[],field='',quoted=false;const s=text.replace(/^\ufeff/,'');for(let i=0;i<s.length;i++){const ch=s[i];if(quoted){if(ch==='"'&&s[i+1]==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}else if(ch==='"')quoted=true;else if(ch===delimiter){row.push(field);field=''}else if(ch==='\r'&&s[i+1]==='\n'){row.push(field);rows.push(row);row=[];field='';i++}else field+=ch}return rows}
+  const objects=(text,delimiter)=>{const [h,...r]=parse(text,delimiter);return r.map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]])))}
+  const exportBefore=full(),csv=await exportCsv('/inventory/balances.csv',{warehouse_id:w.id,lang:'ru'})
+  assert.equal(csv.status,200);assert.deepEqual([...csv.buffer.subarray(0,3)],[239,187,191]);assert.match(csv.headers.get('content-disposition'),/attachment; filename="eskiz-warehouse-/);assert.match(csv.headers.get('cache-control'),/no-store/)
+  const csvRows=objects(csv.text,';'),rowA=csvRows.find(r=>r.SKU===a.sku),rowB=csvRows.find(r=>r.SKU===b.sku),rowU=csvRows.find(r=>r.SKU===u.sku)
+  assert.deepEqual(['Физический остаток','В ячейках','Свободно в ячейках','Резерв в ячейках','В таре','Карантин','Исходящее перемещение','Ожидается приёмка','Без адреса'].map(k=>rowA[k]),['0,100','0,040','0,020','0,020','0,010','0,010','0,010','0,000','0,030'])
+  assert.equal(rowB['Физический остаток'],'0,000');assert.equal(rowB['Статус остатка'],'Учтён')
+  assert.equal(rowU['Статус остатка'],'Неизвестен');assert.equal(rowU['Физический остаток'],'');assert.equal(rowU['Без адреса'],'')
+  assert(csvRows.some(r=>r.SKU==="'=2+3"));assert(csvRows.some(r=>r.SKU==='000123'))
+  assert.equal(csvRows.find(r=>r.SKU===archivedSku.sku)['Архив товара/SKU'],'Да')
+  const known=await exportCsv('/inventory/balances.csv',{warehouse_id:w.id,scope:'known',q:'COUNT',lang:'en'})
+  assert.equal(known.status,200);assert.deepEqual(objects(known.text,',').map(r=>r.SKU),[a.sku,archivedSku.sku,b.sku]);assert.equal(objects(known.text,',').find(r=>r.SKU===a.sku)['Recorded physical'],'0.100')
+  const target=objects((await exportCsv('/inventory/balances.csv',{warehouse_id:w2.id,scope:'known',lang:'en'})).text,',')
+  assert.equal(target.length,1);assert.equal(target[0]['Recorded physical'],'0.000');assert.equal(target[0]['Expected inbound'],'0.010')
+  const staffCsv=await exportCsv('/inventory/balances.csv',{warehouse_id:w.id},staff);assert.equal(staffCsv.status,403);assert.equal(staffCsv.headers.get('content-disposition'),null)
+  assert.equal((await exportCsv('/inventory/balances.csv',{warehouse_id:999999})).status,404)
+  assert.equal((await exportCsv('/inventory/balances.csv',{warehouse_id:w.id,lang:'unsupported'})).status,400)
+  assert.equal(full(),exportBefore)
   const before=full(),bad=await preview(rows(row(a,19,'reconcile'),row(b,0)));assert.equal(bad.status,200);assert.equal(bad.can_apply,false)
   assert.equal(bad.rows[0].block,'reserved');assert.deepEqual([bad.rows[0].reserved_minor,bad.rows[0].handling_minor,bad.rows[0].quarantined_minor,bad.rows[0].outbound_minor,bad.rows[0].unassigned_minor],[20,10,10,10,30])
   assert.equal((await preview(rows(row(a,71,'reconcile')))).rows[0].block,'unassigned')
@@ -68,6 +88,8 @@ test('manager count report is bounded by exact warehouse and local period, track
   const otherTenant=Number(control.prepare('INSERT INTO tenants(slug,shop_name,owner_email,password_hash,embed_key) VALUES(?,?,?,?,?)').run('count-other','Other fixture','count-other@example.test',member.password_hash,'count-key').lastInsertRowid)
   mkdirSync(join(dest,'data/tenants/count-other'));db.prepare('VACUUM INTO ?').run(join(dest,'data/tenants/count-other/eskiz.db'))
   const foreign=account('manager',otherTenant)
+  const privateWarehouse=(await post('/inventory/warehouses',{name:'Only first tenant',code:'COUNT-PRIVATE'})).warehouse
+  assert.equal((await exportCsv('/inventory/balances.csv',{warehouse_id:privateWarehouse.id},foreign)).status,404)
   assert.equal((await api('/storage/counts',request,foreign)).code,'storage_count_stale')
   db.exec("CREATE TRIGGER count_fixture_failure BEFORE INSERT ON storage_counts BEGIN SELECT RAISE(ABORT,'receipt failure');END")
   assert.equal((await api('/storage/counts',request)).status,500);assert.equal(full(),before);db.exec('DROP TRIGGER count_fixture_failure')
@@ -86,7 +108,7 @@ test('manager count report is bounded by exact warehouse and local period, track
   assert.equal(snapshot(physicalTables),physical)
   const newCell=(await post('/storage/locations',{kind:'bin',code:'B',name:'Uncounted B',parent_uid:null,warehouse_id:w.id})).location
   const archived=(await post('/storage/locations',{kind:'bin',code:'C',name:'Archived C',parent_uid:null,warehouse_id:w.id})).location
-  const archiveBody={...rows(row(b,0)),location_uid:archived.uid},ar=await preview(archiveBody),savedArchive=await api('/storage/counts',apply(archiveBody,ar));assert.equal(savedArchive.status,201)
+  const archiveBody={...rows(row(b,0)),location_uid:archived.uid,reason:'=1+1'},ar=await preview(archiveBody),savedArchive=await api('/storage/counts',apply(archiveBody,ar));assert.equal(savedArchive.status,201)
   await api('/storage/locations/'+archived.uid,{revision:1,archived:true},owner,'PUT')
   const reportPath='/storage/count-report',report=(q={},auth=owner)=>api(reportPath+'?'+new URLSearchParams({warehouse_id:w.id,...q}),undefined,auth)
   const beforeReport=full(),reportAll=await report()
@@ -114,7 +136,13 @@ test('manager count report is bounded by exact warehouse and local period, track
   const detail=await api('/storage/counts/'+cell.uid+'/receipts/'+request.request_id);assert.equal(detail.receipt.request_id,request.request_id);assert.equal(detail.receipt.rows.length,3)
   assert.equal((await api('/storage/counts/'+archived.uid+'/receipts/'+request.request_id)).status,404)
   assert.equal((await api('/storage/counts/'+cell.uid+'/receipts/'+request.request_id,undefined,staff)).status,403)
-  assert.equal(full(),beforeReport,'report and exact receipt are read-only')
+  const exportedReport=await exportCsv('/storage/count-report.csv',{warehouse_id:w.id,from:reportAll.period.from,to:reportAll.period.to,mode:'observations',filter:'zero',lang:'en'})
+  assert.equal(exportedReport.status,200);const reportRows=objects(exportedReport.text,',');assert.equal(reportRows.length,3);assert.equal(reportRows.find(r=>r['Bin ID']===archived.uid).Reason,"'=1+1");assert.equal(reportRows.find(r=>r.SKU===u.sku)['Warehouse balance then'],'');assert.equal(reportRows.find(r=>r.SKU===u.sku)['Observed then'],'0.000')
+  const exportedCoverage=await exportCsv('/storage/count-report.csv',{warehouse_id:w.id,mode:'coverage',filter:'unobserved',lang:'ru'})
+  assert.equal(exportedCoverage.status,200);const coverageRows=objects(exportedCoverage.text,';');assert.equal(coverageRows.length,1);assert.equal(coverageRows[0]['ID ячейки'],newCell.uid)
+  assert.equal((await exportCsv('/storage/count-report.csv',{warehouse_id:w.id},staff)).status,403)
+  assert.equal((await exportCsv('/storage/count-report.csv',{warehouse_id:w.id,page:1})).status,400)
+  assert.equal(full(),beforeReport,'report and exports are read-only')
   await post('/storage/commands',{kind:'place',request_id:key(),variant_id:a.id,quantity_minor:1,to_uid:cell.uid,to_revision:4})
   const revised=await report({filter:'revised'});assert.equal(revised.rows.length,1);assert.equal(revised.rows[0].observed_minor,25);assert.equal(revised.rows[0].revised,1)
   assert.equal(snapshot(physicalTables),physical)
@@ -138,5 +166,23 @@ test('manager count report is bounded by exact warehouse and local period, track
   assert.deepEqual((await report({from:'2026-01-02',to:'2026-01-02'})).rows.map(x=>[x.request_id,x.observed_minor,x.later_review]),midnight.rows.map(x=>[x.request_id,x.observed_minor,x.later_review]))
   assert.equal((await api('/storage/counts',request)).replayed,true)
   await server.stop();await start();assert.equal((await report()).status,200);assert.equal(db.prepare('SELECT count(*) n FROM storage_count_observations').get().n,projected)
+  db.exec('BEGIN IMMEDIATE')
+  try{const add=db.prepare('INSERT INTO inventory_variants(item_id,sku,sku_key,parameters,parameter_key,created_at) VALUES(?,?,?,?,?,?)');for(let i=0;i<5001;i++)add.run(item.id,'LIMIT-'+i,'limit-'+i,JSON.stringify({number:i}),'limit-'+i,'2026-01-01');db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
+  const tooBig=await exportCsv('/inventory/balances.csv',{warehouse_id:w.id,scope:'all',lang:'en'})
+  assert.equal(tooBig.status,413);assert.equal(tooBig.headers.get('content-disposition'),null);assert.equal(JSON.parse(tooBig.text).code,'warehouse_export_limit')
+  assert.equal((await exportCsv('/inventory/balances.csv',{warehouse_id:w.id,scope:'known',lang:'en'})).status,200)
+  const bulk=db.prepare("SELECT id,sku FROM inventory_variants WHERE item_id=? AND sku_key LIKE 'limit-%'").all(item.id),at=new Date().toISOString().replace('T',' ').slice(0,19)
+  db.exec('BEGIN IMMEDIATE')
+  try{const add=db.prepare('INSERT INTO storage_counts(request_id,location_uid,fingerprint,preview_sha256,actor_id,actor,created_at,result) VALUES(?,?,?,?,?,?,?,?)')
+   for(const v of bulk){const id=randomUUID(),r={...detail.receipt,request_id:id,created_at:at,actor:'Synthetic limit fixture',rows:[{...old,variant_id:v.id,sku:v.sku,observed_minor:0,resolution:'record',cell_revision:0,recorded_minor:0,delta_minor:0,outcome:'unresolved',position:null,cell:null,command_id:null}]}
+    add.run(id,cell.uid,'a'.repeat(64),'b'.repeat(64),member.id,r.actor,at,JSON.stringify(r))}
+   db.exec('COMMIT')
+  }catch(e){db.exec('ROLLBACK');throw e}
+  const largeReport=await report();assert.equal(largeReport.status,200);assert(largeReport.total>5000);assert.equal(largeReport.rows.length,25)
+  const reportLimit=await exportCsv('/storage/count-report.csv',{warehouse_id:w.id,mode:'observations',filter:'all',lang:'en'})
+  assert.equal(reportLimit.status,413);assert.equal(reportLimit.headers.get('content-disposition'),null);assert.equal(JSON.parse(reportLimit.text).code,'warehouse_export_limit')
+  assert.equal((await exportCsv('/storage/count-report.csv',{warehouse_id:w.id,mode:'coverage',lang:'en'})).status,200)
+  assert.equal(snapshot(physicalTables),physical)
+
  }finally{db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true})}
 })
