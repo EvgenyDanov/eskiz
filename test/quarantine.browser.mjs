@@ -45,7 +45,7 @@ try{
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(c,server.base,evidence)
   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
   await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
-  return {p,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])}}
+  return {p,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[]);await c.close()}}
  }
  const warehouse=(await write('inventory/warehouses',{code:'WH-BROWSER',name:'Склад тест'})).warehouse
  await write('inventory/documents',{kind:'opening',request_id:'fixture-opening-stock',reason:'Fixture',lines:[{warehouse_id:warehouse.id,variant_id:variant.id,quantity_minor:5000,revision:0}]})
@@ -156,9 +156,9 @@ try{
  await other.end()
  const anonContext=await browser.newContext({serviceWorkers:'block'}),guardEvidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]}
  const guard=await isolateBrowser(anonContext,server.base,guardEvidence),anon=await anonContext.newPage()
- await anon.goto(reportURL);await anon.waitForURL(/\/login#\/quarantine\//)
+ await anon.goto(reportURL,{waitUntil:'domcontentloaded'});await anon.waitForURL(/\/login#\/quarantine\//,{waitUntil:'domcontentloaded'})
  await anon.locator('input[name=email]').fill(readDemoEmail(dest));await anon.locator('input[name=password]').fill(password)
- await anon.locator('#submit').click();await anon.waitForURL(reportURL);await anon.locator('.q-status').getByText('Закрыто').waitFor()
+ await anon.locator('#submit').click();await anon.waitForURL(reportURL,{waitUntil:'domcontentloaded'});await anon.locator('.q-status').getByText('Закрыто').waitFor()
  await guard.close();await anonContext.close()
  assert.equal(db.prepare('SELECT count(*) n FROM inventory_documents').get().n,2)
  console.log('Quarantine browser: staff own mobile report from bin and order, manager confirms source, repair, partial release and scrap, direct QR/login, other staff isolation, English barcode report, quantity conservation.')
