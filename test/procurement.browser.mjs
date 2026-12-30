@@ -32,6 +32,7 @@ try{
  const variant=(await write('inventory/items/'+item.id+'/variants',{sku:'PROC-UI-BLUE',parameters:{Цвет:'Синий'}})).variant
  const warehouse=(await write('inventory/warehouses',{code:'PROC-UI-WH',name:'Склад проверки'})).warehouse
  await write('inventory/documents',{kind:'opening',request_id:'fixture-proc-ui-opening',reason:'Fixture baseline',lines:[{warehouse_id:warehouse.id,variant_id:variant.id,quantity_minor:1000,revision:0}]})
+ const bin=(await write('storage/locations',{kind:'bin',name:'Ячейка проверки',code:'PROC-BIN',parent_uid:null,warehouse_id:warehouse.id})).location
  const demand=(await write('production-demands/job/'+job,{request_id:'fixture-proc-ui-demand',variant_id:variant.id,quantity_minor:3000,source:'purchased',purpose:'Synthetic purchase demand'})).demand
  await write('production-demands/stock',{request_id:'fixture-proc-ui-stock',variant_id:variant.id,quantity_minor:500,source:'purchased',purpose:'Synthetic stock replenishment'})
  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
@@ -58,13 +59,25 @@ try{
  await f(p).locator('input[name=confirmed]').check();await save(p);await button(p,'receive').waitFor()
  await command(p,'receive','Накладная 01','1,0');await p.locator('.pc-badge[data-status=partial]').waitFor()
  assert.equal(db.prepare('SELECT quantity_minor FROM inventory_positions WHERE variant_id=? AND warehouse_id=?').get(variant.id,warehouse.id).quantity_minor,2000)
+ await p.locator('#rp-bin option[value="'+bin.uid+'"]').waitFor({state:'attached'})
+ assert((await p.locator('.rp').innerText()).includes('Поставка частичная'))
+ await p.locator('#rp-bin').selectOption(bin.uid);await p.locator('#rp-quantity').fill('0,5');await p.locator('#rp-preview').click();await p.locator('#rp-confirm').waitFor()
+ assert(await p.locator('#rp-apply').isDisabled());assert.equal(db.prepare('SELECT count(*) n FROM receipt_placements').get().n,0)
+ await p.locator('#rp-confirm').check();await p.locator('#rp-apply').click();await p.locator('#rp-review [role=status]').waitFor()
+ assert.equal(db.prepare('SELECT count(*) n FROM receipt_placements').get().n,1)
+ await p.locator('.modal-f [data-close]').click()
  await p.locator('.pc-history summary').click();await p.locator('.pc-event').getByText(/INV-000002/).waitFor();await shot(p,'procurement-desktop-partial')
+ await button(p,'receipt-placement').click();await p.locator('#rp-line-stats .rp-stats').waitFor();assert.match(await p.locator('#rp-line-stats').innerText(),/0[.,]5/);await p.locator('.modal-f [data-close]').click()
  await command(p,'cancel','Отмена неполученного остатка');await p.locator('.pc-badge[data-status=cancelled]').waitFor()
  assert.equal(db.prepare("SELECT count(*) n FROM inventory_documents WHERE kind='receipt'").get().n,1)
  await p.locator('a[href="#/procurement"]').first().click();await p.locator('#pc-search').waitFor();await p.locator('#pc-search input').fill('PROC-UI-BLUE');await p.locator('#pc-search button').click();await p.locator('.pc-demand').first().waitFor();assert.equal(await p.locator('.pc-demand').count(),2);await shot(p,'procurement-queue-desktop')
  await pc.end()
  const phone=await context(manager,true,'en'),m=phone.p;await m.goto(detail);await m.locator('.pc-page h1').getByText('Demand-based purchasing',{exact:true}).waitFor();await create(m,'2.0');await command(m,'confirm','Supplier confirmation mobile');await button(m,'receive').waitFor();await button(m,'receive').click();await f(m).locator('input[name=reference]').fill('Delivery note mobile');await f(m).locator('input[name=quantity]').fill('2.0');await f(m).locator('input[name=confirmed]').check()
  assert(await m.locator('.modal').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Procurement receipt modal overflows on mobile');await shot(m,'procurement-mobile-receipt');await save(m);await m.locator('.pc-badge[data-status=received]').waitFor()
+ await m.locator('#rp-bin option[value="'+bin.uid+'"]').waitFor({state:'attached'})
+ assert((await m.locator('.rp').innerText()).includes('The receipt is already recorded'))
+ assert(await m.locator('.modal').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Placement modal overflows on mobile')
+ await m.locator('.modal-f [data-close]').click()
  assert(await m.locator('.pc-page').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Procurement page overflows on mobile')
  assert.equal(db.prepare('SELECT quantity_minor FROM inventory_positions WHERE variant_id=? AND warehouse_id=?').get(variant.id,warehouse.id).quantity_minor,4000)
  await shot(m,'procurement-mobile-received');await phone.end()

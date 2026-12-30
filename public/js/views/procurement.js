@@ -1,5 +1,6 @@
 import {api,$,esc,fmtDate,fmtTime,setPage,shopLocale,routeToken,routeIsCurrent,modal,closeModal,toast} from '../core.js'
 import {t} from '../i18n.js'
+import {receiptPlacementDialog,placementButtonLabel} from './receipt-placement.js'
 import {minorText,parseMinor} from '../shared/inventory-quantity.js'
 
 const en={
@@ -38,6 +39,7 @@ export async function procurementView(uid=''){
     if(b.dataset.procurementAction==='create'&&d.can_create)return draftDialog(d,current,()=>procurementView(uid))
     const p=orders.find(o=>o.uid===b.dataset.uid);if(!p)return
     const action=b.dataset.procurementAction
+    if(action==='receipt-placement'){const event=p.history.find(x=>String(x.inventory_document_id)===b.dataset.document&&x.kind==='receipt'&&!x.reversed_by);if(event)receiptPlacementDialog(event.inventory_document_id);return}
     if(action==='confirm'&&active&&p.status==='draft'||action==='receive'&&active&&['confirmed','partial'].includes(p.status)&&p.position.known||action==='cancel'&&!['received','cancelled'].includes(p.status))commandDialog(action,p,current,()=>procurementView(uid))
    })
    return
@@ -53,7 +55,7 @@ function orderCard(p,active){
  return `<article class="pc-card"><div class="pc-card-head"><div><h3>${E(p.supplier_reference)}</h3><p>${H('warehouse')}: ${E(p.warehouse_name)} · ${E(p.warehouse_code)}</p>${p.confirmation_reference?`<small>${H('externalRef')}: ${E(p.confirmation_reference)}</small>`:''}${badge(p.status)}</div><div class="pc-actions">${canConfirm?button('confirm','confirm',id,true):''}${canReceive?button('receive','receive',id,true):''}${!['received','cancelled'].includes(p.status)?button('cancel','cancel',id):''}</div></div>
  <div class="pc-stats">${stat('ordered',p.quantity_minor,p)}${stat('received',p.received_minor,p)}${stat('remaining',p.remaining_minor,p)}<div><small>${H('balance')}</small><strong>${p.position.known?E(Q(p.position.quantity_minor,p)):H('unknown')}</strong></div></div>
  ${!p.position.known&&active&&!['received','cancelled'].includes(p.status)?`<p class="pc-note warning">${H('opening')} <a href="#/inventory">${H('inventory')}</a></p>`:''}
- <details class="pc-history"><summary>${H('history')} · ${p.history_total}</summary><div class="pc-list">${A(p.history).map(e=>`<div class="pc-event"><div><b>${H(e.kind==='confirmed'?'confirmedEvent':e.kind==='cancelled'?'cancelledEvent':e.kind)}</b><small>${E(e.actor)} · ${E(fmtDate(e.created_at))} ${E(fmtTime(e.created_at))}</small>${e.reference?`<p>${E(e.reference)}</p>`:''}</div>${e.inventory_document_id?`<div><strong>${E(Q(e.quantity_minor,p))}</strong><small>${H('document')}: INV-${String(e.inventory_document_id).padStart(6,'0')}</small>${e.reversed_by?`<small class="pc-reversed">${H('reversed')}: INV-${String(e.reversed_by).padStart(6,'0')}</small>`:''}</div>`:''}</div>`).join('')}</div>${p.history_total>100?`<p>${H('historyLimit')}</p>`:''}</details></article>`
+ <details class="pc-history"><summary>${H('history')} · ${p.history_total}</summary><div class="pc-list">${A(p.history).map(e=>`<div class="pc-event"><div><b>${H(e.kind==='confirmed'?'confirmedEvent':e.kind==='cancelled'?'cancelledEvent':e.kind)}</b><small>${E(e.actor)} · ${E(fmtDate(e.created_at))} ${E(fmtTime(e.created_at))}</small>${e.reference?`<p>${E(e.reference)}</p>`:''}</div>${e.inventory_document_id?`<div><strong>${E(Q(e.quantity_minor,p))}</strong><small>${H('document')}: INV-${String(e.inventory_document_id).padStart(6,'0')}</small>${e.reversed_by?`<small class="pc-reversed">${H('reversed')}: INV-${String(e.reversed_by).padStart(6,'0')}</small>`:''}${e.kind==='receipt'&&!e.reversed_by?`<button type="button" class="btn ghost" data-procurement-action="receipt-placement" data-uid="${E(p.uid)}" data-document="${E(e.inventory_document_id)}">${E(placementButtonLabel())}</button>`:''}</div>`:''}</div>`).join('')}</div>${p.history_total>100?`<p>${H('historyLimit')}</p>`:''}</details></article>`
 }
 const footer=`<button type="button" class="btn ghost" data-close>${H('close')}</button><button type="submit" form="pc-form" class="btn">${H('save')}</button>`
 function submitRequest(bg,endpoint,current,make,done){
@@ -62,7 +64,7 @@ function submitRequest(bg,endpoint,current,make,done){
  f.addEventListener('submit',async e=>{e.preventDefault();if(!current()||submit.disabled)return;err.hidden=true
   if(!pending)try{pending={...make(),request_id:requestId()}}catch(e){err.textContent=e.message||T('invalid');err.hidden=false;return}
   submit.disabled=true;fields.disabled=true
-  try{await api.post(endpoint,pending);if(current()&&f.isConnected){closeModal();toast(T('saved'));done()}}
+  try{const result=await api.post(endpoint,pending);if(current()&&f.isConnected){closeModal();toast(T('saved'));done(result)}}
   catch(e){if(!f.isConnected)return;err.textContent=error(e);err.hidden=false
    if(!e.status||e.status>=500){submit.textContent=T('retry')}else{pending=null;fields.disabled=false;submit.textContent=T('save')}submit.disabled=false}
  })
@@ -100,6 +102,6 @@ function commandDialog(action,p,current,done){
    if(isReceipt){const q=parseMinor(f.elements.quantity.value,p.precision);if(!q||q>p.remaining_minor||!p.position.known)throw Error(T('invalid'));Object.assign(payload,{quantity_minor:q,position_revision:p.position.revision})}
    if(isCancel)payload.received_minor=p.received_minor
    return payload
-  },done)
+  },result=>{done();if(isReceipt&&Number.isSafeInteger(result?.inventory_document_id)){receiptPlacementDialog(result.inventory_document_id,{justReceived:true,remaining:{quantity_minor:result.order?.remaining_minor??0,precision:p.precision,unit:p.unit}})}})
  }})
 }
