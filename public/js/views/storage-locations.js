@@ -132,8 +132,8 @@ export function pickingPreviewDialog(d,current){
  modal({title:T('pick'),wide:true,body:`<div id="sl-picking" class="sl-form"><p role="status">${H('loading')}</p></div>`,footer:`<button class="btn ghost" data-close>${H('cancel')}</button>`,onMount:async bg=>{
   const root=bg.querySelector('#sl-picking');try{const p=await api.get(P+'/pick-preview?'+qstr({demand_uid:d.uid}));if(!current()||!root.isConnected)return
    const q=x=>E(qty(x,d.precision,d.unit))
-   const stats=[['required',p.requested_minor],['inHandling',p.in_handling_minor],['atBins',p.assigned_minor],['notAssigned',p.unassigned_stock_minor],['remaining',p.remaining_minor],['shortage',p.shortage_minor]]
-   root.innerHTML=`<p class="sl-notice">${H('pickHint')}</p><div class="sl-stats">${stats.map(([k,v])=>`<div><small>${H(k)}</small><strong class="${k==='shortage'&&v>0?'sl-shortage':''}">${q(v)}</strong></div>`).join('')}</div><h3>${E(d.item_name)} · ${E(d.sku)}</h3><div class="sl-contents">${arr(p.lines).map(x=>`<article class="sl-stock"><a href="${link(x.location.uid)}" data-close>${E(path(x.location))}</a><strong>${q(x.quantity_minor)}</strong></article>`).join('')||`<p>${H('noPick')}</p>`}</div>`
+   const stats=[['required',p.requested_minor],['inHandling',p.in_handling_minor],['reservedExisting',p.reserved_minor??0],['atBins',p.assigned_minor],['notAssigned',p.unassigned_stock_minor],['remaining',p.remaining_minor],['shortage',p.shortage_minor]]
+   root.innerHTML=`<p class="sl-notice">${H('pickHint')}</p><div class="sl-stats">${stats.map(([k,v])=>`<div><small>${k==='reservedExisting'?E(t('warehouse-picks.reserved','Reserved remaining')):H(k)}</small><strong class="${k==='shortage'&&v>0?'sl-shortage':''}">${q(v)}</strong></div>`).join('')}</div><h3>${E(d.item_name)} · ${E(d.sku)}</h3><div class="sl-contents">${arr(p.lines).map(x=>`<article class="sl-stock"><a href="${link(x.location.uid)}" data-close>${E(path(x.location))}</a><strong>${q(x.quantity_minor)}</strong></article>`).join('')||`<p>${H('noPick')}</p>`}</div>`
    }catch{if(current()&&root.isConnected)root.innerHTML=`<p role="alert">${H('failed')}</p>`}
  }})
 }
