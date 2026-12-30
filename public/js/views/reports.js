@@ -126,12 +126,12 @@ function render(d, customOpen) {
 
     <section class="card rpt-card">
       <div class="card-h"><h3>${settingH("settings-extra.reports.k602c7e9c8768","A/R aging")}</h3><span class="rpt-sub rpt-asof">${settingH("display-labels.common.as-of","As of {date}",{date:fmtDay(d.ar_aging.as_of)})}</span><div class="spacer"></div>${csv('ar-aging')}</div>
-      <div class="rpt-aging">${d.ar_aging.buckets.map((b, i) => `<div class="rpt-bucket${b.total > 0 && i >= 3 ? ' bad' : b.total > 0 && i >= 1 ? ' warn' : ''}"><div class="rpt-bucket-l">${enumHtml("aging",b.label,b.label)}</div><div class="rpt-bucket-v">${money0(b.total)}</div><div class="rpt-sub">${settingH("display-labels.common.invoice-count","Invoices: {count}",{count:b.count})}</div></div>`).join('')}</div>
+      <div class="rpt-aging">${d.ar_aging.buckets.map((b, i) => `<div class="rpt-bucket${b.total > 0 && i >= 3 ? ' bad' : b.total > 0 && i >= 1 ? ' warn' : ''}"><div class="rpt-bucket-l">${enumHtml("aging",b.label,b.label)}</div><div class="rpt-bucket-v">${money(b.total)}</div><div class="rpt-sub">${settingH("display-labels.common.invoice-count","Invoices: {count}",{count:b.count})}</div></div>`).join('')}</div>
       ${d.ar_aging.total > 0 ? `<div class="rpt-aging-lists">${d.ar_aging.buckets.filter((b) => b.count).map((b) => `<details class="rpt-details"${b.key === 'd90p' || b.key === 'd90' ? ' open' : ''}>
         <summary><span>${enumHtml("aging",b.label,b.label)}</span><span class="num">${money(b.total)} · ${b.count}</span></summary>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${settingH("settings-extra.reports.kb832002da297","Invoice")}</th><th scope="col">${settingH("settings-extra.reports.kbf3763383aaf","Customer")}</th><th scope="col">${settingH("settings-extra.reports.k9071738f1459","Due")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k3a0f67d010ff","Days late")}</th><th scope="col" class="num">${settingH("settings-extra.reports.kd05e07b7c14e","Balance")}</th></tr></thead><tbody>
         ${b.invoices.map((i) => `<tr><td><a href="#/invoices/${i.id}">${esc(i.number || '#' + i.id)}</a></td><td>${i.contact_id ? `<a href="#/contacts/${i.contact_id}">${esc(i.customer)}</a>` : esc(i.customer)}</td><td>${fmtDay(i.due_date)}</td><td class="num">${i.days_past || '—'}</td><td class="num">${money(i.balance)}</td></tr>`).join('')}
-        </tbody></table></div></details>`).join('')}</div>` : none(settingT("settings-extra.reports.k93c62281b4a0","Every invoice is paid. Nobody owes you anything right now."))}
+        </tbody></table></div></details>`).join('')}</div>` : none(R('noDebt','No recorded outstanding balance on non-void invoices.'))}
     </section>
 
     <section class="card rpt-card">
@@ -139,10 +139,16 @@ function render(d, customOpen) {
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${settingH("settings-extra.reports.k310ca503ef36","Month")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k420a024cf1db","Sales before tax")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k7d9cc5783f61","Taxable")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k28b75de89786","Exempt")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k39e1d487e00f","Tax invoiced")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k5819930e0306","Tax collected")}</th></tr></thead><tbody>
         ${d.sales_tax.map((m) => `<tr><td>${esc(fmtMonth(m.month, 'long'))}</td><td class="num">${money(m.sales)}</td><td class="num">${money(m.taxable_sales)}</td><td class="num">${money(m.exempt_sales)}</td><td class="num">${money(m.tax)}</td><td class="num">${money(m.tax_collected)}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="rpt-note">${settingH("settings-extra.reports.kc242cc661384","Tax comes from each invoice's estimate. Imported invoices without a tax breakdown count as untaxed. Tax collected is each payment's share of its invoice's tax.")}</p>
+      <p class="rpt-note">${RH('taxScope','Only known invoice tax is included; an imported invoice without a tax breakdown is treated as zero tax in this report, not evidence that tax was not due. Tax allocated to payments is calculated proportionally, not a tax return.')}</p>
     </section>
   </div>`
 
+  // Preserve native table headers on desktop and as accessible row labels on phones.
+  for(const table of $('#rpt-page').querySelectorAll('table.tbl')){
+    table.classList.add('stack')
+    const labels=Array.from(table.querySelectorAll('thead th'),th=>th.textContent.trim())
+    table.querySelectorAll('tbody tr').forEach(row=>Array.from(row.cells).forEach((cell,i)=>cell.dataset.label=labels[i]||''))
+  }
   const form = $('#rpt-custom')
   if (form) form.onsubmit = (e) => {
     e.preventDefault()
@@ -176,7 +182,7 @@ export function chart(all) {
   }).join('')
   const ticks=[0];for(const v of [top,bottom,top/2,bottom/2])if(ticks.every(old=>Math.abs(y(v)-y(old))>=14))ticks.push(v);ticks.sort((a,b)=>b-a)
   const axis=ticks.map(v=>`<line class="rpt-axis" x1="${left}" x2="${W-pad}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" ${v?'stroke-dasharray="2 4" opacity=".55"':''}/><text class="rpt-max" x="${left-6}" y="${(y(v)+4).toFixed(1)}" text-anchor="end">${esc(moneyShort(v))}</text>`).join('')
-  return `<svg class="rpt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${RH('chartLabel','Invoicing and net payments by month: {count} months',{count:months.length})}">${axis}${bars}</svg>`
+  return `<svg class="rpt-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${RH('chartLabel','Invoicing and net payments by month: {count} months',{count:months.length})}">${axis}${bars}</svg><details class="rpt-trend-data"><summary>${RH('trendValues','Exact monthly amounts')}</summary><div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${settingH("settings-extra.reports.k310ca503ef36","Month")}</th><th scope="col" class="num">${RH('invoiced','Issued invoices')}</th><th scope="col" class="num">${RH('collected','Payments received, net')}</th></tr></thead><tbody>${months.map(m=>`<tr><td>${esc(fmtMonth(m.month,'long'))}</td><td class="num">${money(m.invoiced)}</td><td class="num">${money(m.collected)}</td></tr>`).join('')}</tbody></table></div></details>`
 }
 
 /** The next "round" number at or above v: 1, 2, 2.5, 5 or 10 times a power of ten. */
