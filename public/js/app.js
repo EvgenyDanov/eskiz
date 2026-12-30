@@ -45,6 +45,7 @@ import { orderWorkspaceView } from './views/order-workspace.js'
 import { procurementView } from './views/procurement.js'
 import { purchasingView } from './views/purchasing.js'
 import { transfersView } from './views/handling-custody.js'
+import {handlingGroupsView} from './views/handling-groups.js'
 import { handlingUnitsView } from './views/handling-units.js'
 import { storageLocationsView } from './views/storage-locations.js'
 import { warehousePicksView } from './views/warehouse-picks.js'
@@ -125,6 +126,8 @@ route(/^\/handling-transfers\/mine$/, transfersView)
 route(/^\/handling-transfers\/(\d+)$/, transfersView)
 route(/^\/handling-units(?:\?[^#]*)?$/, handlingUnitsView)
 route(/^\/handling-units\/([0-9a-f-]{36})$/, handlingUnitsView)
+route(/^\/handling-groups(?:\?[^#]*)?$/, handlingGroupsView)
+route(/^\/handling-groups\/([0-9a-f-]{36})$/, handlingGroupsView)
 route(/^\/production-demands\/(stock|detached)$/, productionDemandsView)
 route(/^\/production-demands\/(job)\/(\d+)$/, productionDemandsView)
 route(/^\/products$/, productsView)
@@ -418,9 +421,9 @@ async function navigate() {
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
   // Native camera links bypass the lookup screen. Reject an explicitly foreign
   // shop before any object view or API request, while preserving old UUID labels.
-  const labelMatch=/^\/(?:production\/jobs|jobs|work-order\/job)\/\d+$|^\/(?:storage|handling-units|quarantine|warehouse-picks|warehouse-transfers)\/[a-f0-9-]{36}$/.test(path)
+  const labelMatch=/^\/(?:production\/jobs|jobs|work-order\/job)\/\d+$|^\/(?:storage|handling-units|handling-groups|quarantine|warehouse-picks|warehouse-transfers)\/[a-f0-9-]{36}$/.test(path)
   const labelShop=new URLSearchParams(location.hash.split('?')[1]||'').getAll('shop')
-  if(labelMatch&&labelShop.length&&(labelShop.length!==1||labelShop[0]!==String(window.__me?.slug??'local'))){
+  if(labelMatch&&((labelShop.length&&(labelShop.length!==1||labelShop[0]!==String(window.__me?.slug??'local')))||(/^\/handling-groups\/[a-f0-9-]{36}$/.test(path)&&labelShop.length!==1))){
     location.hash='#/lookup?'+new URLSearchParams({code:location.hash});return
   }
   if (!allowedRoute(path)) { location.hash = '#/'; return }
@@ -753,7 +756,7 @@ async function boot() {
   await languageReady
   try {
     const me = await api.get('/api/auth/me')
-    if (!me.authed) { location.href = '/login' + (/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|handling-units\/[a-f0-9-]{36}|warehouse-picks(?:\/[a-f0-9-]{36})?|quarantine(?:\/[a-f0-9-]{36})?|warehouse-transfers(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
+    if (!me.authed) { location.href = '/login' + (/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|handling-units\/[a-f0-9-]{36}|handling-groups\/[a-f0-9-]{36}|warehouse-picks(?:\/[a-f0-9-]{36})?|quarantine(?:\/[a-f0-9-]{36})?|warehouse-transfers(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
     window.__me = me
     if(['ru','en'].includes(me.profile_preferences?.language)&&me.profile_preferences.language!==getLanguage()){
       await initLanguage({language:me.profile_preferences.language})

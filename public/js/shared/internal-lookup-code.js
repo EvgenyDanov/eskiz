@@ -19,7 +19,7 @@ export function parseInternalLookup(input,{origins=[],tenant=null}={}){
  }else if(raw.startsWith('#/')) hash=raw
  else if(raw.startsWith('/#/' )) hash=raw.slice(1)
  if(hash){
-  const found=/^#\/(production\/jobs|jobs|work-order\/job|handling-units|storage|quarantine|warehouse-picks|warehouse-transfers)\/([a-z0-9-]+)(?:\?shop=([a-zA-Z0-9_-]{1,81}))?$/.exec(hash)
+  const found=/^#\/(production\/jobs|jobs|work-order\/job|handling-units|handling-groups|storage|quarantine|warehouse-picks|warehouse-transfers)\/([a-z0-9-]+)(?:\?shop=([a-zA-Z0-9_-]{1,81}))?$/.exec(hash)
   if(!found)return error('lookup_link')
   const [,route,id,shop]=found
   if(shop&&tenant!==null&&shop!==tenant)return error('lookup_shop')
@@ -30,8 +30,8 @@ export function parseInternalLookup(input,{origins=[],tenant=null}={}){
    if(!shop)return error('lookup_unscoped_order')
    return {type:'id',entity:'order',id:Number(id),shop,canonical:'#/production/jobs/'+id+'?shop='+shop}
   }
-  if(!lookupUid(id))return error('lookup_link')
-  const entity=({'handling-units':'handling','storage':'cell','quarantine':'defect','warehouse-picks':'picking','warehouse-transfers':'transfer'})[route]
+  if(!lookupUid(id)||route==='handling-groups'&&!shop)return error('lookup_link')
+  const entity=({'handling-units':'handling','handling-groups':'handling_group','storage':'cell','quarantine':'defect','warehouse-picks':'picking','warehouse-transfers':'transfer'})[route]
   return {type:'id',entity,id,shop:shop??null,canonical:'#/'+route+'/'+id+(shop?'?shop='+shop:'')}
  }
  if(raw.startsWith('eskiz:hu:')){

@@ -1,3 +1,4 @@
+import {registerHandlingGroupRoutes} from './lib/handling-group-routes.mjs'
 import {workInbox} from './lib/work-inbox.mjs'
 import { customerLanguage, customerText as pt, customerStage, customerTemplate } from './lib/customer-language.mjs'
 import { usageEligible, USAGE_KINDS } from './lib/usage.mjs'
@@ -6589,6 +6590,7 @@ registerInventoryRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
 registerInventoryOpeningRoutes(app,{requireRole,reTenant,broadcast:rtBroadcast})
 registerCatalogRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
 registerHandlingRoutes(app,{requireRole,publicOrigin})
+registerHandlingGroupRoutes(app,{requireRole,publicOrigin})
 registerStorageRoutes(app,{requireRole,hasRole,publicOrigin,broadcast:rtBroadcast})
 registerStorageBatchRoutes(app,{requireRole,trustedOrigin,broadcast:rtBroadcast})
 registerStorageCountRoutes(app,{requireRole,broadcast:rtBroadcast})
