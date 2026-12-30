@@ -346,7 +346,13 @@ function drawProfileCard(organization, role) {
   const allowed = window.__me?.can_edit_profile === true && !!member
   const name = allowed ? (member.name || member.email) : organization
   $('#shop-name').textContent = name || t('shell.your_shop','Your shop')
-  $('#shop-initials').textContent = initials(name)
+  const avatar=$('#shop-initials')
+  avatar.textContent=initials(name)
+  if(allowed&&window.__me?.profile_preferences?.has_avatar){
+    const image=document.createElement('img');image.alt='';image.src='/api/auth/profile/avatar?v='+(window.__me.profile_avatar_version||0)
+    image.onerror=()=>image.remove()
+    avatar.append(image)
+  }
   const roleLabel = $('#shop-role')
   if (roleLabel) {
     const labels = { owner: ['shell.role.owner','Owner'], manager: ['shell.role.manager','Manager'], staff: ['shell.role.staff','Team member'] }
@@ -620,7 +626,8 @@ if (lang) lang.onchange = async () => {
   lang.disabled = true
   let restoreFocus = hadFocus
   try {
-    const result = await requestLanguageChange(next, {confirm: () => window.confirm(t('language.confirm', 'Change the interface language and reload this page? Save any unsaved changes before continuing.'))})
+    const result = await requestLanguageChange(next, {confirm: () => window.confirm(t('language.confirm', 'Change the interface language and reload this page? Save any unsaved changes before continuing.')),
+      ...(window.__me?.can_edit_profile===true?{persist:async code=>{await api.patch('/api/auth/profile',{language:code});return true}}:{})})
     restoreFocus = hadFocus && result !== 'reloading'
     if (result === 'storage-denied') toast(t('language.storage_denied','The language could not be saved on this device. The page has not been reloaded.'), true)
     if (result === 'unavailable') toast(t('language.unavailable','This language is unavailable. The page has not been reloaded.'), true)
@@ -780,6 +787,10 @@ async function boot() {
     const me = await api.get('/api/auth/me')
     if (!me.authed) { location.href = '/login' + (/^#\/production\/jobs\/\d+(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
     window.__me = me
+    if(['ru','en'].includes(me.profile_preferences?.language)&&me.profile_preferences.language!==getLanguage()){
+      await initLanguage({language:me.profile_preferences.language})
+      applyShellLanguage()
+    }
     me.update_access = await verifyUpdateOperator(me)
     if (!me.single_tenant) $('#logout-btn').hidden = false
     updateTrialBar(me.billing)

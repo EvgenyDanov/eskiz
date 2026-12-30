@@ -1,4 +1,5 @@
-import { store } from './core.js'
+import { store, api, toast } from './core.js'
+import { t } from './i18n.js'
 import { brandCss } from './shared/branding.js'
 let brandTheme = null
 const preferenceKey = () => `psc-theme:${window.__me?.slug || 'local'}`
@@ -29,9 +30,9 @@ export function applyShopBranding(settings, { resetTheme = false } = {}) {
       localStorage.removeItem(preferenceKey())
     } catch {}
   }
-  const preferred = store.get(preferenceKey())
+  const preferred = window.__me?.profile_preferences?.theme || store.get(preferenceKey())
   if (brandTheme === null || resetTheme || brandTheme !== settings.brand_theme) {
-    const mode = ['light', 'dark'].includes(preferred)
+    const mode = preferred==='system' ? systemTheme() : ['light', 'dark'].includes(preferred)
       ? preferred
       : ['light', 'dark'].includes(settings.brand_theme)
         ? settings.brand_theme
@@ -51,13 +52,25 @@ export function applyShopBranding(settings, { resetTheme = false } = {}) {
     } else logo.removeAttribute('src')
   }
 }
-export function toggleShopTheme() {
+export function applyPersonalTheme(theme) {
+  if(['light','dark','system'].includes(theme))setTheme(theme==='system'?systemTheme():theme)
+}
+export async function toggleShopTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
+  if(window.__me?.can_edit_profile===true){
+    try{
+      const data=await api.patch('/api/auth/profile',{theme:next})
+      window.__me.profile_preferences={...window.__me.profile_preferences,theme:data.profile.theme}
+      applyPersonalTheme(data.profile.theme)
+      window.dispatchEvent(new Event('psc:preferences'))
+    }catch{toast(t('profile.failed','Could not save your changes. Try again.'),true)}
+    return
+  }
   setTheme(next)
   store.set(preferenceKey(), next)
   store.set('psc-theme', next)
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
-  if (brandTheme === 'system' && !store.get(preferenceKey()))
+  if (window.__me?.profile_preferences?.theme==='system' || (!window.__me?.profile_preferences?.theme && brandTheme === 'system' && !store.get(preferenceKey())))
     setTheme(systemTheme())
 })

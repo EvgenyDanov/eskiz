@@ -216,7 +216,7 @@ function staffCard(d, me, esc) {
             <td><div style="font-weight:600">${esc(m.name || '')}${m.email === myEmail ? (" <span class=\"dim\" style=\"font-weight:400\">" + trh("misc.you","(you)") + "</span>") : ''}</div>
               <div class="dim" style="font-size:12px">${esc(m.email)}${m.status !== 'active' ? ' · <span style="color:var(--amber)">' + esc(m.status) + '</span>' : ''}</div></td>
             <td>${roleCell(m)}</td>
-            <td class="num" style="width:40px">${canManage && m.email !== myEmail && (isOwner || m.role !== 'owner') ? `<button class="btn danger sm" data-du="${m.id}" title="${trh("misc.remove","Remove")}" aria-label="${trh("misc.refine.removeMember","Remove {name} from this shop",{name:m.name||m.email})}">&times;</button>` : ''}</td>
+            <td class="num" style="width:40px">${canManage && (isOwner || m.role!=='owner') && me.can_edit_profile===true ? `<button class="btn ghost sm" data-member-profile="${m.id}">${trh('profile.staff_edit','Job title and department')}</button>` : ''}${canManage && m.email !== myEmail && (isOwner || m.role !== 'owner') ? `<button class="btn danger sm" data-du="${m.id}" title="${trh("misc.remove","Remove")}" aria-label="${trh("misc.refine.removeMember","Remove {name} from this shop",{name:m.name||m.email})}">&times;</button>` : ''}</td>
           </tr>`).join('')}</tbody></table>` : ("<div class=\"dim\">" + trh("misc.noStaff","No staff yet.") + "</div>")}
           <p class="dim" style="font-size:12px;line-height:1.6"><strong style="color:var(--txt-2)">${trh("misc.owner","Owner")}</strong> ${settingH("settings-extra.misc.role.owner",ROLE_DESC.owner)}. <strong style="color:var(--txt-2)">${trh("misc.manager","Manager")}</strong> ${settingH("settings-extra.misc.role.manager",ROLE_DESC.manager).toLowerCase()}. <strong style="color:var(--txt-2)">${trh("misc.staff","Staff")}</strong> ${settingH("settings-extra.misc.role.staff",ROLE_DESC.staff).toLowerCase()}. ${settingH("settings-extra.misc.role.free","Printavo bills per seat — here your whole crew is free.")}</p>
         </div></details>
@@ -1148,6 +1148,19 @@ export async function settingsView() {
     catch (e) { toast(e.message, true); repaintSettings() }
   }, 'change')
 
+  onOnce($('#view'),'[data-member-profile]',async(_e,button)=>{
+    const id=Number(button.dataset.memberProfile)
+    try{
+      const data=await api.get('/api/members/'+id+'/profile')
+      modal({title:tr('profile.staff_edit','Job title and department'),
+        body:`<label class="field">${trh('profile.position','Job title')}<input class="input" name="position" maxlength="100" value="${esc(data.position)}"></label><label class="field">${trh('profile.department','Department')}<input class="input" name="department" maxlength="100" value="${esc(data.department)}"></label>`,
+        footer:`<button class="btn ghost" data-close>${trh('misc.cancel','Cancel')}</button><button class="btn" id="staff-profile-save">${trh('profile.save','Save changes')}</button>`,
+        onMount:bg=>$('#staff-profile-save',bg).onclick=async()=>{
+          try{await api.patch('/api/members/'+id+'/profile',formData(bg));closeModal();toast(tr('profile.saved','Profile saved.'))}
+          catch{toast(tr('profile.invalid_fields','Check the contact details and try again.'),true)}
+        }})
+    }catch{toast(tr('profile.failed','Could not save your changes. Try again.'),true)}
+  })
   onOnce($('#view'), '[data-du]', (_e, t) => confirmModal(tr("misc.removeLogin","Remove this login?"), tr("misc.removeLoginHint","They lose access immediately and are signed out everywhere."), async () => {
     try { await api.del(`/api/members/${t.dataset.du}`); toast(tr("misc.removed","Removed")); repaintSettings() }
     catch (e) { toast(e.message, true) }
