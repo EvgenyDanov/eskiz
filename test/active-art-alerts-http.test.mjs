@@ -37,7 +37,7 @@ test('art attention follows the newest proof and active job lifecycle without lo
     const basePulse = (await get('/api/today')).body.pulse.approvals
     const baseProofs = (await get('/api/followups')).body.proofs.length
 
-    const addJob = db.prepare('INSERT INTO jobs(job_number,title,stage,status,due_date) VALUES(?,?,?,?,date(\'now\'))')
+    const addJob = db.prepare('INSERT INTO jobs(job_number,title,stage,status,due_date) VALUES(?,?,?,?,date(\'now\',\'+30 days\'))')
     const addArt = db.prepare('INSERT INTO art_versions(job_id,version,status,filename,mime,sent_at) VALUES(?,?,?, ?,\'image/png\',datetime(\'now\',\'-1 day\'))')
     const job = (code, stage = 'art_approval', status = 'active') => Number(addJob.run(code, code, stage, status).lastInsertRowid)
     const art = (id, version, status) => Number(addArt.run(id, version, status, `${id}-${version}.png`).lastInsertRowid)
