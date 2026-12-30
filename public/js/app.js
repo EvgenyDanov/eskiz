@@ -44,6 +44,7 @@ import { purchasingView } from './views/purchasing.js'
 import { transfersView } from './views/handling-custody.js'
 import { handlingUnitsView } from './views/handling-units.js'
 import { storageLocationsView } from './views/storage-locations.js'
+import { warehousePicksView } from './views/warehouse-picks.js'
 import { inventoryView } from './views/inventory.js'
 import { catalogView,catalogItemView } from './views/catalog.js'
 import { productionDemandsView } from './views/production-demands.js'
@@ -184,6 +185,8 @@ route(/^\/orders$/, ordersView)
 route(/^\/work-order\/(job|estimate)\/(\d+)$/, orderWorkspaceView)
 route(/^\/purchasing(?:\?.*)?$/, purchasingView)
 route(/^\/inventory$/, inventoryView)
+route(/^\/warehouse-picks$/, warehousePicksView)
+route(/^\/warehouse-picks\/([a-f0-9-]{36})$/, warehousePicksView)
 route(/^\/storage$/, storageLocationsView)
 route(/^\/storage\/([a-f0-9-]{36})$/, storageLocationsView)
 route(/^\/catalog$/, catalogView)
