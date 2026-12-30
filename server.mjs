@@ -130,7 +130,7 @@ import { registerConstructorManifestPreviewRoutes } from './lib/constructor-mani
 import { createJobRecord } from './lib/job-create.mjs'
 import { registerCatalogImportRoutes } from './lib/catalog-import-routes.mjs'
 import { registerProcurementRoutes } from './lib/procurement-routes.mjs'
-import {materialDemandCandidates,confirmMaterialDemand} from './lib/spec-material-demand.mjs'
+import {materialDemandCandidates,confirmMaterialDemand,materialDemandRebindPreview,confirmMaterialDemandRebind} from './lib/spec-material-demand.mjs'
 import { registerProductionDemandRoutes } from './lib/production-demand-routes.mjs'
 import { registerStockRoutes } from './lib/stock-routes.mjs'
 import { isStockCatalogSku } from './lib/suppliers.mjs'
@@ -4713,6 +4713,8 @@ app.post(specPath,requireRole('manager'),specRoute((req,opts)=>createSpecRevisio
 app.post(specPath+'/:revisionId/events',requireRole('manager'),specRoute((req,opts)=>recordSpecRevisionEvent(req.params.kind,specId(req.params.id),specId(req.params.revisionId),req.body,opts)))
 app.get('/api/order-workspace/job/:id/spec-revisions/:revisionId/material-demands',requireRole('manager'),specRoute((req,opts)=>materialDemandCandidates(specId(req.params.id),specId(req.params.revisionId),opts)))
 app.post('/api/order-workspace/job/:id/spec-revisions/:revisionId/material-demands',requireRole('manager'),specRoute((req,opts)=>confirmMaterialDemand(specId(req.params.id),specId(req.params.revisionId),req.body,opts)))
+app.get('/api/order-workspace/job/:id/spec-revisions/:revisionId/material-demands/rebind',requireRole('manager'),specRoute((req,opts)=>materialDemandRebindPreview(specId(req.params.id),specId(req.params.revisionId),opts)))
+app.post('/api/order-workspace/job/:id/spec-revisions/:revisionId/material-demands/rebind',requireRole('manager'),specRoute((req,opts)=>confirmMaterialDemandRebind(specId(req.params.id),specId(req.params.revisionId),req.body,opts)))
 
 // Read the exact current source for the structured order editor. The comparison token
 // includes both stored and fallback inputs; it is not an approval or a persistent line identity.

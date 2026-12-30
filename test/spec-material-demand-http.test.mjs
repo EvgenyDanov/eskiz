@@ -121,6 +121,11 @@ test('approved exact specification creates one material demand and holds it when
   await denied(409,routeUrl+'/preview',{...inputs,position_index:0})
   const pv=await ok(routeUrl+'/preview',inputs)
   await ok(routeUrl,{...inputs,review_sha256:pv.review_sha256,verified_release:true,release_note:'Reviewed route',request_id:key()})
+  let route=await ok(routeUrl);const routeTaskId=route.tasks[0].task_id
+  const actRoute=async(action,extra={},cookie=owner,status=201)=>{
+   const t=route.tasks[0],res=await req(routeUrl+'/tasks/'+t.task_id,{request_id:key(),revision:t.revision,action,...extra},'POST',cookie);assert.equal(res.status,status,JSON.stringify(res.body));if(status===201)route=res.body.execution
+  }
+  await actRoute('assign',{assigned_id:staffId});await actRoute('start',{},staff);await actRoute('finish',{quantity_minor:2},staff)
   const warehouse=(await ok('/inventory/warehouses',{code:'MAT-WH',name:'Warehouse'})).warehouse
   await ok('/inventory/documents',{request_id:key(),kind:'opening',reason:'Fixture',lines:[{warehouse_id:warehouse.id,variant_id:m.id,quantity_minor:10,revision:0},{warehouse_id:warehouse.id,variant_id:x.id,quantity_minor:0,revision:0}]})
   const cell=(await ok('/storage/locations',{kind:'bin',code:'MAT-A',name:'Cell',warehouse_id:warehouse.id,parent_uid:null})).location
@@ -159,9 +164,45 @@ test('approved exact specification creates one material demand and holds it when
   let latest=await ok(endpoint(job,newer))
   assert.equal(latest.positions[0].reason_code,'spec_demand_already_linked');assert.equal(latest.positions[2].reason_code,'spec_demand_already_linked')
   await denied(409,endpoint(job,newer),{...request,request_id:key(),spec_sha256:newer.hash})
+  const rebindPath=endpoint(job,newer)+'/rebind',reviewed=await ok(rebindPath)
+  const firstReview=reviewed.requirements.find(r=>r.demand_uid===d.uid),routeReview=reviewed.requirements.find(r=>r.demand_uid===routeDemand.uid)
+  assert.equal(firstReview.eligible,true,JSON.stringify(reviewed));assert.equal(routeReview.eligible,true,JSON.stringify(reviewed));assert.equal(routeReview.execution,true)
+  await denied(403,rebindPath,undefined,'GET',staff);await denied(403,rebindPath,{link_id:firstReview.link_id},'POST',staff)
+  const rb=(r,extra={})=>({link_id:r.link_id,review_sha256:r.review_sha256,request_id:key(),reason:'Reviewed unchanged position and route',verified:true,...extra})
+  const rbBefore=stockBefore(),input=rb(firstReview)
+  await denied(409,rebindPath,{...input,review_sha256:'a'.repeat(64)})
+  await denied(400,rebindPath,{...input,verified:false})
+  const results=await Promise.all([ok(rebindPath,input),ok(rebindPath,input)]);assert.notEqual(results[0].replayed,results[1].replayed)
+  assert.equal(results[0].demand.uid,d.uid);assert.equal(results[0].effective_link.spec_revision_id,newer.id)
+  assert.equal((await ok('/storage/pick-preview?demand_uid='+d.uid)).requested_minor,5)
+  assert.equal((await ok(routeUrl)).held_reason,'demand_spec_material_inactive') // no split or implicit route release
+  const routeInput=rb(routeReview)
+  // Synthetic DB failpoint after route receipt: the enclosing transaction must undo
+  // the route receipt as well, even though its separate SQL insert had succeeded.
+  db.exec(`CREATE TRIGGER fixture_material_rebind_abort BEFORE INSERT ON spec_material_rebindings WHEN NEW.link_id=${routeReview.link_id} BEGIN SELECT RAISE(ABORT,'fixture atomic rollback'); END;`)
+  try{await denied(500,rebindPath,routeInput)}finally{db.exec('DROP TRIGGER fixture_material_rebind_abort')}
+  assert.equal(db.prepare('SELECT count(*) n FROM production_execution_rebindings').get().n,0)
+  assert.equal(db.prepare('SELECT count(*) n FROM spec_material_rebindings').get().n,1)
+  assert.equal((await ok(routeUrl)).held_reason,'demand_spec_material_inactive')
+  const routeResult=await ok(rebindPath,routeInput);assert.equal(routeResult.effective_link.spec_revision_id,newer.id)
+  const resumed=await ok(routeUrl);assert.equal(resumed.held_reason,null);assert.equal(resumed.effective_spec_revision_id,newer.id);assert.equal(resumed.tasks[0].task_id,routeTaskId);assert.equal(resumed.tasks[0].completed_minor,2)
+  assert.equal(db.prepare('SELECT count(*) n FROM spec_material_rebindings').get().n,2)
+  assert.equal(db.prepare('SELECT count(*) n FROM production_execution_rebindings').get().n,1)
+  assert.equal(stockBefore(),rbBefore,'Rebinding changes no jobs, inventory, route plans/tasks, purchase orders or prices')
+  assert.throws(()=>db.prepare('UPDATE spec_material_rebindings SET reason=?').run('tamper'),/immutable/)
+  // A different, newly planned requirement can use the current target only after all
+  // prior route bindings are authorized for that target; old immutable plan rows do not monopolize it.
+  const dRoute='/production-demands/'+d.uid+'/execution',dInputs={ruleset_revision:1,facts:{},spec_revision_id:newer.id,position_index:0}
+  const dPreview=await ok(dRoute+'/preview',dInputs);await ok(dRoute,{...dInputs,review_sha256:dPreview.review_sha256,verified_release:true,release_note:'Reviewed first route separately',request_id:key()})
   await writeLines(job,changed,true)
   const modified=await approve(job,await capture(job))
   latest=await ok(endpoint(job,modified));assert.equal(latest.positions[0].reason_code,'spec_demand_prior_version')
+  const later=await ok(endpoint(job,modified)+'/rebind'),changedDemand=later.requirements.find(r=>r.demand_uid===d.uid),unchangedRoute=later.requirements.find(r=>r.demand_uid===routeDemand.uid)
+  assert.equal(changedDemand.eligible,false);assert.equal(unchangedRoute.eligible,true,JSON.stringify(later))
+  assert.equal((await ok(routeUrl)).held_reason,'demand_spec_material_inactive')
+  await ok(endpoint(job,modified)+'/rebind',rb(unchangedRoute));route=await ok(routeUrl);assert.equal(route.held_reason,null);assert.equal(route.tasks[0].completed_minor,2);await actRoute('start',{},staff);await actRoute('finish',{quantity_minor:3},staff);assert.equal(route.tasks[0].completed_minor,5)
+  await denied(409,endpoint(job,modified)+'/rebind',rb({...changedDemand,review_sha256:'a'.repeat(64)}))
+  assert.equal(db.prepare('SELECT count(*) n FROM production_execution_rebindings').get().n,2)
   // Canceled generated demand remains linked; no duplicate is inferred.
   await ok('/production-demands/'+d.uid+'/cancel',{request_id:key(),revision:1,reason:'Cancelled'})
   assert.equal((await ok(endpoint(job,modified))).positions[0].reason_code,'spec_demand_prior_version')
@@ -180,7 +221,14 @@ test('approved exact specification creates one material demand and holds it when
   writeFileSync(filePath,Buffer.from('tampered'))
   await denied(409,fileUrl,fInput)
   writeFileSync(filePath,bytes)
-  assert.equal((await ok(fileUrl,fInput)).demand.quantity_minor,5)
+  const fileDemand=(await ok(fileUrl,fInput)).demand;assert.equal(fileDemand.quantity_minor,5)
+  const fileNew=await approve(fileJob,await capture(fileJob)),fileRebind=endpoint(fileJob,fileNew)+'/rebind'
+  const fileCheck=(await ok(fileRebind)).requirements[0];assert.equal(fileCheck.eligible,true)
+  writeFileSync(filePath,Buffer.from('tampered after preview'));await denied(409,fileRebind,rb(fileCheck));writeFileSync(filePath,bytes)
+  await ok(fileRebind,rb(fileCheck));assert.equal((await ok('/production-demands/job/'+fileJob.id)).rows[0].spec_material_source_open,true)
+  await writeLines(fileJob,[{...rows[0],color:'Changed intermediate'}],true);await approve(fileJob,await capture(fileJob));await writeLines(fileJob,[rows[0]],true)
+  const restored=await approve(fileJob,await capture(fileJob)),restoredReview=(await ok(endpoint(fileJob,restored)+'/rebind')).requirements[0]
+  assert.equal(restoredReview.eligible,false);assert.equal(restoredReview.reason_code,'execution_rebind_changed');assert.equal((await ok('/production-demands/job/'+fileJob.id)).rows[0].spec_material_source_open,false)
   await server.stop();await start()
   const replay=await ok(url,request);assert.equal(replay.replayed,true);assert.equal(replay.demand.uid,d.uid)
   assert.equal(db.prepare('SELECT count(*) n FROM spec_material_demands WHERE spec_revision_id=?').get(rev.id).n,3)

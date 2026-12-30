@@ -150,12 +150,32 @@ try{
  await demandCard.getByText('По согласованному ТЗ · позиция 1',{exact:true}).waitFor()
  assert.equal(await demandCard.locator('a[href^="#/production-rules?demand="]').count(),0)
  assert.equal(await demandCard.getByRole('link',{name:'Проверить ТЗ',exact:true}).count(),1)
+ // Record the changed other position in a new approved version. The original
+ // requirement stays held until the manager's explicit reviewed continuation.
+ const latest=await call(source),next=(await call(source,{base_id:latest.latest_id,source_hash:latest.source_hash,request_id:randomUUID()},200)).revision
+ await call(source+'/'+next.id+'/events',{action:'submit',expected_status:'draft',hash:next.hash,request_id:randomUUID()},200)
+ await call(source+'/'+next.id+'/events',{action:'approve',expected_status:'submitted',hash:next.hash,request_id:randomUUID(),source:'email',client_name:'Synthetic client',client_at:new Date().toISOString(),evidence:'Another position changed'},200)
+ await demandCard.getByRole('link',{name:'Проверить ТЗ',exact:true}).click()
+ const reviewPanel=page.locator('.ow-smd');await reviewPanel.getByRole('button',{name:'Проверить потребности',exact:false}).click()
+ const rebind=reviewPanel.locator('[data-smd-rebind]').first();await rebind.waitFor({state:'attached'})
+ await reviewPanel.locator('.ow-smd-rebind details summary').first().click()
+ assert.match(await reviewPanel.locator('.ow-smd-rebind').innerText(),/ТЗ v1 → v2/)
+ await rebind.locator('[name=reason]').fill('Проверено: первая позиция не изменилась')
+ await rebind.locator('[name=verified]').check()
+ await rebind.getByRole('button',{name:'Подтвердить продолжение',exact:true}).click()
+ await reviewPanel.getByText('Работа по существующей потребности продолжена', {exact:false}).waitFor()
+ assert.equal(db.prepare('SELECT count(*) n FROM spec_material_rebindings').get().n,1)
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM production_demands WHERE job_id=?').get(job.id).n,nBefore+1)
+ assert.equal(counts(),before);assert(await reviewPanel.evaluate(n=>n.scrollWidth<=n.clientWidth+1))
+ await reviewPanel.getByRole('link',{name:'Открыть потребности заказа',exact:true}).click();await page.locator('.pd-row').filter({hasText:'LINE-M'}).getByText('По согласованному ТЗ · позиция 1',{exact:true}).waitFor()
+ assert.equal(await page.locator('.pd-row').filter({hasText:'LINE-M'}).getByText('Согласованное ТЗ изменилось.',{exact:false}).count(),0)
  const staff=await context(staffToken,true)
  await staff.p.goto(server.base+'/#/work-order/job/'+job.id+'?tab=revisions')
  await staff.p.locator('.ow-sr-detail-top').waitFor()
  assert.equal(await staff.p.locator('.ow-smd').count(),0)
  await call(source+'/'+old.id+'/material-demands',undefined,403,'GET',staffToken)
+ await call(source+'/'+next.id+'/material-demands/rebind',undefined,403,'GET',staffToken)
  await manager.end();await staff.end()
- console.log('Manager approved exact material requirement UI, duplicate and stale checks, no stock/finance/route side effects and staff access denied.')
+ console.log('Manager approved exact material requirement and reviewed continuation UI; another position changed, original requirement resumes without duplicates, stock/finance/route side effects; staff access denied.')
 }catch(e){console.error(redact(e.stack||e,secrets));process.exitCode=1}
 finally{await browser?.close();db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true})}
