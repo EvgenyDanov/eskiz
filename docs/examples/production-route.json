@@ -1,0 +1,253 @@
+{
+  "demand_kind": "customer_order",
+  "demand_ref": "example-order",
+  "spec_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "lines": [
+    {
+      "id": "shirt-line",
+      "facts": {
+        "supply": "sew",
+        "method": "dtf"
+      },
+      "quantity": {
+        "unit": "piece",
+        "precision": 0,
+        "quantity_minor": 100
+      }
+    },
+    {
+      "id": "hoodie-line",
+      "facts": {
+        "supply": "stock",
+        "method": "screen"
+      },
+      "quantity": {
+        "unit": "piece",
+        "precision": 0,
+        "quantity_minor": 50
+      }
+    }
+  ],
+  "ruleset": {
+    "id": "demonstration-only",
+    "revision": 1,
+    "choice_groups": [
+      {
+        "id": "supply"
+      },
+      {
+        "id": "decoration"
+      }
+    ],
+    "operations": [
+      {
+        "id": "cut",
+        "title": "Раскрой",
+        "department_id": "cutting",
+        "when": [
+          {
+            "fact": "supply",
+            "values": [
+              "sew"
+            ]
+          }
+        ],
+        "quantity": "line",
+        "requires": []
+      },
+      {
+        "id": "sew",
+        "title": "Пошив",
+        "department_id": "sewing",
+        "choice_group": "supply",
+        "when": [
+          {
+            "fact": "supply",
+            "values": [
+              "sew"
+            ]
+          }
+        ],
+        "quantity": "line",
+        "requires": [
+          {
+            "operation_id": "cut",
+            "mode": "quantity"
+          }
+        ]
+      },
+      {
+        "id": "pick",
+        "title": "Подбор со склада",
+        "department_id": "warehouse",
+        "choice_group": "supply",
+        "when": [
+          {
+            "fact": "supply",
+            "values": [
+              "stock"
+            ]
+          }
+        ],
+        "quantity": "line",
+        "requires": []
+      },
+      {
+        "id": "prepare-dtf",
+        "title": "Подготовка DTF-принта",
+        "department_id": "dtf",
+        "when": [
+          {
+            "fact": "method",
+            "values": [
+              "dtf"
+            ]
+          }
+        ],
+        "quantity": "line",
+        "requires": []
+      },
+      {
+        "id": "prepare-screen",
+        "title": "Подготовка форм",
+        "department_id": "screen",
+        "when": [
+          {
+            "fact": "method",
+            "values": [
+              "screen"
+            ]
+          }
+        ],
+        "quantity": {
+          "unit": "set",
+          "precision": 0,
+          "quantity_minor": 1
+        },
+        "requires": []
+      },
+      {
+        "id": "apply-dtf",
+        "title": "Термоперенос",
+        "department_id": "dtf",
+        "when": [
+          {
+            "fact": "method",
+            "values": [
+              "dtf"
+            ]
+          }
+        ],
+        "quantity": "line",
+        "requires": [
+          {
+            "operation_id": "prepare-dtf",
+            "mode": "quantity"
+          },
+          {
+            "operation_id": "sew",
+            "mode": "quantity",
+            "when": [
+              {
+                "fact": "supply",
+                "values": [
+                  "sew"
+                ]
+              }
+            ]
+          },
+          {
+            "operation_id": "pick",
+            "mode": "quantity",
+            "when": [
+              {
+                "fact": "supply",
+                "values": [
+                  "stock"
+                ]
+              }
+            ]
+          }
+        ],
+        "choice_group": "decoration"
+      },
+      {
+        "id": "apply-screen",
+        "title": "Шелкография",
+        "department_id": "screen",
+        "when": [
+          {
+            "fact": "method",
+            "values": [
+              "screen"
+            ]
+          }
+        ],
+        "quantity": "line",
+        "requires": [
+          {
+            "operation_id": "prepare-screen",
+            "mode": "full"
+          },
+          {
+            "operation_id": "sew",
+            "mode": "full",
+            "when": [
+              {
+                "fact": "supply",
+                "values": [
+                  "sew"
+                ]
+              }
+            ]
+          },
+          {
+            "operation_id": "pick",
+            "mode": "full",
+            "when": [
+              {
+                "fact": "supply",
+                "values": [
+                  "stock"
+                ]
+              }
+            ]
+          }
+        ],
+        "choice_group": "decoration"
+      },
+      {
+        "id": "pack",
+        "title": "Упаковка",
+        "department_id": "packing",
+        "quantity": "line",
+        "requires": [
+          {
+            "operation_id": "apply-dtf",
+            "mode": "quantity",
+            "when": [
+              {
+                "fact": "method",
+                "values": [
+                  "dtf"
+                ]
+              }
+            ]
+          },
+          {
+            "operation_id": "apply-screen",
+            "mode": "quantity",
+            "when": [
+              {
+                "fact": "method",
+                "values": [
+                  "screen"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
