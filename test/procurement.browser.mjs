@@ -47,7 +47,7 @@ try{
  const button=(p,action)=>p.locator('[data-procurement-action='+action+']').first()
  const f=p=>p.locator('#pc-form')
  const save=p=>p.locator('button[form=pc-form]').click()
- const create=async(p,qty)=>{await button(p,'create').click();await f(p).locator('input[name=supplier]').fill('Поставщик тест');await f(p).locator('select[name=warehouse] option[value="'+warehouse.id+'"]').waitFor({state:'attached'});await f(p).locator('select[name=warehouse]').selectOption(String(warehouse.id));await f(p).locator('input[name=quantity]').fill(qty);await save(p);await button(p,'confirm').waitFor()}
+ const create=async(p,qty)=>{await button(p,'create').click();await f(p).locator('select[name=supplier_mode]').selectOption('manual');await f(p).locator('input[name=supplier]').fill('Поставщик тест');await f(p).locator('select[name=warehouse] option[value="'+warehouse.id+'"]').waitFor({state:'attached'});await f(p).locator('select[name=warehouse]').selectOption(String(warehouse.id));await f(p).locator('input[name=quantity]').fill(qty);await save(p);await button(p,'confirm').waitFor()}
  const command=async(p,action,reference,qty)=>{await button(p,action).click();await f(p).locator('input[name=reference]').fill(reference);if(qty)await f(p).locator('input[name=quantity]').fill(qty);await f(p).locator('input[name=confirmed]').check();await save(p)}
  const pc=await context(manager,false),p=pc.p,detail=server.base+'/#/procurement/demand/'+demand.uid
  await p.goto(server.base+'/#/work-order/job/'+job);await p.locator('#ow-tab-production').click();await p.locator('a[href="#/production-demands/job/'+job+'"]').click();await p.locator('a[href="#/procurement/demand/'+demand.uid+'"]').click();await p.locator('.pc-list').waitFor();await p.waitForURL(detail)

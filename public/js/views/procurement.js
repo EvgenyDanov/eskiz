@@ -12,7 +12,7 @@ const P='/api/procurement',U='#/procurement',link=uid=>U+'/demand/'+encodeURICom
 const qstr=x=>new URLSearchParams(x).toString()
 const Q=(v,d)=>[minorText(v,d.precision,shopLocale().startsWith('ru')?',':'.')??'—',t('inventory.'+d.unit,d.unit)].join(' ')
 const requestId=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
-const error=e=>!e?.status||e.status>=500?T('uncertain'):e.status===409?T('conflict'):T('invalid')
+const error=e=>e?.data?.code==='procurement_supplier_stale'?T('supplierStale'):!e?.status||e.status>=500?T('uncertain'):e.status===409?T('conflict'):T('invalid')
 const A=x=>Array.isArray(x)?x:[]
 const badge=(status)=>`<span class="pc-badge" data-status="${E(status)}">${H(status==='received'?'done':status)}</span>`
 const button=(k,action,attrs='',main=false)=>`<button class="btn ${main?'':'ghost'}" type="button" data-procurement-action="${action}" ${attrs}>${H(k)}</button>`
@@ -42,7 +42,7 @@ export async function procurementView(uid=''){
     const action=b.dataset.procurementAction
     if(action==='receipt-placement'){const event=p.history.find(x=>String(x.inventory_document_id)===b.dataset.document&&x.kind==='receipt'&&!x.reversed_by);if(event)receiptPlacementDialog(event.inventory_document_id);return}
     if(action==='evidence'){const e=p.history.find(x=>x.id===Number(b.dataset.receiptId)&&x.kind==='receipt');if(e)return receiptEvidenceDialog(p,e,current,()=>procurementView(uid));return}
-    if(action==='confirm'&&active&&p.status==='draft'||action==='receive'&&active&&['confirmed','partial'].includes(p.status)&&p.position.known||action==='cancel'&&!['received','cancelled'].includes(p.status))commandDialog(action,p,current,()=>procurementView(uid))
+    if(action==='confirm'&&active&&p.status==='draft'&&!p.counterparty?.changed&&!p.counterparty?.deleted||action==='receive'&&active&&['confirmed','partial'].includes(p.status)&&p.position.known||action==='cancel'&&!['received','cancelled'].includes(p.status))commandDialog(action,p,current,()=>procurementView(uid))
    })
    return
   }
@@ -52,9 +52,14 @@ export async function procurementView(uid=''){
   $('.pc-page').addEventListener('click',e=>{const b=e.target.closest('[data-procurement-action=page]');if(b&&!b.disabled){listPage=Number(b.dataset.page);procurementView()}})
  }catch(e){if(current())$('#view').innerHTML=`<section class="pc-page"><p role="alert">${H(e.status===403?'unavailable':'failed')}</p><a class="btn ghost" href="${U}">${H('back')}</a></section>`}
 }
+function supplierCard(p){
+ const c=p.counterparty;if(!c)return '<small>'+H('supplierManualLabel')+'</small>'
+ const link=c.contact_id?'<a class="btn ghost" href="#/contacts/'+E(c.contact_id)+'">'+H('supplierOpen')+'</a>':''
+ return '<div class="pc-supplier-snapshot"><small>'+H('supplierSnapshot')+' #'+E(c.source_contact_id)+(c.company?' · '+E(c.company):'')+'</small>'+link+(c.deleted||c.changed?'<p class="pc-note warning">'+H(c.deleted?'supplierDeleted':'supplierChanged')+' '+H(p.status==='draft'?'supplierDraftBlocked':'supplierHistory')+'</p>':'')+'</div>'
+}
 function orderCard(p,active){
- const id='data-uid="'+E(p.uid)+'"',canConfirm=active&&!p.warehouse_archived&&p.status==='draft',canReceive=active&&!p.warehouse_archived&&p.position.known&&['confirmed','partial'].includes(p.status)
- return `<article class="pc-card"><div class="pc-card-head"><div><h3>${E(p.supplier_reference)}</h3><p>${H('warehouse')}: ${E(p.warehouse_name)} · ${E(p.warehouse_code)}</p>${p.confirmation_reference?`<small>${H('externalRef')}: ${E(p.confirmation_reference)}</small>`:''}${badge(p.status)}</div><div class="pc-actions">${canConfirm?button('confirm','confirm',id,true):''}${canReceive?button('receive','receive',id,true):''}${!['received','cancelled'].includes(p.status)?button('cancel','cancel',id):''}</div></div>
+ const id='data-uid="'+E(p.uid)+'"',canConfirm=active&&!p.warehouse_archived&&p.status==='draft'&&!p.counterparty?.changed&&!p.counterparty?.deleted,canReceive=active&&!p.warehouse_archived&&p.position.known&&['confirmed','partial'].includes(p.status)
+ return `<article class="pc-card"><div class="pc-card-head"><div><h3>${E(p.counterparty?.name??p.supplier_reference)}</h3>${supplierCard(p)}<p>${H('warehouse')}: ${E(p.warehouse_name)} · ${E(p.warehouse_code)}</p>${p.confirmation_reference?`<small>${H('externalRef')}: ${E(p.confirmation_reference)}</small>`:''}${badge(p.status)}</div><div class="pc-actions">${canConfirm?button('confirm','confirm',id,true):''}${canReceive?button('receive','receive',id,true):''}${!['received','cancelled'].includes(p.status)?button('cancel','cancel',id):''}</div></div>
  <div class="pc-stats">${stat('ordered',p.quantity_minor,p)}${stat('received',p.received_minor,p)}${stat('remaining',p.remaining_minor,p)}<div><small>${H('balance')}</small><strong>${p.position.known?E(Q(p.position.quantity_minor,p)):H('unknown')}</strong></div></div>
  ${!p.position.known&&active&&!['received','cancelled'].includes(p.status)?`<p class="pc-note warning">${H('opening')} <a href="#/inventory">${H('inventory')}</a></p>`:''}
  <details class="pc-history"><summary>${H('history')} · ${p.history_total}</summary><div class="pc-list">${A(p.history).map(e=>`<div class="pc-event"><div><b>${H(e.kind==='confirmed'?'confirmedEvent':e.kind==='cancelled'?'cancelledEvent':e.kind)}</b><small>${E(e.actor)} · ${E(fmtDate(e.created_at))} ${E(fmtTime(e.created_at))}</small>${e.reference?`<p>${E(e.reference)}</p>`:''}</div>${e.inventory_document_id?`<div><strong>${E(Q(e.quantity_minor,p))}</strong><small>${H('document')}: INV-${String(e.inventory_document_id).padStart(6,'0')}</small>${e.reversed_by?`<small class="pc-reversed">${H('reversed')}: INV-${String(e.reversed_by).padStart(6,'0')}</small>`:''}${e.kind==='receipt'&&!e.reversed_by?`<button type="button" class="btn ghost" data-procurement-action="receipt-placement" data-uid="${E(p.uid)}" data-document="${E(e.inventory_document_id)}">${E(placementButtonLabel())}</button>`:''}<div class="pc-evidence-summary"><small>${EH('title')}: ${e.evidence?.action==='void'?EH('voided'):e.evidence?E(evidenceAmount(e.evidence)):EH('notEntered')}</small>${e.reversed_by?('<small class="pc-reversed">'+EH('reversed')+'</small>'):''}<button class="btn ghost" type="button" data-procurement-action="evidence" ${id} data-receipt-id="${E(e.id)}">${EH('open')}</button></div></div>`:''}</div>`).join('')}</div>${p.history_total>100?`<p>${H('historyLimit')}</p>`:''}</details></article>`
@@ -68,33 +73,60 @@ function submitRequest(bg,endpoint,current,make,done){
   submit.disabled=true;fields.disabled=true
   try{const result=await api.post(endpoint,pending);if(current()&&f.isConnected){closeModal();toast(T('saved'));done(result)}}
   catch(e){if(!f.isConnected)return;err.textContent=error(e);err.hidden=false
-   if(!e.status||e.status>=500){submit.textContent=T('retry')}else{pending=null;fields.disabled=false;submit.textContent=T('save')}submit.disabled=false}
+   if(!e.status||e.status>=500){submit.textContent=T('retry')}else{pending=null;fields.disabled=false;submit.textContent=T('save');}submit.disabled=false;if(e?.data?.code==='procurement_supplier_stale')f.dispatchEvent(new Event('pc-supplier-stale'))}
  })
  return {f,submit}
 }
 function draftDialog(d,current,done){
- modal({title:T('create'),wide:true,body:`<form id="pc-form" class="pc-form"><fieldset><p class="pc-note">${H('intro')}</p><b>${E(d.item_name)} · ${E(d.sku)} · ${H('unplanned')}: ${E(Q(d.unplanned_minor,d))}</b><label>${H('supplier')}<input name="supplier" required maxlength="160"></label><small>${H('supplierHint')}</small><label>${H('warehouse')}<select name="warehouse" required></select></label><div id="pc-warehouse-page"></div><small>${H('warehouseHint')}</small><label>${H('quantity')}<input name="quantity" required inputmode="decimal" maxlength="18"></label><small id="pc-draft-note" role="status"></small></fieldset><p role="alert" hidden></p></form>`,footer,onMount:bg=>{
-  let warehouses=[],loading=false,seq=0
+ modal({title:T('create'),wide:true,body:`<form id="pc-form" class="pc-form"><fieldset><p class="pc-note">${H('intro')}</p><b>${E(d.item_name)} · ${E(d.sku)} · ${H('unplanned')}: ${E(Q(d.unplanned_minor,d))}</b>
+ <label>${H('supplierMode')}<select name="supplier_mode"><option value="contact">${H('supplierSelect')}</option><option value="manual">${H('supplierManual')}</option></select></label>
+ <div id="pc-supplier-manual" hidden><label>${H('supplier')}<input name="supplier" maxlength="160" disabled></label><small>${H('supplierHint')}</small></div>
+ <div id="pc-supplier-contact" class="pc-supplier"><p>${H('supplierExactHint')}</p><div class="pc-supplier-search"><label>${H('supplierSearch')}<input name="supplier_query" maxlength="120" type="search" autocomplete="off"></label><button class="btn ghost" id="pc-supplier-find" type="button">${H('find')}</button></div><div id="pc-supplier-results" aria-live="polite"></div><div id="pc-supplier-selected"></div><label class="pc-check"><input name="supplier_confirmed" type="checkbox" disabled> ${H('supplierCheck')}</label></div>
+ <label>${H('warehouse')}<select name="warehouse" required></select></label><div id="pc-warehouse-page"></div><small>${H('warehouseHint')}</small><label>${H('quantity')}<input name="quantity" required inputmode="decimal" maxlength="18"></label><small id="pc-draft-note" role="status"></small></fieldset><p role="alert" hidden></p></form>`,footer,onMount:bg=>{
+  let warehouses=[],loading=false,seq=0,supplierSeq=0,supplierLoading=false,choice=null,query=''
   const {f,submit}=submitRequest(bg,P+'/demands/'+encodeURIComponent(d.uid),current,()=>{
-   const warehouse=warehouses.find(w=>String(w.id)===f.elements.warehouse.value),q=parseMinor(f.elements.quantity.value,d.precision),supplier=f.elements.supplier.value.trim()
-   if(loading||!warehouse||!supplier||!q||q>d.unplanned_minor)throw Error(T('invalid'))
-   return {warehouse_id:warehouse.id,quantity_minor:q,supplier_reference:supplier}
+   const warehouse=warehouses.find(w=>String(w.id)===f.elements.warehouse.value),q=parseMinor(f.elements.quantity.value,d.precision)
+   if(loading||!warehouse||!q||q>d.unplanned_minor)throw Error(T('invalid'))
+   if(f.elements.supplier_mode.value==='manual'){const supplier=f.elements.supplier.value.trim();if(!supplier)throw Error(T('invalid'));return {warehouse_id:warehouse.id,quantity_minor:q,supplier_reference:supplier}}
+   if(supplierLoading||!choice||!f.elements.supplier_confirmed.checked)throw Error(T('supplierChoose'))
+   return {warehouse_id:warehouse.id,quantity_minor:q,supplier:{contact_id:choice.contact_id,selection_sha256:choice.selection_sha256,confirmed:true}}
   },done)
-  const note=f.querySelector('#pc-draft-note'),select=f.elements.warehouse
-  const load=async(page=1)=>{const ticket=++seq;loading=true;submit.disabled=true;warehouses=[];select.innerHTML=option('',T('select'));note.textContent=T('loading')
-   try{const r=await api.get('/api/inventory/warehouses?'+qstr({page,page_size:25}));if(!current()||!f.isConnected||ticket!==seq)return
+  const note=f.querySelector('#pc-draft-note'),select=f.elements.warehouse,mode=f.elements.supplier_mode,manual=f.querySelector('#pc-supplier-manual'),picker=f.querySelector('#pc-supplier-contact'),results=f.querySelector('#pc-supplier-results'),selected=f.querySelector('#pc-supplier-selected'),confirm=f.elements.supplier_confirmed,searchBox=f.elements.supplier_query
+  const alive=()=>current()&&f.isConnected
+  const refresh=()=>{submit.disabled=loading||!warehouses.length||(mode.value==='contact'&&(supplierLoading||!choice||!confirm.checked))}
+  const clear=()=>{choice=null;confirm.checked=false;confirm.disabled=true;selected.replaceChildren();refresh()}
+  const detail=c=>[c.company,c.legal_name,c.inn?T('supplierInn')+' '+c.inn:'',c.kpp?T('supplierKpp')+' '+c.kpp:''].filter(Boolean).map(E).join(' · ')
+  function choose(c){choice=c;confirm.disabled=false;confirm.checked=false;selected.innerHTML='<div class="pc-selected-supplier"><strong>'+H('supplierChosen')+': '+E(c.name)+' #'+E(c.contact_id)+'</strong><small>'+detail(c)+'</small></div>';refresh()}
+  async function loadSuppliers(page=1){
+   const ticket=++supplierSeq;clear();supplierLoading=true;refresh();results.innerHTML='<p role="status">'+H('loading')+'</p>'
+   try{const r=await api.get(P+'/suppliers?'+qstr({q:query,page,page_size:10}));if(!alive()||ticket!==supplierSeq||mode.value!=='contact')return
+    results.innerHTML=A(r.rows).map(c=>'<div class="pc-supplier-row"><div><strong>'+E(c.name)+' #'+E(c.contact_id)+'</strong><small>'+detail(c)+'</small></div><button type="button" class="btn ghost" data-supplier-id="'+E(c.contact_id)+'">'+H('supplierUse')+'</button></div>').join('')||'<p>'+H('supplierNone')+'</p>'
+    results.querySelectorAll('[data-supplier-id]').forEach(b=>b.onclick=()=>{if(!f.querySelector('fieldset').disabled)choose(r.rows.find(c=>String(c.contact_id)===b.dataset.supplierId))})
+    if(r.pages>1){const nav=document.createElement('div');nav.className='pc-pagination';nav.innerHTML='<button type="button" class="btn ghost" '+(r.page<=1?'disabled':'')+' data-supplier-page="'+(r.page-1)+'">'+H('previous')+'</button><small>'+H('page',{page:r.page,total:r.pages})+'</small><button type="button" class="btn ghost" '+(r.page>=r.pages?'disabled':'')+' data-supplier-page="'+(r.page+1)+'">'+H('next')+'</button>';results.append(nav);nav.querySelectorAll('button').forEach(b=>b.onclick=()=>loadSuppliers(Number(b.dataset.supplierPage)))}
+   }catch{if(alive()&&ticket===supplierSeq)results.innerHTML='<p role="alert">'+H('failed')+'</p>'}
+   finally{if(alive()&&ticket===supplierSeq){supplierLoading=false;refresh()}}
+  }
+  function changeMode(){supplierSeq++;supplierLoading=false;clear();const m=mode.value==='manual';manual.hidden=!m;picker.hidden=m;f.elements.supplier.disabled=!m;f.elements.supplier.required=m;searchBox.disabled=m;if(!m){query=searchBox.value.trim();loadSuppliers(1)}refresh()}
+  mode.onchange=changeMode;confirm.onchange=refresh
+  searchBox.oninput=()=>{supplierSeq++;supplierLoading=false;clear();results.replaceChildren()}
+  f.querySelector('#pc-supplier-find').onclick=()=>{query=searchBox.value.trim();loadSuppliers(1)}
+  searchBox.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();f.querySelector('#pc-supplier-find').click()}}
+  f.addEventListener('pc-supplier-stale',()=>{clear();results.replaceChildren();if(mode.value==='contact'){query=searchBox.value.trim();loadSuppliers(1)}})
+  const load=async(page=1)=>{const ticket=++seq;loading=true;refresh();warehouses=[];select.innerHTML=option('',T('select'));note.textContent=T('loading')
+   try{const r=await api.get('/api/inventory/warehouses?'+qstr({page,page_size:25}));if(!alive()||ticket!==seq)return
     warehouses=A(r.rows).filter(x=>!x.archived);select.innerHTML=option('',T('select'))+warehouses.map(w=>option(w.id,w.name+' · '+w.code)).join('');f.querySelector('#pc-warehouse-page').innerHTML=pag(r.page,r.pages);note.textContent=warehouses.length?'':T('noWarehouses')
-   }catch{if(f.isConnected&&ticket===seq)note.textContent=T('failed')}
-   finally{if(f.isConnected&&ticket===seq){loading=false;submit.disabled=!warehouses.length}}
+   }catch{if(alive()&&ticket===seq)note.textContent=T('failed')}
+   finally{if(alive()&&ticket===seq){loading=false;refresh()}}
   }
   f.addEventListener('click',e=>{const b=e.target.closest('[data-procurement-action=page]');if(b&&!b.disabled)load(Number(b.dataset.page))})
-  load()
+  changeMode();load()
  }})
 }
+
 function commandDialog(action,p,current,done){
  const isReceipt=action==='receive',isCancel=action==='cancel'
  const hint=isReceipt?'receiptHint':isCancel?'cancelHint':'confirmHint',check=isReceipt?'receiptCheck':isCancel?'cancelCheck':'confirmCheck',ref=isReceipt?'receiptRef':isCancel?'reason':'externalRef'
- modal({title:T(action),wide:true,body:`<form id="pc-form" class="pc-form"><fieldset><p class="pc-note">${H(hint)}</p><b>${E(p.item_name)} · ${E(p.sku)}</b><p>${E(p.supplier_reference)} · ${E(p.warehouse_name)}</p><div class="pc-stats">${stat('ordered',p.quantity_minor,p)}${stat('received',p.received_minor,p)}${stat('remaining',p.remaining_minor,p)}${isReceipt?stat('balance',p.position.quantity_minor,p):''}</div>
+ modal({title:T(action),wide:true,body:`<form id="pc-form" class="pc-form"><fieldset><p class="pc-note">${H(hint)}</p><b>${E(p.item_name)} · ${E(p.sku)}</b><p>${E(p.counterparty?.name??p.supplier_reference)}${p.counterparty?' · #'+E(p.counterparty.source_contact_id)+(p.counterparty.company?' · '+E(p.counterparty.company):''):''} · ${E(p.warehouse_name)}</p>${p.counterparty&&(p.counterparty.changed||p.counterparty.deleted)?'<p class="pc-note warning">'+H(p.counterparty.deleted?'supplierDeleted':'supplierChanged')+' '+H('supplierHistory')+'</p>':''}<div class="pc-stats">${stat('ordered',p.quantity_minor,p)}${stat('received',p.received_minor,p)}${stat('remaining',p.remaining_minor,p)}${isReceipt?stat('balance',p.position.quantity_minor,p):''}</div>
  ${isReceipt?`<label>${H('quantity')}<input name="quantity" required inputmode="decimal" maxlength="18"></label>`:''}
  <label>${H(ref)}<input name="reference" maxlength="240" required></label><label class="pc-check"><input name="confirmed" type="checkbox" required>${H(check)}</label></fieldset><p role="alert" hidden></p></form>`,footer,onMount:bg=>{
   const f=bg.querySelector('form')
