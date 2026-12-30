@@ -93,6 +93,17 @@ test('catalog HTTP guards hierarchy, metadata revision, money, unique barcodes, 
   assert.equal(vm.id,vv.id);assert.equal(vm.sku,vv.sku);assert.equal(vm.metadata_revision,1);assert.equal(vm.prices.purchase_minor,null)
   assert.equal((await c('?q=var-ext')).rows[0].id,original.id)
   assert.equal((await c('?q=sku-barcode')).rows[0].id,original.id)
+  assert.equal((await legacy('/catalog?q=0000000012348')).items[0].id,original.id)
+  assert.equal((await legacy('/catalog?q='+encodeURIComponent('АРТ 001'))).items[0].id,original.id)
+  assert.equal((await legacy('/catalog?q=VAR-EXT')).items[0].variants[0].id,originalVariant.id)
+  // Matching a deep variant must put that SKU first in the stock/production picker.
+  for(let n=0;n<21;n++)await legacy('/items/'+original.id+'/variants',{sku:'LEGACY-EXT-'+String(n),parameters:{'Номер':String(n)}})
+  const deep=(await c('/items/'+original.id+'/variants',{sku:'БЛАНК-23',parameters:{'Номер':'22'},barcodes:[{type:'EAN13',code:'4006381333931'}]})).variant
+  const picker=await legacy('/catalog?q=4006381333931')
+  assert.equal(picker.items.length,1);assert.equal(picker.items[0].id,original.id);assert.equal(picker.items[0].variants[0].id,deep.id);assert.equal(picker.items[0].variant_total,23)
+  assert.equal((await legacy('/items/'+original.id+'/variants?q=4006381333931&page_size=1')).rows[0].id,deep.id)
+  assert.equal((await legacy('/catalog?q='+encodeURIComponent('бланк-23'))).items[0].variants[0].id,deep.id)
+
   const iBody={article:'TEST-CAT-001',name:'Новый материал',kind:'raw_material',unit:'kg',precision:3,supply_mode:'mixed',group_id:parent.id,attributes:{'Материал':'Хлопок'}}
   const other=(await c('/items',iBody)).item
   assert.equal(other.product_type,'stock');assert.equal(other.metadata_revision,1);assert.equal(other.variant_count,0)

@@ -148,7 +148,7 @@ async function load(token,visit){
  if(!current())return null;
  const items=A(catalog.items),warehouses=A(warehouseData.rows),item=items.find(x=>x.id===state.item);
  if(!item){state.item=state.variant=0;state.variantPage=1}
- const variantData=item?await api.get(P+'/items/'+id(item.id)+'/variants?'+qstr({page:state.variantPage,page_size:pageSize})):null;
+ const variantData=item?await api.get(P+'/items/'+id(item.id)+'/variants?'+qstr({page:state.variantPage,page_size:pageSize,q:state.q})):null;
  if(!current())return null;
  const variants=A(variantData?.rows),variant=variants.find(x=>x.id===state.variant);if(!variant)state.variant=0
  const warehouse=warehouses.find(x=>x.id===state.warehouse);if(!warehouse)state.warehouse=0
