@@ -108,6 +108,13 @@ test('unchanged exact revision-bound position resumes without new tasks; ambiguo
   se=await act(sd,se,'cut',{action:'start'})
   se=await act(sd,se,'cut',{action:'finish',quantity_minor:2})
   assert.equal(se.tasks[0].completed_minor,5)
+  // Cross-module regression: analytics follows the effective specification binding without
+  // counting the same output twice or resuming the changed position.
+  const statistics=await expect(200,'/production/executions/stats',undefined,manager.cookie)
+  const cutGroups=statistics.rows.filter(r=>r.operation_id==='cut')
+  assert.equal(cutGroups.find(r=>r.status==='not_held')?.reported_minor,5)
+  assert.equal(cutGroups.find(r=>r.status==='held')?.reported_minor,1)
+  assert.equal(cutGroups.reduce((total,row)=>total+row.reported_minor,0),6)
   // A second legitimate rebind appends a link; the original plan does not move.
   await expect(200,'/jobs/'+job,{line_sizes:[shirtLine,{...hoodieLine,sizes:{L:7}}]},owner,'PUT')
   const v3=await approve(job,await capture(job))
