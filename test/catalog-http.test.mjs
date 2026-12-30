@@ -70,20 +70,23 @@ test('catalog HTTP guards hierarchy, metadata revision, money, unique barcodes, 
   assert.equal(next.revision,2);assert.equal((await c('/groups')).groups.find(g=>g.id===child.id).path,'Материалы/Футер')
   await status(409,'/catalog/groups/'+parent.id,{revision:1,name:'Stale'},'PUT')
   await status(400,'/catalog/groups/'+parent.id,{revision:2,name:'Bad',parent_id:child.id},'PUT')
-  const details={group_id:child.id,catalog_article:'Арт 001',external_code:'EXT-OLD',description:'Состав\n100% хлопок',country:'Китай',supplier:'Supplier secret fixture',vat:'5%',attributes:{'Состав':'Хлопок','Плотность':'200 г/м²'},barcodes:[{type:'EAN13',code:'0000000012345'}],prices:{currency:'RUB',sale_minor:12345,purchase_minor:6172,minimum_minor:11000}}
+  const details={group_id:child.id,catalog_article:'Арт 001',external_code:'EXT-OLD',description:'Состав\n100% хлопок',country:'Китай',supplier:'Supplier secret fixture',vat:'5%',attributes:{'Состав':'Хлопок','Плотность':'200 г/м²'},barcodes:[{type:'EAN13',code:'0000000012348'}],prices:{currency:'RUB',sale_minor:12345,purchase_minor:6172,minimum_minor:11000}}
   const edited=(await c('/items/'+original.id,{revision:original.revision,metadata_revision:0,...details},'PUT')).item
   assert.equal(edited.id,original.id);assert.equal(edited.article,original.article);assert.equal(edited.metadata_revision,1);assert.equal(edited.revision,original.revision)
-  assert.equal(edited.group_path,'Материалы/Футер');assert.deepEqual(edited.prices,details.prices);assert.equal(edited.barcodes[0].code,'0000000012345')
+  assert.equal(edited.group_path,'Материалы/Футер');assert.deepEqual(edited.prices,details.prices);assert.equal(edited.barcodes[0].code,'0000000012348')
   assert.deepEqual(edited.attributes,details.attributes)
   assert.equal((await c('?group_id='+parent.id)).rows[0].id,original.id)
   assert.equal((await c('?group_id='+child.id+'&q='+encodeURIComponent('АРТ 001'))).rows[0].id,original.id)
-  assert.equal((await c('?q=0000000012345')).rows[0].id,original.id)
+  assert.equal((await c('?q=0000000012348')).rows[0].id,original.id)
   await status(409,'/catalog/items/'+original.id,{revision:original.revision,metadata_revision:0,description:'Stale'},'PUT')
   await status(400,'/catalog/items/'+original.id,{revision:original.revision,metadata_revision:1,article:'new-code'},'PUT')
   await status(400,'/catalog/items/'+original.id,{revision:original.revision,metadata_revision:1,unit:'m'},'PUT')
   await status(400,'/catalog/items/'+original.id,{revision:original.revision,metadata_revision:1,prices:{currency:'RUB',sale_minor:12.34}},'PUT')
   await status(400,'/catalog/items/'+original.id,{revision:original.revision,metadata_revision:1,attributes:{'Вес':'x','вес':'y'}},'PUT')
   await status(400,'/catalog/items/'+original.id,{revision:original.revision,metadata_revision:1,barcodes:[{type:'EAN13',code:'123'}]},'PUT')
+  await status(400,'/catalog/items/'+original.id,{revision:original.revision,metadata_revision:1,barcodes:[{type:'EAN13',code:'0000000012345'}]},'PUT') // valid length, wrong checksum
+  await status(400,'/catalog/items/'+original.id,{revision:original.revision,metadata_revision:1,barcodes:[{type:'UPC',code:'00123457'}]},'PUT') // UPC-A only, not UPC-E
+
   const vv=(await c('/items/'+original.id)).variants[0]
   assert.equal(vv.id,originalVariant.id);assert.equal(vv.metadata_revision,0)
   const vm=(await c('/variants/'+vv.id,{revision:vv.revision,metadata_revision:0,catalog_article:'Артикул варианта',external_code:'VAR-EXT',barcodes:[{type:'CODE128',code:'SKU-BARCODE'}],prices:{currency:'RUB',sale_minor:12500}},'PUT')).variant
@@ -98,16 +101,22 @@ test('catalog HTTP guards hierarchy, metadata revision, money, unique barcodes, 
   assert.equal((await c('?q=ROLLBACK-CODE')).total,0)
   await status(409,'/catalog/items/'+other.id,{revision:other.revision,metadata_revision:1,name:'Must rollback',barcodes:vm.barcodes},'PUT')
   assert.equal((await c('/items/'+other.id)).item.name,other.name)
-  const a=(await c('/items/'+other.id+'/variants',{sku:'TEST-CAT-SIZE-S',parameters:{'Размер':'S'},barcodes:[{type:'EAN8',code:'00123456'}]})).variant
+  const a=(await c('/items/'+other.id+'/variants',{sku:'TEST-CAT-SIZE-S',parameters:{'Размер':'S'},barcodes:[{type:'EAN8',code:'00123457'}]})).variant
   const b=(await c('/items/'+other.id+'/variants',{sku:'TEST-CAT-SIZE-M',parameters:{'Размер':'M'}})).variant
   const page=await c('/items/'+other.id+'?variant_page=2&variant_page_size=1');assert.equal(page.variant_total,2);assert.equal(page.variant_pages,2);assert.equal(page.variants.length,1)
   await status(409,'/catalog/items/'+other.id+'/variants',{sku:'ANOTHER-CODE',parameters:{'размер':'m'}})
-  await status(409,'/catalog/variants/'+b.id,{revision:b.revision,metadata_revision:1,barcodes:[{type:'EAN8',code:'00123456'}]},'PUT')
+  await status(409,'/catalog/variants/'+b.id,{revision:b.revision,metadata_revision:1,barcodes:[{type:'EAN8',code:'00123457'}]},'PUT')
   const archived=(await c('/variants/'+a.id,{revision:a.revision,metadata_revision:1,archived:true},'PUT')).variant
   assert.equal(archived.archived,true)
-  await status(409,'/catalog/variants/'+b.id,{revision:b.revision,metadata_revision:1,barcodes:[{type:'EAN8',code:'00123456'}]},'PUT')
+  await status(409,'/catalog/variants/'+b.id,{revision:b.revision,metadata_revision:1,barcodes:[{type:'EAN8',code:'00123457'}]},'PUT')
   await status(409,'/catalog/items/'+other.id,{revision:other.revision,metadata_revision:1,archived:true},'PUT')
   await status(409,'/catalog/variants/'+vv.id,{revision:vv.revision,metadata_revision:1,archived:true},'PUT') // existing physical stock
+  const currencyPrice=(await c('/items',{article:'PRICE-JPY',name:'JPY example',kind:'product',unit:'piece',precision:0,prices:{currency:'JPY',sale_minor:123}})).item
+  assert.deepEqual(currencyPrice.prices,{currency:'JPY',sale_minor:123,purchase_minor:null,minimum_minor:null})
+  const currencyThree=(await c('/items/'+currencyPrice.id,{revision:currencyPrice.revision,metadata_revision:1,prices:{currency:'KWD',sale_minor:12345}},'PUT')).item
+  assert.equal(currencyThree.prices.sale_minor,12345);assert.equal(currencyThree.prices.currency,'KWD')
+  const upc=(await c('/items/'+currencyPrice.id,{revision:currencyThree.revision,metadata_revision:2,barcodes:[{type:'UPC',code:'036000291452'},{type:'GTIN',code:'10614141000019'}]},'PUT')).item
+  assert.equal(upc.barcodes.length,2)
   const svc=(await c('/items',{article:'SERVICE-CAT-1',name:'Печать на заказ',product_type:'service',prices:{currency:'RUB',sale_minor:40000},description:'Работа'})).item
   assert.equal(svc.kind,'other');assert.equal(svc.product_type,'service');assert.equal(svc.variant_count,0)
   assert.equal((await legacy('/catalog?q=SERVICE-CAT-1')).total,0)
