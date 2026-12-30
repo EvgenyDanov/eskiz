@@ -10,8 +10,8 @@ const validUrl=value=>{
   try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&/^\/p\/order-status\/[a-f0-9]{32}$/.test(u.pathname)&&/^\?s=[a-z0-9][a-z0-9-]{0,80}$/.test(u.search)&&/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash)}catch{return false}
 }
 const validQr=x=>typeof x==='string'&&x.length<100_000&&/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(x)
-export const orderTrackingPlaceholder=d=>d.kind==='job'&&d.capabilities?.sales===true?'<section class="ow-card ow-tracking" data-order-tracking></section>':''
-export function mountOrderTracking(panel,d,current){
+export const orderTrackingPlaceholder=d=>d.kind==='job'&&d.capabilities?.sales===true?'<section class="ow-card ow-tracking" data-order-tracking tabindex="-1"></section>':''
+export async function mountOrderTracking(panel,d,current,onState=()=>{}){
   const root=panel?.querySelector('[data-order-tracking]');if(!root||d.kind!=='job'||d.capabilities?.sales!==true)return
   const endpoint='/api/jobs/'+d.id+'/order-tracking';let data,confirming='',busy=false,lastError=''
   const title=T('title','Client order status');root.setAttribute('aria-label',title)
@@ -21,6 +21,7 @@ export function mountOrderTracking(panel,d,current){
   function render(){
     if(!current())return
     begin()
+    onState(data&&own(states,data.state)?{state:data.state,can_create:data.can_create===true}:null)
     if(!data||!own(states,data.state)||!Number.isSafeInteger(data.generation)||data.generation<0){root.append(el('p',T('unavailable','Status sharing unavailable.')));return}
     const active=data.state==='active',created=data.state!=='absent',url=active&&validUrl(data.url)?data.url:null,qr=url&&validQr(data.qr)?data.qr:null
     root.append(el('p',T('scope','A private status link for this production job only, using the existing order number. No customer files, payments or collection rights.'),'ow-muted'))
@@ -58,7 +59,7 @@ export function mountOrderTracking(panel,d,current){
   }
   async function load(){
     begin();root.append(el('p',T('loading','Loading…'),'ow-muted'))
-    try{data=await api.get(endpoint);render()}catch{if(current()){begin();const p=el('p',T('unavailable','Status sharing unavailable.'));p.setAttribute('role','alert');root.append(p,button(T('refresh','Retry'),load))}}
+    try{data=await api.get(endpoint);render()}catch{if(current()){onState(null);begin();const p=el('p',T('unavailable','Status sharing unavailable.'));p.setAttribute('role','alert');root.append(p,button(T('refresh','Retry'),load))}}
   }
   async function change(){
     if(busy||!confirming||!data||!current())return

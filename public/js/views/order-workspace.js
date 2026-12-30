@@ -5,6 +5,7 @@ import { specRevisionsPlaceholder, mountSpecRevisions } from './spec-revisions.j
 import { orderTrackingPlaceholder, mountOrderTracking } from './order-tracking.js'
 import {pickupProofPlaceholder,mountPickupProof} from './pickup-proof.js'
 import {openJobLineEditor,jobLineT} from './job-line-editor.js'
+import {actualItems,shouldReviewExact,collectOrderEvidence,chooseOrderNext,renderEnhancedNext} from './order-next.js'
 
 // A read-only view over existing job, estimate and production records. All editing stays in the
 // established screens, so the workspace cannot create a second source of prices or statuses.
@@ -47,6 +48,7 @@ function selectedProof(artwork) {
   // The endpoint may return a bounded newest-first list; choose the largest recorded version.
   return [...proofs].sort((a,b)=>(num(b.version)??0)-(num(a.version)??0))[0] || null
 }
+const arrayHasExact=d=>arr(d.items).some(i=>i.source==='job_lines'&&idNum(i.catalog_variant_id))
 function taskProgress(tasks) {
   if (!tasks?.enrolled || num(tasks.total) === null || tasks.total <= 0) return null
   const done=tasks.by_status&&typeof tasks.by_status==='object'?num(tasks.by_status.done??0):null, skipped=tasks.by_status&&typeof tasks.by_status==='object'?num(tasks.by_status.skipped??0):null
@@ -79,7 +81,9 @@ function nextAction(d,L) {
   const c=d.capabilities||{},j=d.job,e=d.estimate
   const tab=(name)=>recordLink('work-order/'+d.kind,d.id)+'?tab='+name
   let href='', label='', hint=''
-  if(j&&c.sales===true&&['new','art_approval','prepress'].includes(j.stage)&&L.job) {
+  if(j&&j.status==='active'&&c.sales===true&&['new','art_approval','prepress'].includes(j.stage)&&L.job&&!actualItems(d)){
+    href=tab('items');label=T('next.items','Fill order items');hint=T('next.itemsHint','No actual production item quantity is recorded. Enter or review the items; a referenced estimate is not a production plan.')
+  } else if(j&&c.sales===true&&['new','art_approval','prepress'].includes(j.stage)&&L.job) {
     href=tab('revisions');label=T('nextSpec','Open specification versions')
     hint=T('nextSpecHint','Review the specification and record a version when the order details are ready. Recording a draft does not approve the order.')
   } else if(j?.stage==='complete'&&c.documents===true) {
@@ -98,7 +102,7 @@ function nextAction(d,L) {
     href=L.job;label=T('nextEdit','Open order details')
     hint=T('nextReviewHint','Review the recorded order details.')
   }
-  return `<section class="ow-card ow-next-card"><div class="ow-next-copy"><h3>${H('nextActions','Suggested next step')}</h3><p class="ow-muted">${href?esc(hint):H('nextUnavailable','No next action is available from this workspace.')}</p></div>${href?`<div class="ow-action-grid ow-next">${link(href,label,true)}</div>`:''}</section>`
+  return `<section class="ow-card ow-next-card" data-ow-next><div class="ow-next-copy"><h3>${H('nextActions','Suggested next step')}</h3><p class="ow-muted">${href?esc(hint):H('nextUnavailable','No next action is available from this workspace.')}</p></div>${href?`<div class="ow-action-grid ow-next">${link(href,label,true)}</div>`:''}</section>`
 }
 function overview(d,L) {
   const c=d.capabilities||{}, j=d.job, e=c.sales===true?d.estimate:null, art=c.production===true||c.sales===true?d.artwork:null, proof=selectedProof(art), tasks=c.production===true?d.tasks:null, po=c.purchasing===true?d.purchasing:null
@@ -110,7 +114,7 @@ function overview(d,L) {
       ${c.finance===true&&d.finance?metric(T('estimateTotal','Estimate total'),moneyText(d.finance.estimate_total,d.finance.currency)):''}
       ${metric(T('pieces','Pieces'),pieces===null?T('unknown','Not recorded'):count(pieces),T('recordedQuantity','Recorded order quantity'))}
       ${metric(T('artApproval','Artwork approval'),art?proof?status(proof.status):T('noProof','No proof yet'):T('unknown','Not recorded'))}
-      ${metric(T('taskProgress','Production tasks'),progress?T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}):tasks?.enrolled===false?T('notEnrolled','Not enrolled'):T('unknown','Not recorded'))}
+      ${arrayHasExact(d)&&!tasks?.enrolled?'':metric(T('templateTasks','Template tasks'),progress?T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}):tasks?.enrolled===false?T('templateNotEnrolled','No task template assigned'):T('unknown','Not recorded'))}
       ${c.purchasing===true?metric(T('receiving','Receiving'),po?.total===0?T('noPurchase','No purchases recorded'):po?T('receivedCount','{received} / {ordered} received',{received:count(po.received),ordered:count(po.ordered)}):T('unknown','Not recorded'),T('recordedReceiving','Recorded quantities, not live stock')):''}
     </div>
     ${card(T('orderDetails','Order details'),`<dl class="ow-details">${info(T('method','Decoration method'),method(j?.decoration))}${info(T('garment','Garment'),value(j?.garment))}${info(T('quantities','Quantity breakdown'),value(j?.quantities))}${info(T('status','Status'),j?status(j.status):e?status(e.status):T('unknown','Not recorded'))}${info(T('estimate','Estimate'),e?value(e.estimate_number):T('unknown','Not recorded'))}</dl>`)}
@@ -134,7 +138,7 @@ function production(d,L) {
   const a=d.tasks, progress=taskProgress(a), list=arr(a?.rows)
   const rows=list.map(task=>`<div class="ow-list-row"><div><strong>${esc(value(task.title))}</strong><p>${esc(value(task.department))} · ${esc(stage(task.stage))}</p></div>${pill(status(task.status),color(task.status))}</div>`).join('')
   return `${heading(T('production','Production'),T('productionIntro','The live production route and recorded task states. Completion and skipping are recorded separately.'))}
-    ${card(T('taskProgress','Production tasks'),a?.enrolled?`<div class="ow-progress-row"><strong>${progress?H('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}):H('unknown','Not recorded')}</strong>${progress?`<progress value="${progress.resolved}" max="${progress.total}" aria-label="${H('taskProgress','Production tasks')}"></progress><p class="ow-muted">${H('doneSkipped','Done: {done} · Skipped: {skipped}',{done:count(progress.done),skipped:count(progress.skipped)})}</p>`:''}</div>${rows?`<div class="ow-list">${rows}</div>${num(a.total)!==null&&list.length<a.total?`<p class="ow-muted">${H('shownRows','Showing {shown} of {total} records.',{shown:count(list.length),total:count(a.total)})}</p>`:''}`:empty(T('noTasks','No task rows recorded.'))}`:empty(a?.enrolled===false?T('notEnrolledHint','No production route is assigned. Open the production screen to select one.'):T('openLinkedJob','Open a linked production job for these records.')),link(L.production,T('openProduction','Open production'),true))}
+    ${card(T('templateTasks','Template tasks'),a?.enrolled?`<div class="ow-progress-row"><strong>${progress?H('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}):H('unknown','Not recorded')}</strong>${progress?`<progress value="${progress.resolved}" max="${progress.total}" aria-label="${H('taskProgress','Production tasks')}"></progress><p class="ow-muted">${H('doneSkipped','Done: {done} · Skipped: {skipped}',{done:count(progress.done),skipped:count(progress.skipped)})}</p>`:''}</div>${rows?`<div class="ow-list">${rows}</div>${num(a.total)!==null&&list.length<a.total?`<p class="ow-muted">${H('shownRows','Showing {shown} of {total} records.',{shown:count(list.length),total:count(a.total)})}</p>`:''}`:empty(T('noTasks','No task rows recorded.'))}`:empty(a?.enrolled===false?T('templateNotEnrolledHint','No task template is assigned. Existing material and execution routes are separate; review the order requirements below.'):T('openLinkedJob','Open a linked production job for these records.')),link(L.production,T('openProduction','Open production'),true))}
     ${d.kind==='job'&&idNum(d.job?.id)?card(t('production-demands.title','Production demands'),`<p class="ow-muted">${esc(t('production-demands.intro','Demand is separate from stock movements and production execution.'))}</p>`,link('#/production-demands/job/'+idNum(d.job.id),t('production-demands.job','Job demands'),true)):''}
     ${d.kind==='estimate'?card(T('linkedJobs','Linked production jobs'),linkedOrders(d)):''}`
 }
@@ -206,12 +210,15 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     $('#view').innerHTML=renderOrderWorkspace(d,selected)
     const available=visibleTabs(d).map(([k])=>k);selected=available.includes(selected)?selected:'overview'
     const root=$('#view').querySelector('.ow');const buttons=[...root.querySelectorAll('[data-ow-tab]')]
-    let revisionsMounted=false,trackingMounted=false
+    let revisionsMounted=false,trackingMounted=false,nextMounted=false,nextEvidence=null,trackState=null,nextSeq=0
+    const enhanced=shouldReviewExact(d)
+    const redrawNext=()=>{if(current()&&enhanced&&nextEvidence)renderEnhancedNext(root.querySelector('[data-ow-next]'),chooseOrderNext(d,nextEvidence,trackState))}
+    const mountNext=()=>{if(nextMounted||!enhanced||selected!=='overview')return;nextMounted=true;nextEvidence=null;const n=++nextSeq,fresh=()=>current()&&n===nextSeq;renderEnhancedNext(root.querySelector('[data-ow-next]'),null);collectOrderEvidence(d,path=>api.get(path),fresh).then(e=>{if(fresh()&&e){nextEvidence=e;redrawNext()}}).catch(()=>{if(fresh()){nextEvidence={spec:{error:500}};redrawNext()}})}
     const mountRevisions=()=>{if(!revisionsMounted&&selected==='revisions'){const panel=root.querySelector('#ow-panel-revisions');if(panel){revisionsMounted=true;mountSpecRevisions(panel,d,current)}}}
-    const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){trackingMounted=true;mountOrderTracking(panel,d,current);mountPickupProof(panel,d,current);mountOrderHandling(panel,d,current)}}}
-    const choose=(key,focus=false)=>{if(!available.includes(key))return;selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus()} mountRevisions();mountTracking() }
+    const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){trackingMounted=true;mountOrderTracking(panel,d,current,state=>{trackState=state;redrawNext()}).then(()=>{if(current()&&params.get('focus')==='tracking'&&selected==='overview'){const target=panel.querySelector('[data-order-tracking]');target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true})}});mountPickupProof(panel,d,current);mountOrderHandling(panel,d,current)}}}
+    const choose=(key,focus=false)=>{if(!available.includes(key))return;if(key==='overview'&&selected!==key){nextMounted=false;nextSeq++}selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus()} mountRevisions();mountTracking();mountNext() }
     for(const b of buttons){b.addEventListener('click',()=>choose(b.dataset.owTab));b.addEventListener('keydown',e=>{const i=available.indexOf(b.dataset.owTab);let n;if(e.key==='ArrowRight')n=(i+1)%available.length;else if(e.key==='ArrowLeft')n=(i+available.length-1)%available.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=available.length-1;else return;e.preventDefault();choose(available[n],true)})}
-    mountRevisions();mountTracking()
+    mountRevisions();mountTracking();mountNext()
     const editLines=root.querySelector('#ow-edit-lines');if(editLines)editLines.onclick=()=>openJobLineEditor(id,{after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})
     root.querySelector('[data-ow-review-spec]')?.addEventListener('click',()=>choose('revisions',true))
     if(fill&&editLines){choose('items');await openJobLineEditor(id,{guided:true,after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})}
