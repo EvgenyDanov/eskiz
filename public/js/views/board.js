@@ -289,7 +289,7 @@ export async function jobForm(job, after) {
   // быть отправлен. datalist использует собственный каталог мастерской. Артикул модели
   // должен оставаться до первого длинного тире: его читает costFor().
   const { garments = [] } = await api.get('/api/products').catch(() => ({ garments: [] }))
-  if (!routeIsCurrent(nav)||request!==boardVisit) return
+  if (!routeIsCurrent(nav)) return
   modal({
     title: job ? tr("board.editJob","Edit {v0}",{v0:job.job_number}) : tr("board.newJob","New job"),
     body: `<div class="field"><label for="job-customer">${trh("board.customerRequired","Customer *")}</label>
@@ -476,7 +476,7 @@ function splitForm(job, lines, rest, after) {
 export async function jobDetailView(id) {
   const nav = routeToken()
   const [j, roi] = await Promise.all([api.get(`/api/jobs/${id}`), api.get(`/api/roi/${id}`).catch(() => null)])
-  if (!routeIsCurrent(nav)||request!==boardVisit) return
+  if (!routeIsCurrent(nav)) return
   const STAGES = [['new', 'New'], ['art_approval', 'Art Approval'], ['prepress', 'Prepress'], ['production', 'Production'], ['qc', 'QC'], ['shipping', 'Shipping'], ['complete', 'Complete']]
   const statuses = j.statuses || [], next = j.next_step
   const grid = (() => { try { return JSON.parse(j.sizes || '{}') } catch { return {} } })()
