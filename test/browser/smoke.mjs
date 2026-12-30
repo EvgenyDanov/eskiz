@@ -197,7 +197,7 @@ async function exercise(viewport, cookies) {
           const box = button.getBoundingClientRect()
           return box.right <= innerWidth && box.left >= 0
         }), 'All sort choices are visible on mobile')
-        assert(await page.locator('.roi-results td[data-label="Margin"]').first().isVisible(), 'Mobile job card shows its margin')
+        assert(await page.locator('.roi-results td[data-label="Modeled margin"]').first().isVisible(), 'Mobile job card shows its margin')
       }
       await screenshot(page, scenario, 'profit-coverage')
     })

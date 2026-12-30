@@ -6381,9 +6381,9 @@ app.post('/api/ai/draft', async (req, res) => {
 
 /* ================= ROI / JOB COSTING ================= */
 
-app.get('/api/roi', wrap((req, res) => res.json(shopRoi({ completedOnly: req.query.completed === '1' }))))
+app.get('/api/roi', requireRole('manager'), wrap((req, res) => res.json(shopRoi({ completedOnly: req.query.completed === '1' }))))
 
-app.get('/api/roi/:jobId', wrap((req, res) => {
+app.get('/api/roi/:jobId', requireRole('manager'), wrap((req, res) => {
   const j = get('SELECT * FROM jobs WHERE id = ?', +req.params.jobId)
   if (!j) return res.status(404).json({ error: 'Job not found' })
   res.json(jobRoi(j))
