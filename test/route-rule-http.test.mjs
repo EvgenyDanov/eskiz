@@ -1,0 +1,93 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { createHttpTestServer } from './helpers/http-test-server.mjs'
+import { readDemoEmail } from './helpers/demo-credentials.mjs'
+import { initRouteRuleSchema } from '../lib/route-rule-schema.mjs'
+
+test('route rule schema additive and repeatable',()=>{
+ const db=new DatabaseSync(':memory:')
+ try{db.exec('CREATE TABLE production_tasks(id INTEGER PRIMARY KEY, title TEXT);INSERT INTO production_tasks VALUES(1,\'Legacy task\')');initRouteRuleSchema(db);initRouteRuleSchema(db);assert.equal(db.prepare('SELECT COUNT(*) n FROM route_rule_versions').get().n,0);assert.equal(db.prepare('SELECT title FROM production_tasks').get().title,'Legacy task')}
+ finally{db.close()}
+})
+
+test('organization rules and genuine demand route previews through authorized HTTP',{timeout:120000},async()=>{
+ const temp=mkdtempSync(join(tmpdir(),'eskiz-rule-http-')),dest=join(temp,'demo'),server=await createHttpTestServer();let db,control,other
+ try{
+  const built=spawnSync(process.execPath,['bin/demo.mjs',dest,String(server.port)],{cwd:new URL('..',import.meta.url),encoding:'utf8',timeout:90000});assert.equal(built.status,0,built.stderr)
+  const env=JSON.parse(readFileSync(join(dest,'demo-env.json'),'utf8'));env.PSC_TICK_MS='3600000'
+  control=new DatabaseSync(join(dest,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
+  const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
+  const member=control.prepare('SELECT * FROM members LIMIT 1').get()
+  const token=(tenant,role,name)=>{const id=Number(control.prepare('INSERT INTO members(tenant_id,name,email,password_hash,role,status) VALUES(?,?,?,?,?,?)').run(tenant,name,name+'@example.test',member.password_hash,role,'active').lastInsertRowid);const key='rule-test-'+name;control.prepare('INSERT INTO sessions(token,tenant_id,member_id,expires_at) VALUES(?,?,?,?)').run(key,tenant,id,new Date(Date.now()+3600000).toISOString().replace('T',' ').slice(0,19));return 'psc_session='+key}
+  const staff=token(member.tenant_id,'staff','rules-staff'),manager=token(member.tenant_id,'manager','rules-manager')
+  const second=Number(control.prepare('INSERT INTO tenants(slug,shop_name,owner_email,password_hash,embed_key) VALUES(?,?,?,?,?)').run('rules-other','Other fixture','rules-other@example.test',member.password_hash,'rules-other-key').lastInsertRowid)
+  const otherCookie=token(second,'owner','rules-other-owner');mkdirSync(join(dest,'data/tenants/rules-other'))
+  db.prepare('VACUUM INTO ?').run(join(dest,'data/tenants/rules-other/eskiz.db'))
+  const start=()=>server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs']});await start()
+  const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})});assert.equal(login.status,200)
+  const owner=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
+  const req=async(path,body,cookie=owner)=>{const r=await fetch(server.base+'/api'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(10000)});return{status:r.status,headers:r.headers,body:await r.json()}}
+  const expect=async(code,...args)=>{const r=await req(...args);assert.equal(r.status,code,JSON.stringify(r.body));return r.body}
+  const route='/production/route-rules'
+  assert.equal((await expect(200,route)).current,null)
+  await expect(401,route,undefined,null);await expect(403,route,undefined,staff)
+  const item=(await expect(201,'/inventory/items',{article:'ROUTE-MATERIAL',name:'Composite board',kind:'product',unit:'kg',precision:3,supply_mode:'mixed'})).item
+  const variant=(await expect(201,'/inventory/items/'+item.id+'/variants',{sku:'ROUTE-MATERIAL-A',parameters:{finish:'satin'}})).variant
+  const job=db.prepare("SELECT id FROM jobs WHERE status='active' ORDER BY id LIMIT 1").get().id
+  const demand=(await expect(201,'/production-demands/job/'+job,{request_id:'rule-demand-job',variant_id:variant.id,quantity_minor:5000,source:'manufactured',purpose:'Real test demand'})).demand
+  const stock=(await expect(201,'/production-demands/stock',{request_id:'rule-demand-stock',variant_id:variant.id,quantity_minor:3000,source:'purchased',purpose:'Restock'})).demand
+  const legacyTables=['jobs','estimates','invoices','production_jobs','production_tasks','production_events','inventory_documents','inventory_positions','production_demands','production_demand_events']
+  const snapshot=()=>JSON.stringify(legacyTables.map(t=>db.prepare('SELECT * FROM '+t+' ORDER BY rowid').all()))
+  const before=snapshot()
+  const op=(id,when=[],requires=[],choice_group)=>({id,title:id,department_id:'workshop',when,requires,quantity:'line',...(choice_group?{choice_group}:{})})
+  const matches=(fact,...values)=>({fact,values})
+  const operations=[
+   op('receive',[matches('supply_source','purchased')],[],'source'),
+   op('cut',[matches('supply_source','manufactured')],[],'source'),
+   op('prepare',[matches('method','coating')]),
+   op('coat',[matches('method','coating')],[{operation_id:'prepare',mode:'full'},{operation_id:'cut',mode:'quantity',when:[matches('supply_source','manufactured')]},{operation_id:'receive',mode:'full',when:[matches('supply_source','purchased')]}]),
+  ]
+  const body={expected_revision:0,request_id:'route-config-v1',reason:'Define reusable operations',choice_groups:[{id:'source'}],operations}
+  await expect(403,route,body,staff)
+  await expect(400,route,{...body,operations:[op('bad',[],[{operation_id:'missing',mode:'full'}])]})
+  const [a,b]=await Promise.all([req(route,body,manager),req(route,body,manager)])
+  assert([200,201].includes(a.status));assert([200,201].includes(b.status));assert.notEqual(a.body.replayed,b.body.replayed);assert.equal(a.body.rules.sha256,b.body.rules.sha256)
+  assert.equal((await expect(200,route)).current.revision,1)
+  await expect(409,route,{...body,reason:'Different'},manager)
+  await expect(409,route,{...body,request_id:'route-other-request'},manager)
+  await expect(409,route,body,owner)
+  const old=await expect(200,route+'/1');assert.equal(old.sha256,a.body.rules.sha256)
+  assert.equal((await expect(200,route,undefined,otherCookie)).current,null)
+  await expect(404,route+'/1',undefined,otherCookie)
+  const preview='/production-demands/'+demand.uid+'/route-preview'
+  await expect(403,preview,{ruleset_revision:1,facts:{method:'coating'}},staff)
+  await expect(400,preview,{ruleset_revision:1,facts:{method:'coating',supply_source:'purchased'}})
+  await expect(400,preview,{ruleset_revision:1,facts:{}})
+  await expect(404,preview,{ruleset_revision:1,facts:{method:'coating'}},otherCookie)
+  const p=await expect(200,preview,{ruleset_revision:1,facts:{method:'coating'}})
+  assert.equal(p.mode,'preview_only');assert.equal(p.approved_spec,false);assert.equal(p.plan.demand_kind,'customer_order');assert.equal(p.plan.demand_ref,demand.uid)
+  assert.deepEqual(p.plan.nodes.map(x=>x.operation_id).sort(),['coat','cut','prepare'])
+  assert.deepEqual(p.plan.nodes.find(x=>x.operation_id==='coat').requires.map(x=>x.mode).sort(),['full','quantity'])
+  assert(p.plan.nodes.every(x=>x.quantity.unit==='kg'&&x.quantity.quantity_minor===5000&&x.quantity.precision===3))
+  assert.equal(p.readiness.find(x=>x.node_id.endsWith('/coat')).status,'blocked')
+  assert.equal(p.readiness.find(x=>x.node_id.endsWith('/cut')).dependency_ceiling_minor,5000)
+  assert.equal(p.plan.plan_sha256,(await expect(200,preview,{ruleset_revision:1,facts:{method:'coating'}})).plan.plan_sha256)
+  const s=await expect(200,'/production-demands/'+stock.uid+'/route-preview',{ruleset_revision:1,facts:{method:null}})
+  assert.equal(s.plan.demand_kind,'stock_replenishment');assert.deepEqual(s.plan.nodes.map(x=>x.operation_id),['receive']);assert.equal(s.plan.nodes[0].quantity.quantity_minor,3000)
+  const next=await expect(201,route,{...body,expected_revision:1,request_id:'route-config-v2',reason:'Add quality',operations:[...operations,op('quality',[],[{operation_id:'coat',mode:'full',when:[matches('method','coating')]}])]})
+  assert.equal(next.rules.revision,2);assert.notEqual(next.rules.sha256,old.sha256)
+  assert.equal((await expect(200,preview,{ruleset_revision:1,facts:{method:'coating'}})).plan.plan_sha256,p.plan.plan_sha256)
+  assert((await expect(200,preview,{ruleset_revision:2,facts:{method:'coating'}})).plan.nodes.some(n=>n.operation_id==='quality'))
+  assert.throws(()=>db.prepare('UPDATE route_rule_versions SET reason=? WHERE revision=1').run('Tamper'),/immutable/)
+  assert.throws(()=>db.prepare('DELETE FROM route_rule_versions WHERE revision=1').run(),/immutable/)
+  assert.equal(snapshot(),before,'Route previews and configuration never alter live business or demand records')
+  await server.stop();await start();assert.equal((await expect(200,route)).current.revision,2)
+  await expect(201,'/production-demands/'+demand.uid+'/cancel',{request_id:'route-cancel-demo',revision:1,reason:'Cancelled test demand'})
+  await expect(409,preview,{ruleset_revision:2,facts:{method:'coating'}})
+ }finally{other?.close();db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}
+})
