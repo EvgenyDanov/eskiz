@@ -1,6 +1,6 @@
 # Third-party npm notices
 
-Reviewed 2026-11-10 against the locked npm dependencies. This file preserves the
+Reviewed 2026-12-30 against the locked npm dependencies. This file preserves the
 full packaged license texts for 113 dependency entries and the source-attributed
 supplemental notices for 1 dependency entries, covering all 114 lockfile
 entries. Duplicate package versions installed at different paths retain their
@@ -17,20 +17,19 @@ See the [inventory and maintenance guide](docs/third-party/README.md) for
 provenance, scope and offline verification.
 
 <!-- BEGIN NOTICE: node_modules/@nodable/entities -->
-## @nodable/entities 3.0.0
+## @nodable/entities 3.1.0
 
 Declared/reviewed license: MIT
 
 The npm archive has no packaged license file. This supplemental text is copied
-unchanged from [the upstream LICENSE at ac48e7ea591da372be023a481875c747535812b3](https://github.com/nodable/val-parsers/blob/ac48e7ea591da372be023a481875c747535812b3/LICENSE)
+unchanged from [the upstream LICENSE at b89ecb0d419969e2989b74c5304bc9b66931727e](https://github.com/nodable/val-parsers/blob/b89ecb0d419969e2989b74c5304bc9b66931727e/LICENSE)
 and is also shipped as [third-party/nodable-entities/LICENSE](third-party/nodable-entities/LICENSE).
 
-Eight of nine installed files, including package.json and all runtime JavaScript,
-match that commit. The installed src/index.d.ts differs from that commit, but
-matches [the earlier declaration source](https://github.com/nodable/val-parsers/blob/d2070d76a8ba07e6c7fa142caeb51ffd756e47eb/Entity/src/index.d.ts),
-whose [LICENSE](https://github.com/nodable/val-parsers/blob/d2070d76a8ba07e6c7fa142caeb51ffd756e47eb/LICENSE)
-is byte-identical. All nine files have identified upstream sources across these
-two commits; this is not a single-commit package match or ownership/legal clearance.
+All nine installed files, including package.json, all runtime JavaScript and
+src/index.d.ts, match the pinned upstream v3.1.0 commit byte-for-byte. The npm
+registry gitHead reports an earlier revision; the verified file hashes establish
+the actual source match. The upstream MIT license is byte-identical to the
+previous supplemental license. This is not ownership/legal clearance.
 See [the provenance record](docs/third-party/nodable-notice-verification.json).
 
 ### Supplemental upstream LICENSE
@@ -198,7 +197,7 @@ SOFTWARE.
 <!-- END NOTICE: node_modules/append-field -->
 
 <!-- BEGIN NOTICE: node_modules/body-parser -->
-## body-parser 2.3.0
+## body-parser 2.4.0
 
 Declared/reviewed license: MIT
 
@@ -232,7 +231,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 <!-- END NOTICE: node_modules/body-parser -->
 
 <!-- BEGIN NOTICE: node_modules/body-parser/node_modules/content-type -->
-## content-type 2.0.0
+## content-type 2.1.0
 
 Declared/reviewed license: MIT
 
@@ -1075,7 +1074,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 <!-- END NOTICE: node_modules/express -->
 
 <!-- BEGIN NOTICE: node_modules/fast-xml-builder -->
-## fast-xml-builder 1.3.1
+## fast-xml-builder 1.3.4
 
 Declared/reviewed license: MIT
 
@@ -1107,7 +1106,7 @@ SOFTWARE.
 <!-- END NOTICE: node_modules/fast-xml-builder -->
 
 <!-- BEGIN NOTICE: node_modules/fast-xml-parser -->
-## fast-xml-parser 5.11.1
+## fast-xml-parser 5.12.1
 
 Declared/reviewed license: MIT
 
@@ -1639,7 +1638,7 @@ THE SOFTWARE.
 <!-- END NOTICE: node_modules/is-promise -->
 
 <!-- BEGIN NOTICE: node_modules/is-unsafe -->
-## is-unsafe 2.0.2
+## is-unsafe 2.0.4
 
 Declared/reviewed license: MIT
 
@@ -1878,7 +1877,7 @@ SOFTWARE.
 <!-- END NOTICE: node_modules/ms -->
 
 <!-- BEGIN NOTICE: node_modules/multer -->
-## multer 2.4.0
+## multer 2.5.0
 
 Declared/reviewed license: MIT
 
@@ -2076,7 +2075,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 <!-- END NOTICE: node_modules/negotiator -->
 
 <!-- BEGIN NOTICE: node_modules/nodemailer -->
-## nodemailer 10.0.9
+## nodemailer 10.1.4
 
 Declared/reviewed license: MIT-0
 
@@ -2459,7 +2458,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 <!-- END NOTICE: node_modules/qrcode -->
 
 <!-- BEGIN NOTICE: node_modules/qs -->
-## qs 6.16.0
+## qs 6.17.2
 
 Declared/reviewed license: BSD-3-Clause
 
@@ -3040,7 +3039,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 <!-- END NOTICE: node_modules/strip-ansi -->
 
 <!-- BEGIN NOTICE: node_modules/strnum -->
-## strnum 2.4.2
+## strnum 2.5.1
 
 Declared/reviewed license: MIT
 
@@ -3307,7 +3306,7 @@ IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 <!-- END NOTICE: node_modules/wrappy -->
 
 <!-- BEGIN NOTICE: node_modules/ws -->
-## ws 8.21.3
+## ws 8.23.0
 
 Declared/reviewed license: MIT
 
@@ -3338,7 +3337,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 <!-- END NOTICE: node_modules/ws -->
 
 <!-- BEGIN NOTICE: node_modules/xml-naming -->
-## xml-naming 0.3.0
+## xml-naming 0.3.1
 
 Declared/reviewed license: MIT
 

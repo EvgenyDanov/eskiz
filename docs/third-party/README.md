@@ -1,6 +1,6 @@
 # Locked npm dependency notices
 
-Reviewed on 2026-10-10. This is a notice-packaging record, not legal advice,
+Reviewed on 2026-12-30. This is a notice-packaging record, not legal advice,
 ownership verification, an independent-authorship claim, or a guarantee that a
 release meets every applicable obligation. The application license is unchanged.
 
@@ -17,24 +17,23 @@ release meets every applicable obligation. The application license is unchanged.
   `packaging_verified_commit` identifies the base release checkout used for the
   latest review, including any dependency updates in its working tree.
   `lockfile_sha256` identifies the exact reviewed lockfile for all 114 entries.
-  The two copies of `content-type` 2.0.0 remain separately attributed by path.
+  The three `content-type` entries (1.0.5, 2.0.0 and 2.1.0) remain separately attributed by path.
   `busboy` and `streamsearch` lack lockfile license metadata but include the MIT
   texts recorded here.
 - [third-party/nodable-entities/LICENSE](../../third-party/nodable-entities/LICENSE)
   is the unchanged supplemental upstream MIT text omitted from the npm archive
-  for `@nodable/entities` 3.0.0.
+  for `@nodable/entities` 3.1.0.
 - [nodable-notice-verification.json](nodable-notice-verification.json) records
   upstream source URLs, installed/source Git blob hashes and the supplemental
-  license's SHA-256. Eight installed files, including `package.json` and all
-  runtime JavaScript, match upstream commit
-  [`ac48e7ea591da372be023a481875c747535812b3`](https://github.com/nodable/val-parsers/tree/ac48e7ea591da372be023a481875c747535812b3).
-  The installed `src/index.d.ts` differs from that snapshot and exactly matches
-  [an earlier declaration](https://github.com/nodable/val-parsers/blob/d2070d76a8ba07e6c7fa142caeb51ffd756e47eb/Entity/src/index.d.ts).
-  Both commits have the identical MIT license blob. All nine installed files
-  have identified upstream sources across these two commits; this is not a
-  single-commit match. The package carries stale declarations (a default export
-  and no `setXmlVersion`). This packaging change does not alter that dependency
-  or its declarations.
+  license's SHA-256. All nine installed files, including `package.json`, all
+  runtime JavaScript and `src/index.d.ts`, match the upstream
+  [v3.1.0 commit b89ecb0d419969e2989b74c5304bc9b66931727e](https://github.com/nodable/val-parsers/tree/b89ecb0d419969e2989b74c5304bc9b66931727e)
+  byte-for-byte. The npm registry still reports the earlier gitHead
+  ac48e7ea591da372be023a481875c747535812b3; it is recorded separately as
+  mismatched metadata, not used as source attribution. The pinned upstream
+  MIT license matches the unchanged supplemental license bytes. The earlier
+  v3.0.0 review remains in repository history; its declaration mismatch is
+  resolved in the v3.1.0 archive.
 
 These records cover the npm lockfile only. They do not cover Node, Alpine,
 operating-system packages in the container, isolated browser/test tooling,
@@ -59,7 +58,7 @@ The test performs no network requests and also runs within `npm test`. It checks
    allowing only CRLF-to-LF line-ending normalization.
 3. Exact supplemental license bytes, its pinned SHA-256 and Git blob hash.
 4. Installed file hashes against the recorded upstream evidence, including the
-   separate declaration source and the explicit single-snapshot mismatch.
+   explicit registry gitHead mismatch and the complete v3.1.0 single-snapshot match.
 
 CI's Docker job builds the normal image and reads both `/app/THIRD_PARTY_NOTICES.md`
 and `/app/third-party/nodable-entities/LICENSE` from it with networking disabled.

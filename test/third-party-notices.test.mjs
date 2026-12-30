@@ -10,8 +10,8 @@ const gitBlob = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).u
 const inventory = () => json('docs/third-party/dependency-inventory.json')
 const provenance = () => json('docs/third-party/nodable-notice-verification.json')
 const supplementPath = 'third-party/nodable-entities/LICENSE'
-const sourceCommit = 'ac48e7ea591da372be023a481875c747535812b3'
-const declarationCommit = 'd2070d76a8ba07e6c7fa142caeb51ffd756e47eb'
+const sourceCommit = 'b89ecb0d419969e2989b74c5304bc9b66931727e'
+const registryGitHead = 'ac48e7ea591da372be023a481875c747535812b3'
 const licenseHash = '750cb3fb6362804957ef52caaf9b5c824015be44d494637330d7cd8834d31d40'
 
 function section(notices, entry) {
@@ -76,7 +76,13 @@ test('the missing npm notice is shipped unchanged from its pinned upstream licen
   assert.equal(gitBlob(bytes), source.upstream_license_git_blob_sha)
   assert.equal(source.upstream_license_git_blob_sha, '561468f111a66df52cc0f1934642bb9fdd22a212')
   const entry = inventory().entries.find((item) => item.name === '@nodable/entities')
-  assert.equal(entry.version, '3.0.0')
+  assert.equal(entry.version, '3.1.0')
+  assert.equal(source.installed_package, '@nodable/entities 3.1.0')
+  assert.equal(source.package_integrity, entry.integrity)
+  assert.equal(source.upstream_tag, 'v3.1.0')
+  assert.equal(source.npm_registry_git_head, registryGitHead)
+  assert.equal(source.registry_git_head_matches_verified_source, false)
+  assert.notEqual(source.npm_registry_git_head, source.upstream_commit)
   assert.deepEqual(entry.license_files, [])
   assert.deepEqual(entry.supplemental_license_files, [supplementPath])
 })
@@ -91,18 +97,11 @@ test('all shipped nodable package files retain their recorded upstream source ma
   for (const file of source.checked_files) {
     const actual = gitBlob(read(`${base}/${file.path}`))
     assert.equal(actual, file.installed_git_blob_sha, file.path)
-    if (file.path === 'src/index.d.ts') {
-      assert.equal(file.matches, false, 'Do not hide the declaration mismatch at the primary source commit')
-      assert.notEqual(actual, file.upstream_git_blob_sha)
-      assert.equal(file.alternate_source.commit, declarationCommit)
-      assert.equal(file.alternate_source.path, 'Entity/src/index.d.ts')
-      assert.equal(actual, file.alternate_source.git_blob_sha)
-      assert.equal(file.alternate_source.license_git_blob_sha, source.upstream_license_git_blob_sha)
-    } else {
-      assert.equal(file.matches, true, file.path)
-      assert.equal(actual, file.upstream_git_blob_sha, file.path)
-    }
+    assert.equal(file.matches, true, file.path)
+    assert.equal(actual, file.upstream_git_blob_sha, file.path)
+    assert.equal(file.matching_source_commit, sourceCommit, file.path)
   }
-  assert.equal(source.all_installed_files_match_single_snapshot, false)
+  assert.equal(source.checked_files.length, 9)
+  assert.equal(source.all_installed_files_match_single_snapshot, true)
   assert.equal(source.all_installed_files_traced, true)
 })
