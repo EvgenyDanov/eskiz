@@ -33,7 +33,7 @@ export function mountSpecMaterialDemands(root,jobId,revisionId,current){
   if(busy||!alive())return;busy=true
   root.innerHTML='<h4>'+H('title')+'</h4><p role="status">'+H('loading')+'</p>'
   try{const data=await api.get(url);if(alive()&&data.job_id===jobId&&data.revision_id===revisionId)render(data,message);else if(alive())throw Error('scope')}
-  catch(e){if(alive()){root.innerHTML='<h4>'+H('title')+'</h4><p class="ow-notice" role="status">'+E(errorText(e))+'</p><button class="btn ghost" type="button" data-smd-check>'+H('retry')+'</button> '+link();root.querySelector('[data-smd-check]').onclick=()=>load()}}
+  catch(e){if(alive()){root.innerHTML='<h4>'+H('title')+'</h4><p class="ow-notice" role="status">'+E(message?message+' '+errorText(e):errorText(e))+'</p><button class="btn ghost" type="button" data-smd-check>'+H('retry')+'</button> '+link();root.querySelector('[data-smd-check]').onclick=()=>load()}}
   finally{busy=false}
  }
  root.innerHTML='<h4>'+H('title')+'</h4><p class="ow-muted">'+H('intro')+'</p><button class="btn" type="button" data-smd-check>'+H('check')+'</button> '+link()
