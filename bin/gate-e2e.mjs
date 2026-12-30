@@ -1850,8 +1850,12 @@ try {
   {
     const { readFileSync } = await import('node:fs')
     const EMAIL = 'gate@e2e.test', PASSWORD = 'GatePass-123456'
-    const ui = readFileSync(join(ROOT, 'public/js/views/misc.js'), 'utf8')
-    chk('Settings offers a control that changes your password', String(/api\/auth\/password/.test(ui)), '^true$')
+    const ui = readFileSync(join(ROOT, 'public/js/views/profile.js'), 'utf8')
+    const shell = readFileSync(join(ROOT, 'public/js/app.js'), 'utf8')
+    // Personal credentials belong to the profile for every active employee, not to
+    // organization administration. The real profile browser test also exercises this form.
+    chk('Personal profile offers a reachable control that changes your password',
+      String(/api\/auth\/password/.test(ui) && ui.includes('profile-password-form') && shell.includes("link.href = '#/profile'") && shell.includes('profileView')), '^true$')
 
     // And the route it calls has to behave, since nothing had ever exercised it end to end.
     r = await req('POST', '/api/auth/password', { body: { current_password: 'wrong-password', new_password: 'NewGatePass-98765' } })
