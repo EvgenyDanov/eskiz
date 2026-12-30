@@ -197,7 +197,7 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
   const params=new URLSearchParams(location.hash.split('?')[1]||'')
   const fill=!initialTab&&params.get('fill')==='1'&&kind==='job'&&window.__me?.can_manage===true
   if(params.has('fill')){params.delete('fill');history.replaceState(null,'',location.hash.split('?')[0]+(params.size?'?'+params:''))}
-  const id=idNum(rawId), request=++visit, token=routeToken(), hash=location.hash
+  const id=idNum(rawId), request=++visit, token=routeToken();let hash=location.hash
   const requested=initialTab||params.get('tab')||'overview'
   const current=()=>request===visit&&routeIsCurrent(token)&&location.hash===hash
   loadStyles()
@@ -211,6 +211,17 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     if(d?.kind!==kind||idNum(d?.id)!==id)throw new Error('Invalid workspace identity')
     $('#view').innerHTML=renderOrderWorkspace(d,selected)
     const available=visibleTabs(d).map(([k])=>k);selected=available.includes(selected)?selected:'overview'
+    // Keep a copied/reloaded address on the panel the user actually sees. This is local UI
+    // state, not a second navigation: replace the current hash without restarting its mounts.
+    const reflectTab=key=>{
+      if(!current())return
+      const p=new URLSearchParams(location.hash.split('?')[1]||'')
+      if(key==='overview')p.delete('tab');else p.set('tab',key)
+      p.delete('focus') // A tab click is not an explicit focus deep link.
+      const next=location.hash.split('?')[0]+(p.size?'?'+p:'')
+      if(next!==hash){history.replaceState(null,'',next);hash=location.hash}
+    }
+    if(requested!==selected||initialTab&&initialTab!==(params.get('tab')||'overview'))reflectTab(selected)
     const root=$('#view').querySelector('.ow');const buttons=[...root.querySelectorAll('[data-ow-tab]')]
     const revealTab=()=>{const nav=root.querySelector('.ow-tabs'),button=buttons.find(b=>b.dataset.owTab===selected);if(!nav||!button)return;const box=nav.getBoundingClientRect(),item=button.getBoundingClientRect();if(item.left<box.left)nav.scrollLeft+=item.left-box.left-5;else if(item.right>box.right)nav.scrollLeft+=item.right-box.right+5}
     revealTab();requestAnimationFrame(()=>{if(current())revealTab()})
@@ -230,7 +241,7 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     }
     const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){
       trackingMounted=true
-      const focusTracking=params.get('focus')==='tracking'
+      const focusTracking=new URLSearchParams(location.hash.split('?')[1]||'').get('focus')==='tracking'
       if(focusTracking){const details=panel.querySelector('[data-ow-fold="tracking"]');if(details)details.open=true}
       mountOrderTracking(panel,d,current,state=>{
         trackState=state;redrawNext()
@@ -240,7 +251,7 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
       mountPickupProof(panel,d,current,state=>updateFold('pickup',state?[state.label,state.reason].filter(Boolean).join(' · '):T('secondaryUnavailable','Unable to check'),{open:!state||state.eligible,error:!state}))
       mountOrderHandling(panel,d,current,state=>updateFold('handling',state&&Number.isSafeInteger(state.total)?t('handling.orderUnitsTotal','Recorded containers: {n}',{n:shopNumber(state.total)}):T('secondaryUnavailable','Unable to check'),{open:!state||state.total>0,error:!state})).then(()=>{if(!seenFolds.has('handling'))updateFold('handling',T('showDetails','Show details'),{open:true})})
     }}}
-    const choose=(key,focus=false)=>{if(!available.includes(key))return;if(key==='overview'&&selected!==key){nextMounted=false;nextSeq++}selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus({preventScroll:true})} revealTab();mountRevisions();mountTracking();mountNext() }
+    const choose=(key,focus=false)=>{if(!current()||!available.includes(key))return;if(key==='overview'&&selected!==key){nextMounted=false;nextSeq++}selected=key;reflectTab(key);for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus({preventScroll:true})} revealTab();mountRevisions();mountTracking();mountNext() }
     for(const b of buttons){b.addEventListener('click',()=>choose(b.dataset.owTab));b.addEventListener('keydown',e=>{const i=available.indexOf(b.dataset.owTab);let n;if(e.key==='ArrowRight')n=(i+1)%available.length;else if(e.key==='ArrowLeft')n=(i+available.length-1)%available.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=available.length-1;else return;e.preventDefault();choose(available[n],true)})}
     mountRevisions();mountTracking();mountNext()
     const editLines=root.querySelector('#ow-edit-lines');if(editLines)editLines.onclick=()=>openJobLineEditor(id,{after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})
