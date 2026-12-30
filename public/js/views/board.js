@@ -109,7 +109,7 @@ export async function boardView() {
     catch (err) { toast(err.message, true) }
     boardView()
   }, 'change')
-  const openNewJob = () => jobForm(null, saved => go('/work-order/job/'+saved.id))
+  const openNewJob = () => jobForm(null, (saved, guided) => go('/work-order/job/'+saved.id+(guided?'?tab=items&fill=1':'')))
   $('#new-job').onclick = openNewJob
   if (new URLSearchParams(location.hash.split('?')[1] || '').get('new')) { history.replaceState(null, '', location.hash.split('?')[0]); openNewJob() }
 }
@@ -319,7 +319,7 @@ export async function jobForm(job, after) {
         <div class="dim" style="font-size:12px;margin-top:4px">${trh("board.shippingHint","Up to 8 lines. Prints on the packing slip. Saved for this job; invoice addresses are edited separately.")}</div></div>
       <div class="field"><label>${trh("board.notes","Notes")}</label><textarea class="input" name="notes" placeholder="${trh("board.notesPlaceholder","Ink colors, placement, packing…")}">${esc(job?.notes || '')}</textarea></div>
       <label class="row" style="gap:7px;cursor:pointer"><input type="checkbox" name="rush" ${job?.rush ? 'checked' : ''}> <span style="font-size:13px">${trh("board.rushJob","Rush job")}</span></label>`,
-    footer: `<button class="btn ghost" data-close>${trh("board.cancel","Cancel")}</button><button class="btn" id="save">${job ? trh("board.save","Save") : trh("board.createJob","Create job")}</button>`,
+    footer: `<button class="btn ghost" data-close>${trh("board.cancel","Cancel")}</button><button class="btn" id="save">${job ? trh("board.save","Save") : trh("board.createJob","Create job")}</button>${!job&&window.__me?.can_manage===true?`<button class="btn primary" id="save-and-fill">${trh("board.createAndFill","Create order and fill items")}</button>`:''}`,
     onMount: (bg) => {
       // Board realtime refreshes may increment the route token without closing the modal.
       // Keep the draft and accept results while this specific modal and URL are still live.
@@ -339,10 +339,10 @@ export async function jobForm(job, after) {
         const msg = $('#job-customer-message', bg)
         cancel.onclick = () => { details.open = false; select.focus() }
         onceClick(add, tr("contacts.creating","Creating…"), async () => {
-          if (save.disabled) return
+          if (save.disabled || $('#save-and-fill',bg)?.disabled) return
           const payload = Object.fromEntries(fields.map(f => [f.id.slice('job-customer-'.length),f.value.trim()]))
           if (!payload.name) { msg.textContent = tr("contacts.form.name-required","Name is required"); fields[0].focus(); return }
-          save.disabled = true; cancel.disabled = true; fields.forEach(f=>f.disabled=true); msg.textContent=''
+          save.disabled = true; const fill=$('#save-and-fill',bg); if(fill)fill.disabled=true; cancel.disabled = true; fields.forEach(f=>f.disabled=true); msg.textContent=''
           try {
             const saved = await api.post('/api/contacts',payload)
             if (!live()) return
@@ -353,10 +353,12 @@ export async function jobForm(job, after) {
             fields.forEach(f=>f.value=''); details.open=false; select.focus()
             toast(tr("contacts.form.created","Customer created"))
           } catch(e) { if(live()) msg.textContent=e.message }
-          finally { save.disabled=false; cancel.disabled=false; fields.forEach(f=>f.disabled=false) }
+          finally { save.disabled=false; if(fill)fill.disabled=false; cancel.disabled=false; fields.forEach(f=>f.disabled=false) }
         })
       }
-      onceClick($('#save', bg), job ? tr("board.saveBusy","Saving…") : tr("board.createBusy","Creating…"), async () => {
+      let saving=false
+      const saveJob=async guided=>{
+        if(saving)return
         if (!job && $('#job-new-customer', bg).open && ['name','company','email','phone'].some(k=>$('#job-customer-'+k,bg).value.trim())) {
           return toast(tr('board.finishNewCustomer','Save the new customer or cancel customer creation first.'), true)
         }
@@ -370,12 +372,13 @@ export async function jobForm(job, after) {
           after?.()
           return
         }
+        saving=true;const buttons=[$('#save',bg),$('#save-and-fill',bg),$('#add-contact',bg)].filter(Boolean);buttons.forEach(b=>b.disabled=true)
         try {
           const saved = job ? await api.put(`/api/jobs/${job.id}`, payload) : await api.post('/api/jobs', payload)
           if (!live()) return
           closeModal()
           toast(job ? tr("board.jobSaved","Job saved") : tr("board.jobCreated","Job {v0} created",{v0:saved.job_number}))
-          after?.(saved)
+          after?.(saved,guided)
         } catch (e) {
           if (!live()) return
           // Общие 24 S / 60 M невозможно восстановить по двум моделям, а предположение отнесло бы
@@ -386,8 +389,10 @@ export async function jobForm(job, after) {
           if (e.data?.code === 'multi_garment_quantities') return splitForm(job, e.data.lines || [], payload, after)
           if(job&&e.data?.code==='line_metadata_review'&&window.__me?.can_manage===true)return openJobLineEditor(job.id,{rest:payload,after})
           toast(e.message, true)
-        }
-      })
+        } finally { saving=false;buttons.forEach(b=>b.disabled=false) }
+      }
+      onceClick($('#save',bg),job?tr('board.saveBusy','Saving…'):tr('board.createBusy','Creating…'),()=>saveJob(false))
+      onceClick($('#save-and-fill',bg),tr('board.createBusy','Creating…'),()=>saveJob(true))
     },
   })
 }

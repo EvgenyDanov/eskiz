@@ -32,8 +32,7 @@ try{
  const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password})});assert.equal(login.status,200)
  const owner=login.headers.getSetCookie().find(c=>c.startsWith('psc_session=')).split(';')[0].slice('psc_session='.length);secrets.push(owner)
  const call=async(path,body,status=body===undefined?200:201,method=body===undefined?'GET':'POST',token=owner)=>{const r=await fetch(server.base+'/api/'+path,{method,headers:{'Content-Type':'application/json',Cookie:'psc_session='+token},...(body===undefined?{}:{body:JSON.stringify(body)})});assert.equal(r.status,status);return r.json()}
- const contact=await call('contacts',{name:'Клиент проверки'},200)
- const job=await call('jobs',{contact_id:contact.id,title:'Проверка позиций',notes:'Сохранить заметку'},200)
+ let contact,job
  const item=(await call('inventory/items',{article:'LINE-ITEM',name:'Футболка проверка',kind:'product',unit:'piece',precision:0,supply_mode:'mixed'})).item
  const m=(await call('inventory/items/'+item.id+'/variants',{sku:'LINE-M',parameters:{Размер:'M',Цвет:'Красный'}})).variant
  const l=(await call('inventory/items/'+item.id+'/variants',{sku:'LINE-L',parameters:{Размер:'L',Цвет:'Синий'}})).variant
@@ -48,9 +47,28 @@ try{
  }
  const manager=await context(owner,false),page=manager.p
  await page.goto(server.base+'/#/board')
- await page.locator('.jcard[data-id="'+job.id+'"] a[href="#/work-order/job/'+job.id+'"]').click()
- await page.getByRole('tab',{name:'Изделия и макеты',exact:true}).click()
+ await page.locator('#new-job').click()
+ const shell=page.getByRole('dialog')
+ await shell.locator('[name=title]').fill('Проверка позиций')
+ await shell.locator('[name=notes]').fill('Сохранить заметку')
+ await shell.locator('#job-new-customer summary').click()
+ await shell.locator('#job-customer-name').fill('Клиент проверки')
+ await shell.locator('#add-contact').click()
+ await page.waitForFunction(()=>!document.querySelector('#job-new-customer')?.open)
+ contact=db.prepare('SELECT id FROM contacts WHERE name=?').get('Клиент проверки');assert(contact)
+ await shell.locator('#save-and-fill').click()
+ await page.locator('#jle-save').waitFor()
+ job=db.prepare('SELECT * FROM jobs WHERE title=?').get('Проверка позиций');assert(job)
+ assert.equal(job.contact_id,contact.id);assert.equal(job.stage,'new')
+ assert.equal(job.invoice_id,null);assert.equal(job.estimate_id,null)
+ assert.match(await page.getByRole('dialog').innerText(),/Заказ создан/)
+ await page.getByRole('dialog').getByRole('button',{name:'Позже',exact:true}).click()
+ await page.locator('#jle-save').waitFor({state:'detached'})
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM jobs WHERE title=?').get(job.title).n,1)
+ await page.reload();await page.locator('#ow-edit-lines').waitFor()
+ assert.equal(await page.locator('#jle-save').count(),0)
  await page.locator('#ow-edit-lines').click()
+
  const line=i=>page.locator('[data-jle-row="'+i+'"]')
  async function fill(i,{sku,description,garment,size,qty,color,deco}){
   let row=line(i)
@@ -80,7 +98,7 @@ try{
  assert.deepEqual(JSON.parse(read().sizes),{M:5,L:7});assert.equal(read().notes,'Сохранить заметку');assert.equal(money(),initialMoney)
  const source='order-workspace/job/'+job.id+'/spec-revisions'
  async function approveUI(){
-  await page.getByRole('tab',{name:'Версии ТЗ',exact:true}).click()
+  await page.locator('[data-ow-review-spec]').click()
   const panel=page.locator('#ow-panel-revisions')
   await panel.getByRole('button',{name:'Сохранить текущий заказ как версию ТЗ'}).click()
   await panel.getByRole('button',{name:'Отметить как переданное'}).click()
@@ -112,9 +130,9 @@ try{
  assert.equal(money(),initialMoney);assert.equal(db.prepare('SELECT count(*) n FROM production_execution_plans').get().n,0)
  await manager.end()
  const staff=await context(staffToken,true)
- await staff.p.goto(server.base+'/#/work-order/job/'+job.id+'?tab=items')
+ await staff.p.goto(server.base+'/#/work-order/job/'+job.id+'?tab=items&fill=1')
  await staff.p.locator('#ow-panel-items').getByText(/LINE-M/).waitFor()
- assert.equal(await staff.p.locator('#ow-edit-lines').count(),0)
+ assert.equal(await staff.p.locator('#ow-edit-lines').count(),0);assert.equal(await staff.p.locator('#jle-save').count(),0)
  const current=await call('jobs/'+job.id+'/line-editor')
  await call('jobs/'+job.id+'/line-editor',undefined,403,'GET',staffToken)
  await call('jobs/'+job.id+'/line-editor/variants?q=LINE',undefined,403,'GET',staffToken)

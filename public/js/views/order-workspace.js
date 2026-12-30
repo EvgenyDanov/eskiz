@@ -121,7 +121,7 @@ function items(d,L) {
   const proofRows=arr(art?.proofs).map(p=>`<div class="ow-list-row"><div><strong>${H('proofVersion','Proof v{version}',{version:value(p.version)})}</strong><p>${esc(value(p.original_name))}</p><small>${esc(date(p.created_at))}</small></div>${pill(status(p.status),color(p.status))}</div>`).join('')
   const fileRows=arr(art?.files).map(f=>`<div class="ow-list-row"><div><strong>${esc(value(f.original_name))}</strong><p>${esc(f.role==='source'?T('original','Original artwork'):f.role==='production'?T('productionFile','Production file'):value(f.role))}${f.mime?' · '+esc(f.mime):''}</p></div><small>${esc(date(f.created_at))}</small></div>`).join('')
   return `${heading(T('items','Items & artwork'),T('itemsIntro','Item lines come from the linked record. Artwork approval is separate from the staff technical review.'))}
-    ${card(T('itemLines','Item lines'),rows?`${data.some(i=>i.source==='estimate_reference')?`<p class="ow-notice">${H('referenceNotice','These are linked estimate lines only. The production quantity and item breakdown have not been recorded on this job.')}</p>`:''}<div class="ow-list">${rows}</div>`:empty(T('noItems','No item lines recorded.')),d.kind==='job'&&c.sales===true?`<button class="btn primary" type="button" id="ow-edit-lines">${esc(jobLineT('edit'))}</button>`:'')}
+    ${card(T('itemLines','Item lines'),rows?`${data.some(i=>i.source==='estimate_reference')?`<p class="ow-notice">${H('referenceNotice','These are linked estimate lines only. The production quantity and item breakdown have not been recorded on this job.')}</p>`:''}<div class="ow-list">${rows}</div>`:empty(T('noItems','No item lines recorded.')),d.kind==='job'&&c.sales===true?`<button class="btn primary" type="button" id="ow-edit-lines">${esc(jobLineT('edit'))}</button>${data.some(i=>i.source==='job_lines')?` <button type="button" class="btn ghost" data-ow-review-spec>${H('reviewSpecNext','Next: prepare specification')}</button>`:''}`:'')}
     ${art&&(c.production===true||c.sales===true)?`<div class="ow-grid">${card(T('proofs','Customer proofs'),proofRows?`<div class="ow-list">${proofRows}</div>`:empty(T('noProof','No proof yet')),link(L.mockup,T('openMockup','Prepare mockup')))}${c.production===true?card(T('technicalReview','Technical review'),`<p class="ow-muted">${H('releaseNote','A recorded release is not a current readiness check. Open production to verify the latest proof and files.')}</p><dl class="ow-details">${info(T('releaseRecord','Release record'),art.release?status(art.release.status):T('unknown','Not recorded'))}${info(T('reviewDate','Review date'),art.release?date(art.release.created_at):T('unknown','Not recorded'))}</dl>${fileRows?`<div class="ow-list">${fileRows}</div>`:empty(T('noFiles','No production/source files recorded.'))}`,link(L.production,T('reviewFiles','Review files'))+link(L.manifest,T('manifest','Production manifest'))):''}</div>`:empty(T('openJobForArt','Open a linked production job to inspect its artwork and technical files.'))}
     ${d.kind==='estimate'?card(T('linkedJobs','Linked production jobs'),linkedOrders(d)):''}`
 }
@@ -183,8 +183,11 @@ function loadStyles(){if(document.getElementById('order-workspace-style'))return
 let visit=0
 export async function orderWorkspaceView(kind,rawId,initialTab) {
   if(!['job','estimate'].includes(kind)||!idNum(rawId)){setPage(T('workspace','Order workspace'));$('#view').innerHTML=`<div class="card card-b ow-loading" role="alert">${H('noAccess','This record does not exist or you do not have access.')}</div>`;return}
+  const params=new URLSearchParams(location.hash.split('?')[1]||'')
+  const fill=!initialTab&&params.get('fill')==='1'&&kind==='job'&&window.__me?.can_manage===true
+  if(params.has('fill')){params.delete('fill');history.replaceState(null,'',location.hash.split('?')[0]+(params.size?'?'+params:''))}
   const id=idNum(rawId), request=++visit, token=routeToken(), hash=location.hash
-  const requested=initialTab||new URLSearchParams(location.hash.split('?')[1]||'').get('tab')||'overview'
+  const requested=initialTab||params.get('tab')||'overview'
   const current=()=>request===visit&&routeIsCurrent(token)&&location.hash===hash
   loadStyles()
   setPage(T('workspace','Order workspace'),`<button class="btn ghost" id="ow-refresh" type="button">${H('refresh','Refresh')}</button>`,kind==='job'?`<a href="#/board">${H('board','Job board')}</a> /`:`<a href="#/orders">${H('orders','Orders')}</a> /`)
@@ -205,6 +208,8 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     for(const b of buttons){b.addEventListener('click',()=>choose(b.dataset.owTab));b.addEventListener('keydown',e=>{const i=available.indexOf(b.dataset.owTab);let n;if(e.key==='ArrowRight')n=(i+1)%available.length;else if(e.key==='ArrowLeft')n=(i+available.length-1)%available.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=available.length-1;else return;e.preventDefault();choose(available[n],true)})}
     mountRevisions();mountTracking()
     const editLines=root.querySelector('#ow-edit-lines');if(editLines)editLines.onclick=()=>openJobLineEditor(id,{after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})
+    root.querySelector('[data-ow-review-spec]')?.addEventListener('click',()=>choose('revisions',true))
+    if(fill&&editLines){choose('items');await openJobLineEditor(id,{guided:true,after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})}
     if(initialTab)announce(T('refreshed','Order updated.'))
   }catch(error){if(!current())return;$('#view').innerHTML=`<div class="card card-b ow-loading" role="alert"><h3>${H('unavailable','Order workspace unavailable')}</h3><p>${[403,404].includes(error?.status)?H('noAccess','This record does not exist or you do not have access.'):H('loadFailed','Could not load the order. Try refreshing.')}</p></div>`}
   finally{if(current()){const b=$('#ow-refresh');if(b){b.disabled=false;b.onclick=()=>orderWorkspaceView(kind,id,selected)}}}
