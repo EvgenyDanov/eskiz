@@ -1,4 +1,5 @@
 import { api,$,esc,fmtDate,fmtTime,setPage,routeToken,routeIsCurrent,modal,closeModal,toast,shopLocale } from '../core.js'
+import { mountCustody,assignedUnitTransfer } from './handling-custody.js'
 import { t } from '../i18n.js'
 import { minorText,parseMinor } from '../shared/inventory-quantity.js'
 
@@ -18,7 +19,7 @@ export async function handlingUnitsView(rawId){
  const demand=new URLSearchParams(hash.split('?')[1]||'').get('demand')||''
  const detail=uid(rawId)?rawId:null
  let page=1,seq=0
- setPage(T('title'),`<a class="btn ghost" href="#/inventory">${H('backInventory')}</a> <a class="btn ghost" href="#/handling-units">${H('allUnits')}</a> <button class="btn ghost" id="hu-refresh">${H('refresh')}</button>`)
+ setPage(T('title'),`<a class="btn ghost" href="#/inventory">${H('backInventory')}</a> <a class="btn ghost" href="#/handling-units">${H('allUnits')}</a> <a class="btn ghost" href="#/handling-transfers/mine">${E(t('handling.custody.mine','My handoffs'))}</a> <button class="btn ghost" id="hu-refresh">${H('refresh')}</button>`)
  const render=async()=>{
   const ticket=++seq
   $('#view').innerHTML=`<section class="pd"><p role="status">${H('loading')}</p></section>`
@@ -28,13 +29,17 @@ export async function handlingUnitsView(rawId){
    if(page>data.pages){page=data.pages;return render()}
    const rows=data.rows,unit=data.unit
    const listing=`<form id="hu-search"><label for="hu-code">${H('findCode')}</label><div class="pd-buttons"><input id="hu-code" required maxlength="160" autocomplete="off"><button type="submit" class="btn ghost">${H('find')}</button></div><p id="hu-search-error" role="alert"></p></form>${uid(demand)?`<p><code>${E(demand)}</code></p><button id="hu-create" class="btn">${H('create')}</button>`:''}<div class="pd-list">${rows.map(u=>`<article class="pd-row"><div><strong>${E(u.display_code)} · ${E(u.sku)}</strong><p>${E(u.item_name)} · ${E(u.warehouse)}</p><p>${H(u.state)}</p></div><div class="pd-result"><strong>${E(quantity(u.quantity_minor,u.precision,u.unit))}</strong>${link(u.id,T('openCard'))}</div></article>`).join('')||H('empty')}</div>`
-   const body=unit?`<article class="pd-row"><div><h2>${E(unit.display_code)}</h2><p>${E(unit.item_name)} · ${E(unit.sku)}</p><p>${E(unit.warehouse)} · ${H(unit.state)}</p><p><strong>${E(quantity(unit.quantity_minor,unit.precision,unit.unit))}</strong></p><p><code>${E(unit.id)}</code></p><div class="pd-buttons">${unit.state==='open'?['pack','unpack','split','merge','close'].map(button).join(''):''}</div></div><div class="pd-result"><img alt="${H('qr')}" width="180" height="171" src="${P}/${unit.id}/label.svg"><a class="btn ghost" href="${P}/${unit.id}/label.svg" download="${E(unit.display_code)}.svg">${H('downloadLabel')}</a></div></article><h3>${H('history')}</h3><div class="pd-list">${rows.map(e=>`<article class="pd-row"><div><strong>${H(e.kind)} · ${E(e.actor)}</strong><p>${E(e.reason)}</p><small>${E(fmtDate(e.created_at))} ${E(fmtTime(e.created_at))}</small></div><div class="pd-result"><strong>${E(quantity(e.quantity_minor,unit.precision,unit.unit))}</strong><span>${H(e.state)}</span></div></article>`).join('')}</div>`:listing
+   const body=unit?`<article class="pd-row"><div><h2>${E(unit.display_code)}</h2><p>${E(unit.item_name)} · ${E(unit.sku)}</p><p>${E(unit.warehouse)} · ${H(unit.state)}</p><p><strong>${E(quantity(unit.quantity_minor,unit.precision,unit.unit))}</strong></p><p><code>${E(unit.id)}</code></p><div class="pd-buttons">${unit.state==='open'&&unit.custody_state!=='in_transit'?['pack','unpack','split','merge','close'].map(button).join(''):''}</div></div><div class="pd-result"><img alt="${H('qr')}" width="180" height="171" src="${P}/${unit.id}/label.svg"><a class="btn ghost" href="${P}/${unit.id}/label.svg" download="${E(unit.display_code)}.svg">${H('downloadLabel')}</a></div></article><section id="hu-custody"></section><h3>${H('history')}</h3><div class="pd-list">${rows.map(e=>`<article class="pd-row"><div><strong>${H(e.kind)} · ${E(e.actor)}</strong><p>${E(e.reason)}</p><small>${E(fmtDate(e.created_at))} ${E(fmtTime(e.created_at))}</small></div><div class="pd-result"><strong>${E(quantity(e.quantity_minor,unit.precision,unit.unit))}</strong><span>${H(e.state)}</span></div></article>`).join('')}</div>`:listing
    $('#view').innerHTML=`<section class="pd"><div class="pd-head"><div><h2>${H('title')}</h2><p>${H('intro')}</p>${!detail&&!uid(demand)?`<p>${H('startFromDemand')}</p>`:''}</div></div>${body}${pager(data.page,data.pages)}</section>`
    $('#hu-prev').onclick=()=>{page--;render()};$('#hu-next').onclick=()=>{page++;render()}
    $('#hu-create')?.addEventListener('click',()=>edit('create',null,demand,current,render))
    $('#hu-search')?.addEventListener('submit',async e=>{e.preventDefault();const err=$('#hu-search-error');err.textContent='';try{const code=$('#hu-code').value.trim(),r=await api.get(P+'/lookup?'+new URLSearchParams({code}));if(current())location.hash=unitLink(r.unit.id)}catch(error){if(current())err.textContent=errorText(error)}})
    $('.pd').querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>edit(b.dataset.kind,unit,demand,current,render))
-  }catch(e){if(current()&&seq===ticket)$('#view').innerHTML=`<section class="pd"><p role="alert">${H(e.status===403?'denied':e.status===404?'missing':'failed')}</p></section>`}
+   if(unit)await mountCustody(unit,$('#hu-custody'),current,render)
+  }catch(e){if(current()&&seq===ticket){
+    if(detail&&e.status===403){try{await assignedUnitTransfer(detail,()=>current()&&seq===ticket,$('#view'),render);return}catch{}}
+    if(current()&&seq===ticket)$('#view').innerHTML=`<section class="pd"><p role="alert">${H(e.status===403?'denied':e.status===404?'missing':'failed')}</p></section>`
+   }}
  }
  $('#hu-refresh').onclick=render
  await render()
@@ -57,9 +62,9 @@ function edit(kind,unit,demand,current,done){
      const reason=f.querySelector('#hu-reason').value.trim();if(!reason)throw Object.assign(Error(),{status:400})
      const b={kind,reason,request_id:requestId()}
      if(create){b.demand_uid=demand;b.warehouse_id=Number(f.querySelector('#hu-warehouse').value)}
-     else{b.unit_id=unit.id;b.revision=unit.revision}
+     else{b.unit_id=unit.id;b.revision=unit.revision;b.custody_revision=unit.custody_revision}
      if(hasQty){const q=parseMinor(f.querySelector('#hu-quantity').value,unit.precision);if(!q)throw Object.assign(Error(),{status:400});b.quantity_minor=q}
-     if(merge){const code=f.querySelector('#hu-target').value.trim(),r=await api.get(P+'/lookup?'+new URLSearchParams({code}));b.target_id=r.unit.id;b.target_revision=r.unit.revision}
+     if(merge){const code=f.querySelector('#hu-target').value.trim(),r=await api.get(P+'/lookup?'+new URLSearchParams({code}));b.target_id=r.unit.id;b.target_revision=r.unit.revision;b.target_custody_revision=r.unit.custody_revision}
      pending=b
     }
     await api.post('/api/handling-commands',pending)

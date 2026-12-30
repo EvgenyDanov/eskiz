@@ -62,7 +62,7 @@ export async function productionView() {
     d = await api.get(`/api/production?${query}`)
   setPage(
     tr("production.title", "Production"),
-    buttons() + `<a class="btn ghost" href="#/production-execution/mine">${trh('production-execution.mine','My route tasks')}</a>` + (d.manager ? `<a class="btn" href="#/production/workflows">${trh("production.editWorkflows", "Edit workflows")}</a>` : ''),
+    buttons() + `<a class="btn ghost" href="#/handling-transfers/mine">${trh('handling.custody.mine','My handoffs')}</a>` + `<a class="btn ghost" href="#/production-execution/mine">${trh('production-execution.mine','My route tasks')}</a>` + (d.manager ? `<a class="btn" href="#/production/workflows">${trh("production.editWorkflows", "Edit workflows")}</a>` : ''),
     tr("production.departmentQueue", "Department queue")
   )
   $('#view').innerHTML =
