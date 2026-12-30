@@ -17,6 +17,7 @@ const en={title:'Route execution',mine:'My tasks',intro:'Reviewed production rou
 }
 Object.assign(en,{"queueTitle":"Your assignments","queueHelp":"Open an operation to start work or report its result. Tasks are grouped by their recorded status.","queueFilter":"Filter tasks","queueOpen":"Current","queueReady":"Ready","queueWaiting":"Waiting","queueProgress":"Completed: {done} / {total}","queueRemaining":"Left: {qty}","queueAvailable":"Available now: {qty}","queueStart":"Open to start","queueDetails":"View task","queueReport":"Open to report","queuePause":"Open to pause","queueDue":"Due: {date}","queueRush":"Urgent","queueUnavailable":"Unavailable","queueEmpty":"No assigned tasks","queueEmptyHelp":"Tasks appear here after your supervisor assigns them to you.","queueEmptyFilter":"No tasks in this view","queueEmptyFilterHelp":"Choose another status or refresh your assignments.","queuePrevious":"Previous","queueNext":"Next","queuePage":"Page {page}","queuePageHelp":"Counts and statuses refer to the current page; urgent orders and earlier due dates appear first.","queueFailed":"Could not load your tasks. Refresh to try again."})
 Object.assign(en,{"sourceMade":"Own production","sourceBought":"Purchase","sourceStock":"From stock","sourceSystem":"Recorded facts from this demand (read-only)","sourceSupply":"Supply method","sourceDemand":"Demand type","sourceOrder":"Customer order","sourceReplenish":"Stock replenishment","sourceMismatch":"Does not match demand","sourceHelp":"Exact matching values from the selected recorded specification or SKU characteristic are suggested automatically for explicitly configured keys. Unknown or differently typed conditions must be reviewed manually. You can override any suggestion; changing the position will never overwrite your explicit choices.","sourceChoosePosition":"Select the recorded specification position. No position facts will be suggested before you select it.","sourceMismatchFull":"This position does not match the demand quantity, size or SKU; its facts are not suggested. Choose a matching position before review.","sourcePositionExact":"Suggested by exact SKU and a single matching position. Review before proposing a route.","sourcePositionReview":"Selected position matches the demand. Review the specification and proposed facts.","sourceVariantField":"SKU characteristic: {field}","sourceVariant":"SKU characteristic «{field}»","sourceSpec":"Recorded specification version {version}, field {field}","sourceAuto":"Suggested automatically · {source}","sourceOutside":"Known value «{value}» from {source} has no exact typed match in the saved conditions. Select or enter a value manually.","sourceManual":"No proven matching value; select or enter this condition manually.","sourceManualRetained":"Your explicit choice was retained after changing the position. Recheck it against the current position.","sourceManualSet":"Explicit choice by manager.","sourceKnown":"Source value: «{value}» · {source}.","sourceSummary":"Automatically suggested: {auto}. Still to enter: {missing}.","sourceReview":"Review chosen conditions and their sources","sourceGraph":"Operations without prerequisites can run in parallel, subject to the reviewed route and authorization. Quantity dependencies allow only the preceding reported good output; full dependencies require completion."})
+Object.assign(en,{"fieldSku":"SKU","fieldStyle":"Style","fieldColor":"Color","fieldGarmentColor":"Garment color","fieldDecoration":"Decoration method","fieldSize":"Size","fieldQuantity":"Quantity","sourceSpecField":"Specification: {field}"})
 const T=(k,v)=>t('production-execution.'+k,en[k]??k,v),H=(k,v)=>esc(T(k,v)),E=x=>esc(x??'')
 const keyPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const requestId=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
@@ -31,6 +32,13 @@ const labelPosition=(p,i)=>[String(i+1)+'.',p.description||p.garment||p.sku||'',
 const conditions=rules=>[...rules.choice_groups.flatMap(g=>g.when),...rules.operations.flatMap(o=>[...o.when,...o.requires.flatMap(d=>d.when)])]
 const factOptions=(rules,k)=>[...new Set(conditions(rules).filter(c=>c.fact===k).flatMap(c=>c.values).map(v=>JSON.stringify(v)))]
 const factLabel=v=>{const x=JSON.parse(v);return typeof x==='string'?x:x===null?t('production-rules.null','Not applicable'):typeof x==='boolean'?t('production-rules.'+String(x),String(x)):String(x)}
+const specTitles={sku:'fieldSku',style:'fieldStyle',color:'fieldColor',garment_color:'fieldGarmentColor',decoration:'fieldDecoration',size:'fieldSize',qty:'fieldQuantity'}
+const specTitle=k=>Object.hasOwn(specTitles,k)?T(specTitles[k]):k
+const factTitle=k=>variantFactName(k)!==null?T('sourceVariantField',{field:variantFactName(k)}):k.startsWith('spec.')&&Object.hasOwn(specTitles,k.slice(5))?T('sourceSpecField',{field:specTitle(k.slice(5))}):k
+function typedFactLabel(x){
+ const type=x===null?'null':typeof x==='string'?'text':typeof x==='number'?'number':'boolean'
+ return factLabel(JSON.stringify(x))+' ('+t('production-rules.'+type,type)+')'
+}
 const prerequisites=(node,nodes)=>node.requires.length?`<ul>${node.requires.map(d=>`<li>${E(nodes.find(n=>n.id===d.node_id)?.title||node.prerequisite_titles?.[d.node_id]||d.node_id)} · ${H(d.mode)}</li>`).join('')}</ul>`:`<p class="dim">${H('noDeps')}</p>`
 function labelTask(t,e){
  if(!t.readiness.remaining_minor)return 'complete'
@@ -93,17 +101,17 @@ export async function productionExecutionView(key){
   const sourceText=d.source==='manufactured'?T('sourceMade'):d.source==='purchased'?T('sourceBought'):T('sourceStock')
   const system=`<div class="ex-auto-system"><strong>${H('sourceSystem')}</strong><span>${H('sourceSupply')}: ${E(sourceText)}</span><span>${H('sourceDemand')}: ${H(d.kind==='job'?'sourceOrder':'sourceReplenish')}</span><span>SKU: ${E(d.sku)} · ID ${E(d.variant_id)}</span></div>`
   root.innerHTML=`<section class="ex-page"><section class="card card-b">${heading(d)}<h3>${H('releaseTitle')}</h3><p>${H('releaseIntro')}</p><div class="ex-links">${s?`<a href="#/work-order/job/${d.job_id}">${H('specLink')}</a>`:''}<a href="#/production-rules">${H('rulesLink')}</a></div>
-  ${rules?`<form id="ex-preview" class="ex-form">${s?`<p>${H('specify',{n:s.number})}</p><label for="ex-position">${H('position')}</label><select class="input" id="ex-position" aria-describedby="ex-position-status" required>${opt('',T('choose'),selected===null)}${s.positions.map((p,i)=>`<option value="${i}" ${selected===i?'selected':''}>${E(labelPosition(p,i))}${matching&&!matching.includes(i)?' · '+H('sourceMismatch'):''}</option>`).join('')}</select><p class="dim" id="ex-position-status"></p><div id="ex-position-details"></div>`:''}<p>${H('rules',{n:saved.revision})}</p>${system}${keys.length?`<h3>${H('facts')}</h3><p>${H('sourceHelp')}</p><p id="ex-auto-summary" role="status" class="ex-auto-summary"></p>`:''}${keys.map((k,i)=>`<div class="ex-auto-field"><label for="ex-fact-${i}">${variantFactName(k)!==null?H('sourceVariantField',{field:variantFactName(k)}):E(k)}</label>${variantFactName(k)!==null&&variantFactName(k)!==k?`<small class="dim">${E(k)}</small>`:''}<select class="input" data-ex-fact="${i}" id="ex-fact-${i}" aria-describedby="ex-source-${i}" required>${opt('',T('choose'))}${factOptions(rules,k).map(v=>opt(v,factLabel(v))).join('')}${opt('custom',T('custom'))}</select><div data-ex-custom="${i}" hidden><label for="ex-other-${i}">${H('typed')}</label><input id="ex-other-${i}" class="input" maxlength="160" disabled></div><p class="ex-auto-provenance" id="ex-source-${i}"></p></div>`).join('')}<button class="btn primary" type="submit">${H('preview')}</button></form>`:`<p>${H('noRules')}</p>`}
+  ${rules?`<form id="ex-preview" class="ex-form">${s?`<p>${H('specify',{n:s.number})}</p><label for="ex-position">${H('position')}</label><select class="input" id="ex-position" aria-describedby="ex-position-status" required>${opt('',T('choose'),selected===null)}${s.positions.map((p,i)=>`<option value="${i}" ${selected===i?'selected':''}>${E(labelPosition(p,i))}${matching&&!matching.includes(i)?' · '+H('sourceMismatch'):''}</option>`).join('')}</select><p class="dim" id="ex-position-status"></p><div id="ex-position-details"></div>`:''}<p>${H('rules',{n:saved.revision})}</p>${system}${keys.length?`<h3>${H('facts')}</h3><p>${H('sourceHelp')}</p><p id="ex-auto-summary" role="status" class="ex-auto-summary"></p>`:''}${keys.map((k,i)=>`<div class="ex-auto-field"><label for="ex-fact-${i}">${E(factTitle(k))}</label>${factTitle(k)!==k?`<small class="dim">${E(k)}</small>`:''}<select class="input" data-ex-fact="${i}" id="ex-fact-${i}" aria-describedby="ex-source-${i}" required>${opt('',T('choose'))}${factOptions(rules,k).map(v=>opt(v,factLabel(v))).join('')}${opt('custom',T('custom'))}</select><div data-ex-custom="${i}" hidden><label for="ex-other-${i}">${H('typed')}</label><input id="ex-other-${i}" class="input" maxlength="160" disabled></div><p class="ex-auto-provenance" id="ex-source-${i}"></p></div>`).join('')}<button class="btn primary" type="submit">${H('preview')}</button></form>`:`<p>${H('noRules')}</p>`}
   </section><div id="ex-review"></div><p id="ex-message" role="alert" hidden></p></section>`
   const f=root.querySelector('#ex-preview')
   if(!f)return
-  const manual=new Set(),notes=[]
-  let positionChanged=false
+  const manual=new Map(),notes=[]
+  let positionChanged=false,positionVersion=0
   const invalidate=()=>{review=null;payload=null;pending=null;reviewSources=[];root.querySelector('#ex-review').innerHTML='';message('')}
   const positionIndex=()=>{const v=f.querySelector('#ex-position')?.value;return v?Number(v):null}
   const field=i=>f.querySelector('#ex-fact-'+i)
   const customState=i=>{const show=field(i).value==='custom',wrap=f.querySelector('[data-ex-custom="'+i+'"]'),input=wrap.querySelector('input');wrap.hidden=!show;input.disabled=!show;input.required=show}
-  const sourceLabel=x=>x.source==='variant'?T('sourceVariant',{field:x.field}):T('sourceSpec',{version:s.number,field:x.field})
+  const sourceLabel=x=>x.source==='variant'?T('sourceVariant',{field:x.field}):T('sourceSpec',{version:s.number,field:specTitle(x.field)})
   function refreshSuggestions(){
    const index=positionIndex(),position=index!==null?s?.positions[index]:null,eligible=matching?.includes(index)===true
    if(s){
@@ -116,11 +124,11 @@ export async function productionExecutionView(key){
      if(!manual.has(i)){
        c.value=x?.matched?JSON.stringify(x.value):''
        customState(i)
-       notes[i]=x?.matched?T('sourceAuto',{source:sourceLabel(x)}):x?T('sourceOutside',{source:sourceLabel(x),value:factLabel(JSON.stringify(x.value))}):T('sourceManual')
+       notes[i]=x?.matched?T('sourceAuto',{source:sourceLabel(x)}):x?T('sourceOutside',{source:sourceLabel(x),value:typedFactLabel(x.value)}):T('sourceManual')
        status.dataset.state=x?.matched?'auto':'missing'
      }else{
-       notes[i]=positionChanged?T('sourceManualRetained'):T('sourceManualSet')
-       if(x)notes[i]+=' '+T('sourceKnown',{source:sourceLabel(x),value:factLabel(JSON.stringify(x.value))})
+       notes[i]=manual.get(i)<positionVersion?T('sourceManualRetained'):T('sourceManualSet')
+       if(x)notes[i]+=' '+T('sourceKnown',{source:sourceLabel(x),value:typedFactLabel(x.value)})
        status.dataset.state='manual'
      }
      status.textContent=notes[i]
@@ -130,10 +138,10 @@ export async function productionExecutionView(key){
   }
   f.addEventListener('change',e=>{
    invalidate()
-   if(e.target.id==='ex-position'){positionChanged=true;refreshSuggestions()}
-   if(e.target.dataset.exFact!==undefined){const i=Number(e.target.dataset.exFact);manual.add(i);customState(i);refreshSuggestions()}
+   if(e.target.id==='ex-position'){positionChanged=true;positionVersion++;refreshSuggestions()}
+   if(e.target.dataset.exFact!==undefined){const i=Number(e.target.dataset.exFact);manual.set(i,positionVersion);customState(i);refreshSuggestions()}
   })
-  f.addEventListener('input',e=>{if(e.target.id.startsWith('ex-other-')){invalidate();manual.add(Number(e.target.id.slice(9)));refreshSuggestions()}})
+  f.addEventListener('input',e=>{if(e.target.id.startsWith('ex-other-')){invalidate();manual.set(Number(e.target.id.slice(9)),positionVersion);refreshSuggestions()}})
   refreshSuggestions()
   f.onsubmit=async ev=>{
    ev.preventDefault();if(busy||!live(f))return
@@ -152,7 +160,7 @@ export async function productionExecutionView(key){
  }
  function renderReview(){
   const holder=root.querySelector('#ex-review'),p=review.plan
-  holder.innerHTML=`<section class="card card-b ex-form"><h3>${H('previewTitle')}</h3>${review.position?`<p>${E(labelPosition(review.position,review.binding.position_index))}</p>`:''}${reviewSources.length?`<details class="ex-auto-review"><summary>${H('sourceReview')}</summary><dl>${reviewSources.map(x=>`<dt>${E(x.key)}</dt><dd><strong>${E(factLabel(JSON.stringify(x.value)))}</strong> · ${E(x.note)}</dd>`).join('')}</dl></details>`:''}<p class="dim">${H('sourceGraph')}</p><div class="ex-tasks">${p.nodes.map(n=>`<article class="ex-task"><strong>${E(n.title)}</strong><p>${H('department')}: ${E(n.department_id)} · ${E(qty(n.quantity.quantity_minor,n.quantity))}</p>${prerequisites(n,p.nodes)}</article>`).join('')}</div><form id="ex-release" class="ex-form"><label for="ex-release-note">${H('releaseNote')}</label><textarea class="input" id="ex-release-note" required maxlength="500" rows="3"></textarea><label for="ex-verify" class="ex-check"><input type="checkbox" id="ex-verify" required> ${H('verified')}</label><button type="submit" class="btn primary">${H('release')}</button></form></section>`
+  holder.innerHTML=`<section class="card card-b ex-form"><h3>${H('previewTitle')}</h3>${review.position?`<p>${E(labelPosition(review.position,review.binding.position_index))}</p>`:''}${reviewSources.length?`<details class="ex-auto-review"><summary>${H('sourceReview')}</summary><dl>${reviewSources.map(x=>`<dt>${E(factTitle(x.key))}</dt><dd><strong>${E(typedFactLabel(x.value))}</strong> · ${E(x.note)}</dd>`).join('')}</dl></details>`:''}<p class="dim">${H('sourceGraph')}</p><div class="ex-tasks">${p.nodes.map(n=>`<article class="ex-task"><strong>${E(n.title)}</strong><p>${H('department')}: ${E(n.department_id)} · ${E(qty(n.quantity.quantity_minor,n.quantity))}</p>${prerequisites(n,p.nodes)}</article>`).join('')}</div><form id="ex-release" class="ex-form"><label for="ex-release-note">${H('releaseNote')}</label><textarea class="input" id="ex-release-note" required maxlength="500" rows="3"></textarea><label for="ex-verify" class="ex-check"><input type="checkbox" id="ex-verify" required> ${H('verified')}</label><button type="submit" class="btn primary">${H('release')}</button></form></section>`
   const f=holder.querySelector('#ex-release')
   f.onsubmit=e=>{
    e.preventDefault();if(busy||!live(f)||!review)return
