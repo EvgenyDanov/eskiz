@@ -17,6 +17,12 @@ function cameraCapability(){
  if(typeof window.BarcodeDetector!=='function'||typeof navigator.mediaDevices?.getUserMedia!=='function')return 'unsupported'
  return null
 }
+// Stop each track even if one browser track throws; detach the captured stream from
+// the original view, not a later page that happens to use matching IDs.
+export function releaseScanMedia(stream,video=null){
+ for(const track of stream?.getTracks?.()||[])try{track.stop()}catch{}
+ if(video){video.srcObject=null;video.hidden=true}
+}
 function stopCamera(message=null){activeCamera?.stop(message);activeCamera=null}
 if(typeof window!=='undefined'){
  window.addEventListener('hashchange',()=>{if(!scanRoute())stopCamera()})
@@ -59,10 +65,8 @@ export async function scanView(){
  form.addEventListener('keydown',e=>{if(e.key==='Escape'){clearResult();input.value='';focusEntry()}})
  if(!window.matchMedia?.('(pointer:coarse)').matches)focusEntry()
  let generation=0,stream=null,timer=0
- const release=s=>{for(const t of s?.getTracks?.()||[])try{t.stop()}catch{}}
  function teardown(message=null){
-  generation++;if(timer)clearTimeout(timer);timer=0;release(stream);stream=null
-  video.srcObject=null;video.hidden=true
+  generation++;if(timer)clearTimeout(timer);timer=0;releaseScanMedia(stream,video);stream=null
   if(start){start.hidden=false;start.disabled=false}if(stop)stop.hidden=true
   if(message&&alive())hint.textContent=message
  }
@@ -83,7 +87,7 @@ export async function scanView(){
    const detector=new window.BarcodeDetector({formats})
    const acquired=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
    // A permission prompt can resolve AFTER navigation, stop or tab hiding.
-   if(!valid()){release(acquired);return}
+   if(!valid()){releaseScanMedia(acquired);return}
    stream=acquired
    for(const track of stream.getTracks())track.addEventListener?.('ended',()=>{if(valid())stopCamera(S('cameraEnded'))},{once:true})
    video.srcObject=stream;video.hidden=false;await video.play()

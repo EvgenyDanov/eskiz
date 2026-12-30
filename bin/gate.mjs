@@ -3844,12 +3844,12 @@ await t('a scan says what it did, and leaves the thumb on the next control', asy
   const { fileURLToPath } = await import('node:url')
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const sc = fs.readFileSync(join(root, 'public/js/views/scan.js'), 'utf8')
-  const rj = sc.slice(sc.indexOf('function renderJob('), sc.indexOf('function stopCamera('))
+  const rj = sc.slice(sc.indexOf('function renderJob('))
   assert.ok(rj.length > 200, 'renderJob should still be there')
   assert.match(rj, /class="scan-done-wrap" role="status" aria-live="polite"/, 'the confirmation was a silent div')
   assert.match(rj, /announce\(note/, '…and the settled result has to be spoken, not only written')
   assert.match(rj, /\.focus\?\.\(\)/, 'the innerHTML destroys the button that was pressed and put focus nowhere')
-  assert.match(rj, /'\.scan-advance', host/, '…and it belongs on the control that does the next thing')
+  assert.match(rj, /\$\('#scan-input'\)\?\.focus\?\.\(\)/, 'the next scanner input receives focus rather than a destructive stage action')
 })
 await t('Floor Mode\'s stage buttons are a size a thumb can hit', async () => {
   const fs = await import('node:fs')
@@ -4729,46 +4729,26 @@ section('Floor Mode lets go of the camera')
 // escape was a reload. The orphaned 350ms detect loop then rendered into a #scan-job that no longer
 // existed, popping "Cannot set properties of null" onto whatever page you had moved to.
 await t('navigating away from Floor Mode releases the camera', async () => {
-  // A DOM small enough to hold in your head, so the teardown can be exercised for real rather than
-  // matched as source text. No test dependency: this repo has no build step and adds no packages.
-  const saved = { window: globalThis.window, document: globalThis.document, location: globalThis.location }
-  const nodes = {}
-  const listeners = {}
-  for (const id of ['#scan-video', '#scan-start', '#scan-stop', '#scan-cam-hint', '#scan-job', '#view']) {
-    nodes[id] = { id, hidden: false, style: {}, srcObject: {}, textContent: '', scrollIntoView() {}, addEventListener() {} }
-  }
-  const listen = (ev, fn) => { (listeners[ev] ||= []).push(fn) }
-  try {
-    globalThis.window = { addEventListener: listen }
-    globalThis.document = { addEventListener: listen, querySelector: (sel) => nodes[sel] || null, querySelectorAll: () => [], visibilityState: 'visible' }
-    globalThis.location = { hash: '#/scan' }
-    await import(`../public/js/views/scan.js?camera=${Date.now()}`)
-
-    assert.ok(listeners.hashchange?.length, 'nothing was listening for the navigation that leaves this page')
-    assert.ok(listeners.pagehide?.length, 'a closed tab must release the camera too')
-
-    // Camera running…
-    nodes['#scan-start'].hidden = true
-    nodes['#scan-stop'].hidden = false
-    nodes['#scan-video'].style.display = 'block'
-
-    // …still on Floor Mode: a hash change within the page must NOT kill a live scan.
-    globalThis.location.hash = '#/scan'
-    for (const fn of listeners.hashchange) fn()
-    assert.equal(nodes['#scan-stop'].hidden, false, 'staying on Floor Mode must not stop the camera')
-
-    // …and navigating away releases it.
-    globalThis.location.hash = '#/dashboard'
-    for (const fn of listeners.hashchange) fn()
-    assert.equal(nodes['#scan-video'].srcObject, null, 'the video must let go of the stream')
-    assert.equal(nodes['#scan-video'].style.display, 'none')
-    assert.equal(nodes['#scan-start'].hidden, false, 'coming back must offer Start again')
-    assert.equal(nodes['#scan-stop'].hidden, true)
-  } finally {
-    globalThis.window = saved.window
-    globalThis.document = saved.document
-    globalThis.location = saved.location
-  }
+  // The actual browser regression covers capture/late permission/navigation/visibility
+  // with synthetic media. Exercise its production teardown primitive here too.
+  const { readFileSync }=await import('node:fs')
+  const { join, dirname }=await import('node:path')
+  const { fileURLToPath }=await import('node:url')
+  const root=join(dirname(fileURLToPath(import.meta.url)),'..')
+  const src=readFileSync(join(root,'public/js/views/scan.js'),'utf8')
+  const {releaseScanMedia}=await import(`../public/js/views/scan.js?camera=${Date.now()}`)
+  let stopped=0
+  const stream={getTracks:()=>[{stop(){stopped++;throw new Error('one track failed')}},{stop(){stopped++}}]}
+  const video={srcObject:stream,hidden:false}
+  releaseScanMedia(stream,video)
+  assert.equal(stopped,2)
+  assert.equal(video.srcObject,null)
+  assert.equal(video.hidden,true)
+  assert.match(src,/hashchange[^\n]+stopCamera\(\)/)
+  assert.match(src,/pagehide[^\n]+stopCamera\(\)/)
+  assert.match(src,/visibilitychange[^\n]+stopCamera/)
+  assert.match(src,/releaseScanMedia\(stream,video\)/)
+  assert.match(src,/if\(!valid\(\)\)\{releaseScanMedia\(acquired\);return\}/)
 })
 
 await t('the camera can be switched off from the page itself', async () => {
@@ -4778,7 +4758,10 @@ await t('the camera can be switched off from the page itself', async () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const src = readFileSync(join(root, 'public/js/views/scan.js'), 'utf8')
   assert.match(src, /id=\\?"scan-stop\\?"/, 'there must be a stop control in the markup')
-  assert.match(src, /Stop camera/, 'and it has to say what it does')
+  assert.match(src, /SH\('stop-camera'\)/, 'stop control has a translation label')
+  assert.match(src, /stop\.onclick=\(\)=>stopCamera\(S\('paused'\)\)/, 'stop control actually releases the camera')
+  assert.match(readFileSync(join(root,'public/lang/en/prod-extra.ini'),'utf8'),/^prod-extra\.scan\.stop-camera=Stop camera$/m)
+  assert.match(readFileSync(join(root,'public/lang/ru/prod-extra.ini'),'utf8'),/^prod-extra\.scan\.stop-camera=.+$/m)
 })
 
 section('the app never shows a shop owner a JSON parser error')
@@ -15003,7 +14986,7 @@ section('every credential a lite shop can enter, it can also remove')
     assert.match(misc, /data-note="\$\{note\}"|note \? ` data-note="\$\{note\}"` : ''/,
       'the note never reaches the DOM')
     assert.match(misc, /const \{ disconnect: group, label, note \} = btn\.dataset/, 'the handler never reads it')
-    assert.match(misc, /confirmModal\(`Disconnect \$\{label\}\?`,\s*\n?\s*note \|\|/, 'the handler never prefers it')
+    assert.match(misc, /confirmModal\(tr\('misc\.locale\.disconnectTitle'[^\n]+\),\s*note \|\|/, 'the localized handler never prefers it')
     const card = slice('<h3>${trh("misc.takePayments","Take Payments")}</h3>', '<h3>${trh("misc.onlinePayments","Online ordering & payments")}</h3>')
     assert.ok(!/pasting the keys back in/.test(card), 'lite Stripe must not claim it is reconnected by pasting a key')
     assert.match(card, /Connect Stripe/, 'the confirm should name the button that undoes this')

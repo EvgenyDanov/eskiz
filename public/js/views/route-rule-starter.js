@@ -7,7 +7,7 @@ const active=registry=>(registry?.departments??[]).filter(d=>!d.archived&&d.rout
 const keys=s=>s.kind==='finishing'?[...roles,'finish']:roles
 export function routeStarterState(){return{open:false,kind:'supply',departments:{},without:'',with:'',mode:'full',result:null,error:''}}
 const option=(v,label,sel)=>`<option value="${E(v)}"${sel===v?' selected':''}>${E(label)}</option>`
-const field=(key,html)=>`<label class="rr-field"><span>${H(key)}</span>${html}</label>`
+const field=(key,html)=>{const id="rr-starter-"+key;return `<label class="rr-field" for="${E(id)}"><span>${H(key)}</span>${html.replace(/^<(select|input) /,`<$1 id="${E(id)}" `)}</label>`}
 const button=(key,action,disabled=false)=>`<button type="button" class="btn ${action==='preview'?'primary':'ghost'}" data-rs-action="${E(action)}" ${disabled?'disabled':''}>${H(key)}</button>`
 export function renderRouteStarter(registry,s){
  if(!s)return ''
