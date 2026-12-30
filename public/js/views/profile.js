@@ -1,4 +1,5 @@
 import { t, th, getLanguage, fetchDictionary } from '../i18n.js'
+import { teamH,roleSummary } from '../shared/team-access.js'
 import { applyPersonalTheme } from '../shop-branding.js'
 import { api, $, esc, setPage, toast, routeToken, routeIsCurrent, initials } from '../core.js'
 
@@ -50,6 +51,7 @@ export async function profileView() {
         <div class="profile-readonly"><label class="field" for="profile-position">${th('profile.position','Job title')}<input class="input" id="profile-position" readonly value="${esc(profile.position)}"></label><label class="field" for="profile-department">${th('profile.department','Department')}<input class="input" id="profile-department" readonly value="${esc(profile.department)}"></label></div>
         <label class="field" for="profile-email">${th('profile.email','Sign-in email')}<input class="input" id="profile-email" type="email" readonly value="${esc(profile.email)}"><small class="dim">${th('profile.email_hint','Your email is also your sign-in. Contact your administrator if it needs to change.')}</small></label>
         <div class="profile-readonly"><label class="field" for="profile-role">${th('profile.role','Role')}<input class="input" id="profile-role" readonly value="${esc(roleText(profile.role))}"></label><label class="field" for="profile-organization">${th('profile.organization','Organization')}<input class="input" id="profile-organization" readonly value="${esc(profile.organization)}"></label></div>
+        <p class="dim">${esc(roleSummary(profile.role))}</p><p class="dim">${teamH('ownIntro')}</p>${window.__me?.can_manage===true?`<p><a class="btn ghost" href="#/team">${teamH('manage')}</a></p>`:''}
         <div class="profile-actions"><button class="btn primary" id="profile-save-name" type="submit">${th('profile.save','Save changes')}</button><span id="profile-info-status" role="status" aria-live="polite"></span></div>
       </form>
     </section>

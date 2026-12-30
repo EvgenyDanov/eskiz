@@ -78,6 +78,7 @@ const FOOT_NAV = [
   { href: '/move-in', ico: 'orders', name: "Bring your data in", labelKey: 'nav.move_in', manage: true },
   { href: '/setup', ico: 'settings', name: "Setup & connections", labelKey: 'nav.setup', manage: true },
   { href: '/settings', ico: 'settings', name: "Settings", labelKey: 'nav.settings' },
+  { href: '/team', ico: 'customers', name: "Team", labelKey: 'profile.team.pageTitle', manage: true },
 ]
 
 
@@ -98,7 +99,7 @@ export const GROUPS=Object.freeze([
  {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/cml-dispatch','/art','/production-stats','/tv','/lookup','/scan']},
  {id:'warehouse',ico:'products',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/warehouse-picks','/inventory','/storage','/catalog','/quarantine','/warehouse-transfers','/handling-units','/production-demands/stock','/procurement','/purchasing']},
  {id:'finance',ico:'invoices',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/reports']},
- {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/production-rules','/production/workflows','/setup','/admin','/admin/updates']}
+ {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/team','/production-rules','/production/workflows','/setup','/admin','/admin/updates']}
 ])
 export const SECONDARY=Object.freeze([
  {id:'sales',labelKey:'nav.group.orders',name:'Orders',hrefs:['/orders','/pipeline','/stores','/reorders','/followups','/auto-follow-ups','/autopilot','/outbox']},

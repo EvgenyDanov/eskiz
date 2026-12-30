@@ -24,7 +24,7 @@ try{
   const ownerCookie=await signIn(ownerEmail,ownerPassword)
   const members=[{role:'owner',email:ownerEmail,password:ownerPassword,cookie:ownerCookie},{role:'manager',name:'Руководитель тест',email:'browser-manager@example.test',password:'Synthetic-manager-password-88'},{role:'staff',name:'Сотрудник тест',email:'browser-staff@example.test',password:'Synthetic-staff-password-88'}]
   for(const m of members.slice(1)){secrets.push(m.password);const r=await request('/api/members',{method:'POST',cookie:ownerCookie,body:m});assert.equal(r.status,200);m.cookie=await signIn(m.email,m.password)}
-  browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true})
+  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},jsErrors=[],snap=process.env.ESKIZ_PROFILE_SCREENSHOTS
   for(const m of members)for(const language of ['ru','en']){
     const mobile=m.role==='staff',context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1400,height:1000},locale:language==='ru'?'ru-RU':'en-US',serviceWorkers:'block'})
@@ -59,9 +59,9 @@ try{
       if(mobile)assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'mobile no horizontal overflow')
       if(m.role==='owner'&&language==='en'){
         await page.goto(server.base+'/#/settings')
+        await page.locator('#view a[href="#/team"]').click()
         const personnel=page.locator('[data-member-profile]').first()
         await personnel.waitFor({state:'attached'})
-        await personnel.locator('xpath=ancestor::details').locator('summary').click()
         await personnel.click()
         await page.locator('input[name=position]').fill('Production Lead')
         await page.locator('input[name=department]').fill('Production')

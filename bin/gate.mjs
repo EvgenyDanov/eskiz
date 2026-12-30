@@ -3649,7 +3649,7 @@ await t('no switch, picker or number box is left for a screen reader to guess at
 
   // Settings: the control that changes a teammate's permissions, and the two that decide whether
   // the app emails customers by itself. The latter read as two identical "combo box, Automatic".
-  named('public/js/views/misc.js', /class="input role-sel"[^>]*aria-label=/,
+  named('public/js/views/team.js', /class="input role-sel"[^>]*aria-label=/,
     "the control that changes a teammate's permissions has no name")
   named('public/js/views/misc.js', /<select class="input" name="\$\{name\}"[^>]*aria-label=/,
     'the follow-up mode pickers are indistinguishable from each other')
