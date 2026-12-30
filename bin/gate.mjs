@@ -2707,7 +2707,7 @@ section('the app does not discard what the shop has typed')
     // quick-quote price from, and the card says "your number beats the calculator".
     assert.match(pb, /let mxDirty = false/, 'it has to know whether anything is unsaved')
     assert.match(pb, /function leaveMatrix\(next\)/, 'and go through one guarded exit')
-    assert.match(pb, /confirmModal\('Leave these prices\?'/, 'the shop gets asked, not told')
+    assert.match(pb, /confirmModal\(t\("pricing\.leave-prices","Leave these prices\?"\)/, 'the shop gets asked, not told')
     for (const [ctl, want] of [
       ["'#mx-svc'", 'the Service select'],
       ["'#mx-colors'", 'the colours-on-your-press box'],
@@ -14970,7 +14970,7 @@ section('every credential a lite shop can enter, it can also remove')
   })
 
   await t('the lite Take Payments card offers a way to unlink the Stripe payout account', () => {
-    const card = slice('<h3>Take Payments</h3>', '<h3>Online ordering & payments</h3>')
+    const card = slice('<h3>${trh("misc.takePayments","Take Payments")}</h3>', '<h3>${trh("misc.onlinePayments","Online ordering & payments")}</h3>')
     assert.match(card, /disconnectBtn\('stripe'/,
       'lite has no Disconnect for Stripe: a shop onboarded onto the wrong account keeps paying out to it')
   })
@@ -14996,7 +14996,7 @@ section('every credential a lite shop can enter, it can also remove')
       'the note never reaches the DOM')
     assert.match(misc, /const \{ disconnect: group, label, note \} = btn\.dataset/, 'the handler never reads it')
     assert.match(misc, /confirmModal\(`Disconnect \$\{label\}\?`,\s*\n?\s*note \|\|/, 'the handler never prefers it')
-    const card = slice('<h3>Take Payments</h3>', '<h3>Online ordering & payments</h3>')
+    const card = slice('<h3>${trh("misc.takePayments","Take Payments")}</h3>', '<h3>${trh("misc.onlinePayments","Online ordering & payments")}</h3>')
     assert.ok(!/pasting the keys back in/.test(card), 'lite Stripe must not claim it is reconnected by pasting a key')
     assert.match(card, /Connect Stripe/, 'the confirm should name the button that undoes this')
   })
@@ -15581,7 +15581,7 @@ section('a staff member is not handed controls that answer 403')
 
   await t('…and staff are not offered a download that arrives containing an error', () => {
     const misc = read('public/js/views/misc.js')
-    const i = misc.indexOf('<h3>Your Data</h3>')
+    const i = misc.indexOf('<h3>${trh("misc.yourData","Your Data")}</h3>')
     assert.ok(i > 0, 'the Your Data card moved — re-point this rule')
     const card = misc.slice(i, misc.indexOf('</div>\n    </div>', i))
     assert.match(card, /can_manage === false/,

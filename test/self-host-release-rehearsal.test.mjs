@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, unlinkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createE2eDirectory, e2eEnvironment, spawnE2e } from './helpers/e2e-process.mjs'
@@ -11,6 +11,19 @@ import { createE2eDirectory, e2eEnvironment, spawnE2e } from './helpers/e2e-proc
 const repo = resolve(import.meta.dirname, '..')
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+
+// A recursive cpSync crashes the Node 24 Windows runner with 0xC0000409 while copying lib.
+// Copy regular source files explicitly; the synthetic upload and dependency links are wired separately.
+function copyTree(source, dest, omit = new Set()) {
+  mkdirSync(dest)
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    if (omit.has(entry.name)) continue
+    const from = join(source, entry.name), to = join(dest, entry.name)
+    if (entry.isDirectory()) copyTree(from, to)
+    else if (entry.isFile()) copyFileSync(from, to)
+    else throw Error('Unexpected non-regular release fixture entry: ' + from)
+  }
+}
 
 async function availablePort() {
   const probe = createServer()
@@ -44,8 +57,14 @@ test('a disposable self-host shop survives a release switch and a code/data roll
       await exited
     }
   }
+  const removeFixtureLink = path => {
+    let stat
+    try { stat = lstatSync(path) } catch (error) { if (error.code === 'ENOENT') return; throw error }
+    assert.ok(stat.isSymbolicLink(), 'refusing to remove a non-link fixture path: ' + path)
+    unlinkSync(path)
+  }
   const activate = name => {
-    if (existsSync(current)) rmSync(current)
+    removeFixtureLink(current)
     symlinkSync(join(releases, name), current, linkType)
     assert.equal(realpathSync(current), realpathSync(join(releases, name)))
   }
@@ -99,9 +118,8 @@ test('a disposable self-host shop survives a release switch and a code/data roll
     for (const name of ['candidate-a', 'candidate-b']) {
       const release = join(releases, name)
       mkdirSync(release)
-      for (const file of ['server.mjs', 'package.json']) cpSync(join(repo, file), join(release, file))
-      for (const dir of ['lib', 'bin', 'public']) cpSync(join(repo, dir), join(release, dir), { recursive: true })
-      rmSync(join(release, 'public', 'uploads'), { recursive: true, force: true })
+      for (const file of ['server.mjs', 'package.json']) copyFileSync(join(repo, file), join(release, file))
+      for (const dir of ['lib', 'bin', 'public']) copyTree(join(repo, dir), join(release, dir), dir === 'public' ? new Set(['uploads']) : undefined)
       symlinkSync(uploads, join(release, 'public', 'uploads'), linkType)
       symlinkSync(join(repo, 'node_modules'), join(release, 'node_modules'), linkType)
     }
@@ -123,9 +141,9 @@ test('a disposable self-host shop survives a release switch and a code/data roll
     const snapshot = spawnSync(process.execPath,
       ['--no-warnings', join(current, 'bin', 'snapshot.mjs'), data, backup], { encoding: 'utf8' })
     assert.equal(snapshot.status, 0, snapshot.stderr)
-    cpSync(uploads, join(backup, 'uploads'), { recursive: true })
+    copyTree(uploads, join(backup, 'uploads'))
     assert.ok(existsSync(join(backup, 'control.db')))
-    assert.ok(readdirSync(backup).some(name => /^tenants__.+__printshop\.db$/.test(name)),
+    assert.ok(readdirSync(backup).some(name => /^tenants__.+__eskiz\.db$/.test(name)),
       'the snapshot must include the tenant database, not only the registry')
 
     await stop()
@@ -157,6 +175,12 @@ test('a disposable self-host shop survives a release switch and a code/data roll
     assert.equal(readFileSync(join(current, 'public', 'uploads', 'proof.txt'), 'utf8'), 'art before update')
   } finally {
     await stop()
+    // Detach every fixture link before recursive cleanup; their targets include the shared dependency directory.
+    removeFixtureLink(current)
+    for (const name of ['candidate-a', 'candidate-b']) {
+      removeFixtureLink(join(releases, name, 'public', 'uploads'))
+      removeFixtureLink(join(releases, name, 'node_modules'))
+    }
     rmSync(install, { recursive: true, force: true })
     rmSync(data, { recursive: true, force: true })
   }

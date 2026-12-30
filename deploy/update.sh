@@ -77,8 +77,13 @@ health() {
   local i expected
   expected=$(basename "$1")
   for i in $(seq 1 36); do
-    if curl --noproxy '*' -fsS --max-time 5 "http://127.0.0.1:$port/health?strict=1" |
-      "$runtime" --input-type=module -e 'import fs from "node:fs"; try { const h=JSON.parse(fs.readFileSync(0,"utf8")); if(h.ok!==true||h.degraded===true||h.release!==process.argv[1])process.exit(1); } catch { process.exit(1) }' "$expected"; then return 0; fi
+    local pid
+    pid=$(systemctl show --property=MainPID --value "$service" 2>/dev/null || true)
+    if [[ $pid =~ ^[1-9][0-9]*$ ]] && systemctl is-active --quiet "$service" &&
+      ss -H -ltnp "sport = :$port" | grep -E "127\\.0\\.0\\.1:$port[[:space:]]" | grep -Eq "pid=$pid([,)]|$)" &&
+      curl --noproxy '*' -fsS --max-time 5 "http://127.0.0.1:$port/health?strict=1" |
+      "$runtime" --input-type=module -e 'import fs from "node:fs"; try { const h=JSON.parse(fs.readFileSync(0,"utf8")); if(h.ok!==true||h.degraded===true||h.release!==process.argv[1])process.exit(1); } catch { process.exit(1) }' "$expected" &&
+      systemctl is-active --quiet "$service" && [[ $(systemctl show --property=MainPID --value "$service") == "$pid" ]]; then return 0; fi
     sleep 2
   done
   return 1
@@ -88,6 +93,7 @@ finish() {
   trap - EXIT
   set +e
   if ((code)); then
+    systemctl stop eskiz-update-build.service >/dev/null 2>&1 || true
     status failed failed update_failed
     if ((stopped)); then
       status running rollback
@@ -145,8 +151,14 @@ release=$(mktemp -d "$root/releases/build-XXXXXXXX")
 chown eskiz-build:eskiz-build "$release"
 status running building
 # Код GitHub и npm никогда не выполняются с root-правами.
-runuser -u eskiz-build -- env -i HOME="$release/.build" PATH="$root/node/bin:/usr/bin:/bin" GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
-  bash -eu -o pipefail -s -- "$release" "$repo" "$branch" "$target" "$oldrev" <<'BUILD'
+systemd-run --unit=eskiz-update-build.service --wait --pipe --collect --quiet \
+  --property=Type=exec --property=User=eskiz-build --property=Group=eskiz-build \
+  --property=KillMode=control-group --property=SendSIGKILL=yes --property=TimeoutStopSec=15s \
+  --property=RuntimeMaxSec=20min --property=NoNewPrivileges=yes --property=ProtectSystem=strict \
+  --property=ReadWritePaths="$release" --property=PrivateTmp=yes --property=ProtectHome=yes \
+  --property=RestrictSUIDSGID=yes --setenv=HOME="$release/.build" --setenv=PATH="$root/node/bin:/usr/bin:/bin" \
+  --setenv=GIT_TERMINAL_PROMPT=0 --setenv=GIT_CONFIG_NOSYSTEM=1 --setenv=GIT_CONFIG_GLOBAL=/dev/null \
+  /bin/bash -eu -o pipefail -s -- "$release" "$repo" "$branch" "$target" "$oldrev" <<'BUILD'
 cd "$1"
 mkdir -m 700 "$HOME"
 git -c http.followRedirects=false clone --quiet --single-branch --branch "$3" -- "$2" "$HOME/source"
@@ -159,9 +171,13 @@ npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 node --test --test-concurrency=1 test/demo.test.mjs
 BUILD
 [[ -d $release && ! -L $release && -d $release/public && ! -L $release/public && -d $release/.build && ! -L $release/.build ]]
+# После завершения build cgroup запрещаем hardlinks и нестандартные элементы перед root handoff.
+[[ -z $(find "$release" -type f -links +1 -print -quit) ]]
+[[ -z $(find "$release" -mindepth 1 ! -type d ! -type f ! -type l -print -quit) ]]
 chown -Rh root:root "$release"
 find "$release" -type d -exec chmod go-w {} +
 find "$release" -type f -exec chmod go-w {} +
+[[ ! -L "$release" && ! -L "$release/public" && ! -L "$release/.build" && $(stat -c %u "$release") == 0 && $(stat -c %u "$release/public") == 0 && $(stat -c %u "$release/.build") == 0 ]]
 chmod 755 "$release"
 rm -rf -- "$release/.build"
 rm -f -- "$release/revision"
@@ -172,12 +188,18 @@ rm -rf -- "$release/public/uploads"
 ln -s "$data/uploads" "$release/public/uploads"
 status running backup
 # Изолируем клиентские запросы до остановки, пока код старой версии ещё обслуживает сервер.
-[[ -d "$data/uploads" && ! -L "$data/uploads" ]]
-[[ "$configured_db" == "$data/"* && "$configured_control" == "$data/"* && -s "$configured_control" ]]
-# Не создаём пустую БД при отсутствующей прежней базе; допустим только явный legacy fallback.
-if [[ ! -s "$configured_db" ]]; then
-  [[ $(basename "$configured_db") == eskiz.db && -s "$(dirname "$configured_db")/printshop.db" ]] || { echo "Не обнаружена рабочая база данных." >&2; exit 1; }
-fi
+assert_data() {
+  [[ -d "$data" && ! -L "$data" && -d "$data/uploads" && ! -L "$data/uploads" ]] || return 1
+  [[ "$configured_db" == "$data/"* && "$configured_control" == "$data/"* &&
+     -f "$configured_control" && -s "$configured_control" && ! -L "$configured_control" ]] || return 1
+  local db="$configured_db" legacy="$(dirname "$configured_db")/printshop.db"
+  if [[ $(basename "$configured_db") == eskiz.db && -e "$legacy" ]]; then
+    [[ ! -e "$configured_db" ]] || return 1
+    db="$legacy"
+  fi
+  [[ -f "$db" && -s "$db" && ! -L "$db" ]]
+}
+assert_data || { echo "База отсутствует или выбран неоднозначный/небезопасный путь." >&2; exit 1; }
 need=$(du -sk "$data" | awk 'NR==1 {print $1}')
 available=$(df -Pk /var/backups/eskiz | awk 'NR==2 {print $4}')
 [[ $need =~ ^[0-9]+$ && $available =~ ^[0-9]+$ && $available -gt $((need * 2)) ]] || { echo "Недостаточно места для резервной копии и сохранения неудачного состояния." >&2; exit 1; }
@@ -187,6 +209,8 @@ maintenance_set=1
 stopped=1
 systemctl stop "$service"
 ! systemctl is-active --quiet "$service"
+assert_data || { echo "Путь к базе изменился после остановки." >&2; exit 1; }
+[[ -z $(find "$data" -mindepth 1 ! -type d ! -type f -print -quit) ]] || { echo "Обнаружена ссылка или специальный файл в данных." >&2; exit 1; }
 backup=$(mktemp -d "/var/backups/eskiz/update-$(date +%Y%m%d-%H%M%S)-XXXXXXXX")
 chmod 700 "$backup"
 tar -C "$data" -czf "$backup/data.tar.gz" .

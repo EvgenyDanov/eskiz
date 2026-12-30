@@ -91,7 +91,7 @@ test('setup failures have a retry and quantity-sheet downloads contain only mode
   assert.match(f.node('profit-loading').innerHTML, /Connection interrupted/)
   f.api.read = () => config(); await f.node('profit-retry').onclick(); f.node('profit-example').onclick()
   f.node('profit-export').onclick()
-  assert.deepEqual(f.downloads, ['printshopcrm-modeled-price-breaks.csv'])
+  assert.deepEqual(f.downloads, ['eskiz-modeled-price-breaks.csv'])
 })
 
 

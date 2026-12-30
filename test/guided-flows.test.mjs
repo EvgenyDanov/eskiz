@@ -6,10 +6,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const read = (p) => readFileSync(join(ROOT, p), 'utf8')
+const language = (code, module) => createTranslator({ language: code, messages: parseLanguageIni(read(module ? `public/lang/${code}/${module}.ini` : `public/lang/${code}.ini`)) })
+const assertLabel = (key, en, ru, module) => {
+  for (const [code, expected] of [['en', en], ['ru', ru]]) assert.equal(language(code, module).t(key), expected, `${code}:${key}`)
+}
+
 
 // core.js reads the DOM at import time; the pure helpers under test never touch it.
 globalThis.document ??= { querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({}) }
@@ -40,10 +46,13 @@ test('every guided screen is routed, and Home and the New button both use the ta
 test('the sidebar leads with the everyday screens and folds the rest under All tools', () => {
   const app = read('public/js/app.js')
   const everyday = app.slice(app.indexOf('const NAV = ['), app.indexOf('const TOOLS = ['))
-  const names = [...everyday.matchAll(/name: '([^']+)'/g)].map((m) => m[1]).filter((n) => n !== 'Control Room')
+  const links = [...everyday.matchAll(/\{ href: '([^']+)',[^\n]*labelKey: '([^']+)'[^\n]*\}/g)].filter(m => !/admin: true/.test(m[0]))
+  const names = links.map(m => m[2])
   assert.ok(names.length <= 8, `the always-visible list stays short (${names.join(', ')})`)
-  assert.ok(names.includes('Estimates'), 'Estimates keeps its exact name for the workflow tests')
-  assert.match(app, /'All tools'/)
+  assert.ok(links.some(m => m[1] === '/estimates' && m[2] === 'nav.estimates'), 'Estimates route and locale key stay linked')
+  assertLabel('nav.estimates','Estimates','Предложения')
+  assert.match(app, /th\('nav\.all_tools','All tools'\)/)
+  assertLabel('nav.all_tools','All tools','Все инструменты')
 })
 
 test('"ready to bill" leaves out estimates that already carry a live invoice', () => {

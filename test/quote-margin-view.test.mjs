@@ -3,6 +3,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+const english = parseLanguageIni(readFileSync(new URL('../public/lang/en/estimates.ini', import.meta.url), 'utf8'))
+const russian = parseLanguageIni(readFileSync(new URL('../public/lang/ru/estimates.ini', import.meta.url), 'utf8'))
+const helpers = language => { const translator = createTranslator({ language, messages: language === 'ru' ? russian : english, english }); return { tr: translator.t, trh: translator.th, trp: translator.tp, trph: translator.tph } }
 import { sizeTotal, lineQty, guessColors, jobCost, lineBlankCost, lineBlankCostKnown, margin, marginVerdict, priceForMargin, raiseToSubtotal, computeTotals, valuePerHour } from '../public/js/shared/pricing.js'
 
 // Execute the shipped editor calculation; only the DOM boundary is replaced. The slice runs from
@@ -12,9 +16,9 @@ const start=source.indexOf('const marginGuard =')
 const end=source.indexOf('\n  const draw',start)
 assert(start>0 && end>start)
 const fmt=value=>'$'+Number(value).toFixed(2)
-function preview(items, revenue=288, settings={}) {
+function preview(items, revenue=288, settings={}, language="en") {
   const node={hidden:false,innerHTML:'',className:''}
-  const ctx=vm.createContext({items,settings,up:{},$:()=>node,unsupportedScreenPrintMethods,sizeTotal,lineQty,guessColors,jobCost,lineBlankCost,lineBlankCostKnown,margin,marginVerdict,priceForMargin,valuePerHour,
+  const ctx=vm.createContext({...helpers(language),items,settings,up:{},$:()=>node,unsupportedScreenPrintMethods,sizeTotal,lineQty,guessColors,jobCost,lineBlankCost,lineBlankCostKnown,margin,marginVerdict,priceForMargin,valuePerHour,
     esc:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),money:fmt,money0:value=>'$'+Math.round(Number(value))})
   vm.runInContext(source.slice(start,end)+'\nmarginGuard('+revenue+');\nthis.__state=meterState;',ctx)
   node.state=ctx.__state ? {...ctx.__state} : null
@@ -75,7 +79,7 @@ test('below target: the walk-away price is the exact priceForMargin of the shown
   const result=preview([garment],288,{target_margin_pct:45})
   const walk=priceForMargin(COST,45)
   assert.equal(walk,310.77)
-  assert.ok(result.innerHTML.includes(`<strong>Raise to ${fmt(walk)}</strong> (${fmt(walk/24)}/pc) to hit your 45% target.`))
+  assert.ok(result.innerHTML.includes(`Raise to ${fmt(walk)} (${fmt(walk/24)}/pc) to hit your 45% target.`))
   assert.match(result.innerHTML,/data-pm-apply[^>]*>Apply \$310\.77</)
   assert.deepEqual(result.state,{cost:COST,floor:45,walk})
 })
@@ -94,7 +98,7 @@ test('Apply reaches the target through the normal totals path, and the meter the
 })
 test('above target: shows the walk-away floor and the room above it, no Apply',()=>{
   const result=preview([garment],400,{target_margin_pct:45})
-  assert.ok(result.innerHTML.includes(`Walk-away price at your 45% target: <strong>${fmt(310.77)}</strong> (${fmt(310.77/24)}/pc) · ${fmt(400-310.77)} of room.`))
+  assert.ok(result.innerHTML.includes(`Walk-away price at your 45% target: ${fmt(310.77)} (${fmt(310.77/24)}/pc) · ${fmt(400-310.77)} of room.`))
   assert.doesNotMatch(result.innerHTML,/data-pm-apply/)
 })
 test('a line with no unit price to scale gets the walk-away price but no Apply',()=>{
@@ -136,4 +140,17 @@ test('a decorated line with a plain piece count is costed like lib/roi.mjs costs
   assert.match(preview([flat]).innerHTML,/profit on/,'48 pcs with sizes to come is still production')
   assert.deepEqual(preview([flat]).state,preview([garment]).state,'same pieces, same cost as the size-grid line')
   assert.deepEqual(preview([garment,{description:'Screen setup — 1 screen',decoration:'Screen Print',qty:1,unit_price:25}],313),preview([garment],313),'a setup line is not a garment')
+})
+
+test('Russian margin preview preserves the same exact cost, walk-away floor and Apply control',()=>{
+  const belowEn=preview([garment],288,{target_margin_pct:45},'en')
+  const below=preview([garment],288,{target_margin_pct:45},'ru')
+  assert.deepEqual(below.state,belowEn.state)
+  assert.equal(below.className,belowEn.className)
+  assert.ok(below.innerHTML.includes(`Повысить до ${fmt(310.77)} (${fmt(310.77/24)}/шт.), чтобы достичь цели 45%.`))
+  assert.match(below.innerHTML,/data-pm-apply[^>]*>Применить \$310\.77</)
+  const above=preview([garment],400,{target_margin_pct:45},'ru')
+  assert.deepEqual(above.state,preview([garment],400,{target_margin_pct:45},'en').state)
+  assert.ok(above.innerHTML.includes(`Минимальная цена при цели 45%: ${fmt(310.77)} (${fmt(310.77/24)}/шт.) · запас ${fmt(400-310.77)}.`))
+  assert.doesNotMatch(above.innerHTML,/data-pm-apply/)
 })

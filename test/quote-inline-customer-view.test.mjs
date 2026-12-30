@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+const english = parseLanguageIni(readFileSync(new URL('../public/lang/en/estimates.ini', import.meta.url), 'utf8'))
+const russian = parseLanguageIni(readFileSync(new URL('../public/lang/ru/estimates.ini', import.meta.url), 'utf8'))
+const helpers = language => { const translator = createTranslator({ language, messages: language === 'ru' ? russian : english, english }); return { tr: translator.t, trh: translator.th, trp: translator.tp, trph: translator.tph } }
 import { onceClick } from '../public/js/core.js'
 
 // Run the shipped quote editor's inline-customer handler against small DOM stand-ins.
@@ -10,7 +14,7 @@ const start = source.indexOf('  const addCustomerInline = () => {')
 const end = source.indexOf("  $('#contact').addEventListener('change'", start)
 assert(start > 0 && end > start)
 
-test('creating a customer from a quote submits once while pending and selects the saved row', async () => {
+for (const language of ['en','ru']) test('creating a customer from a quote submits once while pending and selects the saved row ('+language+')', async () => {
   let resolveCreate, calls = 0, mounted, closed = 0
   const pending = new Promise(resolve => { resolveCreate = resolve })
   const nodes = new Map([
@@ -22,8 +26,8 @@ test('creating a customer from a quote submits once while pending and selects th
     ['#nc-err', { textContent: '', style: {} }],
   ])
   const contacts = [], est = {}, events = []
-  const context = vm.createContext({
-    $, modal: ({ onMount }) => { mounted = onMount }, onceClick,
+  const context = vm.createContext({...helpers(language),
+    $, modal: ({ onMount, title }) => { assert.equal(title, language === "ru" ? "Новый клиент" : "New customer"); mounted = onMount }, onceClick,
     api: { post: async (path, body) => { calls++; assert.equal(path, '/api/contacts'); assert.equal(body.name, 'First buyer'); return pending } },
     contacts, est, document: { createElement: () => ({}) },
     syncTaxExempt: value => events.push(['tax', value]),

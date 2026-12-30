@@ -100,6 +100,7 @@ finish() {
   set +e
   [[ -n $tmp && $tmp == /tmp/eskiz-install.* && -d $tmp ]] && rm -rf -- "$tmp"
   if ((rc != 0 && !finished)); then
+    systemctl stop eskiz-install-build.service >/dev/null 2>&1 || true
     ((path_enabled)) && systemctl disable --now "$pathunit" >/dev/null 2>&1
     ((started)) && systemctl disable --now "$service" >/dev/null 2>&1
     echo 'Установка не завершена. Рабочая служба не подтверждена. Состояние оставлено для диагностики; не переустанавливайте поверх него.' >&2
@@ -139,8 +140,18 @@ runtime=$root/node/bin/node
 # Сборщик не читает данные, конфиг и очередь. Никаких npm-скриптов.
 release=$(mktemp -d "$root/releases/build-XXXXXXXX")
 chown eskiz-build:eskiz-build "$release"
-runuser -u eskiz-build -- env -i HOME="$release/.build" PATH="$root/node/bin:/usr/bin:/bin" GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 \
-  bash -eu -o pipefail -s -- "$release" "$repo" "$branch" <<'BUILD'
+# Транзиентный unit гарантирует остановку всей cgroup (включая фоновые
+# дочерние процессы npm/test) до смены владельца каталога на root.
+systemd-run --unit=eskiz-install-build.service --wait --pipe --collect --quiet \
+  --property=Type=exec --property=User=eskiz-build --property=Group=eskiz-build \
+  --property=KillMode=control-group --property=SendSIGKILL=yes \
+  --property=TimeoutStopSec=15s --property=RuntimeMaxSec=20min \
+  --property=NoNewPrivileges=yes --property=ProtectSystem=strict \
+  --property=ReadWritePaths="$release" --property=PrivateTmp=yes --property=ProtectHome=yes \
+  --property=RestrictSUIDSGID=yes \
+  --setenv=HOME="$release/.build" --setenv=PATH="$root/node/bin:/usr/bin:/bin" \
+  --setenv=GIT_TERMINAL_PROMPT=0 --setenv=GIT_CONFIG_NOSYSTEM=1 --setenv=GIT_CONFIG_GLOBAL=/dev/null \
+  /bin/bash -eu -o pipefail -s -- "$release" "$repo" "$branch" <<'BUILD'
 cd "$1"
 mkdir -m 700 "$HOME"
 git -c http.followRedirects=false clone --quiet --single-branch --branch "$3" -- "$2" "$HOME/source"
@@ -153,10 +164,23 @@ BUILD
 [[ -d $release && ! -L $release && -d $release/public && ! -L $release/public &&
    -d $release/.build && ! -L $release/.build &&
    -f $release/.build/revision && ! -L $release/.build/revision ]] || fail 'Сборка не создала ожидаемый релиз.'
+# После завершения build cgroup запрещаем hardlinks и нестандартные элементы перед root handoff.
+[[ -z $(find "$release" -type f -links +1 -print -quit) ]]
+[[ -z $(find "$release" -mindepth 1 ! -type d ! -type f ! -type l -print -quit) ]]
 chown -Rh root:root "$release"
 chmod 755 "$release"
 find "$release" -type d -exec chmod go-w {} +
 find "$release" -type f -exec chmod go-w {} +
+# После завершения unit и смены владельца повторно проверяем каждый
+# компонент пути. Не читаем revision и не удаляем файлы через symlink.
+[[ -d $release && ! -L $release && -d $release/public && ! -L $release/public &&
+   -d $release/.build && ! -L $release/.build &&
+   -f $release/.build/revision && ! -L $release/.build/revision ]] ||
+  fail 'Небезопасный путь релиза после смены владельца.'
+for locked in "$release" "$release/public" "$release/.build" "$release/.build/revision"; do
+  [[ $(stat -c '%u:%g' -- "$locked") == 0:0 ]] || fail 'Релиз не принадлежит root.'
+  [[ -z $(find "$locked" -maxdepth 0 -perm /022 -print) ]] || fail 'Релиз допускает запись не от root.'
+done
 revision=$(cat "$release/.build/revision")
 [[ $revision =~ ^[a-f0-9]{40}$ ]] || fail 'Не удалось определить точную ревизию.'
 rm -f -- "$release/revision"
@@ -205,9 +229,12 @@ started=1
 systemctl start "$service"
 ok=0
 for ((i=0;i<36;i++)); do
-  if systemctl is-active --quiet "$service" &&
+  pid=$(systemctl show --property=MainPID --value "$service" 2>/dev/null || true)
+  if [[ $pid =~ ^[1-9][0-9]*$ ]] && systemctl is-active --quiet "$service" &&
+     ss -H -ltnp "sport = :$port" | grep -E "127\.0\.0\.1:$port[[:space:]]" | grep -Eq "pid=$pid([,)]|$)" &&
      curl --noproxy '*' -fsS --max-time 5 "http://127.0.0.1:$port/health?strict=1" |
-       "$runtime" --input-type=module -e 'import fs from "node:fs";const x=JSON.parse(fs.readFileSync(0,"utf8"));if(x.ok!==true||x.degraded===true||x.release!==process.argv[1])process.exit(1)' "$(basename "$release")" 2>/dev/null; then
+       "$runtime" --input-type=module -e 'import fs from "node:fs";const x=JSON.parse(fs.readFileSync(0,"utf8"));if(x.ok!==true||x.degraded===true||x.release!==process.argv[1])process.exit(1)' "$(basename "$release")" 2>/dev/null &&
+     systemctl is-active --quiet "$service" && [[ $(systemctl show --property=MainPID --value "$service") == "$pid" ]]; then
     ok=1; break
   fi
   sleep 2

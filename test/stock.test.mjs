@@ -283,7 +283,7 @@ test('the browser side: what a size box says, and when stamped SKUs are kept', a
   const m = await import(new URL('public/js/shared/stock.js', root).href)
   const cell = (qty, ordered) => { const c = m.stockCell(qty == null ? null : { qty }, ordered); return `${c.text}/${c.cls}` }
   assert.deepEqual([cell(1240, 10), cell(18, 30), cell(0, 0), cell(0, 4), cell(9, 0), cell(24, 24), cell(null, 5)],
-    ['1,240/ok', 'only 18/short', 'out/out', 'out/short', 'low: 9/low', '24/ok', '/'])
+    [`${new Intl.NumberFormat().format(1240)}/ok`, 'only 18/short', 'out/out', 'out/short', 'low: 9/low', '24/ok', '/'])
   const ok = { state: 'ok', source: 'S&S Activewear', color: 'Black', as_of: new Date().toISOString(), sizes: { S: { qty: 1240, sku: 'B1' }, M: { qty: 18, sku: 'B2' }, L: { qty: 0, sku: 'B3' }, XL: { qty: 5, sku: null } } }
   const it = { description: 'Gildan 5000 Tee — Black', sizes: { S: 10, M: 30, L: 0, XL: 2 } }
   m.stampSkus(it, ok)

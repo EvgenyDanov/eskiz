@@ -17,7 +17,21 @@ test('managed fresh install contract: root-only code, independent accounts and c
     /install -d -o root -g root -m 755 "\$queue"/,
     /install -d -o root -g eskiz -m 770 "\$queue\/requests"/,
     /install -d -o root -g root -m 700 "\$backup"/,
-    /runuser -u eskiz-build -- env -i HOME=/, /GIT_CONFIG_NOSYSTEM=1/,
+    /systemd-run --unit=eskiz-install-build.service --wait --pipe --collect --quiet/,
+    /--property=Type=exec --property=User=eskiz-build --property=Group=eskiz-build/,
+    /--property=KillMode=control-group --property=SendSIGKILL=yes/,
+    /--property=TimeoutStopSec=15s --property=RuntimeMaxSec=20min/,
+    /--property=NoNewPrivileges=yes --property=ProtectSystem=strict/,
+    /--property=ReadWritePaths="\$release" --property=PrivateTmp=yes --property=ProtectHome=yes/,
+    /--property=RestrictSUIDSGID=yes/,
+    /--setenv=GIT_TERMINAL_PROMPT=0 --setenv=GIT_CONFIG_NOSYSTEM=1 --setenv=GIT_CONFIG_GLOBAL=\/dev\/null/,
+    /systemctl stop eskiz-install-build.service/,
+    /for locked in "\$release" "\$release\/public" "\$release\/\.build" "\$release\/\.build\/revision"/,
+    /stat -c '%u:%g' -- "\$locked"\) == 0:0/,
+    /find "\$locked" -maxdepth 0 -perm \/022 -print/,
+    /ss -H -ltnp "sport = :\$port" \| grep -E/,
+    /grep -Eq "pid=\$pid\(\[,\)\]\|\$\)"/,
+    /systemctl is-active --quiet "\$service" && \[\[ \$\(systemctl show --property=MainPID --value "\$service"\) == "\$pid" \]\]/,
     /git -c http.followRedirects=false clone/, /symbolic-ref --quiet HEAD\) == "refs\/heads\/\$3"/,
     /git -C "\$HOME\/source" archive HEAD \| tar --no-same-owner -xf -/,
     /npm ci --omit=dev --ignore-scripts/, /node --test --test-concurrency=1 test\/demo.test.mjs/,
@@ -31,6 +45,11 @@ test('managed fresh install contract: root-only code, independent accounts and c
     /health\?strict=1/, /if\(x\.ok!==true\|\|x\.degraded===true\|\|x\.release!==process.argv\[1\]\)process.exit\(1\)/,
     /systemctl start "\$service"/, /systemctl enable "\$service"/
   ]) assert.match(installer,expression)
+  assert.doesNotMatch(installer,/runuser -u eskiz-build -- env -i/)
+  assert(installer.indexOf('systemd-run --unit=eskiz-install-build.service') < installer.indexOf('chown -Rh root:root'))
+  assert(installer.indexOf('chown -Rh root:root') < installer.indexOf('for locked in'))
+  assert(installer.indexOf('for locked in') < installer.indexOf('revision=$(cat'))
+  assert(installer.indexOf('for locked in') < installer.indexOf('rm -rf -- "$release/.build"'))
   assert(installer.indexOf('\nfresh\n') < installer.indexOf('apt-get update'))
   assert(installer.indexOf('((ok)) || fail') < installer.indexOf('systemctl enable "$service"'))
   assert(installer.indexOf('((ok)) || fail') < installer.indexOf('systemctl enable --now "$pathunit"'))

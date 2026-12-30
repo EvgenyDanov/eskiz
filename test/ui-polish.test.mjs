@@ -3,9 +3,15 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const read = (p) => readFileSync(join(ROOT, p), 'utf8')
+const language = (code, module) => createTranslator({ language: code, messages: parseLanguageIni(read(module ? `public/lang/${code}/${module}.ini` : `public/lang/${code}.ini`)) })
+const assertLabel = (key, en, ru, module) => {
+  for (const [code, expected] of [['en', en], ['ru', ru]]) assert.equal(language(code, module).t(key), expected, `${code}:${key}`)
+}
+
 const viewFiles = () => readdirSync(join(ROOT, 'public/js/views')).filter((f) => f.endsWith('.js')).map((f) => `public/js/views/${f}`)
 const clientFiles = () => [...viewFiles(), 'public/js/app.js', 'public/js/core.js', 'public/js/art-production.js',
   ...readdirSync(join(ROOT, 'public/js/shared')).filter((f) => f.endsWith('.js')).map((f) => `public/js/shared/${f}`)]
@@ -41,12 +47,18 @@ test('every sprite icon the client references exists in the shell sprite', () =>
   const app = read('public/js/app.js')
   assert.match(app, /href: '\/scan', ico: 'scan'/); assert.match(app, /href: '\/purchasing', ico: 'cart'/)
   assert.match(app, /href: '\/books', ico: 'ledger'/); assert.match(app, /href: '\/developers', ico: 'code'/)
-  assert.match(app, /\{ href: '\/tv', ico: 'tv', name: 'Shop TV' \}/, 'Shop TV stays in the nav')
+  assert.match(app, /\{ href: '\/tv', ico: 'tv', name: ["']Shop TV["'], labelKey: 'nav.tv' \}/, 'Shop TV stays in the nav')
+  assertLabel('nav.tv','Shop TV','Экран производства')
 })
 
 test('no native prompt/confirm, and confirmModal is never awaited as if it returned a promise', () => {
   for (const f of clientFiles()) {
-    const src = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    let src = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    // Only the two deliberately blocking, localized safety dialogs are exceptional.
+    // The injected update controller confirm is not a native prompt.
+    const exceptions = f === 'public/js/app.js' ? [/const result = await requestLanguageChange\(next, \{confirm: \(\) => window\.confirm\(t\('language\.confirm'[^\n]+/]
+      : f === 'public/js/views/updates.js' ? [/confirm:\(\{target,repository,branch\}\)=>window\.confirm\(t\('updates\.confirm'[^\n]+/, /if \(!confirm\(\{target, repository:snapshot\.repository, branch:snapshot\.branch\}\)\) return/] : []
+    for (const exception of exceptions) { assert.match(src, exception); src = src.replace(exception, '') }
     assert.doesNotMatch(src, /(?<![\w.])(?:window\.)?(?:prompt|confirm)\(/, `${f} uses a native prompt()/confirm()`)
     assert.doesNotMatch(src, /await\s+confirmModal\(/, `${f} awaits confirmModal, which takes a callback`)
   }
@@ -57,7 +69,8 @@ test('no native prompt/confirm, and confirmModal is never awaited as if it retur
 test('send toasts only claim an email when one is connected', () => {
   const inv = read('public/js/views/invoices.js')
   assert.match(inv, /out\?\.email_live && out\?\.emailed_to \?/)
-  assert.match(inv, /r\.email_live \?[^:]+: 'Marked sent\. No email connected yet, copy the pay link to send it'/)
+  assert.match(inv, /toast\(!r\.delivered \? tr\("invoices\.pay\.draft"[^]*?: r\.email_live \? tr\("invoices\.pay\.sent"[^]*?: tr\("invoices\.pay\.marked"/)
+  assertLabel('invoices.pay.marked','Marked sent. No email connected yet, copy the pay link to send it','Отмечено как отправленное. Почта не подключена; скопируйте ссылку оплаты для отправки.','invoices')
   assert.doesNotMatch(inv, /r\.delivered \? 'Payment link emailed to the customer'/)
   const ap = read('public/js/views/autopilot.js')
   assert.match(ap, /r\.email_live === false/)
@@ -92,9 +105,12 @@ test('board recount keeps the empty-column placeholder in step with the cards', 
 })
 
 test('onboarding quote step has one Skip and a Continue, and its sample date is never in the past', () => {
-  const src = read('public/js/views/onboarding.js')
-  assert.doesNotMatch(src, /foot\('Skip for now'/, 'the main button must not read "Skip for now" beside the Skip button')
-  assert.match(src, /\$\{foot\('Continue', true\)\}`\n\n  if \(key === 'basics'\)/)
+  const src = read('public/js/views/onboarding.js').replace(/\r\n/g,'\n')
+  assert.doesNotMatch(src, /foot\((?:t\(["']onboarding\.skip|["']Skip for now)/, 'the main button must not repeat Skip')
+  assert.match(src, /\$\{foot\(t\("onboarding\.continue","Continue"\), true\)\}`\n\n  if \(key === 'basics'\)/)
+  assert.match(src, /id="ob-skip">\$\{th\("onboarding\.skip","Skip for now"\)\}/)
+  assertLabel('onboarding.continue','Continue','Продолжить','onboarding')
+  assertLabel('onboarding.skip','Skip for now','Пока пропустить','onboarding')
   const sample = src.slice(src.indexOf('const sampleRequest'), src.indexOf('const FLOW'))
   assert.doesNotMatch(sample, /\d{4}-\d{2}-\d{2}/, 'the sample request must not hard-code a date')
   assert.match(sample, /\$\{sampleInHand\(\)\}/)
@@ -146,7 +162,8 @@ test('the router paints a skeleton on entering a view but not on a realtime re-r
   assert.match(rr, /if \(view && r\.handler !== lastHandler\) view\.innerHTML = skeleton\(/)
   assert.ok(rr.indexOf('skeleton(') < rr.indexOf('await r.handler('), 'the skeleton goes up before the handler awaits anything')
   assert.match(rr, /404|Back to Today/)
-  assert.match(core, /href="#\/">Back to Today<\/a>/)
+  assert.match(core, /href="#\/">\$\{th\('error\.back_home','Back to Today'\)\}<\/a>/)
+  assertLabel('error.back_home','Back to Today','На главную')
   for (const f of ['board', 'pipeline', 'automations', 'developers', 'followups', 'today']) {
     assert.doesNotMatch(read(`public/js/views/${f}.js`), /'<div class="dim">Loading[^']*<\/div>'/, `${f}.js keeps an ad-hoc Loading string`)
   }

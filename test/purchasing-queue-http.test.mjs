@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import vm from 'node:vm'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
 import { seedPurchasingFixture } from './helpers/purchasing-fixture.mjs'
 
@@ -51,16 +52,22 @@ test('purchasing HTTP is authenticated and read-only for staff; live receipts an
     // Execute the actual existing job view with an actual staff HTTP response. Only the DOM
     // boundary is stubbed; this verifies the handoff even when no workflow exists on the job.
     const detail = (await request('/api/production/jobs/' + fixtures.partial.jobId)).json
-    for (const query of ['', '?receiving=1', '?receiving=10', '?other=1&receiving=1']) {
+    const english = parseLanguageIni(readFileSync(new URL('../public/lang/en/production.ini', import.meta.url), 'utf8'))
+    const russian = parseLanguageIni(readFileSync(new URL('../public/lang/ru/production.ini', import.meta.url), 'utf8'))
+    for (const language of ['en', 'ru']) for (const query of ['', '?receiving=1', '?receiving=10', '?other=1&receiving=1']) {
+      const translator = createTranslator({ language, messages: language === 'ru' ? russian : english, english })
       const nodes = new Map()
       const $ = key => { if (!nodes.has(key)) nodes.set(key, { innerHTML: '', style: {}, classList: { contains: () => false } }); return nodes.get(key) }
       const context = vm.createContext({ api: { get: async path => { assert.equal(path, '/api/production/jobs/' + fixtures.partial.jobId + query); return detail } },
         $, $$: () => [], esc: value => String(value ?? ''), setPage() {}, mountShipments() {}, mountLabels() {}, fmtDate: value => value,
+        tr: translator.t, trh: translator.th,
         window: { addEventListener() {} }, location: { hash: '#/production/jobs/' + fixtures.partial.jobId + query }, document: { body: { classList: { contains: () => false } } } })
       const source = readFileSync(new URL('../public/js/views/production.js', import.meta.url), 'utf8').replace(/^import[^\n]+\n/gm, '').replaceAll('export async function ', 'async function ')
       vm.runInContext(source + '\nglobalThis.show = productionJobView;', context)
       await context.show(fixtures.partial.jobId)
-      assert.equal(/<details class="card card-b" open><summary>Receiving/.test($('#view').innerHTML), query.endsWith('receiving=1'))
+      const summary = translator.th('production.receiving', 'Receiving & garment counts')
+      assert.ok($('#view').innerHTML.includes('<summary>' + summary + '</summary>'), 'receiving section is still rendered')
+      assert.equal($('#view').innerHTML.includes('<details class="card card-b" open><summary>' + summary + '</summary>'), query.endsWith('receiving=1'))
     }
     assert.equal((await request('/api/purchase-orders/' + fixtures.partial.id + '/close', staff, 'POST', {})).status, 403)
     assert.equal((await request('/api/purchase-orders/' + fixtures.partial.id + '/close', owner, 'POST', {})).status, 200)
