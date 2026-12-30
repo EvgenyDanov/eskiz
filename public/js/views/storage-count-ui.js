@@ -42,8 +42,15 @@ export function cycleCountDialog(location,stock,current,after){
  refresh()
  }})
 }
-export function cycleCountHistory(location,current){
- modal({title:T('history'),wide:true,body:'<div class="sl-form sl-count" id="sl-count-history"><p>'+H('loading')+'</p></div>',footer:'<button class="btn ghost" data-close>'+H('done')+'</button>',onMount:async bg=>{
- const root=bg.querySelector('#sl-count-history');try{const data=await api.get(ROOT+'/'+location.uid);if(!root.isConnected||!current())return;root.innerHTML='<p>'+H('historyHint')+'</p>'+data.rows.map(r=>'<details class="sl-count-history-row"><summary><b>'+E(fmtDate(r.created_at)+' '+fmtTime(r.created_at))+' · '+E(r.actor)+'</b> · '+E(r.rows.length)+'</summary><p>'+E(r.reason)+'</p><small>'+E(r.request_id)+'</small>'+reviewRows(r.rows)+'</details>').join('')+(data.rows.length?'':'<p>'+H('noHistory')+'</p>')}catch{if(root.isConnected)root.textContent=T('failed')}
+export function cycleCountHistory(location,current,requestId=null,back=null){
+ const footer=(back?'<button type="button" class="btn ghost" id="sl-count-back">'+E(t('storage.countReport.back','Back to report'))+'</button>':'')+'<button class="btn ghost" data-close>'+H('done')+'</button>'
+ modal({title:requestId?T('receipt'):T('history'),wide:true,body:'<div class="sl-form sl-count" id="sl-count-history"><p>'+H('loading')+'</p></div>',footer,onMount:async bg=>{
+ const root=bg.querySelector('#sl-count-history');if(back)bg.querySelector('#sl-count-back').onclick=back
+ try{
+  const path=ROOT+'/'+location.uid+(requestId?'/receipts/'+requestId:'')
+  const data=await api.get(path);if(!root.isConnected||!current())return
+  const receipts=requestId?[data.receipt]:data.rows
+  root.innerHTML=(requestId?'<p>'+E(data.receipt.location.path)+'</p><p>'+E(t('storage.countReport.historyHint','Historical observation; not a current stock variance.'))+'</p>':'<p>'+H('historyHint')+'</p>')+receipts.map(r=>'<details class="sl-count-history-row" '+(requestId?'open':'')+'><summary><b>'+E(fmtDate(r.created_at)+' '+fmtTime(r.created_at))+' · '+E(r.actor)+'</b> · '+E(r.rows.length)+'</summary><p>'+E(r.reason)+'</p><small>'+E(r.request_id)+'</small>'+reviewRows(r.rows)+'</details>').join('')+(receipts.length?'':'<p>'+H('noHistory')+'</p>')
+ }catch{if(root.isConnected)root.textContent=T('failed')}
  }})
 }
