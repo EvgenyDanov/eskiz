@@ -55,7 +55,7 @@ try{
   return {p,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])}}
  }
  const m=await context(manager.cookie,false,'ru'),page=m.p,next=page.locator('[data-ow-next]'),url=server.base+'/#/work-order/job/'+job,history=()=>call('order-workspace/job/'+job+'/spec-revisions')
- const check=async(label,hint)=>{await next.getByRole('link',{name:label,exact:false}).waitFor();if(hint)await next.getByRole('status').filter({hasText:hint}).waitFor();assert.equal(await next.locator('.ow-next a').count(),1)}
+ const check=async(label,hint)=>{try{await next.getByRole('link',{name:label,exact:false}).waitFor({timeout:10000})}catch(e){throw Error(label+' not found; current card: '+await next.innerText(),{cause:e})};if(hint)await next.getByRole('status').filter({hasText:hint}).waitFor();assert.equal(await next.locator('.ow-next a').count(),1)}
  const go=async(label,hint)=>{await page.goto(url);await check(label,hint)}
  const click=()=>next.locator('.ow-next a').click()
  const effects=()=>JSON.stringify(['invoices','payments','estimates','inventory_documents','inventory_positions','spec_revision_events','production_demands','picking_tasks','production_execution_plans','order_tracking_links'].map(name=>db.prepare('SELECT * FROM '+name+' ORDER BY rowid').all()))
@@ -100,6 +100,7 @@ try{
  await phone.goto(pickUrl);await phone.locator('[data-pk-action=pick]').click()
  const cmd=phone.locator('#pk-command');await cmd.locator('[name=reason]').fill('Собрано полностью')
  await phone.locator('button[form=pk-command]').click();await phone.locator('.pk-status').getByText('Закрыта').waitFor()
+ const picked=(await call('picking/tasks?demand_uid='+demand.uid)).rows[0];assert.equal(picked.picked_minor,5);assert.equal(picked.status,'closed')
  await untouched('Проверить маршрут производства','запущенный маршрут не найден')
  await click()
  await page.locator('#ex-position').selectOption('0')
