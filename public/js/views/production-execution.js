@@ -3,7 +3,7 @@ import {t} from '../i18n.js'
 import {parseMinor,minorText} from '../shared/inventory-quantity.js'
 import {requiredPreviewFacts} from './production-rules.js'
 
-const en={title:'Route execution',mine:'My route tasks',intro:'Reviewed production route and reported work. No stock or financial transactions are created.',back:'Production',refresh:'Refresh',loading:'Loading…',unavailable:'No active route is available to you.',failed:'Could not load the route.',invalid:'Check the required fields.',uncertain:'Result unknown. Retry the identical request or refresh to verify its outcome.',changed:'Data changed. Refresh and review before continuing.',
+const en={title:'Route execution',mine:'My tasks',intro:'Reviewed production route and reported work. No stock or financial transactions are created.',back:'Production',refresh:'Refresh',loading:'Loading…',unavailable:'No active route is available to you.',failed:'Could not load the route.',invalid:'Check the required fields.',uncertain:'Result unknown. Retry the identical request or refresh to verify its outcome.',changed:'Data changed. Refresh and review before continuing.',
  releaseTitle:'Release a production route',releaseIntro:'Select the exact specification position and review the generated route. This pilot supports one complete, single-size position in pieces per demand. Stock replenishment is released separately.',
  specify:'Specification version {n}',position:'Position from this version',choose:'Select…',rules:'Saved rules version {n}',noRules:'Save production rules before releasing routes.',rulesLink:'Production rules',specLink:'Order and specification history',
  facts:'Production conditions',factHelp:'Select each condition explicitly. Enter a different typed value only when needed.',custom:'Other value…',typed:'Value as JSON (e.g. "text", 20, true, null)',preview:'Review proposed route',previewTitle:'Reviewed preview — not released',releaseNote:'Release reason and authorization record',verified:'I verified this exact specification position, variant, quantity, route and all required approvals and payment terms. For stock replenishment, I authorize the internal demand. I understand this creates execution tasks only.',release:'Release route',confirmTitle:'Release route?',confirmRelease:'Create tasks from this immutable plan. No stock will be reserved and no payment will be recorded.',released:'Route released.',
@@ -14,6 +14,7 @@ const en={title:'Route execution',mine:'My route tasks',intro:'Reviewed producti
  rebindTitle:'Continue unchanged position',rebindFrom:'Previously: version {version}, position {position}',rebindTo:'Now: version {version}, position {position}',rebindMatched:'Exact source and displayed position match uniquely across saved revisions. Shared production data and unassigned files match.',rebindFinancial:'Commercial data changed. Review approval and payment conditions separately.',rebindSchedule:'The deadline or urgency changed. Review the new schedule.',rebindVerified:'I verified that this is the same unchanged position, reviewed the new recorded specification, production and approval requirements, and payment terms. Existing tasks, output and assignments remain unchanged.',rebindReason:'Reason and review record',rebindApply:'Confirm continuation',rebindConfirm:'Authorize only this unchanged position against the new recorded specification. No new tasks, stock movements or payment records are created.',rebindSuccess:'Unchanged position authorized to continue.',rebindHistory:'Position continuation history',rebindCurrent:'Working specification: version {version}, position {position}',
  execution_rebind_legacy:'The earlier specification has no exact source fingerprints or is not supported. The route remains on hold; it cannot safely be continued automatically.',execution_rebind_current:'This route already matches the current recorded specification.',execution_rebind_shared:'Shared production data or files changed. The system cannot determine that this position is unaffected.',execution_rebind_changed:'The exact position changed or disappeared. This route remains on hold.',execution_rebind_ambiguous:'Several positions match in the saved history. Their identity is ambiguous, so this route remains on hold.',execution_rebind_history:'The saved history cannot establish an uninterrupted correspondence. This route remains on hold.',execution_review_changed:'The reviewed data changed. Calculate the preview again.'
 }
+Object.assign(en,{"queueTitle":"Your assignments","queueHelp":"Open an operation to start work or report its result. Tasks are grouped by their recorded status.","queueFilter":"Filter tasks","queueOpen":"Current","queueReady":"Ready","queueWaiting":"Waiting","queueProgress":"Completed: {done} / {total}","queueRemaining":"Left: {qty}","queueAvailable":"Available now: {qty}","queueStart":"Open to start","queueDetails":"View task","queueReport":"Open to report","queuePause":"Open to pause","queueDue":"Due: {date}","queueRush":"Urgent","queueUnavailable":"Unavailable","queueEmpty":"No assigned tasks","queueEmptyHelp":"Tasks appear here after your supervisor assigns them to you.","queueEmptyFilter":"No tasks in this view","queueEmptyFilterHelp":"Choose another status or refresh your assignments.","queuePrevious":"Previous","queueNext":"Next","queuePage":"Page {page}","queuePageHelp":"Counts and statuses refer to the current page; urgent orders and earlier due dates appear first.","queueFailed":"Could not load your tasks. Refresh to try again."})
 const T=(k,v)=>t('production-execution.'+k,en[k]??k,v),H=(k,v)=>esc(T(k,v)),E=x=>esc(x??'')
 const keyPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const requestId=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
@@ -35,20 +36,47 @@ function labelTask(t,e){
  if(t.running)return 'running'
  return t.readiness.dependency_ceiling_minor?'candidate':'blocked'
 }
+const queueStates=['running','candidate','blocked','held','complete']
+const queueState=t=>queueStates.includes(t.state)?t.state:'unavailable'
 export async function assignedExecutionsView(){
  const tok=routeToken(),current=()=>routeIsCurrent(tok);style()
- setPage(T('mine'),`<a class="btn ghost" href="#/production">${H('back')}</a>`)
- $('#view').innerHTML=`<p role="status">${H('loading')}</p>`
- try{
-  const result=await api.get('/api/production/executions/mine');if(!current())return
-  $('#view').innerHTML=`<section class="ex-page"><section class="card card-b"><h2>${H('mine')}</h2><p>${H('intro')}</p>${result.rows.length?result.rows.map(d=>`<a class="ex-list-row" href="#/production-execution/${E(d.uid)}"><strong>${E(d.job_number||d.number)} · ${E(d.item_name)}</strong><span>${E(d.number)} · ${E(d.sku)}</span></a>`).join(''):`<p>${H('noTasks')}</p>`}${result.truncated?`<p>${H('listMore')}</p>`:''}</section></section>`
- }catch(e){if(current())$('#view').innerHTML=`<p role="alert">${E(error(e))}</p>`}
+ setPage(T('mine'),`<a class="btn ghost" href="#/production">${H('back')}</a><button type="button" class="btn ghost" id="ex-mine-refresh">${H('refresh')}</button>`)
+ const root=$('#view')
+ let page=1,filter='open',busy=false,data=null
+ const priority=state=>queueStates.indexOf(state)<0?queueStates.length:queueStates.indexOf(state)
+ const flatten=()=>data.rows.flatMap(d=>d.unavailable?[{d,t:{state:'unavailable'}}]:(d.tasks||[]).map(t=>({d,t}))).sort((a,b)=>priority(queueState(a.t))-priority(queueState(b.t)))
+ const count=(rows,state)=>rows.filter(x=>state==='open'?x.t.state!=='complete':x.t.state===state).length
+ const tasks=(rows,state)=>rows.filter(x=>state==='open'?x.t.state!=='complete':x.t.state===state)
+ const action=t=>t.state==='running'?'queueReport':t.state==='candidate'?'queueStart':t.state==='held'&&t.running?'queuePause':'queueDetails'
+ function taskRow({d,t}){
+   const state=queueState(t),href='#/production-execution/'+encodeURIComponent(d.uid)+(Number.isSafeInteger(t.task_id)?'?task='+t.task_id:'')
+   return `<a class="ex-list-row ex-queue-task" href="${E(href)}"><div class="ex-queue-title"><strong>${E(t.title||T('unavailable'))}</strong><span class="ex-queue-badge ex-status-${state}">${H(state==='unavailable'?'queueUnavailable':state)}</span></div><div class="ex-queue-context"><span>${E(d.job_number||d.number)} · ${E(d.item_name)}</span><span>${E(d.sku)}${d.due_date?' · '+H('queueDue',{date:fmtDate(d.due_date)}):''}${d.rush?' · '+H('queueRush'):''}</span></div>${t.quantity?`<div class="ex-queue-quantity"><span>${H('queueProgress',{done:qty(t.completed_minor,t.quantity),total:qty(t.quantity.quantity_minor,t.quantity)})}</span>${state!=='complete'?`<span>${H('queueRemaining',{qty:qty(t.remaining_minor,t.quantity)})}</span>`:''}${state==='candidate'||state==='running'?`<span>${H('queueAvailable',{qty:qty(t.available_minor,t.quantity)})}</span>`:''}</div>`:''}<span class="ex-queue-cta">${H(action(t))} <span aria-hidden="true">→</span></span></a>`
+ }
+ function render(){
+   const rows=flatten(),states=['open',...queueStates],shown=tasks(rows,filter)
+   root.innerHTML=`<section class="ex-page ex-queue"><div class="ex-queue-heading"><h2>${H('queueTitle')}</h2><p>${H('queueHelp')}</p></div><div class="ex-queue-filters" role="group" aria-label="${H('queueFilter')}">${states.map(k=>`<button type="button" class="ex-queue-filter" data-ex-filter="${k}" aria-pressed="${filter===k}">${H(k==='open'?'queueOpen':k==='candidate'?'queueReady':k==='blocked'?'queueWaiting':k)} <b>${count(rows,k)}</b></button>`).join('')}</div>
+    ${shown.length?`<div class="ex-queue-list">${shown.map(taskRow).join('')}</div>`:`<section class="card card-b ex-queue-empty"><h3>${H(rows.length?'queueEmptyFilter':'queueEmpty')}</h3><p>${H(rows.length?'queueEmptyFilterHelp':'queueEmptyHelp')}</p>${filter!=='open'?'<button type="button" class="btn ghost" data-ex-filter="open">'+H('queueOpen')+'</button>':''}</section>`}
+    ${page>1||data.truncated?`<div class="ex-queue-pages"><button class="btn ghost" data-ex-page="-1" ${page===1?'disabled':''}>${H('queuePrevious')}</button><span>${H('queuePage',{page})}</span><button class="btn ghost" data-ex-page="1" ${!data.truncated?'disabled':''}>${H('queueNext')}</button></div><p class="dim">${H('queuePageHelp')}</p>`:''}</section>`
+   root.querySelectorAll('[data-ex-filter]').forEach(btn=>btn.onclick=()=>{filter=btn.dataset.exFilter;render();root.querySelector('[data-ex-filter="'+filter+'"]')?.focus()})
+   root.querySelectorAll('[data-ex-page]').forEach(btn=>btn.onclick=()=>load(page+Number(btn.dataset.exPage)))
+ }
+ async function load(next=page){
+   if(busy||!current())return
+   busy=true;root.innerHTML=`<p role="status">${H('loading')}</p>`
+   try{const x=await api.get('/api/production/executions/mine?page='+next);if(!current())return;data=x;page=x.page||next;render()}
+   catch(e){if(current()){root.innerHTML=`<p role="alert">${H('queueFailed')}</p><button class="btn ghost" id="ex-queue-retry">${H('refresh')}</button>`;root.querySelector('#ex-queue-retry').onclick=()=>load(next)}}
+   finally{busy=false}
+ }
+ $('#ex-mine-refresh').onclick=()=>load()
+ await load()
 }
 export async function productionExecutionView(key){
  if(!keyPattern.test(key))return
  const tok=routeToken(),current=()=>routeIsCurrent(tok),root=$('#view'),endpoint=path(key)
  style();setPage(T('title'),`<a class="btn ghost" href="#/production-execution/mine">${H('mine')}</a><button type="button" class="btn ghost" id="ex-refresh">${H('refresh')}</button>`)
  let inputs=null,saved=null,review=null,payload=null,busy=false,pending=null,execution=null,rebindPending=null
+ const requestedTask=new URLSearchParams(location.hash.split('?')[1]||'').get('task')
+ let focusTask=/^[1-9]\d*$/.test(requestedTask||'')?Number(requestedTask):null
  const live=f=>current()&&f.isConnected
  function message(text){const el=root.querySelector('#ex-message');if(el){el.textContent=text;el.hidden=!text}}
  function renderError(e){root.innerHTML=`<section class="ex-page"><section class="card card-b"><p role="alert">${E(error(e))}</p></section></section>`}
@@ -137,14 +165,15 @@ export async function productionExecutionView(key){
  }
  function renderExecution(){
   const e=execution,d=e.demand
-  root.innerHTML=`<section class="ex-page"><section class="card card-b">${heading(d)}<p>${H('intro')}</p>${e.can_manage?`<p>${H('reason',{name:e.created_by})}: ${E(e.release_note)}</p>`:''}${e.effective_spec_number!=null?`<p>${H('rebindCurrent',{version:e.effective_spec_number,position:e.effective_position_index+1})}</p>`:''}${e.held_reason?`<p role="alert" class="ex-hold">${H('hold')}</p>`:''}<div class="ex-links">${d.job_id?`<a href="#/work-order/job/${d.job_id}">${H('specLink')}</a>`:''}<a href="#/production-demands/${d.job_id?'job/'+d.job_id:'stock'}">${H('back')}</a></div>${e.can_manage&&e.held_reason&&d.kind==='job'&&d.job_id?`<div class="ex-rebind"><p>${H('rebindIntro')}</p><button class="btn" type="button" id="ex-rebind-check">${H('rebindCheck')}</button><div id="ex-rebind-review"></div></div>`:''}${renderRebindHistory(e)}</section><div class="ex-tasks">${e.tasks.map(n=>{
+  root.innerHTML=`<section class="ex-page"><section class="card card-b">${heading(d)}${e.can_manage?`<p>${H('intro')}</p>`:''}${e.can_manage?`<p>${H('reason',{name:e.created_by})}: ${E(e.release_note)}</p>`:''}${e.effective_spec_number!=null?`<p>${H('rebindCurrent',{version:e.effective_spec_number,position:e.effective_position_index+1})}</p>`:''}${e.held_reason?`<p role="alert" class="ex-hold">${H('hold')}</p>`:''}<div class="ex-links">${d.job_id?`<a href="#/work-order/job/${d.job_id}">${H('specLink')}</a>`:''}<a href="#/production-demands/${d.job_id?'job/'+d.job_id:'stock'}">${H('back')}</a></div>${e.can_manage&&e.held_reason&&d.kind==='job'&&d.job_id?`<div class="ex-rebind"><p>${H('rebindIntro')}</p><button class="btn" type="button" id="ex-rebind-check">${H('rebindCheck')}</button><div id="ex-rebind-review"></div></div>`:''}${renderRebindHistory(e)}</section><div class="ex-tasks">${e.tasks.map(n=>{
    const r=n.readiness,mine=n.assigned_id===e.actor_id,total=n.quantity.quantity_minor
-   return `<article class="card card-b ex-task"><div class="ex-row"><h3>${E(n.title)}</h3><span class="ex-badge">${H(labelTask(n,e))}</span></div><p>${H('department')}: ${E(n.department_id)}</p><progress value="${r.completed_minor}" max="${total}" aria-label="${H('done')}"></progress><p>${H('done')}: <strong>${E(qty(r.completed_minor,n.quantity))} / ${E(qty(total,n.quantity))}</strong></p><p>${H('ready')}: ${E(qty(e.held_reason?0:r.dependency_ceiling_minor,n.quantity))} · ${H('remaining')}: ${E(qty(r.remaining_minor,n.quantity))}</p>${prerequisites(n,e.tasks)}
+   return `<article class="card card-b ex-task" tabindex="-1" data-ex-task-id="${n.task_id}"><div class="ex-row"><h3>${E(n.title)}</h3><span class="ex-badge">${H(labelTask(n,e))}</span></div><p>${H('department')}: ${E(n.department_id)}</p><progress value="${r.completed_minor}" max="${total}" aria-label="${H('done')}"></progress><p>${H('done')}: <strong>${E(qty(r.completed_minor,n.quantity))} / ${E(qty(total,n.quantity))}</strong></p><p>${H('ready')}: ${E(qty(e.held_reason?0:r.dependency_ceiling_minor,n.quantity))} · ${H('remaining')}: ${E(qty(r.remaining_minor,n.quantity))}</p>${prerequisites(n,e.tasks)}
    ${e.can_manage&&!n.running&&r.remaining_minor&&!e.held_reason?`<form class="ex-form ex-inline" data-ex-assign="${n.task_id}"><label for="ex-assignee-${n.task_id}">${H('assigned')}</label><select id="ex-assignee-${n.task_id}" class="input">${opt('',T('unassigned'),n.assigned_id==null)}${e.members.map(m=>opt(m.id,m.name,m.id===n.assigned_id)).join('')}${n.assigned_id&&!e.members.some(m=>m.id===n.assigned_id)?opt(n.assigned_id,'#'+n.assigned_id,true):''}</select><button class="btn ghost" type="submit">${H('assign')}</button></form>`:''}
    ${mine&&r.remaining_minor?`<div class="ex-actions">${!n.running&&!e.held_reason&&r.dependency_ceiling_minor?`<button class="btn primary" type="button" data-ex-action="start" data-task="${n.task_id}">${H('start')}</button>`:''}${n.running?`<button class="btn ghost" type="button" data-ex-action="pause" data-task="${n.task_id}">${H('pause')}</button>`:''}</div>${n.running&&!e.held_reason?`<form class="ex-form ex-inline" data-ex-finish="${n.task_id}"><label for="ex-output-${n.task_id}">${H('output')}</label><input class="input" id="ex-output-${n.task_id}" required inputmode="decimal" maxlength="18"><button class="btn primary" type="submit">${H('finish')}</button></form>`:''}`:''}
    ${e.can_manage&&n.running&&!mine?`<button class="btn ghost" type="button" data-ex-action="manager-pause" data-task="${n.task_id}">${H('managerPause')}</button>`:''}<details><summary>${H('history')}</summary>${n.events.slice(-20).reverse().map(v=>`<p>${H('event_'+v.action)} · ${E(v.actor)} · ${E(fmtDate(v.created_at))} ${E(fmtTime(v.created_at))}${v.reported_minor?' · '+E(qty(v.reported_minor,n.quantity)):''}</p>`).join('')}</details></article>`
   }).join('')}</div><p id="ex-message" role="alert" hidden></p></section>`
   wireRebind(e)
+  if(focusTask!==null){const selected=root.querySelector('[data-ex-task-id="'+focusTask+'"]');focusTask=null;if(selected){selected.classList.add('ex-task-selected');selected.focus({preventScroll:true});selected.scrollIntoView({block:'start'})}}
   const choose=id=>e.tasks.find(n=>n.task_id===Number(id))
   const send=async(task,body)=>{
    if(!task||busy||!current())return
