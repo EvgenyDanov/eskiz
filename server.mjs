@@ -32,6 +32,7 @@ import { forgetMember } from './lib/member-cleanup.mjs'
 import { orderWorkspace } from './lib/order-workspace.mjs'
 import { lineEditorProjection,prepareLineMetadata,technicalLineFields } from './lib/job-line-metadata.mjs'
 import { orderTracking, changeOrderTracking, publicOrderStatus } from './lib/order-tracking.mjs'
+import {readPickup,verifyPickup,changePickup} from './lib/pickup-proof.mjs'
 import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent } from './lib/spec-revisions.mjs'
 import { registerProductionRoutes } from './lib/production-routes.mjs'
 import { tvSnapshot } from './lib/tv.mjs'
@@ -4671,6 +4672,28 @@ const trackingPrivateRoute = fn => wrap((req,res)=>{
 })
 app.get('/api/jobs/:id/order-tracking',trackingManager,trackingPrivateRoute((id,req,ctx)=>orderTracking(id,ctx)))
 app.post('/api/jobs/:id/order-tracking',trackingManager,trackingPrivateRoute((id,req,ctx)=>changeOrderTracking(id,req.body,ctx)))
+
+// Separate, manager-only recipient verification. No endpoint is public and the
+// customer status bearer is never accepted. QR payload is plain code text.
+const pickupManager=(req,res,next)=>{
+  res.set('Cache-Control','private, no-store');res.set('Referrer-Policy','no-referrer')
+  if(!AUTH_ENABLED||!req.member)return res.status(403).json({error:'Staff sign-in required.',code:'pickup_auth_required'})
+  return requireRole('manager')(req,res,next)
+}
+const pickupContext=req=>({secret:SECRET,slug:curSlug(),actor:{id:req.member?.id??null,name:req.member?.name||'Manager'}})
+const pickupRoute=fn=>wrap((req,res)=>{
+  try{
+    const id=/^[1-9]\d*$/.test(req.params.id)?Number(req.params.id):NaN
+    const result=fn(id,req,pickupContext(req))
+    const qr=result.code?'data:image/svg+xml;base64,'+Buffer.from(qrSvg('ESKIZ-PICKUP:'+result.code,{size:180,label:'Pickup verification code'})).toString('base64'):null
+    res.json({...result,...(result.code?{qr}:{})})
+  }catch(e){if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code});throw e}
+})
+const pickupAttemptLimit=rateLimit({windowMs:60_000,max:30,keyFn:req=>String(req.tenant?.id||'local')+':'+String(req.member?.id||'anonymous'),bucket:'pickup-proof'})
+app.get('/api/jobs/:id/pickup-proof',pickupManager,pickupRoute((id,req,ctx)=>readPickup(id,ctx)))
+app.post('/api/jobs/:id/pickup-proof/verify',pickupManager,pickupAttemptLimit,pickupRoute((id,req,ctx)=>verifyPickup(id,req.body,ctx)))
+app.post('/api/jobs/:id/pickup-proof',pickupManager,pickupAttemptLimit,pickupRoute((id,req,ctx)=>changePickup(id,req.body,ctx)))
+
 
 // Версионность ТЗ: только отдельная история. Ни отправки клиенту, ни смены этапов/оплаты.
 const specRevisionOptions = req => ({manager:hasRole(req,'manager'),actor:{id:req.member?.id??null,name:req.member?.name||'Shop operator'},uploads:UPLOADS})
