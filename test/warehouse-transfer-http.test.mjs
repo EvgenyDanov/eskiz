@@ -95,6 +95,12 @@ test('warehouse dispatch locks actual stock, partial receipts and returns resolv
   let p=await pos(),dstPos=await pos(w2.id)
   assert.deepEqual([p.quantity_minor,p.outbound_transit_minor,p.unassigned_minor,dstPos.quantity_minor,dstPos.inbound_transit_minor,dstPos.unassigned_minor],[20,6,2,0,6,0])
   assert.equal((await ok('/storage/pick-preview?demand_uid='+d.uid+'&warehouse_id='+w.id)).unassigned_stock_minor,2)
+  const plan=(await ok('/inventory/replenishment?q=TRF-M')).rows[0]
+  assert.deepEqual([plan.stock_remaining_minor,plan.available_minor,plan.addressed_gap_minor,plan.unassigned_minor],[8,6,2,2])
+  const sourcePlan=plan.positions.find(x=>x.warehouse_id===w.id),destPlan=plan.positions.find(x=>x.warehouse_id===w2.id)
+  assert.deepEqual([sourcePlan.quarantine_minor,sourcePlan.outbound_minor,sourcePlan.handling_minor,destPlan.inbound_minor,destPlan.available_minor],[2,6,4,6,0])
+  assert.equal(plan.positions.find(x=>x.warehouse_id===unknown.id).available_minor,null)
+  assert.equal(JSON.stringify(db.prepare('SELECT * FROM inventory_positions ORDER BY warehouse_id').all()),before)
   const url=endpoint+'/'+t.uid,commands=url+'/commands'
   assert.deepEqual((await ok(endpoint,undefined,'GET',staff)).rows.map(x=>x.uid),[t.uid])
   await denied(404,url,undefined,'GET',staff2);await denied(404,url,undefined,'GET',otherCookie)

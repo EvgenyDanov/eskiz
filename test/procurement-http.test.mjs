@@ -86,6 +86,10 @@ test('exact manual procurement pilot: role/tenant, cap, duplicate retry, partial
   const rs=await Promise.all([req(O+p.uid+'/receive',receipt),req(O+p.uid+'/receive',receipt)])
   assert.deepEqual(rs.map(r=>r.status).sort(),[200,201]);assert.equal(rs[0].body.inventory_document_id,rs[1].body.inventory_document_id)
   assert.equal(rs[0].body.order.received_minor,1000);assert.equal(rs[0].body.order.status,'partial');assert.equal((await pos()).quantity_minor,2000)
+  const needs=(await ok('inventory/replenishment?q=PROC-SKU&warehouse_id='+warehouse.id)).rows[0]
+  const needsPos=needs.positions.find(p=>p.warehouse_id===warehouse.id)
+  assert.deepEqual([needsPos.confirmed_inbound_minor,needsPos.draft_minor,needsPos.physical_minor,needsPos.unassigned_minor,needsPos.available_minor],[2000,2000,2000,2000,0])
+  assert.equal(needs.available_minor,0)
   await denied(409,O+p.uid+'/receive',{...receipt,quantity_minor:500})
   const firstDoc=await ok('inventory/documents/'+rs[0].body.inventory_document_id);assert.equal(firstDoc.document.kind,'receipt');assert.equal(firstDoc.document.lines[0].delta_minor,1000)
   // Fail after canonical inventory write, inside the outer transaction.

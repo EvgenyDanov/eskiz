@@ -134,6 +134,11 @@ test('approved exact specification creates one material demand and holds it when
   await denied(409,url);await denied(409,'/storage/pick-preview?demand_uid='+d.uid)
   const staleTask=(await ok('/picking/tasks/'+task.uid)).task
   assert.equal(staleTask.source_open,false)
+  const heldPlan=(await ok('/inventory/replenishment?warehouse_id='+warehouse.id)).rows.find(r=>r.variant_id===m.id)
+  assert(heldPlan.held_requested_minor>=5)
+  assert.equal(heldPlan.positions.find(p=>p.warehouse_id===warehouse.id).reserved_minor,5)
+  assert.equal(heldPlan.available_minor,0) // stale source releases neither the reservation nor allocates other demand
+
   assert.throws(()=>db.prepare("INSERT INTO picking_tasks(uid,demand_id,warehouse_id,variant_id,requested_minor,created_at) VALUES(?, ?, ?, ?, 1, '2026-01-01')").run(randomUUID(),d.id,warehouse.id,m.id),/approved material-demand specification/i)
   const line=staleTask.lines[0]
   await denied(409,'/picking/tasks/'+task.uid+'/commands',{request_id:key(),kind:'pick',revision:staleTask.revision,line_uid:line.uid,line_revision:line.revision,stock_revision:line.stock_revision,quantity_minor:1,reason:'Stale'},'POST',staff)

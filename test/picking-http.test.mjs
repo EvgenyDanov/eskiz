@@ -95,6 +95,22 @@ test('assigned picking reserves exact demand, prevents competing allocations, an
   assert.equal(position.reserved_minor,8)
   assert.equal(position.unassigned_minor,3)
 
+  // The aggregate addresses competing demands once, unlike independent per-demand previews.
+  const plan='/inventory/replenishment?q=PICK-M'
+  await denied(401,plan,undefined,'GET',null);await denied(403,plan,undefined,'GET',staff)
+  assert.equal((await ok(plan,undefined,'GET',otherCookie)).total,0)
+  const planRow=(await ok(plan)).rows[0]
+  assert.deepEqual([planRow.stock_requested_minor,planRow.stock_in_handling_minor,planRow.stock_reserved_minor,planRow.stock_remaining_minor,planRow.available_minor,planRow.addressed_gap_minor,planRow.unassigned_minor,planRow.manufactured_requested_minor],[22,2,8,12,12,0,3,3])
+  const localPlan=(await ok(plan+'&warehouse_id='+w.id)).rows[0]
+  assert.deepEqual([localPlan.stock_remaining_minor,localPlan.available_minor,localPlan.addressed_gap_minor],[12,7,5])
+  const unknownW=(await ok('/inventory/warehouses',{code:'PICK-UNKNOWN',name:'Not counted'})).warehouse
+  const unknownPlan=(await ok(plan+'&warehouse_id='+unknownW.id)).rows[0]
+  assert.equal(unknownPlan.unknown_warehouses,1);assert.equal(unknownPlan.positions.find(p=>p.warehouse_id===unknownW.id).available_minor,null)
+  assert.equal(unknownPlan.addressed_gap_minor,12)
+  await denied(404,plan+'&warehouse_id=999999')
+  assert.equal(db.prepare('SELECT count(*) n FROM inventory_documents').get().n,beforeDocs)
+  assert(!JSON.stringify(planRow).includes('PRIVATE CUSTOMER'))
+
   await denied(409,'/storage/commands',{request_id:key(),kind:'remove',variant_id:v.id,quantity_minor:5,from_uid:a.uid,from_revision:1})
   await denied(409,'/storage/commands',{request_id:key(),kind:'move',variant_id:v.id,quantity_minor:5,from_uid:a.uid,from_revision:1,to_uid:b.uid,to_revision:1})
   await denied(409,'/handling-commands',pack(baseUnit,1)) // Demand H+R=10, though 3 physically free.
