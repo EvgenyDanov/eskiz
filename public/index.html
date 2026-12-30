@@ -363,7 +363,13 @@
         <button class="btn secondary new-trigger" id="new-trigger" type="button" title="Make an estimate, a mockup, a follow-up…" aria-haspopup="dialog"><span aria-hidden="true">＋</span> <span class="lbl">New</span></button>
         <div class="searchtrigger" id="search-trigger"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg> Search… <kbd>⌘K</kbd></div>
         <button class="asst-trigger" id="asst-trigger" title="Ask the assistant (a)"><svg class="spark" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-conversations"></use></svg> <span class="lbl">Ask</span></button>
-        <button class="theme-toggle" id="theme-toggle" title="Toggle light / dark" aria-label="Toggle theme"></button>
+        <div class="topbar-preferences">
+          <button class="theme-toggle" id="theme-toggle" type="button" title="Toggle light / dark" aria-label="Toggle theme"></button>
+          <select class="input language-select" id="app-language" aria-label="Interface language" title="Interface language" disabled>
+            <option value="ru" lang="ru" aria-label="Русский" title="Русский">RU</option>
+            <option value="en" lang="en" aria-label="English" title="English">EN</option>
+          </select>
+        </div>
         <div id="page-actions" class="row"></div>
       </header>
       <main class="view" id="view"></main>

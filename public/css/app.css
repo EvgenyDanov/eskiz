@@ -252,6 +252,22 @@ a.host-badge:hover { color: var(--accent); }
 }
 :root[data-theme="light"] .theme-toggle::before { content: '◑'; }
 
+/* A compact native language selector beside theme: browser keyboard and touch menu semantics. */
+.topbar-preferences { display: flex; align-items: center; flex: none; gap: 6px; }
+.topbar-preferences .theme-toggle { color: var(--txt-2); }
+.topbar-preferences select.language-select {
+  width: 62px; height: 34px; min-width: 0; flex: none; padding: 0 23px 0 9px;
+  background-color: var(--panel-2); background-position: right 9px center; background-size: 9px;
+  color: var(--txt); font-size: var(--fs-xs); font-weight: 650; cursor: pointer;
+}
+.topbar-preferences select.language-select:hover:not(:disabled) { border-color: var(--accent); }
+.topbar-preferences select.language-select:disabled { opacity: .6; cursor: not-allowed; }
+.topbar-preferences select.language-select option { background: var(--panel); color: var(--txt); }
+@media (max-width: 900px) {
+  .topbar-preferences select.language-select { height: var(--tap); width: 64px; }
+}
+
+
 /* ---------- primitives ---------- */
 
 .btn {
@@ -1967,9 +1983,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
   /* The title gives way first: a long job title used to push the icon buttons onto a second row. */
   .topbar .spacer { display: none; }
   .topbar h2 { flex: 1 1 80px; min-width: 0; }
-  /* Theme follows the system on a phone and is one search away ("theme"); search had no control
-     at all at this width, which is the more useful thing to give the space to. */
-  .theme-toggle { display: none; }
+  .topbar-preferences { margin-left: auto; }
+  .topbar-preferences .theme-toggle { width: var(--tap); height: var(--tap); }
   .searchtrigger { display: flex; align-items: center; justify-content: center; flex: none; min-width: 0; width: var(--tap); height: var(--tap); padding: 0; gap: 0; font-size: 0; color: var(--txt-2); background: var(--panel-2); border-color: var(--line-2); }
   .searchtrigger kbd { display: none; }
   .searchtrigger svg.ico { width: 17px; height: 17px; }

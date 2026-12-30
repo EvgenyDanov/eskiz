@@ -306,18 +306,7 @@ function drawNav() {
           expanded ? th('nav.hide_tools','Hide extra tools') : th('nav.all_tools','All tools')}</button>
          <div id="nav-tools"${expanded ? '' : ' hidden'}>${expanded ? paint(tools) : ''}</div>`
       : '')
-    + `<div class="nav-foot">${paint(visibleNav(FOOT_NAV))}<div class="nav-label"><label for="app-language">${th('language.label','Interface language')}</label></div><select class="input" id="app-language" aria-label="${th('language.label','Interface language')}"><option value="ru"${getLanguage()==='ru'?' selected':''}>Русский</option><option value="en"${getLanguage()==='en'?' selected':''}>English</option></select></div>`
-  const lang = $('#app-language')
-  if (lang) lang.onchange = async () => {
-    const next = lang.value
-    lang.value = getLanguage()
-    lang.disabled = true
-    try {
-      const result = await requestLanguageChange(next, {confirm: () => window.confirm(t('language.confirm', 'Change the interface language and reload this page? Save any unsaved changes before continuing.'))})
-      if (result === 'storage-denied') toast(t('language.storage_denied','The language could not be saved on this device. The page has not been reloaded.'), true)
-      if (result === 'unavailable') toast(t('language.unavailable','This language is unavailable. The page has not been reloaded.'), true)
-    } finally { lang.disabled = false }
-  }
+    + `<div class="nav-foot">${paint(visibleNav(FOOT_NAV))}</div>`
 
   const btn = $('#nav-more')
   if (btn) {
@@ -588,6 +577,25 @@ wireKeys()
 // Переключатель темы сохраняет выбор; плавный переход всего интерфейса обеспечен transition у body.
 $('#theme-toggle').onclick = toggleShopTheme
 
+// Постоянный элемент шапки: не пересоздаётся при смене маршрута или обновлении счётчиков.
+const lang = $('#app-language')
+if (lang) lang.onchange = async () => {
+  const next = lang.value
+  const hadFocus = document.activeElement === lang
+  lang.value = getLanguage()
+  lang.disabled = true
+  let restoreFocus = hadFocus
+  try {
+    const result = await requestLanguageChange(next, {confirm: () => window.confirm(t('language.confirm', 'Change the interface language and reload this page? Save any unsaved changes before continuing.'))})
+    restoreFocus = hadFocus && result !== 'reloading'
+    if (result === 'storage-denied') toast(t('language.storage_denied','The language could not be saved on this device. The page has not been reloaded.'), true)
+    if (result === 'unavailable') toast(t('language.unavailable','This language is unavailable. The page has not been reloaded.'), true)
+  } finally {
+    lang.disabled = false
+    if (restoreFocus) lang.focus({preventScroll:true})
+  }
+}
+
 // Выход завершает серверную сессию и возвращает на страницу входа.
 $('#logout-btn').onclick = async () => {
   try { await api.post('/api/auth/logout') } catch { /* В любом случае завершаем локальный сеанс. */ }
@@ -712,6 +720,8 @@ function applyShellLanguage() {
   attrs('asst-trigger',[['title','shell.ask_title','Ask the assistant (a)']])
   attrs('search-trigger',[['aria-label','shell.search','Search']])
   attrs('theme-toggle',[['aria-label','shell.theme','Toggle theme'],['title','shell.theme_title','Toggle light / dark']])
+  attrs('app-language',[['aria-label','language.label','Interface language'],['title','language.label','Interface language']])
+  if (lang) { lang.value = getLanguage(); lang.disabled = false }
   attrs('logout-btn',[['title','shell.sign_out','Sign out'],['aria-label','shell.sign_out','Sign out']])
   attrs('menu-btn',[['title','nav.menu','Menu'],['aria-label','nav.menu','Menu']])
   attrs('tabbar',[['aria-label','nav.primary','Primary']])
