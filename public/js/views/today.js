@@ -1,7 +1,8 @@
+import {mountWorkInbox} from './work-inbox.js'
 import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as salesT, th as salesH } from '../i18n.js'
 import { t, th, tph } from '../i18n.js'
-import { api, $, esc, money0, setPage, empty, skeleton, shopLocale } from '../core.js'
+import { api, $, esc, money0, setPage, empty, skeleton, shopLocale, routeToken, routeIsCurrent } from '../core.js'
 import { dailyTiles } from '../shared/tasks.js'
 import { workspaceFor } from '../shared/workspace-navigation.js'
 
@@ -63,6 +64,7 @@ const startNote = () => `<p class="home-first"><strong>${th("today.start-first",
   <a href="#/settings">${th("today.details","Add your logo and shop details →")}</a></p>`
 
 export async function todayView() {
+  const workToken=routeToken()
   setPage(t("today.title", "Home"))
   // The router paints this on entry too; a direct re-run must not leave a stale "caught up" on
   // screen while it fetches (or after the fetch fails).
@@ -72,6 +74,7 @@ export async function todayView() {
   const operational=['floor','warehouse'].includes(workspaceFor(me).id)
   // One tenant-scoped response supplies both the work queue and onboarding/tile counts.
   const d = await api.get('/api/today')
+  if(!routeIsCurrent(workToken))return
   const counts = d.counts
 
   const hour = new Date().getHours()
@@ -114,6 +117,7 @@ export async function todayView() {
       ${first&&me.can_manage!==false&&!operational ? startNote() : ''}
     </section>
 
+    ${!lite&&me.member?'<section class="work-inbox" id="home-work-inbox"></section>':''}
     <details class="home-overview"${operational?'':' open'}>
       <summary>${th('nav.workspace.overview','Organization overview')}</summary>
       ${queue}
@@ -121,6 +125,7 @@ export async function todayView() {
       ${pulse}
       ${!lite && me.can_manage !== false && !first ? '<div id="tdy-insights"></div>' : ''}
     </details>`
+  if(!lite&&me.member){const personal=$('#home-work-inbox');if(personal)mountWorkInbox(personal,()=>routeIsCurrent(workToken))}
   if ($('#hm-run')) api.get('/api/run-next').then((r) => { const m = $('#hm-run'); if (m) { m.innerHTML = runCard(r); m.hidden = false } }).catch(() => {})
   if ($('#hm-more')) $('#hm-more').onclick = (e) => { $('#hm-q').innerHTML = d.actions.map(row).join(''); e.currentTarget.remove(); if (total > d.actions.length) $('#hm-q').insertAdjacentHTML('afterend', `<p class="hm-s">${th("today.more-move-up","{count} more move up as you clear these.",{count:total-d.actions.length})}</p>`); $('#hm-q').children[TOP]?.querySelector('a')?.focus() }
   const more = $('[data-more-tasks]'); if (more) more.onclick = () => document.getElementById('new-trigger')?.click()
