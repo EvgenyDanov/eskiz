@@ -3,7 +3,8 @@ const stageLabels={new:['board.newStage','New'],art_approval:['board.approvalSta
 const stageLabel=(key,fallback=key)=>Object.hasOwn(stageLabels,key)?px(...stageLabels[key]):fallback
 const decorationLabels={'Screen Print':'board.press','DTF Transfer':'board.dtf','DTF':'board.dtf','Embroidery':'board.embroidery','UV DTF':'board.uvdtf','Vinyl':'board.vinyl','Patch':'board.patch','Laser':'board.laser','Promo':'board.promo','Sublimation':'prod-extra.cml-dispatch.sublimation'}
 const decorationLabel=value=>Object.hasOwn(decorationLabels,value)?px(decorationLabels[value],value):value
-import { api, $, esc, icon, setPage, on, toast, onOnce, fmtDate, relTime, announce } from '../core.js'
+import {parseInternalLookup} from '../shared/internal-lookup-code.js'
+import { api, $, esc, icon, setPage, on, toast, onOnce, fmtDate, relTime, announce,routeToken,routeIsCurrent } from '../core.js'
 
 /**
  * Floor Mode — scan a work ticket's barcode with the phone camera, see the job, tap once to
@@ -39,7 +40,7 @@ if (typeof window !== 'undefined' && !window.__pscScanTeardown) {
 }
 
 export async function scanView() {
-  setPage(px("prod-extra.scan.floor-mode","Floor Mode"), '', ("<span class=\"dim\">" + pxh("prod-extra.scan.production","Production") + "</span>"))
+  setPage(px("prod-extra.scan.floor-mode","Floor Mode"),`<a class="btn ghost" href="#/lookup">${pxh('internal-lookup.title','Find an order or label')}</a>`, ("<span class=\"dim\">" + pxh("prod-extra.scan.production","Production") + "</span>"))
   stopCamera()
   const hasDetector = 'BarcodeDetector' in window
   $('#view').innerHTML = `
@@ -128,12 +129,27 @@ export async function scanView() {
   })
 }
 
+let lookupSeq=0
 async function lookup(code) {
+  const token=routeToken(),ticket=++lookupSeq,current=()=>routeIsCurrent(token)&&ticket===lookupSeq
+  const old=$('#scan-job');if(old)old.replaceChildren()
+  const ref=parseInternalLookup(code,{origins:[location.origin],tenant:window.__me?.slug??'local'})
+  if(ref.error){toast(px('internal-lookup.'+ref.error,ref.error),true);return}
+  const safeCode=ref.type==='human'?ref.value:ref.canonical
   try {
-    const d = await api.get(`/api/scan/${encodeURIComponent(code)}`)
+    const found=await api.get('/api/internal-lookup?'+new URLSearchParams({code:safeCode}))
+    if(!current())return
+    // QR references and ambiguous/non-order codes go through the unified
+    // read-only choice screen. Only a sole exact order or an explicitly typed
+    // legacy numeric alias belongs to the old manual stage-advance workflow.
+    if(ref.type==='id'||found.truncated||found.matches.length>1||found.matches.some(x=>x.kind!=='order')){
+      location.hash='#/lookup?'+new URLSearchParams({code:safeCode});return
+    }
+    const d = await api.get(`/api/scan/${encodeURIComponent(safeCode)}`)
+    if(!current())return
     if(d.workflow?.revision){location.hash=`#/production/jobs/${d.id}`;return}
     renderJob(d)
-  } catch (e) { toast(e.message, true) }
+  } catch (e) { if(current())toast(e.data?.code?.startsWith('lookup_')?px('internal-lookup.'+e.data.code,e.data.code):e.message, true) }
 }
 
 function renderJob(d, note) {

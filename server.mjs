@@ -109,6 +109,7 @@ import * as gdrive from './lib/gdrive.mjs'
 import { liveInventory } from './lib/suppliers.mjs'
 import { registerHandlingCustodyRoutes } from './lib/handling-custody-routes.mjs'
 import { registerQuarantineRoutes } from './lib/quarantine-routes.mjs'
+import { internalLookup, legacyFloorJob } from './lib/internal-lookup.mjs'
 import { registerPickingRoutes } from './lib/picking-routes.mjs'
 import { registerStorageRoutes } from './lib/storage-routes.mjs'
 import { registerHandlingRoutes } from './lib/handling-routes.mjs'
@@ -5077,35 +5078,35 @@ const scanJobPayload = (j) => {
 }
 
 /**
- * Resolve a scanned/typed code to a job. Accepts "JOB-1042", "job 1042", "1042", or a ticket URL.
+ * Resolve a scanned/typed code to a job. Accepts exact order numbers, explicit legacy numeric aliases, and tenant-scoped internal order QR links.
  *
- * Anchored on the WHOLE string. The old pattern scavenged trailing digits from anything, so an
+ * Anchored on the WHOLE string. The former pattern scavenged trailing digits from anything, so an
  * unrelated barcode (a garment SKU, a shipping label) ending in a job's digits opened that job —
  * and one tap then advanced a stage on the wrong order. Express has already percent-decoded the
  * param, so it must not be decoded again (a stray '%' threw URIError and 500'd the lookup).
  */
-app.get('/api/scan/:code', wrap((req, res) => {
-  const raw = String(req.params.code || '').trim()
-  const candidates = []
-  const qr = raw.match(/\/#\/production\/jobs\/(\d+)\?shop=([a-zA-Z0-9_-]+)$/)
-  if(qr && qr[2]!==(req.tenant?.slug||'local'))return res.status(403).json({error:'This label belongs to another shop.'})
-  const ticket = raw.match(/\/p\/ticket\/(\d+)/) || qr
-  const digits = raw.match(/^(?:job[-\s_]?)?(\d{1,10})$/i)
-  if (digits) candidates.push(`JOB-${digits[1]}`)
-  candidates.push(raw.toUpperCase().replace(/\s+/g, ''))
-  candidates.push(raw.toUpperCase())
-  let j = null
-  if (ticket) j = get('SELECT * FROM jobs WHERE id = ?', Number(ticket[1]))
-  for (const c of candidates) {
-    if (j) break
-    j = get('SELECT * FROM jobs WHERE upper(job_number) = ?', c)
-  }
-  if (!j) return res.status(404).json({ error: `No job matches “${raw}”` })
-  res.json(scanJobPayload(j))
+const internalLookupContext=req=>({
+  manager:hasRole(req,'manager'),tenant:req.tenant?.slug||'local',
+  actorId:req.member?.id??null,
+  active:!!req.tenant&&listMembers(req.tenant.id).some(m=>m.id===req.member?.id&&m.status==='active'&&['owner','manager','staff'].includes(m.role)),
+  origins:[publicOrigin(req),`${req.protocol}://${req.get('host')}`]
+})
+app.get('/api/internal-lookup',requireRole('staff'),(req,res,next)=>{
+  res.set('Cache-Control','private, no-store')
+  try{if(Object.keys(req.query).some(k=>k!=='code'))return res.status(400).json({error:'Invalid internal lookup.',code:'lookup_invalid'})
+    res.json(internalLookup(req.query.code,internalLookupContext(req)))
+  }catch(e){if(e.status)return res.status(e.status).json({error:'Internal reference could not be resolved.',code:e.code});next(e)}
+})
+app.get('/api/scan/:code',requireRole('staff'),wrap((req,res)=>{
+  res.set('Cache-Control','private, no-store')
+  try{const j=legacyFloorJob(req.params.code,internalLookupContext(req))
+    if(!j)return res.status(404).json({error:'No exact job matches this code.',code:'lookup_not_found'})
+    res.json(scanJobPayload(j))
+  }catch(e){if(e.status)return res.status(e.status).json({error:'Internal reference could not be resolved.',code:e.code});throw e}
 }))
 
 /** Advance (or move) a job from a scan. Same side effects as a board move, plus the scan row. */
-app.post('/api/scan', wrap((req, res) => {
+app.post('/api/scan', requireRole('staff'), wrap((req, res) => {
   const b = req.body || {}
   const j = get('SELECT * FROM jobs WHERE id = ?', Number(b.job_id))
   if (!j) return res.status(404).json({ error: 'Job not found' })
@@ -10989,8 +10990,8 @@ app.get('/p/ticket/:id', pPage((req, res) => {
           <div class="cust">${esc(j.contact_name || '')}${j.company ? ` · ${esc(j.company)}` : ''}${j.phone ? ` · ${esc(j.phone)}` : ''}</div></div>
         <div class="tk-r">${j.rush ? pt("<div class=\"rush\">RUSH</div>","<div class=\"rush\">СРОЧНО</div>") : ''}
           <div class="due"><span>${pt("DUE","СРОК")}</span><strong>${esc(j.due_date || '—')}</strong></div>
-          <div class="tk-bc">${code128Svg(j.job_number, { height: 44, module: 1.6 })}<div class="tk-bc-num">${esc(j.job_number)} — ${pt("scan to advance","сканируйте для перехода к следующему этапу")}</div></div>
-          <div class="tk-qr">${qrSvg(`${publicOrigin(req)}/#/jobs/${j.id}`, { size: 84, label: pt("Open this job","Открыть заказ") })}<div class="tk-bc-num">${pt("Scan to open the job (staff sign-in)","Сканируйте, чтобы открыть заказ (вход сотрудника)")}</div></div></div>
+          <div class="tk-bc">${code128Svg(j.job_number, { height: 44, module: 1.6 })}<div class="tk-bc-num">${esc(j.job_number)} — ${pt("scan to find order","сканируйте для поиска заказа")}</div></div>
+          <div class="tk-qr">${qrSvg(`${publicOrigin(req)}/#/production/jobs/${j.id}?shop=${encodeURIComponent(req.tenant?.slug||'local')}`, { size: 84, label: pt("Open this job","Открыть заказ") })}<div class="tk-bc-num">${pt("Scan to open the job (staff sign-in)","Сканируйте, чтобы открыть заказ (вход сотрудника)")}</div></div></div>
       </div>
       <div class="tk-meta">
         ${[[pt("Decoration","Нанесение"), j.decoration], [pt("Garment","Изделие"), sizeTables.map((b) => b.garment.split('—')[0].trim()).filter(Boolean).join(' + ') || j.garment], [pt("Stage","Этап"), customerStage(j.stage,String(j.stage || '').replace('_', ' '))],

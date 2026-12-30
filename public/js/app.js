@@ -62,6 +62,7 @@ import { setupView } from './views/setup.js'
 import { todayView } from './views/today.js'
 import { dtfResizeView } from './views/dtfresize.js'
 import { scanView } from './views/scan.js'
+import { internalLookupView } from './views/internal-lookup.js'
 import { booksView } from './views/books.js'
 import { reportsView } from './views/reports.js'
 import { developersView } from './views/developers.js'
@@ -162,6 +163,7 @@ route(/^\/invoices$/, invoicesView)
 route(/^\/invoices\/(\d+)$/, invoiceDetailView)
 route(/^\/roi$/, roiView)
 route(/^\/profit-planner$/, profitPlannerView)
+route(/^\/lookup$/, internalLookupView)
 route(/^\/scan$/, scanView)
 route(/^\/books$/, booksView)
 route(/^\/reports(?:\?.*)?$/, reportsView)
