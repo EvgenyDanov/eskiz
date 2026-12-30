@@ -1,6 +1,6 @@
 /** Synthetic local browser smoke. Set PSC_PLAYWRIGHT_MODULE and optionally PSC_CHROMIUM_EXECUTABLE. */
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,rmSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve,dirname} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
@@ -25,7 +25,7 @@ try{
  const job=await api('/api/jobs',{contact_id:contact.id,title:'PRIVATE_BROWSER_JOB'})
  const custom=process.env.PSC_CHROMIUM_EXECUTABLE
  browser=await chromium.launch(custom?{executablePath:custom,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']}:{channel:'chrome',headless:true,chromiumSandbox:true})
- const checks=[]
+ const checks=[];const shotDir=process.env.PSC_TRACKING_SCREENSHOTS;if(shotDir)mkdirSync(shotDir,{recursive:true})
  const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]}
  const run=async(mobile,language)=>{
   const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
@@ -44,7 +44,7 @@ try{
    assert(await card.locator('img').evaluate(img=>img.complete&&img.naturalWidth===180))
    assert.equal(await card.locator('label').getAttribute('for'),'ow-tracking-url')
    assert(await card.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'mobile card overflow')
-   const publicContext=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'})
+   const publicContext=await browser.newContext({viewport:{width:mobile?390:1280,height:mobile?844:900},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
    const pubIsolation=await isolateBrowser(publicContext,server.base,evidence),customer=await publicContext.newPage()
    const requests=[],customerErrors=[];customer.on('pageerror',e=>customerErrors.push(e.message));customer.on('request',r=>requests.push({url:r.url(),method:r.method(),referer:r.headers().referer||'',cookie:r.headers().cookie||'',body:r.method()==='POST'?r.postDataJSON():null}))
    try{
@@ -56,13 +56,36 @@ try{
     const key=new URLSearchParams(new URL(url).hash.slice(1)).get('k')
     assert(requests.every(r=>!r.url.includes(key)&&!r.referer.includes(key)&&!r.cookie))
     assert.equal(requests.filter(r=>r.method==='POST'&&r.body?.k===key).length,1)
+    assert.equal(await customer.locator('.tracking-record').count(),1)
+    assert.match(await customer.locator('.tracking-record').innerText(),/при выдаче ссылки/)
+    assert.equal(await customer.locator('.tracking-milestones .now').count(),1)
+    // An actual existing board API transition and then a rewind, followed by
+    // the customer's own explicit read-only refresh. No invented stages/dates.
+    const move=async(stage)=>{const r=await fetch(server.base+'/api/jobs/'+job.id+'/stage',{method:'PATCH',headers:{'Content-Type':'application/json',Cookie:'psc_session='+session},body:JSON.stringify({stage})});assert.equal(r.status,200,await r.clone().text())}
+    await move('prepress')
+    await customer.locator('#tracking-refresh').click()
+    await customer.locator('#tracking-state').getByText('Подготовка',{exact:true}).waitFor()
+    await move('new')
+    await customer.locator('#tracking-refresh').click()
+    await customer.locator('#tracking-state').getByText('Принят',{exact:true}).waitFor()
+    assert.deepEqual(await customer.locator('.tracking-record strong').allTextContents(),['Принят','Подготовка','Принят'])
+    assert.equal(await customer.locator('.tracking-record time').count(),3)
+    assert.equal(await customer.locator('.tracking-milestones .now').count(),1)
+    assert.equal(await customer.locator('.tracking-milestones .done').count(),0)
+    assert.equal(await customer.locator('.tracking-milestones .now').innerText(),'Принят')
+    assert(await customer.locator('.tracking-card').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'public tracking overflow')
+    assert(!await customer.locator('body').getByText('PRIVATE_BROWSER',{exact:false}).count())
+    if(mobile){await customer.locator('[data-tracking-lang=en]').click();await customer.locator('#tracking-history-title').getByText('Status history',{exact:true}).waitFor();assert.deepEqual(await customer.locator('.tracking-record strong').allTextContents(),['Received','Preparation','Received'])}
+    if(shotDir)await customer.screenshot({path:join(shotDir,mobile?'journey-mobile.png':'journey-desktop.png'),fullPage:true,animations:'disabled'})
+    assert(requests.every(r=>!r.url.includes(key)&&!r.referer.includes(key)&&!r.cookie))
+    assert.equal(requests.filter(r=>r.method==='POST'&&r.body?.k===key).length,3)
     assert.equal(customerErrors.length,0)
     await pubIsolation.waitForIdle()
-    // Revoke from a manager UI; an old QR is refused without displaying any status.
+    // Revoke from a manager UI; refreshing the old QR clears previously held state.
     if(!mobile){
       await card.getByRole('button',{name:revoke,exact:true}).click();await card.getByRole('button',{name:confirm,exact:true}).click()
       await card.locator('#ow-tracking-url').waitFor({state:'detached'})
-      await customer.reload();await customer.getByText('Статус недоступен.',{exact:false}).waitFor();assert(!await customer.locator('#tracking-detail').isVisible())
+      await customer.locator('#tracking-refresh').click();await customer.getByText('Статус недоступен.',{exact:false}).waitFor();assert(!await customer.locator('#tracking-detail').isVisible());assert.equal(await customer.locator('#tracking-number').textContent(),'')
     }
    }finally{await pubIsolation.close();await publicContext.close()}
    await isolation.waitForIdle();assert.equal(errors.length,0,errors.join('\n'));checks.push(language+' '+(mobile?'mobile':'desktop')+' OK')

@@ -7,6 +7,30 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
 import { readDemoEmail } from './helpers/demo-credentials.mjs'
+import {initOrderTrackingSchema,projectOrderStage} from '../lib/order-tracking-schema.mjs'
+
+test('stage journal migration never fabricates history for an old link',()=>{
+ const db=new DatabaseSync(':memory:')
+ try{
+  db.exec(`PRAGMA foreign_keys=ON;
+   CREATE TABLE contacts(id INTEGER PRIMARY KEY);
+   CREATE TABLE jobs(id INTEGER PRIMARY KEY,contact_id INTEGER,job_number TEXT,stage TEXT,status TEXT);
+   CREATE TABLE order_tracking_links(id INTEGER PRIMARY KEY AUTOINCREMENT,job_id INTEGER UNIQUE REFERENCES jobs(id) ON DELETE SET NULL,public_id TEXT NOT NULL UNIQUE,nonce TEXT NOT NULL,contact_id INTEGER NOT NULL,generation INTEGER NOT NULL,created_at TEXT NOT NULL,changed_at TEXT NOT NULL,expires_at TEXT NOT NULL,revoked_at TEXT);
+   INSERT INTO contacts VALUES(1); INSERT INTO jobs VALUES(1,1,'OLD-JOB','production','active');
+   INSERT INTO order_tracking_links(job_id,public_id,nonce,contact_id,generation,created_at,changed_at,expires_at)
+     VALUES(1,'00000000000000000000000000000000','0000000000000000000000000000000000000000000000000000000000000000',1,1,'2020-01-01 00:00:00','2020-01-01 00:00:00','2099-01-01 00:00:00');`)
+  initOrderTrackingSchema(db);initOrderTrackingSchema(db)
+  assert.equal(db.prepare('SELECT count(*) n FROM order_tracking_stage_events').get().n,0)
+  db.exec("UPDATE jobs SET stage='qc' WHERE id=1")
+  assert.deepEqual(db.prepare('SELECT kind,stage FROM order_tracking_stage_events').all().map(r=>({...r})),[{kind:'changed',stage:'quality'}])
+  initOrderTrackingSchema(db)
+  assert.equal(db.prepare('SELECT count(*) n FROM order_tracking_stage_events').get().n,1)
+  assert.throws(()=>db.exec("INSERT INTO order_tracking_stage_events(link_id,generation,kind,stage,at) VALUES(1,1,'changed','completed',CURRENT_TIMESTAMP)"),/scope/)
+  assert.equal(projectOrderStage('complete','active'),'unknown')
+  db.exec("UPDATE order_tracking_links SET revoked_at=CURRENT_TIMESTAMP,generation=2 WHERE id=1; UPDATE jobs SET stage='shipping' WHERE id=1")
+  assert.equal(db.prepare('SELECT count(*) n FROM order_tracking_stage_events').get().n,1)
+ }finally{db.close()}
+})
 
 test('order tracking is explicitly shared, scoped, read-only, revocable and tenant-safe',{timeout:120000},async()=>{
  const temp=mkdtempSync(join(tmpdir(),'eskiz-tracking-')),dest=join(temp,'demo'),server=await createHttpTestServer();let db,control,other
@@ -51,9 +75,9 @@ test('order tracking is explicitly shared, scoped, read-only, revocable and tena
   const lookup=(l,opts={})=>request(l.path,{cookie:null,body:{k:l.key},...opts})
   const shell=await request(link.path,{cookie:null});assert.equal(shell.status,200);assert.match(shell.headers.get('content-security-policy'),/default-src 'none'/);assert.equal(shell.headers.get('referrer-policy'),'no-referrer');assert.match(shell.headers.get('x-robots-tag'),/noindex/);assert.match(shell.headers.get('cache-control'),/no-store/)
   const html=await shell.text();assert.match(html,/Статус заказа/);assert.match(html,/\/js\/order-tracking-public\.js/);assert(!html.includes('SECRET_'));assert(!html.includes(shared.number));assert(!html.includes(link.key))
-  const status=await lookup(link);assert.equal(status.status,200);assert.deepEqual(await status.json(),{number:shared.number,stage:'production'});assert.match(status.headers.get('cache-control'),/no-store/)
+  const status=await lookup(link);assert.equal(status.status,200);const initialJourney=await status.json();assert.equal(initialJourney.number,shared.number);assert.equal(initialJourney.stage,'production');assert.deepEqual(initialJourney.history.map(({kind,stage})=>({kind,stage})),[{kind:'observed',stage:'production'}]);assert.equal(initialJourney.history_truncated,false);assert.match(status.headers.get('cache-control'),/no-store/)
   const bad={...link,key:'A'.repeat(43)},badResult=await lookup(bad);assert.equal(badResult.status,404);const generic=await badResult.text()
-  for(const forged of [{...link,path:link.path.split('?')[0]},{...link,path:link.path+'&s='+slug},{...link,path:link.path.replace('s='+slug,'s=unknown-shop')},{...link,path:link.path.replace(/[a-f0-9]{32}/,'0'.repeat(32))},{...link,key:link.key+'x'}]){
+  for(const forged of [{...link,path:link.path.split('?')[0]},{...link,path:link.path+'&s='+slug},{...link,path:link.path+'&unexpected=1'},{...link,path:link.path.replace('s='+slug,'s=unknown-shop')},{...link,path:link.path.replace(/[a-f0-9]{32}/,'0'.repeat(32))},{...link,key:link.key+'x'}]){
    const r=await lookup(forged);assert.equal(r.status,404);assert.equal(await r.text(),generic)
   }
   // Existing portal/job access is not obtainable with the capability, even when the secret is presented as a query parameter.
@@ -61,7 +85,7 @@ test('order tracking is explicitly shared, scoped, read-only, revocable and tena
   assert.equal((await request('/p/ticket/'+job+'?s='+slug+'&k='+link.key,{cookie:null})).status,403)
   assert.equal(jobRows(),orig)
   const stored=db.prepare('SELECT * FROM order_tracking_links WHERE job_id=?').get(job)
-  assert(!JSON.stringify(stored).includes(link.key));assert(!JSON.stringify(db.prepare('SELECT * FROM order_tracking_events').all()).includes(link.key))
+  assert(!JSON.stringify(stored).includes(link.key));assert(!JSON.stringify(db.prepare('SELECT * FROM order_tracking_events').all()).includes(link.key));assert(!JSON.stringify(db.prepare('SELECT * FROM order_tracking_stage_events').all()).includes(link.key))
   assert.throws(()=>db.prepare('UPDATE order_tracking_events SET actor=?').run('edited'),/immutable/)
   // Clone the exact link and job IDs to another shop: even a copied database does not permit the old bearer under that slug.
   const second=Number(control.prepare('INSERT INTO tenants(slug,shop_name,owner_email,password_hash,embed_key) VALUES(?,?,?,?,?)').run('tracking-other','Other fixture','tracking-other@example.test',member.password_hash,'tracking-other-key').lastInsertRowid)
@@ -72,16 +96,52 @@ test('order tracking is explicitly shared, scoped, read-only, revocable and tena
   const cross=await lookup(crossLink);assert.equal(cross.status,404);assert.equal(await cross.text(),generic)
   assert.equal((await json(ep,{cookie:otherCookie})).state,'active');assert.notEqual((await json(ep,{cookie:otherCookie})).url,shared.url)
   assert.equal((await lookup(link,{cookie:otherCookie})).status,200,'valid capability resolves explicit tenant, not browser session')
+  // Model an already-issued customer link from the pre-history era in the
+  // isolated fixture, then apply the additive schema. Actual public API
+  // returns the current status with empty history until a real change occurs.
+  const legacyJob=Number(db.prepare("INSERT INTO jobs(contact_id,job_number,title,status,stage) VALUES(?, 'OLD-LINK', 'Historical internal', 'active','shipping')").run(contact).lastInsertRowid)
+  db.exec('DROP TRIGGER order_tracking_stage_first')
+  db.prepare("INSERT INTO order_tracking_links(job_id,public_id,nonce,contact_id,generation,created_at,changed_at,expires_at) VALUES(?,?,?, ?,1,'2020-01-01 00:00:00','2020-01-01 00:00:00','2099-01-01 00:00:00')").run(legacyJob,'a'.repeat(32),'b'.repeat(64),contact)
+  initOrderTrackingSchema(db)
+  const legacyLink=parse((await json('/api/jobs/'+legacyJob+'/order-tracking')).url)
+  assert.deepEqual(await (await lookup(legacyLink)).json(),{number:'OLD-LINK',stage:'logistics',history:[],history_truncated:false})
+  db.prepare("UPDATE jobs SET stage='qc' WHERE id=?").run(legacyJob)
+  const legacyChanged=await (await lookup(legacyLink)).json()
+  assert.equal(legacyChanged.stage,'quality');assert.deepEqual(legacyChanged.history.map(({kind,stage})=>({kind,stage})),[{kind:'changed',stage:'quality'}])
+
   // Only an allowlisted broad current phase is available. Internal labels or inconsistent status are never shown as progress.
   db.prepare('UPDATE jobs SET stage=? WHERE id=?').run('SECRET_PRIVATE_STAGE',job)
-  assert.deepEqual(await (await lookup(link)).json(),{number:shared.number,stage:'unknown'})
+  const unknownJourney=await (await lookup(link)).json();assert.equal(unknownJourney.number,shared.number);assert.equal(unknownJourney.stage,'unknown');assert.deepEqual(unknownJourney.history.map(({kind,stage})=>({kind,stage})),[{kind:'changed',stage:'unknown'},{kind:'observed',stage:'production'}]);assert(!JSON.stringify(unknownJourney).includes('SECRET_'))
   db.prepare('UPDATE jobs SET stage=?,status=? WHERE id=?').run('complete','active',job)
   assert.equal((await (await lookup(link)).json()).stage,'unknown')
   db.prepare('UPDATE jobs SET status=? WHERE id=?').run('complete',job)
   assert.equal((await (await lookup(link)).json()).stage,'completed')
+  // Rewind is an actual transition, not a monotone completion bar.
+  db.prepare('UPDATE jobs SET stage=?,status=? WHERE id=?').run('prepress','active',job)
+  let journey=await (await lookup(link)).json()
+  assert.equal(journey.stage,'preparation')
+  assert.deepEqual(journey.history.map(e=>e.stage),['preparation','completed','unknown','production'])
+  db.prepare('UPDATE jobs SET stage=? WHERE id=?').run('art_approval',job)
+  assert.deepEqual((await (await lookup(link)).json()).history,journey.history,'same public preparation phase does not create an invented milestone')
+  assert(journey.history.every(e=>Object.keys(e).sort().join(',')==='at,kind,stage'&&/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(e.at)))
+  assert.throws(()=>db.prepare('UPDATE order_tracking_stage_events SET stage=?').run('received'),/immutable/)
+  assert.throws(()=>db.prepare('DELETE FROM order_tracking_stage_events').run(),/immutable/)
+  const beforeEvents=db.prepare('SELECT count(*) n FROM order_tracking_stage_events').get().n
+  db.exec('BEGIN');db.prepare('UPDATE jobs SET stage=? WHERE id=?').run('qc',job);db.exec('ROLLBACK')
+  assert.equal(db.prepare('SELECT count(*) n FROM order_tracking_stage_events').get().n,beforeEvents)
+  const board=await request('/api/jobs/'+job+'/stage',{method:'PATCH',cookie:manager,body:{stage:'new'}});assert.equal(board.status,200,await board.clone().text())
+  assert.equal((await (await lookup(link)).json()).history[0].stage,'received')
+  const boardAgain=await request('/api/jobs/'+job+'/stage',{method:'PATCH',cookie:manager,body:{stage:'new'}});assert.equal(boardAgain.status,200)
+  assert.equal((await (await lookup(link)).json()).history.filter(x=>x.stage==='received').length,1)
+  const back=await request('/api/jobs/'+job+'/stage',{method:'PATCH',cookie:manager,body:{stage:'prepress'}});assert.equal(back.status,200)
+
+
   // Rotate, revoke, and expire. Old bearer cannot revive; copy persists across GET; no implicit changes.
   const rotated=await change('rotate',1);assert.equal(rotated.status,200);const secondLink=parse((await rotated.json()).url)
-  assert.notEqual(secondLink.key,link.key);assert.equal((await lookup(link)).status,404);assert.equal((await lookup(secondLink)).status,200)
+  assert.notEqual(secondLink.key,link.key);assert.equal((await lookup(link)).status,404);const rotatedJourney=await (await lookup(secondLink)).json();assert.deepEqual(rotatedJourney.history.map(({kind,stage})=>({kind,stage})),[{kind:'observed',stage:'preparation'}]);assert.equal(rotatedJourney.history_truncated,false)
+  // Bounded response; the append-only journal remains complete.
+  for(let i=0;i<55;i++)db.prepare('UPDATE jobs SET stage=? WHERE id=?').run(i%2?'qc':'production',job)
+  const bounded=await (await lookup(secondLink)).json();assert.equal(bounded.history.length,50);assert.equal(bounded.history_truncated,true);assert.equal(bounded.history[0].stage,'production')
   assert.equal((await change('revoke',1)).status,409)
   assert.equal((await change('revoke',2)).status,200);assert.equal((await lookup(secondLink)).status,404);assert.equal((await json(ep)).url,null)
   shared=await (await change('rotate',3)).json();link=parse(shared.url);assert.equal((await lookup(link)).status,200)
