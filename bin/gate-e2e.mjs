@@ -2510,7 +2510,7 @@ try {
     // The screen has to be able to offer the escape, not just the API.
     const view = (await req('GET', '/js/views/misc.js', { cookies: false })).text
     chk('the Outbox screen carries the control that reaches them', view, 'id="ob-needs"')
-    chk('…and tells the shop when the list is hiding some', view, 'not all of them fit in this list')
+    chk('…and tells the shop when the list is hiding some', view, '[Nn]ot all of them fit in this list')
   }
 
   /* ---------- a deal is worth zero or more ----------
