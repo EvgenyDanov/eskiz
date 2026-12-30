@@ -1,4 +1,4 @@
-import {api,$,esc,shopLocale,setPage,routeToken,routeIsCurrent,modal,closeModal,toast,fmtDate,fmtTime} from '../core.js'
+import {api,$,esc,shopLocale,setPage,routeToken,routeIsCurrent,modal,closeModal,toast,fmtDate,fmtTime,copyText} from '../core.js'
 import {t} from '../i18n.js'
 import {parseMinor,minorText} from '../shared/inventory-quantity.js'
 
@@ -123,7 +123,7 @@ function detail(root,data,current,refresh){
  const d=data.transfer,manage=data.can_manage===true,active=d.remaining_minor>0,receive=d.can_receive===true
  root.innerHTML=`<main class="wt"><section class="wt-card">${header(d)}${metrics(d)}<p><b>${H('sender')}:</b> ${E(d.sender_name)} · ${E(d.created_at?fmtDate(d.created_at)+' '+fmtTime(d.created_at):'')}</p><p><b>${H('reason')}:</b> ${E(d.reason)}</p><div class="wt-actions">${active&&receive?button('receive','receive','',true):''}${active?button('discrepancy','discrepancy'):''}${active&&manage?button('return','return')+button('reassign','reassign'):''}</div>${active&&!receive?`<p>${H('receiveOnly')}</p>`:''}${active?`<p class="wt-note">${H('noRelease')}</p>`:''}</section><section class="wt-card"><h2>${H('detail')}</h2><p>${H('id')}: <code>${E(d.uid)}</code></p><div class="wt-actions">${button('copy','copy')}</div>${uid(d.uid)?`<div class="wt-label"><img src="${E(P+'/'+d.uid+'/label.svg')}" alt="${H('label')}"><a href="${E(P+'/'+d.uid+'/label.svg')}" class="btn ghost" download>${H('downloadLabel')}</a></div>`:''}<p>${H('scanHelp')}</p></section><section class="wt-card"><h2>${H('history')}</h2><div class="wt-list">${arr(d.history).map(h=>`<article class="wt-history"><b>${H('history_'+h.kind)}</b><span>${E(h.actor??'')} · ${E(h.created_at?fmtDate(h.created_at)+' '+fmtTime(h.created_at):'')}</span>${h.quantity_minor>0?`<strong>${E(qty(h.quantity_minor,d))}</strong>`:''}<p>${E(h.reason??'')}</p>${h.inventory_document_id?`<small>${H('document')}: ${E(h.inventory_document_id)}</small>`:''}</article>`).join('')||'<p>'+H('emptyHistory')+'</p>'}</div></section></main>`
  root.querySelector('.wt').onclick=async e=>{const b=e.target.closest('[data-wt-action]');if(!b||!current())return;const k=b.dataset.wtAction
-  if(k==='copy'){try{await navigator.clipboard.writeText(location.origin+'/'+link(d.uid));toast(T('copied'))}catch{toast(T('failed'),true)}return}
+  if(k==='copy'){await copyText(location.origin+'/'+link(d.uid),T('copied'));return}
   if(!active)return
   if(k==='reassign'&&manage){b.disabled=true;try{const m=await api.get(P+'/members');if(current())commandDialog(d,k,arr(m.members).filter(x=>x.id!==d.sender_id&&x.id!==d.receiver_id),current,refresh)}catch{if(current())toast(T('failed'),true)}finally{b.disabled=false}}
   else if(k==='receive'&&receive||k==='return'&&manage||k==='discrepancy')commandDialog(d,k,[],current,refresh)
