@@ -120,6 +120,15 @@ test('constructor intake is tenant-bound, replay-safe, immutable and separate fr
     assert.throws(()=>db.prepare('DELETE FROM constructor_intake_order_links').run(),/immutable/)
     assert.equal((await ok(listPath+'?state=linked')).items.length,1)
     assert.equal((await post(aPath+'/order',orderBody)).body.request.eskiz_order_id,job.id)
+    await server.stop();await server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs']})
+    assert.equal((await post(aPath+'/order',orderBody)).body.request.eskiz_order_id,job.id)
+    // A real order deletion leaves a non-reusable historical source link even if
+    // the order's related rows are later removed through an authorized workflow.
+    db.prepare('DELETE FROM activities WHERE job_id=?').run(job.id)
+    db.prepare('DELETE FROM jobs WHERE id=?').run(job.id)
+    const removed=await ok(aPath);assert.equal(removed.request.state,'linked');assert.equal(removed.request.eskiz_order_id,null)
+    assert.equal((await post(aPath+'/order',orderBody)).body.request.eskiz_order_id,null)
+    assert.equal((await post(aPath+'/order',{...orderBody,title:'Replacement'})).status,409)
     assert.deepEqual(state(other),beforeOther)
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
   }finally{other?.close();db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}

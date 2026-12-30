@@ -128,13 +128,13 @@ try{
     await queue.locator('#cqi-customer option').nth(1).waitFor({state:'attached'});await queue.locator('#cqi-customer').selectOption({index:1});await queue.locator('#cqi-title').fill('Синтетический заказ из конструктора')
     const maps=queue.locator('[data-size]');for(let i=0;i<await maps.count();i++)await maps.nth(i).fill(String(i+1)+'S')
     await queue.locator('#cqi-order-preview').click();await queue.locator('#cqi-order-confirm').waitFor({timeout:5000}).catch(async e=>{console.error(await queue.locator('#cqi-order-create').innerText());throw e});assert.deepEqual(state(),before,'Order preview does not write')
-    await queue.locator('#cqi-order-confirm').click();await queue.getByText('Заказ создан',{exact:true}).first().waitFor()
+    await queue.locator('#cqi-order-confirm').click();await queue.locator('#cqi-detail header .cmp-pill').getByText('Заказ создан',{exact:true}).waitFor()
     const job=db.prepare('SELECT * FROM jobs WHERE title=?').get('Синтетический заказ из конструктора');assert(job);assert.equal(job.stage,'new');assert.equal(job.invoice_id,null)
     await queue.getByRole('link',{name:/Открыть заказ/}).click();await p.getByText('Источник: конструктор',{exact:true}).waitFor();await p.getByRole('link',{name:'Открыть исходную заявку'}).click();await p.locator('#cqi-detail').getByRole('link',{name:/Открыть заказ/}).waitFor()
     assert.equal(db.prepare('SELECT COUNT(*) n FROM constructor_intake_order_links').get().n,1)
   })
   const after=state();for(const t of Object.keys(before).filter(t=>!['jobs','activities'].includes(t)))assert.equal(after[t],before[t],t)
 
-  console.log('Manager: real preview without writes, explicit save, duplicate replay, changed file conflict, review/archive, two source codes, queue reload and RU desktop/EN mobile. Staff denied, no business record/uploads changes, no JS/external traffic.')
+  console.log('Manager: real preview without writes, explicit save, duplicate replay, changed file conflict, review/archive, two source codes, queue reload and RU desktop/EN mobile. Staff denied. Explicit reviewed creation adds one initial order; source link navigates both ways. No financial, inventory, production or uploaded file changes; no JS/external traffic.')
 }catch(e){console.error(redact(e.stack||e,secrets));process.exitCode=1}
 finally{await browser?.close();await server.close();db?.close();control?.close();rmSync(tmp,{recursive:true,force:true})}
