@@ -42,6 +42,8 @@ test('two-person custody handoff: same warehouse, exact receipt, immutable manif
   const member=control.prepare('SELECT * FROM members LIMIT 1').get()
   const token=(tenant,role,name)=>{const memberId=Number(control.prepare('INSERT INTO members(tenant_id,name,email,password_hash,role,status) VALUES(?,?,?,?,?,?)').run(tenant,name,name+'@example.test',member.password_hash,role,'active').lastInsertRowid);const key='hu-fixture-'+name;control.prepare('INSERT INTO sessions(token,tenant_id,member_id,expires_at) VALUES(?,?,?,?)').run(key,tenant,memberId,new Date(Date.now()+3600000).toISOString().replace('T',' ').slice(0,19));return 'psc_session='+key}
   const staff=token(member.tenant_id,'staff','hu-staff'),manager=token(member.tenant_id,'manager','hu-manager'),otherStaff=token(member.tenant_id,'staff','hu-other-staff')
+  const traceStaff=token(member.tenant_id,'staff','hu-trace-staff')
+  const traceReceiver=control.prepare("SELECT id FROM members WHERE email='hu-trace-staff@example.test'").get().id
   const receiver_id=control.prepare("SELECT id FROM members WHERE email='hu-staff@example.test'").get().id
   const second=Number(control.prepare('INSERT INTO tenants(slug,shop_name,owner_email,password_hash,embed_key) VALUES(?,?,?,?,?)').run('hu-other','Other fixture','hu-other@example.test',member.password_hash,'hu-other-key').lastInsertRowid)
   const otherCookie=token(second,'owner','other-hu-owner');mkdirSync(join(dest,'data/tenants/hu-other'))
@@ -62,6 +64,8 @@ test('two-person custody handoff: same warehouse, exact receipt, immutable manif
   const doc=(kind,lines)=>({kind,reason:'Test',request_id:key(),lines})
   const demand=(await ok('/production-demands/stock',{request_id:key(),variant_id:v.id,quantity_minor:5000,source:'manufactured',purpose:'Test stock demand'})).demand
   const C='/handling-custody',fields={demand_uid:demand.uid,warehouse_id:w.id}
+  const orderId=Number(db.prepare("INSERT INTO jobs(job_number,title,status,stage) VALUES('J-CUSTODY','Custody trace fixture','active','new')").run().lastInsertRowid)
+  const orderDemand=(await ok('/production-demands/job/'+orderId,{request_id:key(),variant_id:v.id,quantity_minor:80,source:'from_stock',purpose:'Order custody fixture'})).demand
   const createRequest=command('create',fields)
   await ok('/inventory/documents',doc('opening',[line(w.id,1500,0),line(secondW.id,0,0)]))
   const u=(await ok('/handling-commands',createRequest)).units[0]
@@ -77,6 +81,21 @@ test('two-person custody handoff: same warehouse, exact receipt, immutable manif
   await denied(409,C+'/locations',location(w.id,'cut'))
   await denied(403,C+'/locations?warehouse_id='+w.id,undefined,'GET',staff)
   await denied(401,C+'/mine',undefined,'GET',null)
+
+  const orderUnit=(await post('create',{demand_uid:orderDemand.uid,warehouse_id:w.id})).units[0]
+  await post('pack',{unit_id:orderUnit.id,revision:1,quantity_minor:80})
+  const orderPath='/handling-units?job_id='+orderId
+  const oc=(kind,fields,cookie=owner)=>ok(C+'/commands',{kind,reason:'Order custody fixture',request_id:key(),...fields},'POST',cookie)
+  await oc('place',{unit_id:orderUnit.id,stock_revision:2,custody_revision:0,to_location_id:loc1.id})
+  const sent=(await oc('dispatch',{unit_id:orderUnit.id,stock_revision:2,custody_revision:1,to_location_id:loc2.id,receiver_id:traceReceiver})).transfer
+  const transit=(await ok(orderPath)).rows
+  assert.equal(transit.length,1);assert.equal(transit[0].id,orderUnit.id);assert.equal(transit[0].custody_state,'in_transit');assert.equal(transit[0].quantity_minor,80);assert.equal(transit[0].destination,loc2.name);assert.equal(transit[0].active_transfer_id,sent.id);assert(transit[0].receiver)
+  await denied(403,orderPath,undefined,'GET',staff)
+  await oc('receive',{dispatch_id:sent.id,custody_revision:sent.custody_revision,quantity_minor:80},traceStaff)
+  const arrived=(await ok(orderPath)).rows[0];assert.equal(arrived.custody_state,'at_location');assert.equal(arrived.location_id,loc2.id);assert.equal(arrived.quantity_minor,80);assert.equal(arrived.active_transfer_id,null)
+  await post('unpack',{unit_id:orderUnit.id,revision:2,custody_revision:arrived.custody_revision,quantity_minor:80})
+  await post('close',{unit_id:orderUnit.id,revision:3,custody_revision:arrived.custody_revision})
+  const closed=(await ok(orderPath)).rows[0];assert.equal(closed.state,'closed');assert.equal(closed.quantity_minor,0);assert.equal(closed.location_id,loc2.id)
   const initial={unit_id:u.id,stock_revision:2,custody_revision:0,to_location_id:loc1.id}
   const reqCustody=(kind,fields)=>({kind,reason:'Custody fixture',request_id:key(),...fields})
   const handoff=(kind,fields,cookie=owner)=>ok(C+'/commands',reqCustody(kind,fields),'POST',cookie)

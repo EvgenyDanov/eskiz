@@ -1,3 +1,4 @@
+import {orderHandlingPlaceholder,mountOrderHandling} from './order-handling-units.js'
 import { api, $, esc, fmtDate, shopLocale, shopNumber, setPage, routeToken, routeIsCurrent, announce } from '../core.js'
 import { t, th } from '../i18n.js'
 import { specRevisionsPlaceholder, mountSpecRevisions } from './spec-revisions.js'
@@ -113,6 +114,7 @@ function overview(d,L) {
       ${c.purchasing===true?metric(T('receiving','Receiving'),po?.total===0?T('noPurchase','No purchases recorded'):po?T('receivedCount','{received} / {ordered} received',{received:count(po.received),ordered:count(po.ordered)}):T('unknown','Not recorded'),T('recordedReceiving','Recorded quantities, not live stock')):''}
     </div>
     ${card(T('orderDetails','Order details'),`<dl class="ow-details">${info(T('method','Decoration method'),method(j?.decoration))}${info(T('garment','Garment'),value(j?.garment))}${info(T('quantities','Quantity breakdown'),value(j?.quantities))}${info(T('status','Status'),j?status(j.status):e?status(e.status):T('unknown','Not recorded'))}${info(T('estimate','Estimate'),e?value(e.estimate_number):T('unknown','Not recorded'))}</dl>`)}
+    ${orderHandlingPlaceholder(d)}
     ${orderTrackingPlaceholder(d)}
     ${pickupProofPlaceholder(d)}
     ${d.kind==='estimate'?card(T('linkedJobs','Linked production jobs'),linkedOrders(d)):''}`
@@ -206,7 +208,7 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     const root=$('#view').querySelector('.ow');const buttons=[...root.querySelectorAll('[data-ow-tab]')]
     let revisionsMounted=false,trackingMounted=false
     const mountRevisions=()=>{if(!revisionsMounted&&selected==='revisions'){const panel=root.querySelector('#ow-panel-revisions');if(panel){revisionsMounted=true;mountSpecRevisions(panel,d,current)}}}
-    const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){trackingMounted=true;mountOrderTracking(panel,d,current);mountPickupProof(panel,d,current)}}}
+    const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){trackingMounted=true;mountOrderTracking(panel,d,current);mountPickupProof(panel,d,current);mountOrderHandling(panel,d,current)}}}
     const choose=(key,focus=false)=>{if(!available.includes(key))return;selected=key;for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus()} mountRevisions();mountTracking() }
     for(const b of buttons){b.addEventListener('click',()=>choose(b.dataset.owTab));b.addEventListener('keydown',e=>{const i=available.indexOf(b.dataset.owTab);let n;if(e.key==='ArrowRight')n=(i+1)%available.length;else if(e.key==='ArrowLeft')n=(i+available.length-1)%available.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=available.length-1;else return;e.preventDefault();choose(available[n],true)})}
     mountRevisions();mountTracking()
