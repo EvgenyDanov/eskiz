@@ -161,12 +161,16 @@ systemd-run --unit=eskiz-update-build.service --wait --pipe --collect --quiet \
   /bin/bash -eu -o pipefail -s -- "$release" "$repo" "$branch" "$target" "$oldrev" <<'BUILD'
 cd "$1"
 mkdir -m 700 "$HOME"
-git -c http.followRedirects=false clone --quiet --single-branch --branch "$3" -- "$2" "$HOME/source"
+git -c http.followRedirects=false clone --quiet --no-checkout --single-branch --branch "$3" -- "$2" "$HOME/source"
 [[ $(git -C "$HOME/source" symbolic-ref HEAD) == "refs/heads/$3" ]]
 [[ $(git -C "$HOME/source" rev-parse HEAD) == "$4" ]]
 # Не допускаем откат или смену истории без отдельной операции оператора.
 git -C "$HOME/source" merge-base --is-ancestor "$5" "$4"
-git -C "$HOME/source" archive HEAD | tar --no-same-owner -xf -
+# Не используем GNU tar внутри RestrictSUIDSGID: Ubuntu 26.04 блокирует openat2.
+# Индекс получаем только из проверенного HEAD; .git и незарегистрированные файлы не копируются.
+git -C "$HOME/source" read-tree HEAD
+git -C "$HOME/source" diff --cached --quiet HEAD --
+git -C "$HOME/source" -c core.hooksPath=/dev/null checkout-index --all --prefix="$1/"
 npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 node --test --test-concurrency=1 test/demo.test.mjs
 BUILD

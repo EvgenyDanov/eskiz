@@ -33,7 +33,7 @@ test('managed fresh install contract: root-only code, independent accounts and c
     /grep -Eq "pid=\$pid\(\[,\)\]\|\$\)"/,
     /systemctl is-active --quiet "\$service" && \[\[ \$\(systemctl show --property=MainPID --value "\$service"\) == "\$pid" \]\]/,
     /git -c http.followRedirects=false clone/, /symbolic-ref --quiet HEAD\) == "refs\/heads\/\$3"/,
-    /git -C "\$HOME\/source" archive HEAD \| tar --no-same-owner -xf -/,
+    /git -C "\$HOME\/source" read-tree HEAD/, /git -C "\$HOME\/source" diff --cached --quiet HEAD --/, /git -C "\$HOME\/source" -c core\.hooksPath=\/dev\/null checkout-index --all --prefix="\$1\/"/,
     /npm ci --omit=dev --ignore-scripts/, /node --test --test-concurrency=1 test\/demo.test.mjs/,
     /chmod 600 "\$root\/\.env"/, /ln -s "\$data\/uploads" "\$release\/public\/uploads"/,
     /install -o root -g root -m 755 "\$script_dir\/update.sh"/,
@@ -134,6 +134,37 @@ test('managed installer validation rejects unsafe input before system setup', {s
     ['--admin-email','x@example.com','--branch','--upload-pack=bad'],
     ['--admin-email','x@example.com','--branch','foo;id'],['--admin-email','x@example.com','--branch','../main']
   ]) assert.equal(shell(source,bad).status,97,JSON.stringify(bad))
+})
+
+test('restricted builder materializes tracked Git paths without tar or repository metadata', {skip:!hasBash}, () => {
+  const updater = readFileSync(new URL('../deploy/update.sh', import.meta.url), 'utf8')
+  const start = installer.indexOf('git -C "$HOME/source" read-tree HEAD')
+  const end = installer.indexOf('\nnpm ci', start)
+  assert(start >= 0 && end > start)
+  const materialize = installer.slice(start, end)
+  assert(updater.includes(materialize), 'installer and updater use identical Git materialization')
+  assert(!materialize.includes('tar '))
+  const source = [
+    'set -eu',
+    'temp=$(mktemp -d "${TMPDIR:-/tmp}/eskiz-git-fixture.XXXXXXXX"); trap \'case "$temp" in */eskiz-git-fixture.*) rm -rf -- "$temp";; esac\' EXIT',
+    'mkdir -p "$temp/original/.github" "$temp/original/nested with space" "$temp/release" "$temp/home"',
+    'git init -q "$temp/original"',
+    'git -C "$temp/original" config user.name Fixture',
+    'git -C "$temp/original" config user.email fixture@example.test',
+    'printf owners > "$temp/original/.github/CODEOWNERS"; printf bytes > "$temp/original/nested with space/file.txt"',
+    'git -C "$temp/original" add .; git -C "$temp/original" commit -qm fixture',
+    'printf excluded > "$temp/original/untracked.txt"',
+    'export HOME="$temp/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null',
+    'git clone -q --no-checkout "$temp/original" "$HOME/source"',
+    'test "$(git -C "$HOME/source" rev-parse HEAD)" = "$(git -C "$temp/original" rev-parse HEAD)"',
+    'set -- "$temp/release"',
+    materialize,
+    'test "$(cat "$1/.github/CODEOWNERS")" = owners',
+    'test "$(cat "$1/nested with space/file.txt")" = bytes',
+    'test ! -e "$1/.git"; test ! -e "$1/untracked.txt"; test ! -e "$HOME/source/.github/CODEOWNERS"'
+  ].join('\n')+'\n'
+  const run = shell(source)
+  assert.equal(run.status,0,run.stderr)
 })
 
 test('managed installer chooses exactly one modern Node archive for requested architecture', {skip:!hasBash}, () => {
