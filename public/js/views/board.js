@@ -290,6 +290,17 @@ export async function jobForm(job, after) {
   // должен оставаться до первого длинного тире: его читает costFor().
   const { garments = [] } = await api.get('/api/products').catch(() => ({ garments: [] }))
   if (!routeIsCurrent(nav)) return
+  const guidedNew=!job&&window.__me?.can_manage===true
+  const legacyFields=`<div class="grid2">
+        <div class="field"><label for="job-decoration">${trh("board.decoration","Decoration")}</label><select class="input" id="job-decoration" name="decoration">
+          ${decoOptions(job?.decoration)}</select></div>
+        <div class="field"><label for="job-quantities">${trh("board.quantityLong","Quantities")}</label><input class="input" id="job-quantities" name="quantities" value="${esc(job?.quantities || '')}" placeholder="${trh("board.quantityExample","24 S / 60 M / 80 L / 36 XL")}"></div>
+      </div>
+      <div class="field"><label for="job-garment">${trh("board.garment","Garment")}</label>
+        <input class="input" id="job-garment" name="garment" list="garment-styles" value="${esc(job?.garment || '')}"
+               placeholder="${trh("board.garmentExample","Gildan 5000 Heavy Cotton Tee — Black")}">
+        <datalist id="garment-styles">${garments.map((g) => `<option value="${esc([g.brand, g.style, g.name].filter(Boolean).join(' '))}">`).join('')}</datalist>
+        <div class="dim" style="font-size:11.5px;margin-top:4px">${trh("board.garmentHint","What the purchase order buys. Keep the style number first.")}</div></div>`
   modal({
     title: job ? tr("board.editJob","Edit {v0}",{v0:job.job_number}) : tr("board.newJob","New job"),
     body: `<div class="field"><label for="job-customer">${trh("board.customerRequired","Customer *")}</label>
@@ -306,30 +317,27 @@ export async function jobForm(job, after) {
         <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="add-contact">${trh("board.saveNewCustomer","Save and select customer")}</button><button type="button" class="btn ghost" id="cancel-new-customer">${trh("board.cancel","Cancel")}</button></div>
         <p id="job-customer-message" class="dim" role="status" aria-live="polite"></p>
         </details>`:''}</div>
-      <div class="field"><label>${trh("board.jobTitleRequired","Job title *")}</label><input class="input" name="title" value="${esc(job?.title || '')}" placeholder="${trh("board.jobPlaceholder","200 tees — 2 color front")}"></div>
+      <div class="field"><label for="job-title">${trh("board.jobTitleRequired","Job title *")}</label><input class="input" id="job-title" name="title" value="${esc(job?.title || '')}" placeholder="${trh("board.jobPlaceholder","200 tees — 2 color front")}"></div>
+      ${guidedNew?`<details class="card job-legacy-fields" id="job-legacy-fields"><summary><span>${trh("board.legacyFields","Optional product details")}</span><small id="job-legacy-summary"></small></summary><p class="dim job-legacy-hint">${trh("board.legacyFieldsHint","The exact variants and sizes are entered in the item editor. These optional general values are saved even when this section is collapsed.")}</p>${legacyFields}</details>`:legacyFields}
       <div class="grid2">
-        <div class="field"><label>${trh("board.decoration","Decoration")}</label><select class="input" name="decoration">
-          ${decoOptions(job?.decoration)}</select></div>
-        <div class="field"><label>${trh("board.quantityLong","Quantities")}</label><input class="input" name="quantities" value="${esc(job?.quantities || '')}" placeholder="${trh("board.quantityExample","24 S / 60 M / 80 L / 36 XL")}"></div>
-      </div>
-      <div class="field"><label>${trh("board.garment","Garment")}</label>
-        <input class="input" name="garment" list="garment-styles" value="${esc(job?.garment || '')}"
-               placeholder="${trh("board.garmentExample","Gildan 5000 Heavy Cotton Tee — Black")}">
-        <datalist id="garment-styles">${garments.map((g) => `<option value="${esc([g.brand, g.style, g.name].filter(Boolean).join(' '))}">`).join('')}</datalist>
-        <div class="dim" style="font-size:11.5px;margin-top:4px">${trh("board.garmentHint","What the purchase order buys. Keep the style number first.")}</div></div>
-      <div class="grid2">
-        <div class="field"><label>${trh("board.dueDate","Due date")}</label><input class="input" name="due_date" type="date" value="${esc(job?.due_date || '')}"></div>
-        <div class="field"><label>${trh("board.assignedTo","Assigned to")}</label><input class="input" name="assigned_to" value="${esc(job?.assigned_to || '')}" placeholder="${trh("board.assigneePlaceholder","Press 1 / Marco")}"></div>
+        <div class="field"><label for="job-due-date">${trh("board.dueDate","Due date")}</label><input class="input" id="job-due-date" name="due_date" type="date" value="${esc(job?.due_date || '')}"></div>
+        <div class="field"><label for="job-assigned-to">${trh("board.assignedTo","Assigned to")}</label><input class="input" id="job-assigned-to" name="assigned_to" value="${esc(job?.assigned_to || '')}" placeholder="${trh("board.assigneePlaceholder","Press 1 / Marco")}"></div>
       </div>
       <div class="field"><label for="job-shipping-address">${trh("board.shippingAddress","Shipping address")}</label><textarea class="input" id="job-shipping-address" name="shipping_address" rows="4" maxlength="600">${esc(job?.shipping_address || '')}</textarea>
         <div class="dim" style="font-size:12px;margin-top:4px">${trh("board.shippingHint","Up to 8 lines. Prints on the packing slip. Saved for this job; invoice addresses are edited separately.")}</div></div>
-      <div class="field"><label>${trh("board.notes","Notes")}</label><textarea class="input" name="notes" placeholder="${trh("board.notesPlaceholder","Ink colors, placement, packing…")}">${esc(job?.notes || '')}</textarea></div>
+      <div class="field"><label for="job-notes">${trh("board.notes","Notes")}</label><textarea class="input" id="job-notes" name="notes" placeholder="${trh("board.notesPlaceholder","Ink colors, placement, packing…")}">${esc(job?.notes || '')}</textarea></div>
       <label class="row" style="gap:7px;cursor:pointer"><input type="checkbox" name="rush" ${job?.rush ? 'checked' : ''}> <span style="font-size:13px">${trh("board.rushJob","Rush job")}</span></label>`,
-    footer: `<button class="btn ghost" data-close>${trh("board.cancel","Cancel")}</button><button class="btn" id="save">${job ? trh("board.save","Save") : trh("board.createJob","Create job")}</button>${!job&&window.__me?.can_manage===true?`<button class="btn primary" id="save-and-fill">${trh("board.createAndFill","Create order and fill items")}</button>`:''}`,
+    footer: `<button class="btn ghost" data-close>${trh("board.cancel","Cancel")}</button><button class="btn ${guidedNew?'ghost':''}" id="save">${job ? trh("board.save","Save") : guidedNew?trh("board.createWithoutEditor","Create & fill later"):trh("board.createJob","Create job")}</button>${guidedNew?`<button class="btn primary" id="save-and-fill">${trh("board.createAndFill","Create order and fill items")}</button>`:''}`,
     onMount: (bg) => {
       // Board realtime refreshes may increment the route token without closing the modal.
       // Keep the draft and accept results while this specific modal and URL are still live.
       const hash=location.hash, live=()=>bg.isConnected&&location.hash===hash
+      if(guidedNew){
+        bg.querySelector('.modal')?.classList.add('job-create-simple')
+        const fold=$('#job-legacy-fields',bg),summary=$('#job-legacy-summary',bg),decoration=$('#job-decoration',bg),quantities=$('#job-quantities',bg),garment=$('#job-garment',bg)
+        const update=()=>{summary.textContent=tr('board.legacyFieldsSaved','Saved with the order: {decoration} · quantity: {quantity} · model: {model}',{decoration:decoration.selectedOptions[0]?.textContent||'',quantity:quantities.value.trim()||tr('board.legacyNotSet','not entered'),model:garment.value.trim()||tr('board.legacyNotSet','not entered')})}
+        fold.addEventListener('input',update);fold.addEventListener('change',update);update()
+      }
       if (!job) {
         const select = $('#job-customer', bg), shipping = $('#job-shipping-address', bg)
         let defaultAddress = ''

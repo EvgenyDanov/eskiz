@@ -49,6 +49,11 @@ try{
  const beforeJobs=db.prepare('SELECT count(*) n FROM jobs').get().n,beforeEstimates=db.prepare('SELECT count(*) n FROM estimates').get().n
  await p.locator('[data-readiness-step=trial] a').click();await p.locator('#board').waitFor()
  await p.locator('#new-job').click();await p.locator('#job-customer').selectOption(String(contact.id))
+ assert(await p.locator('.modal').evaluate(n=>n.scrollWidth<=n.clientWidth+1))
+ await p.locator('#save-and-fill').click();assert.equal(db.prepare('SELECT count(*) n FROM jobs').get().n,beforeJobs);assert.equal(await p.locator('.modal-bg').count(),1)
+ const optional=p.locator('#job-legacy-fields');assert.equal(await optional.evaluate(n=>n.open),false);assert.match(await optional.locator('summary').innerText(),/Шелкография/);assert.equal(await p.locator('.modal [name=quantities]').isVisible(),false)
+ if(shots){await p.locator('.modal-bg').evaluate(n=>n.scrollTop=0);await shot(p,'manager-compact-create-mobile')}
+ await optional.locator('summary').click();await p.locator('.modal [name=decoration]').selectOption('Embroidery');await optional.locator('summary').click();assert.match(await optional.locator('summary').innerText(),/Вышивка/);assert.equal(await optional.evaluate(n=>n.open),false)
  await p.locator('.modal [name=title]').fill('Пробный заказ из настройки')
  await p.locator('#save-and-fill').click();await p.locator('[data-jle-row]').first().waitFor()
  const row=p.locator('[data-jle-row]').first()
@@ -57,7 +62,7 @@ try{
  await row.locator('[data-jle-field=description]').fill('Тестовая футболка')
  await row.locator('[data-size-name]').fill('M');await row.locator('[data-size-count]').fill('5')
  await p.locator('#jle-save').click();await p.locator('.modal-bg').waitFor({state:'detached'})
- const job=db.prepare('SELECT * FROM jobs WHERE title=?').get('Пробный заказ из настройки');assert(job)
+ const job=db.prepare('SELECT * FROM jobs WHERE title=?').get('Пробный заказ из настройки');assert(job);assert.equal(job.decoration,'Embroidery')
  assert.equal(JSON.parse(job.line_sizes)[0].catalog_variant_id,v.id);assert.equal(db.prepare('SELECT count(*) n FROM jobs').get().n,beforeJobs+1)
  await p.locator('#ow-tab-overview').click();await p.locator('.ow-next a').waitFor()
  await p.locator('.ow-next a').click();await p.locator('#ow-panel-revisions:not([hidden])').waitFor()

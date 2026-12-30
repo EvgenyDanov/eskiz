@@ -43,10 +43,35 @@ try{
       const shell=page.getByRole('dialog'),select=shell.locator('#job-customer')
       await select.waitFor()
       assert((await select.locator('option').count())>1,'Existing customer book must not be empty')
+      if(role==='manager'){
+        const before=db.prepare('SELECT count(*) n FROM jobs').get().n
+        await shell.locator('[name=title]').fill('Discarded synthetic new order')
+        await shell.locator('.modal-f [data-close]').click();await shell.waitFor({state:'detached'})
+        assert.equal(db.prepare('SELECT count(*) n FROM jobs').get().n,before)
+        await page.locator('#new-job').click();await select.waitFor()
+        const fold=shell.locator('#job-legacy-fields')
+        assert.equal(await fold.evaluate(n=>n.open),false)
+        assert.equal(await shell.locator('[name=quantities]').isVisible(),false)
+        assert.match(await fold.locator('summary').innerText(),/Шелкография/)
+        await fold.locator('summary').focus();await fold.locator('summary').press('Enter')
+        assert.equal(await fold.evaluate(n=>n.open),true)
+      }else{
+        assert.equal(await shell.locator('#job-legacy-fields').count(),0)
+        assert.equal(await shell.locator('[name=quantities]').isVisible(),true)
+      }
       const values={title,quantities:'4 S / 6 M',garment:'Blank 123',due_date:'2027-01-21',assigned_to:'Fixture worker',shipping_address:'Manual delivery destination',notes:'Preserve design note'}
       for(const [name,value] of Object.entries(values))await shell.locator('[name="'+name+'"]').fill(value)
       await shell.locator('[name=decoration]').selectOption('Embroidery')
       await shell.locator('[name=rush]').check()
+      if(role==='manager'){
+        const fold=shell.locator('#job-legacy-fields')
+        assert.match(await fold.locator('summary').innerText(),/Вышивка.*4 S \/ 6 M.*Blank 123/s)
+        await fold.locator('summary').focus();await fold.locator('summary').press('Enter')
+        assert.equal(await fold.evaluate(n=>n.open),false)
+        assert.equal(await shell.locator('[name=garment]').isVisible(),false)
+        assert.equal(await shell.locator('#save').getAttribute('class'),'btn ghost')
+        assert.match(await shell.locator('#save-and-fill').getAttribute('class'),/primary/)
+      }
       const verifyDraft=async()=>{
         for(const [name,value] of Object.entries(values))assert.equal(await shell.locator('[name="'+name+'"]').inputValue(),value,name)
         assert.equal(await shell.locator('[name=decoration]').inputValue(),'Embroidery')
@@ -100,6 +125,7 @@ try{
         // Existing legacy edit form still works without overwriting other job properties.
         await page.locator('.ow-hero-actions a[href="#/jobs/'+job.id+'"]').click()
         await page.locator('#edit').click();await page.getByRole('dialog').locator('[name=notes]').fill('Revised legacy note')
+        assert.equal(await page.locator('#job-legacy-fields').count(),0);assert.equal(await page.getByRole('dialog').locator('[name=quantities]').isVisible(),true)
         assert(!await page.locator('#job-new-customer').count())
         await page.getByRole('dialog').locator('#save').click()
         await page.getByRole('dialog').waitFor({state:'detached'})

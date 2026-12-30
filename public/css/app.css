@@ -2113,3 +2113,11 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
 .scan-wrap{display:grid;gap:14px;max-width:680px;min-width:0}.scan-intro h1,.scan-intro p,.scan-wrap h2,.scan-wrap p{margin:0}.scan-intro p,.scan-wrap p{line-height:1.55}.scan-wrap *{min-width:0;overflow-wrap:anywhere}.scan-cam-card,.scan-entry-card{padding:16px;display:grid;gap:12px;margin:0;text-align:left}.scan-cam-card h2,.scan-entry-card h2{font-size:18px}.scan-controls{display:flex;flex-wrap:wrap;gap:8px}.scan-controls button{min-height:44px}.scan-form{display:grid;gap:8px;margin:0}.scan-form input{width:100%;min-width:0}.scan-form label{font-size:13px;font-weight:600}.scan-inline-error{color:var(--red);font-weight:600}.scan-wrap [hidden]{display:none!important}.scan-wrap #scan-status:empty{display:none}
 @media(max-width:480px){.scan-cam-card,.scan-entry-card{padding:12px}.scan-controls>*{flex:1}}
 .scan-form .scan-legacy{display:flex;align-items:flex-start;gap:8px}.scan-form .scan-legacy input{width:auto;flex:0 0 auto;min-height:0;margin-top:3px}
+
+/* Manager's new-order form: keep legacy fields discoverable and their saved values visible. */
+.job-create-simple .job-legacy-fields{padding:10px 12px;margin:0 0 12px;min-width:0}
+.job-create-simple .job-legacy-fields>summary{cursor:pointer;line-height:1.45;overflow-wrap:anywhere;font-weight:650;padding:3px 0;min-height:36px}
+.job-create-simple .job-legacy-fields>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.job-create-simple .job-legacy-fields>summary small{display:block;color:var(--txt-2);font-weight:400;padding:4px 0 0;line-height:1.45}
+.job-create-simple .job-legacy-hint{margin:8px 0 12px;line-height:1.5;font-size:12px}
+.job-create-simple .modal-f>.btn{white-space:normal;max-width:100%;text-align:center}
