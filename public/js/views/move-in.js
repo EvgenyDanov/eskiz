@@ -2,6 +2,7 @@ import { t as settingT, th as settingH } from '../i18n.js'
 import { t as i18nText, th as i18nHtml } from '../i18n.js'
 import { api, $, esc, money0, setPage, toast, go } from '../core.js'
 import { importContacts, importOrders } from './contacts.js'
+import { canPreviewConstructor,constructorPreviewMarkup,mountConstructorPreview } from './constructor-preview.js'
 
 /**
  * Move in. Drop every file the old system gave you, all at once. Each is recognised from its own
@@ -30,8 +31,10 @@ const splitHeads = (line) => { const d = [',', ';', '\t'].map((x) => [line.split
 export async function moveInView() {
   setPage(i18nText('nav.move_in','Bring your data in'))
   const files = []
+  const constructorAllowed=canPreviewConstructor(window.__me)
   $('#view').innerHTML = `<div class="mi">
     <div class="tdy-head"><h1>${i18nHtml("release210.move-in.label0","Bring your shop with you")}</h1><p class="tdy-date">${i18nHtml("release210.move-in.intro","Drop in the files from Printavo or any other system. We work out what each one is.")}</p></div>
+    ${constructorAllowed?constructorPreviewMarkup():''}
     <label class="st-drop" id="mi-drop" style="display:block;width:100%"><input type="file" id="mi-in" class="sr-only" accept=".csv,text/csv,text/plain" multiple>
       <strong>${i18nHtml("release210.move-in.drop","Drop your CSV files here")}</strong><p>${i18nHtml("release210.move-in.overview","Customers and invoices, together or one at a time. You see everything before it is saved, and your original files are never changed.")}</p><span class="btn">${i18nHtml("release210.move-in.choose","Choose files")}</span></label>
     <div class="mi-files" id="mi-files" aria-live="polite"></div>
@@ -41,6 +44,7 @@ export async function moveInView() {
       <li>${settingH("tools-extra.move-in.k3664895579f0","Export")} <b>${i18nHtml("release210.move-in.customers",i18nText("release210.move-in.customers","Customers"))}</b>${settingH("tools-extra.move-in.k49fd9a72f123",", then export")} <b>Quotes/Invoices</b> ${settingH("tools-extra.move-in.k2162e0c14b09","for as far back as you want.")}</li>
       <li>${i18nHtml("release210.move-in.drop-both","Drop both files above. Paid, part-paid and unpaid invoices keep their real balances.")}</li></ol>
       <p class="st-note">${settingH("tools-extra.move-in.kfafcbc75aaf1","Artwork, PDFs and message history are not in those files, so download any you want to keep. YoPrint, InkSoft, DecoNetwork, Square and plain spreadsheets work too. If a column is named something unusual, match it by hand:")} <button class="btn ghost sm" id="mi-c">${i18nHtml("release210.move-in.customers",i18nText("release210.move-in.customers","Customers"))}</button> <button class="btn ghost sm" id="mi-o">${i18nHtml("release210.move-in.orders","Orders")}</button></p></section></div>`
+  if(constructorAllowed)mountConstructorPreview($('#constructor-preview'))
   $('#mi-c').onclick = () => importContacts(); $('#mi-o').onclick = () => importOrders()
   const drop = $('#mi-drop'), input = $('#mi-in')
   for (const e of ['dragover', 'dragenter']) drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over') })
@@ -51,6 +55,8 @@ export async function moveInView() {
   const send = (f, preview) => { const fd = new FormData(); fd.append('preview', String(preview)); if (f.kind === 'orders') fd.append('status_policy', 'strict'); fd.append('file', f.file); return api.req('POST', `/api/import/${f.kind}`, fd) }
   async function add(list) {
     for (const file of [...list].slice(0, 10)) {
+      // Constructor JSON/ZIP must never fall into the older CSV order import.
+      if(/\.(?:json|zip)$/i.test(file.name)){toast(constructorAllowed?settingT('tools-extra.constructor-preview.separate','For constructor requests, extract the root manifest.json and use its separate preview above.'):settingT('tools-extra.constructor-preview.error-auth','Sign in as a manager or owner of the organisation.'),true);continue}
       const f = { file, state: 'reading' }; files.push(f); draw()
       try {
         const head = splitHeads(firstLine(await file.slice(0, 65536).text()))
