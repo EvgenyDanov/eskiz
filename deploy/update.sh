@@ -37,6 +37,8 @@ import fs from "node:fs";import {parseEnv} from "node:util";import path from "no
 const v=parseEnv(fs.readFileSync(process.argv[1],"utf8"));
 const db=v.PSC_DB||"/var/lib/eskiz/eskiz.db";
 const control=v.PSC_CONTROL_DB||"/var/lib/eskiz/control.db";
+const host=v.PSC_HOST;
+if(host!=="127.0.0.1"&&host!=="0.0.0.0")process.exit(1);
 const safeDb=p=>path.isAbsolute(p)&&path.resolve(p).startsWith("/var/lib/eskiz/");
 if(v.ESKIZ_UPDATE_ENABLED!=="1"||v.PSC_AUTH!=="1"||!safeDb(db)||!safeDb(control))process.exit(1);
 console.log(v.ESKIZ_UPDATE_REPOSITORY||"https://github.com/EvgenyDanov/eskiz.git");
@@ -44,12 +46,14 @@ console.log(v.ESKIZ_UPDATE_BRANCH||"main");
 console.log(v.PORT||"3333");
 console.log(path.resolve(db));
 console.log(path.resolve(control));
+console.log(host);
 ' "$config")
 repo=${settings[0]:-}
 branch=${settings[1]:-}
 port=${settings[2]:-}
 configured_db=${settings[3]:-}
 configured_control=${settings[4]:-}
+host=${settings[5]:-}
 old=$(readlink -f "$root/current" || true)
 stopped=0
 activated=0
@@ -73,6 +77,16 @@ activate() {
   ln -s "$1" "$link"
   mv -Tf "$link" "$root/current"
 }
+listener_matches() {
+  local pid=$1
+  # Только IPv4, точный локальный адрес/порт и PID главного процесса.
+  # ss может показывать wildcard как 0.0.0.0 или *, поэтому * разрешён лишь для LAN.
+  ss -H -4 -ltnp "sport = :$port" | awk -v endpoint="$host:$port" -v wildcard="*:$port" -v host="$host" -v pid="$pid" '
+    NF { count++; if ($4 == endpoint || (host == "0.0.0.0" && $4 == wildcard)) {
+      if ($0 ~ (",pid=" pid "([,)]|$)")) matches++
+    }}
+    END { exit !(count == 1 && matches == 1) }'
+}
 health() {
   local i expected
   expected=$(basename "$1")
@@ -80,7 +94,7 @@ health() {
     local pid
     pid=$(systemctl show --property=MainPID --value "$service" 2>/dev/null || true)
     if [[ $pid =~ ^[1-9][0-9]*$ ]] && systemctl is-active --quiet "$service" &&
-      ss -H -ltnp "sport = :$port" | grep -E "127\\.0\\.0\\.1:$port[[:space:]]" | grep -Eq "pid=$pid([,)]|$)" &&
+      listener_matches "$pid" &&
       curl --noproxy '*' -fsS --max-time 5 "http://127.0.0.1:$port/health?strict=1" |
       "$runtime" --input-type=module -e 'import fs from "node:fs"; try { const h=JSON.parse(fs.readFileSync(0,"utf8")); if(h.ok!==true||h.degraded===true||h.release!==process.argv[1])process.exit(1); } catch { process.exit(1) }' "$expected" &&
       systemctl is-active --quiet "$service" && [[ $(systemctl show --property=MainPID --value "$service") == "$pid" ]]; then return 0; fi
@@ -139,6 +153,7 @@ finish() {
 trap finish EXIT
 trap 'exit 1' TERM INT
 status running checking
+[[ ${#settings[@]} -eq 6 && ( $host == 127.0.0.1 || $host == 0.0.0.0 ) ]]
 [[ $repo =~ ^https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]+(\.git)?$ && $repo != *..* ]]
 [[ $branch =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ && $branch != *..* ]]
 git check-ref-format "refs/heads/$branch" >/dev/null

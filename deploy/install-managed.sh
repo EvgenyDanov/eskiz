@@ -9,18 +9,20 @@ step() { phase=$1; printf '\n==> %s\n' "$phase"; }
 usage() {
   cat <<'HELP'
 sudo bash deploy/install-managed.sh
-    Интерактивно: email администратора, порт (3333), подтверждение.
-sudo bash deploy/install-managed.sh --admin-email admin@example.com [--port 3333]
+    Интерактивно: email администратора, порт (3333), подтверждение. Для LAN добавьте --listen lan.
+sudo bash deploy/install-managed.sh --admin-email admin@example.com [--port 3333] [--listen localhost|lan]
     [--repo https://github.com/EvgenyDanov/eskiz.git] [--branch main]
-sudo bash deploy/install-managed.sh --check [--port 3333] [--admin-email admin@example.com]
+sudo bash deploy/install-managed.sh --check [--port 3333] [--listen localhost|lan] [--admin-email admin@example.com]
     Проверка готовности без установки, без создания учётных записей и путей.
 Только чистая установка на Debian/Ubuntu (systemd), x64/arm64.
-ЭСКИЗ слушает 127.0.0.1. Для доступа извне настройте HTTPS-прокси.
+По умолчанию ЭСКИЗ слушает 127.0.0.1; --listen lan открывает тот же порт на IPv4-интерфейсах.
+LAN: ограничьте порт локальной сетью в firewall; для внешнего доступа нужен HTTPS-прокси.
 HELP
 }
 admin=''
 port=3333
 port_given=0
+listen=localhost
 check_only=0
 interactive=0
 repo=https://github.com/EvgenyDanov/eskiz.git
@@ -29,11 +31,12 @@ while (($#)); do
   case "$1" in
     --help|-h) usage; exit 0 ;;
     --check) check_only=1; shift ;;
-    --admin-email|--port|--repo|--branch)
+    --admin-email|--port|--repo|--branch|--listen)
       (($# >= 2)) && [[ -n $2 && $2 != --* ]] || fail "Укажите значение $1."
       case "$1" in
         --admin-email) admin=$2 ;;
         --port) port=$2; port_given=1 ;;
+        --listen) listen=$2 ;;
         --repo) repo=$2 ;;
         --branch) branch=$2 ;;
       esac
@@ -66,6 +69,11 @@ if ((!check_only)); then
   if [[ -z $admin ]]; then prompt_admin; fi
 fi
 validate_args() {
+  case "$listen" in
+    localhost) host=127.0.0.1; trust_proxy=1 ;;
+    lan) host=0.0.0.0; trust_proxy=false ;;
+    *) fail 'Режим --listen: localhost или lan.' ;;
+  esac
   if [[ -n $admin || $check_only -eq 0 ]]; then
     [[ $admin =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,62}@[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,63}$ &&
        ${#admin} -le 254 && $admin != *..* ]] || fail 'Укажите корректный email администратора (например, --admin-email admin@example.com).'
@@ -97,6 +105,8 @@ done
 
 confirm_install() {
   local answer
+  printf 'Адрес прослушивания: %s (%s)\n' "$host" "$listen"
+  if [[ $listen == lan ]]; then echo 'LAN: ограничьте порт локальной сетью; прямой HTTP без TLS.'; fi
   printf '\nПлан: новая установка ЭСКИЗ\n  Адрес (локально): http://127.0.0.1:%s/\n  Администратор: %s\n  Источник: %s (%s)\n' "$port" "$admin" "$repo" "$branch"
   printf '  Создаст служебные учётные записи eskiz-app и eskiz-build, каталоги %s и %s.\n' "$root" "$data"
   read -r -p 'Начать установку? [нет]: ' answer || return 1
@@ -173,6 +183,7 @@ if ((check_only)); then
     if ! command -v "$tool" >/dev/null; then printf '  %s не найден: будет установлен из системных пакетов.\n' "$tool"; fi
   done
   step 'Проверка порта и доступа в интернет'
+  printf 'Адрес прослушивания: %s (%s)\n' "$host" "$listen"
   check_port 0
   check_repository 0
   if [[ -x /usr/bin/curl ]]; then
@@ -318,7 +329,8 @@ secret=$(openssl rand -hex 32)
 [[ $secret =~ ^[a-f0-9]{64}$ ]] || fail 'Не удалось создать секрет.'
 (umask 077; cat > "$root/.env" <<EOF
 PSC_AUTH=1
-PSC_HOST=127.0.0.1
+PSC_HOST=$host
+PSC_TRUST_PROXY=$trust_proxy
 PORT=$port
 PSC_SECRET=$secret
 PSC_DB=$data/eskiz.db
@@ -354,11 +366,21 @@ listeners=$(ss -H -ltn "sport = :$port") || fail "Не удалось прове
 step 'Запуск и проверка здоровья'
 started=1
 systemctl start "$service"
+listener_matches() {
+  local pid=$1
+  # Только IPv4, точный локальный адрес/порт и PID главного процесса.
+  # ss может показывать wildcard как 0.0.0.0 или *, поэтому * разрешён лишь для LAN.
+  ss -H -4 -ltnp "sport = :$port" | awk -v endpoint="$host:$port" -v wildcard="*:$port" -v host="$host" -v pid="$pid" '
+    NF { count++; if ($4 == endpoint || (host == "0.0.0.0" && $4 == wildcard)) {
+      if ($0 ~ (",pid=" pid "([,)]|$)")) matches++
+    }}
+    END { exit !(count == 1 && matches == 1) }'
+}
 ok=0
 for ((i=0;i<36;i++)); do
   pid=$(systemctl show --property=MainPID --value "$service" 2>/dev/null || true)
   if [[ $pid =~ ^[1-9][0-9]*$ ]] && systemctl is-active --quiet "$service" &&
-     ss -H -ltnp "sport = :$port" | grep -E "127\.0\.0\.1:$port[[:space:]]" | grep -Eq "pid=$pid([,)]|$)" &&
+     listener_matches "$pid" &&
      curl --noproxy '*' -fsS --max-time 5 "http://127.0.0.1:$port/health?strict=1" |
        "$runtime" --input-type=module -e 'import fs from "node:fs";const x=JSON.parse(fs.readFileSync(0,"utf8"));if(x.ok!==true||x.degraded===true||x.release!==process.argv[1])process.exit(1)' "$(basename "$release")" 2>/dev/null &&
      systemctl is-active --quiet "$service" && [[ $(systemctl show --property=MainPID --value "$service") == "$pid" ]]; then
@@ -373,6 +395,10 @@ systemctl enable --now "$pathunit"
 systemctl is-active --quiet "$pathunit" || fail 'Не запущен наблюдатель обновлений.'
 finished=1
 printf 'ЭСКИЗ готов: ревизия %s, адрес http://127.0.0.1:%s/\n' "$revision" "$port"
+if [[ $listen == lan ]]; then
+  printf 'Доступ из LAN: http://<IPv4-адрес-сервера>:%s/ (ограничьте доступ firewall).\n' "$port"
+  ip -4 -brief address show scope global || true
+fi
 echo 'Проверка службы: sudo systemctl status eskiz.service --no-pager'
 echo 'Журнал: sudo journalctl -u eskiz.service -n 100 --no-pager'
-echo 'Внешний доступ: создайте HTTPS-прокси; настройки и секреты в /opt/eskiz/.env (root-only). Не открывайте порт приложения напрямую.'
+echo 'Внешний доступ: создайте HTTPS-прокси; настройки и секреты в /opt/eskiz/.env (root-only). Не открывайте порт приложения напрямую в интернет.'

@@ -29,15 +29,15 @@ test('managed fresh install contract: root-only code, independent accounts and c
     /for locked in "\$release" "\$release\/public" "\$release\/\.build" "\$release\/\.build\/revision"/,
     /stat -c '%u:%g' -- "\$locked"\) == 0:0/,
     /find "\$locked" -maxdepth 0 -perm \/022 -print/,
-    /ss -H -ltnp "sport = :\$port" \| grep -E/,
-    /grep -Eq "pid=\$pid\(\[,\)\]\|\$\)"/,
+    /ss -H -4 -ltnp "sport = :\$port" \| awk/,
+    /listener_matches "\$pid" &&/,
     /systemctl is-active --quiet "\$service" && \[\[ \$\(systemctl show --property=MainPID --value "\$service"\) == "\$pid" \]\]/,
     /git -c http.followRedirects=false clone/, /symbolic-ref --quiet HEAD\) == "refs\/heads\/\$3"/,
     /git -C "\$HOME\/source" read-tree HEAD/, /git -C "\$HOME\/source" diff --cached --quiet HEAD --/, /git -C "\$HOME\/source" -c core\.hooksPath=\/dev\/null checkout-index --all --prefix="\$1\/"/,
     /npm ci --omit=dev --ignore-scripts/, /node --test --test-concurrency=1 test\/demo.test.mjs/,
     /chmod 600 "\$root\/\.env"/, /ln -s "\$data\/uploads" "\$release\/public\/uploads"/,
     /install -o root -g root -m 755 "\$script_dir\/update.sh"/,
-    /PSC_AUTH=1\nPSC_HOST=127\.0\.0\.1\nPORT=\$port/,
+    /PSC_AUTH=1\nPSC_HOST=\$host\nPSC_TRUST_PROXY=\$trust_proxy\nPORT=\$port/,
     /PSC_SOURCE_URL=\nESKIZ_UPDATE_ENABLED=1/,
     /systemd-run --unit=eskiz-bootstrap --wait --pipe --collect/,
     /--property=EnvironmentFile="\$root\/\.env"/,
@@ -84,6 +84,7 @@ test('managed installer bash syntax and help (never performs installation)', {sk
   assert.equal(help.status,0,help.stderr)
   assert.match(help.stdout,/--admin-email/)
   assert.match(help.stdout,/--repo/)
+  assert.match(help.stdout,/--listen localhost\|lan/)
 })
 
 // Use the installer's actual fresh guard with mock NSS/systemd and temporary paths.
@@ -123,11 +124,14 @@ test('managed installer validation rejects unsafe input before system setup', {s
   const args = installer.slice(installer.indexOf('admin=\'\''),installer.indexOf("step 'Проверка системы'"))
   const start = installer.indexOf('validate_args() {')
   const validation = installer.slice(start, installer.indexOf('\n}\n', start)+2)
-  const source='set -eu\nfail(){ echo "rejected" >&2; exit 97; }\n'+args+validation+'\nvalidate_args\nprintf "%s|%s|%s|%s" "$admin" "$port" "$repo" "$branch"\n'
+  const source='set -eu\nfail(){ echo "rejected" >&2; exit 97; }\n'+args+validation+'\nvalidate_args\nprintf "%s|%s|%s|%s|%s|%s" "$admin" "$port" "$repo" "$branch" "$host" "$trust_proxy"\n'
   const good = shell(source,['--admin-email','Owner@example.com'])
   assert.equal(good.status,0,good.stderr)
-  assert.equal(good.stdout,'owner@example.com|3333|https://github.com/EvgenyDanov/eskiz.git|main')
+  assert.equal(good.stdout,'owner@example.com|3333|https://github.com/EvgenyDanov/eskiz.git|main|127.0.0.1|1')
+  const lan = shell(source,['--admin-email','Owner@example.com','--listen','lan'])
+  assert.equal(lan.status,0,lan.stderr); assert.equal(lan.stdout,'owner@example.com|3333|https://github.com/EvgenyDanov/eskiz.git|main|0.0.0.0|false')
   for(const bad of [
+    ['--admin-email','x@example.com','--listen','::'],['--admin-email','x@example.com','--listen','192.168.1.1'],
     [],['--admin-email','owner@invalid'],['--admin-email','owner@example.com\nPSC_AUTH=0'],
     ['--admin-email','x@example.com','--port','00080'],['--admin-email','x@example.com','--port','65536'],
     ['--admin-email','x@example.com','--repo','https://not-github.com/a/b'],
@@ -139,7 +143,7 @@ test('managed installer validation rejects unsafe input before system setup', {s
 
 test('interactive installer defaults, explicit port and affirmative confirmation', {skip:!hasBash},()=>{
   const functionText=name=>{const begin=installer.indexOf(name+'() {'); assert(begin>=0); return installer.slice(begin,installer.indexOf('\n}\n',begin)+2)}
-  const source=['set -eu','admin=""; port=3333; port_given=$1; interactive=0; repo=https://github.com/EvgenyDanov/eskiz.git; branch=main; root=/opt/eskiz; data=/var/lib/eskiz','fail(){ exit 97; }',functionText('prompt_admin'),functionText('confirm_install'),'if ((port_given)); then port=4444; fi','prompt_admin','printf "EMAIL=%s PORT=%s\n" "$admin" "$port"','if confirm_install; then echo INSTALL; else echo CANCEL; fi'].join('\n')
+  const source=['set -eu','admin=""; port=3333; port_given=$1; interactive=0; listen=localhost; host=127.0.0.1; repo=https://github.com/EvgenyDanov/eskiz.git; branch=main; root=/opt/eskiz; data=/var/lib/eskiz','fail(){ exit 97; }',functionText('prompt_admin'),functionText('confirm_install'),'if ((port_given)); then port=4444; fi','prompt_admin','printf "EMAIL=%s PORT=%s\n" "$admin" "$port"','if confirm_install; then echo INSTALL; else echo CANCEL; fi'].join('\n')
   const run=(given,input)=>spawnSync(bash,['-c',source,'fixture',String(given)],{input,encoding:'utf8',timeout:10000})
   const accepted=run(0,'person@example.test\n\ny\n'); assert.equal(accepted.status,0,accepted.stderr); assert.match(accepted.stdout,/EMAIL=person@example\.test PORT=3333/); assert.match(accepted.stdout,/INSTALL/)
   const explicit=run(1,'person@example.test\nyes\n'); assert.equal(explicit.status,0,explicit.stderr); assert.match(explicit.stdout,/PORT=4444/); assert.match(explicit.stdout,/INSTALL/)
@@ -156,7 +160,7 @@ test('check mode exits before apt, lock, temp or persistent writes and tolerates
   assert(bodyEnd<installer.indexOf('apt-get update ||'))
   assert(bodyEnd<installer.indexOf('useradd --system'))
   assert.doesNotMatch(block,/apt-get|useradd|mktemp|chown|install -d|rm -rf/)
-  const source=['set -eu','check_only=1; admin=""','step(){ :; }; df(){ echo CHECK_DISK; }; check_port(){ echo CHECK_PORT; }; check_repository(){ echo CHECK_REPO; }; download_manifest(){ echo SHA; }; select_archive(){ archive=node-v22.22.0-linux-x64.tar.xz; }',block,'echo MUTATION'].join('\n')+'\n'
+  const source=['set -eu','check_only=1; admin=""; listen=localhost; host=127.0.0.1','step(){ :; }; df(){ echo CHECK_DISK; }; check_port(){ echo CHECK_PORT; }; check_repository(){ echo CHECK_REPO; }; download_manifest(){ echo SHA; }; select_archive(){ archive=node-v22.22.0-linux-x64.tar.xz; }',block,'echo MUTATION'].join('\n')+'\n'
   const r=shell(source);assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/CHECK_PORT/);assert.match(r.stdout,/CHECK_REPO/);assert.match(r.stdout,/Email/);assert.doesNotMatch(r.stdout,/MUTATION/)
   const args=installer.slice(installer.indexOf('admin=\'\''),installer.indexOf("step 'Проверка системы'"))
   const a=installer.indexOf('validate_args() {');const v=installer.slice(a,installer.indexOf('\n}\n',a)+2)

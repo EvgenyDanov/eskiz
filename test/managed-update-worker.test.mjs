@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createServer } from 'node:net'
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const script = read('deploy/update.sh')
@@ -40,7 +44,7 @@ test('managed updater builds unprivileged, backs up before switch and verifies a
   assert.match(script, /--property=SendSIGKILL=yes/)
   assert.match(script, /--property=ProtectSystem=strict/)
   assert.match(script, /MainPID/)
-  assert.match(script, /ss -H -ltnp/)
+  assert.match(script, /ss -H -4 -ltnp/)
   assert.match(script, /stat -c %u "\$release\/public"/)
   assert.match(script, /rollback_stop_failed/)
   assert.match(script, /rollback_backup_invalid/)
@@ -59,4 +63,97 @@ test('systemd separates writable app queue and root updater state', () => {
   assert.match(path, /^PathExists=\/var\/lib\/eskiz-update\/requests\/pending\.json$/m)
   assert.match(worker, /^ExecStart=\/bin\/bash \/usr\/local\/lib\/eskiz\/update\.sh$/m)
   assert.match(worker, /ProtectSystem=strict/)
+})
+
+const installer = read('deploy/install-managed.sh')
+const extract = source => {
+  const start = source.indexOf('listener_matches() {')
+  assert(start >= 0)
+  return source.slice(start, source.indexOf('\n}\n', start)+2)
+}
+const bash = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/bash.exe')
+  ? 'C:/Program Files/Git/bin/bash.exe' : 'bash'
+const hasBash = spawnSync(bash,['--version'],{encoding:'utf8'}).status === 0
+
+test('managed health requires exact IPv4 local endpoint and actual MainPID in both worker and installer', {skip:!hasBash}, () => {
+  const fn=extract(script); assert.equal(fn,extract(installer))
+  const source=['set -euo pipefail','host=$1; port=3333']
+  // Fixture text passed as a positional value, never evaluated as shell.
+  source.push('fixture=$2; ss(){ [[ "$*" == "-H -4 -ltnp sport = :3333" ]] || return 9; printf "%s\n" "$fixture"; }',fn,'listener_matches 123')
+  const row=(address,pid=123,peer='0.0.0.0:*')=>'LISTEN 0 511 '+address+' '+peer+' users:(("node",pid='+pid+',fd=19))'
+  const run=(host,fixture)=>spawnSync(bash,['-c',source.join('\n'),'fixture',host,fixture],{encoding:'utf8',timeout:10000}).status
+  assert.equal(run('127.0.0.1',row('127.0.0.1:3333')),0)
+  assert.equal(run('0.0.0.0',row('0.0.0.0:3333')),0)
+  assert.equal(run('0.0.0.0',row('*:3333')),0)
+  for(const [host,fixture] of [
+    ['127.0.0.1',row('0.0.0.0:3333')], ['127.0.0.1',row('*:3333')],
+    ['0.0.0.0',row('127.0.0.1:3333')], ['0.0.0.0',row('192.168.1.9:3333')],
+    ['127.0.0.1',row('127.0.0.1:3333',1234)], ['127.0.0.1',row('127.0.0.1:33330')],
+    ['127.0.0.1',row('192.168.1.9:3333',123,'127.0.0.1:3333')],
+    ['127.0.0.1',row('127.0.0.1:3333')+'\n'+row('127.0.0.2:3333',456)],
+    ['0.0.0.0',row('[::]:3333')],['0.0.0.0','']
+  ]) assert.equal(run(host,fixture),1,host+' '+fixture)
+})
+
+test('managed worker parses only supported explicit host as dotenv data', () => {
+  const js=script.match(/mapfile -t settings < <\("\$runtime" --input-type=module -e '([\s\S]*?)' "\$config"\)/)?.[1]
+  assert(js)
+  const dir=mkdtempSync(join(tmpdir(),'eskiz-host-test-'))
+  try {
+    const file=join(dir,'config.env')
+    const get=host=>{
+      writeFileSync(file,'PSC_AUTH=1\nESKIZ_UPDATE_ENABLED=1\nPORT=3333\n'+host+'\n')
+      // Managed worker is Linux-only; emulate Linux path semantics on Windows.
+      return spawnSync(process.execPath,['--input-type=module','-e',js.replace('import path from "node:path"','import {posix as path} from "node:path"'),file],{encoding:'utf8'})
+    }
+    for (const host of ['127.0.0.1','0.0.0.0']) {
+      const r=get('PSC_HOST='+host); assert.equal(r.status,0,r.stderr); assert.equal(r.stdout.trim().split(/\r?\n/).at(-1),host)
+    }
+    for(const host of ['','PSC_HOST=','PSC_HOST=::','PSC_HOST=192.168.1.2','PSC_HOST="$(id)"','PSC_HOST="0.0.0.0\nextra"']) assert.notEqual(get(host).status,0,host)
+  } finally { rmSync(dir,{recursive:true,force:true}) }
+})
+
+const realSs = process.platform==='linux' && hasBash && spawnSync('ss',['-V']).status===0
+test('actual Linux ss identifies the real IPv4 listener in both binding modes', {skip:!realSs}, async () => {
+  for(const host of ['127.0.0.1','0.0.0.0']){
+    const server=createServer()
+    await new Promise((resolve,reject)=>server.once('error',reject).listen(0,host,resolve))
+    try {
+      const source='set -euo pipefail\nhost=$1; port=$2\n'+extract(script)+'\nlistener_matches "$3"'
+      const run=spawnSync(bash,['-c',source,'fixture',host,String(server.address().port),String(process.pid)],{encoding:'utf8'})
+      assert.equal(run.status,0,run.stderr)
+      const wrong=spawnSync(bash,['-c',source,'fixture',host==='127.0.0.1'?'0.0.0.0':'127.0.0.1',String(server.address().port),String(process.pid)],{encoding:'utf8'})
+      assert.equal(wrong.status,1,wrong.stderr)
+    } finally { await new Promise(resolve=>server.close(resolve)) }
+  }
+})
+
+test('explicit helper refresh verifies the reviewed remote object and quiesces before atomic replacement', {skip:!hasBash},()=>{
+  const refresh=read('deploy/refresh-managed-helper.sh')
+  assert.equal(spawnSync(bash,['-n'],{input:refresh,encoding:'utf8'}).status,0)
+  assert.equal(extract(refresh),extract(script))
+  assert.match(refresh,/git_clean fetch --quiet --depth=1 --no-tags https:\/\/github\.com\/EvgenyDanov\/eskiz\.git "\$revision"/)
+  assert.match(refresh,/git_clean rev-parse --verify FETCH_HEAD\) == "\$revision"/)
+  assert.match(refresh,/git_clean cat-file blob "\$revision:deploy\/update\.sh"/)
+  assert.match(refresh,/sha256sum --check --strict -/)
+  assert.match(refresh,/bash -n "\$tmp\/update\.sh"/)
+  assert.match(refresh,/install -o root -g root -m 600 "\$helper\/update\.sh" "\$backup"/)
+  const sequence=['git_clean fetch','bash -n "$tmp/update.sh"','systemctl stop "$pathunit"','flock -n 9','systemctl stop "$service"',"idle || fail 'После остановки",'install -o root -g root -m 600','mv -Tf "$candidate" "$helper/update.sh"','systemctl start "$service"','health || fail','systemctl start "$pathunit"']
+  let pos=refresh.indexOf('git_clean init')
+  for (const token of sequence) { const i=refresh.indexOf(token,pos); assert(i>=pos,token); pos=i+token.length }
+  assert.match(refresh,/install -o root -g root -m 755 "\$backup" "\$candidate" && mv -Tf/)
+  assert.doesNotMatch(refresh,/rm -[^\n]* (?:[^\n]*pending\.json|[^\n]*maintenance)/)
+  const start=refresh.indexOf('idle() {'),end=refresh.indexOf('\n}\n',start)+2
+  const fixture=['set -eu','queue=$1; worker=eskiz-update.service']
+  fixture.push('state=$2; systemctl(){ echo "$state"; }',refresh.slice(start,end),'idle')
+  const dir=mkdtempSync(join(tmpdir(),'eskiz-helper-idle-'))
+  try{
+    // Use POSIX temp path conversion for Git Bash on Windows; no real queue touched.
+    const normalized=dir.replace(/\\/g,'/')
+    const run=state=>spawnSync(bash,['-c',fixture.join('\n'),'fixture',normalized,state],{encoding:'utf8'}).status
+    assert.equal(run('inactive'),0)
+    for(const state of ['active','activating','deactivating','failed']) assert.notEqual(run(state),0)
+    writeFileSync(join(dir,'maintenance'),'fixture')
+    assert.notEqual(run('inactive'),0)
+  }finally{rmSync(dir,{recursive:true,force:true})}
 })
