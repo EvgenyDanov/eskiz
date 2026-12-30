@@ -1,4 +1,5 @@
 // One directory for navigation and command search. Workspace presets change discovery, not authorization.
+import { store } from '../core.js'
 const NAV = [
   { href: '/cml-dispatch', ico: 'board', name: "Dispatch center", labelKey: 'nav.dispatch' },
   { href: '/', ico: 'home', name: "Home", labelKey: 'nav.home' },
@@ -114,14 +115,14 @@ const keyFor=me=>{
 const inMemory=new Map()
 export function workspaceFor(me={}){
  const key=keyFor(me);let id=inMemory.get(key)
- try{id=id||globalThis.localStorage?.getItem(key)}catch{}
+ id=id||store.get(key)
  return WORKSPACES.find(x=>x.id===(valid(id)?id:defaultWorkspace(me)))||WORKSPACES[0]
 }
 export function setWorkspace(me,id){
  if(!valid(id))return
  const key=keyFor(me)
  inMemory.set(key,id)
- try{globalThis.localStorage?.setItem(key,id)}catch{}
+ store.set(key,id)
  if(typeof window!=='undefined')window.dispatchEvent?.(new Event('psc:workspace'))
 }
 export function workspaceLinks(me,operator,edition='pro'){

@@ -15518,7 +15518,9 @@ section('a brand-new shop can open its first deal')
 
   await t('sanity: the sibling dialog that gets this right still does', () => {
     const board = read('public/js/views/board.js')
-    assert.match(board, /Add your first customer/, 'board.js is the pattern being mirrored — if it changed, re-read this rule')
+    assert.match(board, /id="job-new-customer"[\s\S]*?contacts.length\?'':'open'/, 'the inline customer form opens when the contact list is empty')
+    assert.match(board, /onceClick\(add,[\s\S]*?api.post\('\/api\/contacts',payload\)/, 'the form can actually create a customer without abandoning the order')
+    assert.match(board, /select.add\(option\); select.value = String\(saved.id\)/, 'the just-created contact is explicitly selected')
     assert.match(board, /Choose a customer…/, 'board.js should still offer the empty first option')
   })
 
@@ -15565,12 +15567,12 @@ section('a staff member is not handed controls that answer 403')
     assert.match(srv, /can_manage: hasRole\(req, 'manager'\)/, '/api/auth/me must keep telling the client whether it may manage')
   })
 
-  await t('Developers is not offered to a role that cannot open it', () => {
-    const app = read('public/js/app.js')
-    const entry = app.split('\n').find((l) => l.includes("href: '/developers'"))
-    assert.ok(entry, 'the Developers nav entry moved — re-point this rule')
-    assert.match(entry, /manage: true/, 'the Developers entry carries no role flag, so staff see a link that can only ever answer 403')
-    assert.match(app, /n\.manage && me\.can_manage === false/, 'visibleNav must actually filter on that flag, or the flag is decoration')
+  await t('Developers is not offered to a role that cannot open it', async () => {
+    // Navigation now has one executable registry shared with search and workspaces.
+    const { destinationsFor } = await import('../public/js/shared/workspace-navigation.js')
+    const manager = {role:'manager',can_manage:true}, staff = {role:'staff',can_manage:false}
+    assert.ok(destinationsFor(manager).some(n=>n.href==='/developers'&&n.manage===true), 'manager destination remains discoverable')
+    assert.ok(!destinationsFor(staff).some(n=>n.href==='/developers'), 'staff never sees a link to this manager-only endpoint')
   })
 
   await t('…and reaching it anyway explains itself instead of saying "Something broke"', () => {
