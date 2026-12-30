@@ -34,6 +34,7 @@ const TOOLS = [
   { href: '/catalog', ico: 'products', name: 'Catalog', labelKey: 'catalog.title' },
   { href: '/storage', ico: 'products', name: 'Storage locations', labelKey:'storage.title' },
   { href: '/warehouse-picks', ico: 'cart', name:'Order picking', labelKey:'warehouse-picks.title' },
+  { href: '/quarantine', ico:'products', name:'Defects & quarantine', labelKey:'quarantine.title' },
   { href: '/inventory', ico: 'products', name: 'Inventory', labelKey: 'inventory.title' },
   { href: '/production-execution/mine', ico:'board', name:'My tasks', labelKey:'nav.workspace.myTasks' },
   { href: '/handling-transfers/mine', ico:'scan', name:'My handoffs', labelKey:'nav.workspace.handoffs' },
@@ -92,7 +93,7 @@ export const GROUPS=Object.freeze([
  {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/estimates','/calendar']},
  {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/conversations']},
  {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/cml-dispatch','/art','/production-stats','/scan']},
- {id:'warehouse',ico:'products',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/warehouse-picks','/inventory','/storage','/catalog','/handling-units','/production-demands/stock','/purchasing']},
+ {id:'warehouse',ico:'products',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/warehouse-picks','/inventory','/storage','/catalog','/quarantine','/handling-units','/production-demands/stock','/purchasing']},
  {id:'finance',ico:'invoices',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/reports']},
  {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/production-rules','/production/workflows','/setup','/admin','/admin/updates']}
 ])
