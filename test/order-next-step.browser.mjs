@@ -56,7 +56,7 @@ try{
  }
  const m=await context(manager.cookie,false,'ru'),page=m.p,next=page.locator('[data-ow-next]'),url=server.base+'/#/work-order/job/'+job,history=()=>call('order-workspace/job/'+job+'/spec-revisions')
  const check=async(label,hint)=>{try{await next.getByRole('link',{name:label,exact:false}).waitFor({timeout:10000})}catch(e){throw Error(label+' not found; current card: '+await next.innerText(),{cause:e})};if(hint)await next.getByRole('status').filter({hasText:hint}).waitFor();assert.equal(await next.locator('.ow-next a').count(),1)}
- const go=async(label,hint)=>{await page.goto(url);await check(label,hint)}
+ const go=async(label,hint)=>{if(page.url()===url)await page.locator('#ow-refresh').click();else await page.goto(url);await check(label,hint)}
  const click=()=>next.locator('.ow-next a').click()
  const effects=()=>JSON.stringify(['invoices','payments','estimates','inventory_documents','inventory_positions','spec_revision_events','production_demands','picking_tasks','production_execution_plans','order_tracking_links'].map(name=>db.prepare('SELECT * FROM '+name+' ORDER BY rowid').all()))
  const untouched=async(label,hint)=>{const before=effects();await go(label,hint);assert.equal(effects(),before)}

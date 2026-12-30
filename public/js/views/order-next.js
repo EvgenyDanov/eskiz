@@ -3,7 +3,7 @@ import {t} from '../i18n.js'
 import {minorText} from '../shared/inventory-quantity.js'
 
 const en={
- checking:'Checking recorded specification, requirements and assigned work…',items:'Fill order items',itemsHint:'No actual production item quantity is recorded. Enter or review the items; a referenced estimate is not a production plan.',
+ checking:'Checking recorded specification, requirements and assigned work…',asChecked:'Records at the last check; refresh this order after changes.',items:'Fill order items',itemsHint:'No actual production item quantity is recorded. Enter or review the items; a referenced estimate is not a production plan.',
  spec:'Open specification versions',specMissing:'No saved specification version. Prepare the specification for review; a draft is not approval.',
  specDraft:'The latest version is a draft. Review it before recording a client decision.',
  specSubmitted:'Submission was marked. Record the client decision only after it has actually been made.',
@@ -17,10 +17,10 @@ const en={
  materialHold:'A linked requirement is no longer active or its approved source changed. Review the original requirement and specification before continuing.',
  materialMany:'There are {count} requirements. Open the list to review them; not every record has been checked here.',materialUnknown:'The requirements list could not be fully verified. Review the current records.',
  reserve:'Reserve and assign stock',reserveHint:'{sku}: no recorded picking task for this stock requirement. Review available stock addresses and reserve only what is needed.',
- pick:'Review picking tasks',pickHint:'{sku}: {picked} picked and {reserved} currently reserved in checked tasks. Review the open picking tasks; this is not confirmation of delivery to production.',
- pickShort:'{sku}: checked picking tasks record {picked} picked against {quantity}. Review any remaining quantity or shortage.',
+ pick:'Review picking tasks',pickHint:'{sku}: {picked} picked and {reserved} currently reserved in checked tasks; review the open picking tasks; this is not confirmation of delivery to production.',
+ pickShort:'{sku}: checked picking tasks record {picked} picked against {quantity}; review any remaining quantity or shortage.',
  pickUnknown:'{sku}: picking records could not all be verified. Open the filtered list and review the current quantities.',
- buy:'Review procurement',buyHint:'{sku}: {received} received in procurement records against {quantity} required. Review the supplier and receiving status; receipt does not prove availability for production.',
+ buy:'Review procurement',buyHint:'{sku}: {received} received in procurement records against {quantity} required; review the supplier and receiving status; receipt does not prove availability for production.',
  buyUnknown:'{sku}: procurement evidence could not be verified. Review the current purchasing records.',
  production:'Review production route',productionMissing:'{sku}: no released execution route was found. Review the production method and plan where needed; the application does not assume all orders need this route.',
  productionHeld:'{sku}: the released execution route is on hold. Review the source and recorded hold reason before continuing.',
@@ -179,5 +179,5 @@ export async function collectOrderEvidence(d,call=path=>api.get(path),current=()
 export function renderEnhancedNext(root,choice){
  if(!root)return
  root.setAttribute('aria-busy',choice?'false':'true')
- root.innerHTML='<div class="ow-next-copy"><h3>'+esc(t('order-workspace.nextActions','Suggested next step'))+'</h3><p class="ow-muted" role="status">'+(choice?esc(choice.hint):H('checking'))+'</p>'+(choice?.facts?.length?'<div class="ow-next-facts">'+choice.facts.map(f=>'<span>'+esc(f)+'</span>').join('')+'</div>':'')+'</div>'+(choice?'<div class="ow-action-grid ow-next"><a class="btn ow-link" href="'+esc(choice.href)+'">'+esc(choice.label)+' <span aria-hidden="true">↗</span></a></div>':'')
+ root.innerHTML='<div class="ow-next-copy"><h3>'+esc(t('order-workspace.nextActions','Suggested next step'))+'</h3><p class="ow-muted" role="status">'+(choice?esc(choice.hint):H('checking'))+'</p>'+(choice?.facts?.length?'<div class="ow-next-facts">'+choice.facts.map(f=>'<span>'+esc(f)+'</span>').join('')+'</div><small class="ow-next-aschecked">'+H('asChecked')+'</small>':'')+'</div>'+(choice?'<div class="ow-action-grid ow-next"><a class="btn ow-link" href="'+esc(choice.href)+'">'+esc(choice.label)+' <span aria-hidden="true">↗</span></a></div>':'')
 }
