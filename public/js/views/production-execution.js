@@ -1,3 +1,4 @@
+import {P,planningSummary,planningEditor,renderScheduleHistory,scheduleError} from '../shared/task-planning.js'
 import {shiftSummaryView} from './shift-summary.js'
 import {api,$,esc,setPage,routeToken,routeIsCurrent,fmtDate,fmtTime,shopLocale,confirmModal,toast} from '../core.js'
 import {t} from '../i18n.js'
@@ -89,7 +90,7 @@ export async function assignedExecutionsView(){
  const action=t=>t.state==='running'?'queueReport':t.state==='candidate'?'queueStart':t.state==='held'&&t.running?'queuePause':'queueDetails'
  function taskRow({d,t}){
    const state=queueState(t),href='#/production-execution/'+encodeURIComponent(d.uid)+(Number.isSafeInteger(t.task_id)?'?task='+t.task_id:'')
-   return `<a class="ex-list-row ex-queue-task" href="${E(href)}"><div class="ex-queue-title"><strong>${E(t.title||T('unavailable'))}</strong><span class="ex-queue-badge ex-status-${state}">${H(state==='unavailable'?'queueUnavailable':state)}</span></div><div class="ex-queue-context"><span>${E(d.job_number||d.number)} · ${E(d.item_name)}</span><span>${E(d.sku)}${d.due_date?' · '+H('queueDue',{date:fmtDate(d.due_date)}):''}${d.rush?' · '+H('queueRush'):''}</span></div>${t.quantity?`<div class="ex-queue-quantity"><span>${H('queueProgress',{done:qty(t.completed_minor,t.quantity),total:qty(t.quantity.quantity_minor,t.quantity)})}</span>${state!=='complete'?`<span>${H('queueRemaining',{qty:qty(t.remaining_minor,t.quantity)})}</span>`:''}${state==='candidate'||state==='running'?`<span>${H('queueAvailable',{qty:qty(t.available_minor,t.quantity)})}</span>`:''}</div>`:''}<span class="ex-queue-cta">${H(action(t))} <span aria-hidden="true">→</span></span></a>`
+   return `<a class="ex-list-row ex-queue-task" href="${E(href)}"><div class="ex-queue-title"><strong>${E(t.title||T('unavailable'))}</strong><span class="ex-queue-badge ex-status-${state}">${H(state==='unavailable'?'queueUnavailable':state)}</span></div><div class="ex-queue-context"><span>${E(d.job_number||d.number)} · ${E(d.item_name)}</span><span>${E(d.sku)}${d.due_date?' · '+H('queueDue',{date:fmtDate(d.due_date)}):''}${d.rush?' · '+H('queueRush'):''}</span></div>${planningSummary(t.planned_window,t.actual_started_at,t.actual_last_report_at)}${t.quantity?`<div class="ex-queue-quantity"><span>${H('queueProgress',{done:qty(t.completed_minor,t.quantity),total:qty(t.quantity.quantity_minor,t.quantity)})}</span>${state!=='complete'?`<span>${H('queueRemaining',{qty:qty(t.remaining_minor,t.quantity)})}</span>`:''}${state==='candidate'||state==='running'?`<span>${H('queueAvailable',{qty:qty(t.available_minor,t.quantity)})}</span>`:''}</div>`:''}<span class="ex-queue-cta">${H(action(t))} <span aria-hidden="true">→</span></span></a>`
  }
  function render(){
    const rows=flatten(),states=['open',...queueStates],shown=tasks(rows,filter)
@@ -113,7 +114,7 @@ export async function productionExecutionView(key){
  if(!keyPattern.test(key))return
  const tok=routeToken(),current=()=>routeIsCurrent(tok),root=$('#view'),endpoint=path(key)
  style();setPage(T('title'),`<a class="btn ghost" href="#/production-execution/mine">${H('mine')}</a><button type="button" class="btn ghost" id="ex-refresh">${H('refresh')}</button>`)
- let inputs=null,saved=null,review=null,payload=null,busy=false,pending=null,execution=null,rebindPending=null,reviewSources=[]
+ let inputs=null,saved=null,review=null,payload=null,busy=false,pending=null,execution=null,rebindPending=null,schedulePending=null,reviewSources=[]
  const requestedTask=new URLSearchParams(location.hash.split('?')[1]||'').get('task')
  let focusTask=/^[1-9]\d*$/.test(requestedTask||'')?Number(requestedTask):null
  const live=f=>current()&&f.isConnected
@@ -256,7 +257,7 @@ export async function productionExecutionView(key){
   const e=execution,d=e.demand
   root.innerHTML=`<section class="ex-page"><section class="card card-b">${heading(d)}${e.can_manage?`<p>${H('intro')}</p>`:''}${e.can_manage?`<p>${H('reason',{name:e.created_by})}: ${E(e.release_note)}</p>${paymentCard(e.binding?.release_payment,{historical:true})}${renderFactProof(e.binding?.fact_provenance)}`:''}${e.effective_spec_number!=null?`<p>${H('rebindCurrent',{version:e.effective_spec_number,position:e.effective_position_index+1})}</p>`:''}${e.held_reason?`<p role="alert" class="ex-hold">${H('hold')}</p>`:''}<div class="ex-links">${d.job_id?`<a href="#/work-order/job/${d.job_id}">${H('specLink')}</a>`:''}<a href="#/production-demands/${d.job_id?'job/'+d.job_id:'stock'}">${H('back')}</a></div>${e.can_manage&&e.held_reason&&d.kind==='job'&&d.job_id?e.held_reason==='demand_spec_material_inactive'?`<div class="ex-rebind"><p>${H('rebindMaterialHint')}</p><a class="btn" href="#/work-order/job/${d.job_id}?tab=revisions">${H('rebindMaterialLink')}</a></div>`:`<div class="ex-rebind"><p>${H('rebindIntro')}</p><button class="btn" type="button" id="ex-rebind-check">${H('rebindCheck')}</button><div id="ex-rebind-review"></div></div>`:''}${renderRebindHistory(e)}</section><div class="ex-tasks">${e.tasks.map(n=>{
    const r=n.readiness,mine=n.assigned_id===e.actor_id,total=n.quantity.quantity_minor
-   return `<article class="card card-b ex-task" tabindex="-1" data-ex-task-id="${n.task_id}"><div class="ex-row"><h3>${E(n.title)}</h3><span class="ex-badge">${H(labelTask(n,e))}</span></div><p>${H('department')}: ${E(n.department_id)}</p><progress value="${r.completed_minor}" max="${total}" aria-label="${H('done')}"></progress><p>${H('done')}: <strong>${E(qty(r.completed_minor,n.quantity))} / ${E(qty(total,n.quantity))}</strong></p><p>${H('ready')}: ${E(qty(e.held_reason?0:r.dependency_ceiling_minor,n.quantity))} · ${H('remaining')}: ${E(qty(r.remaining_minor,n.quantity))}</p>${prerequisites(n,e.tasks)}
+   return `<article class="card card-b ex-task" tabindex="-1" data-ex-task-id="${n.task_id}"><div class="ex-row"><h3>${E(n.title)}</h3><span class="ex-badge">${H(labelTask(n,e))}</span></div><p>${H('department')}: ${E(n.department_id)}</p><progress value="${r.completed_minor}" max="${total}" aria-label="${H('done')}"></progress><p>${H('done')}: <strong>${E(qty(r.completed_minor,n.quantity))} / ${E(qty(total,n.quantity))}</strong></p><p>${H('ready')}: ${E(qty(e.held_reason?0:r.dependency_ceiling_minor,n.quantity))} · ${H('remaining')}: ${E(qty(r.remaining_minor,n.quantity))}</p>${prerequisites(n,e.tasks)}${planningSummary(n.planned_window,n.started_at,n.actual_last_report_at,{showEmpty:e.can_manage})}${planningEditor(n,e)}
    ${e.can_manage&&!n.running&&r.remaining_minor&&!e.held_reason?`<form class="ex-form ex-inline" data-ex-assign="${n.task_id}"><label for="ex-assignee-${n.task_id}">${H('assigned')}</label><select id="ex-assignee-${n.task_id}" class="input">${opt('',T('unassigned'),n.assigned_id==null)}${memberOptions(e.members,n)}${n.assigned_id&&!e.members.some(m=>m.id===n.assigned_id)?opt(n.assigned_id,'#'+n.assigned_id,true):''}</select><button class="btn ghost" type="submit">${H('assign')}</button><small class="dim">${H('departmentMembershipHint')}</small></form>`:''}
    ${mine&&r.remaining_minor?`<div class="ex-actions">${!n.running&&!e.held_reason&&r.dependency_ceiling_minor?`<button class="btn primary" type="button" data-ex-action="start" data-task="${n.task_id}">${H('start')}</button>`:''}${n.running?`<button class="btn ghost" type="button" data-ex-action="pause" data-task="${n.task_id}">${H('pause')}</button>`:''}</div>${n.running&&!e.held_reason?`<form class="ex-form ex-inline" data-ex-finish="${n.task_id}"><label for="ex-output-${n.task_id}">${H('output')}</label><input class="input" id="ex-output-${n.task_id}" required inputmode="decimal" maxlength="18"><button class="btn primary" type="submit">${H('finish')}</button></form>`:''}`:''}
    ${e.can_manage&&n.running&&!mine?`<button class="btn ghost" type="button" data-ex-action="manager-pause" data-task="${n.task_id}">${H('managerPause')}</button>`:''}<details><summary>${H('history')}</summary>${n.events.slice(-20).reverse().map(v=>`<p>${H('event_'+v.action)} · ${E(v.actor)} · ${E(fmtDate(v.created_at))} ${E(fmtTime(v.created_at))}${v.reported_minor?' · '+E(qty(v.reported_minor,n.quantity)):''}</p>`).join('')}</details></article>`
@@ -276,13 +277,40 @@ export async function productionExecutionView(key){
    catch(e){if(current()){message(error(e));if(e.status&&e.status<500)pending=null;controls.forEach(el=>el.disabled=false)}}
    finally{busy=false}
   }
+  root.querySelectorAll('.task-plan-form input[name="start_time"],.task-plan-form input[name="end_time"]').forEach(el=>{
+   // Numeric mobile keyboards may not have a colon; typing 0830 yields 08:30.
+   el.oninput=()=>{const v=el.value;if(/^\d{3,4}$/.test(v))el.value=v.slice(0,2)+':'+v.slice(2)}
+  })
+  root.querySelectorAll('[data-ex-schedule]').forEach(f=>f.onsubmit=async ev=>{
+   ev.preventDefault();const n=choose(f.dataset.exSchedule);if(!n||busy||!current())return
+   const feedback=f.querySelector('[data-ex-schedule-message]')
+   if(pending||rebindPending){feedback.textContent=T('uncertain');return}
+   const action=ev.submitter?.value==='clear'?'clear':'set',reason=f.elements.namedItem('reason').value.trim()
+   const body={action,reason,expected_revision:n.schedule_revision,...(action==='set'?{local_start:f.elements.namedItem('start_date').value+'T'+f.elements.namedItem('start_time').value,local_end:f.elements.namedItem('end_date').value+'T'+f.elements.namedItem('end_time').value,timezone:e.schedule_timezone}:{})}
+   if(!reason){feedback.textContent=P('task_schedule_invalid');return}
+   const fingerprint=JSON.stringify([n.task_id,body])
+   if(schedulePending&&schedulePending.fingerprint!==fingerprint){feedback.textContent=T('uncertain');return}
+   const b=schedulePending?.body||{...body,request_id:requestId()}
+   schedulePending={fingerprint,body:b};busy=true;feedback.textContent=''
+   const controls=Array.from(root.querySelectorAll('button,input,select,textarea')),disabled=controls.map(el=>el.disabled);controls.forEach(el=>el.disabled=true)
+   try{const x=await api.post(endpoint+'/tasks/'+n.task_id+'/schedule',b);if(!current())return;execution=x.execution;schedulePending=null;focusTask=n.task_id;toast(P('saved'));renderExecution()}
+   catch(err){if(current()&&f.isConnected){feedback.textContent=err.status&&err.status<500?scheduleError(err):T('uncertain');if(err.status&&err.status<500)schedulePending=null;controls.forEach((el,i)=>el.disabled=disabled[i])}}
+   finally{busy=false}
+  })
+  root.querySelectorAll('[data-ex-schedule-history]').forEach(btn=>btn.onclick=async()=>{
+   const holder=btn.closest('.task-plan-editor')?.querySelector('[data-ex-schedule-history-result]');if(!holder)return
+   btn.disabled=true;holder.textContent=T('loading')
+   try{const r=await api.get(endpoint+'/tasks/'+btn.dataset.exScheduleHistory+'/schedule');if(current()&&holder.isConnected)holder.innerHTML=renderScheduleHistory(r)}
+   catch(err){if(current()&&holder.isConnected)holder.textContent=scheduleError(err)}
+   finally{if(btn.isConnected)btn.disabled=false}
+  })
   root.querySelectorAll('[data-ex-action]').forEach(btn=>btn.onclick=()=>{const n=choose(btn.dataset.task);if(btn.dataset.exAction==='manager-pause')confirmModal(T('managerPauseTitle'),T('managerPauseConfirm'),()=>{if(current())return send(n,{action:'pause'})},T('managerPause'));else send(n,{action:btn.dataset.exAction})})
   root.querySelectorAll('[data-ex-assign]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const n=choose(f.dataset.exAssign),raw=f.querySelector('select').value;send(n,{action:'assign',assigned_id:raw?Number(raw):null})})
   root.querySelectorAll('[data-ex-finish]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const n=choose(f.dataset.exFinish),q=parseMinor(f.querySelector('input').value,n.quantity.precision);if(!q||q>n.readiness.dependency_ceiling_minor){message(T('execution_quantity'));return}send(n,{action:'finish',quantity_minor:q})})
  }
  async function load(){
   if(!current()||busy)return
-  busy=true;pending=null;rebindPending=null;root.innerHTML=`<p role="status">${H('loading')}</p>`
+  busy=true;pending=null;rebindPending=null;schedulePending=null;root.innerHTML=`<p role="status">${H('loading')}</p>`
   try{
    try{execution=await api.get(endpoint);if(current())renderExecution();return}
    catch(e){if(e.status!==404||window.__me?.can_manage!==true)throw e}

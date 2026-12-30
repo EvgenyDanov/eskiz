@@ -1,3 +1,4 @@
+import {planningSummary} from '../shared/task-planning.js'
 import {api,$,esc,setPage,routeToken,routeIsCurrent,shopLocale,fmtDate} from '../core.js'
 import {t} from '../i18n.js'
 import {minorText,parseMinor} from '../shared/inventory-quantity.js'
@@ -33,7 +34,7 @@ const paceFor=(g,period)=>{
  const minimum=H('paceMinimum',{sessions:nf(p.minimum_sessions),routes:nf(p.minimum_routes)})
  return p.insufficient?`<strong>${H('paceInsufficient')}</strong><small>${sample} · ${minimum}</small>`:`<strong>${E(duration(p.median_seconds_per_unit))} / ${E(t('inventory.'+g.unit,g.unit))}</strong><small>${sample}</small>`
 }
-const taskLink=uid=>'#/production-execution/'+encodeURIComponent(uid)
+const taskLink=(uid,id)=>'#/production-execution/'+encodeURIComponent(uid)+(Number.isSafeInteger(id)?'?task='+id:'')
 const normFields=['ruleset_id','ruleset_revision','ruleset_sha256','department_id','operation_id','unit','precision']
 const normIdentity=g=>Object.fromEntries(normFields.map(k=>[k,g[k]]))
 const minuteText=v=>minorText(v,3,shopLocale().startsWith('ru')?',':'.')+' '+T('minutes')
@@ -67,7 +68,7 @@ function libraryRows(r){
 }
 const operation=(g,period)=>`<article class="card card-b workload-operation"><div class="workload-op-head"><div><h3>${E(g.title)}</h3><p class="dim">${H('operation')}: ${E(g.operation_id)} · ${H('revision',{n:g.ruleset_revision})} · <span title="${E(g.ruleset_id+' / '+g.ruleset_sha256)}">${E(g.ruleset_sha256.slice(0,8))}</span></p></div><div class="workload-remaining"><small>${H('remaining')}</small><strong>${E(qty(g.remaining_minor,g))}</strong></div></div>
  ${badges(g.task_counts)}<div class="workload-pace"><small>${H('pace')}</small>${paceFor(g,period)}</div>${normPanel(g)}
- <details><summary>${H('taskList',{n:nf(g.tasks.length)})}</summary><div class="workload-tasks">${g.tasks.map(r=>`<div class="workload-task"><div><a href="${taskLink(r.demand_uid)}"><strong>${E(r.job_number)}</strong></a> ${r.rush?'<strong class="workload-rush">'+H('rush')+'</strong>':''}<p>${E(r.item_name)} · ${E(r.sku)}</p><span class="dim">${H(r.assigned?'assigned':'notAssigned')}</span></div><div><strong>${H(r.state)}</strong>${r.running&&r.state!=='running'?'<p>'+H('runningHeld')+'</p>':''}<p>${E(qty(r.remaining_minor,g))}</p><small>${r.dependency_minor===null?H('nextCheck'):H('dependency')+': '+E(qty(r.dependency_minor,g))}</small></div><a class="btn ghost" href="${taskLink(r.demand_uid)}">${H('route')}</a></div>`).join('')}</div></details></article>`
+ <details><summary>${H('taskList',{n:nf(g.tasks.length)})}</summary><div class="workload-tasks">${g.tasks.map(r=>`<div class="workload-task"><div><a href="${taskLink(r.demand_uid)}"><strong>${E(r.job_number)}</strong></a> ${r.rush?'<strong class="workload-rush">'+H('rush')+'</strong>':''}<p>${E(r.item_name)} · ${E(r.sku)}</p><span class="dim">${H(r.assigned?'assigned':'notAssigned')}</span></div><div><strong>${H(r.state)}</strong>${r.running&&r.state!=='running'?'<p>'+H('runningHeld')+'</p>':''}<p>${E(qty(r.remaining_minor,g))}</p><small>${r.dependency_minor===null?H('nextCheck'):H('dependency')+': '+E(qty(r.dependency_minor,g))}</small>${planningSummary(r.planned_window,r.actual_started_at,r.actual_last_report_at)}</div><a class="btn ghost" href="${taskLink(r.demand_uid,r.task_id)}">${H('route')}</a></div>`).join('')}</div></details></article>`
 export function renderWorkload(r){
  const sourceRows=['from_stock','manufactured','purchased'].map(source=>`<span><strong>${E(nf(r.unreleased.find(x=>x.source===source)?.n??0))}</strong> ${H(source)}</span>`).join('')
  const unavailable=r.unavailable_plans.length?`<section class="card card-b workload-unknown"><h3>${H('unknownPlans')} · ${E(nf(r.unavailable_plans.length))}</h3><p>${H('unknownHelp')}</p><ul>${r.unavailable_plans.map(p=>`<li><a href="${taskLink(p.demand_uid)}">${E(p.job_number)}</a></li>`).join('')}</ul></section>`:''
