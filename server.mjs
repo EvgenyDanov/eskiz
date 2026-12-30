@@ -104,6 +104,7 @@ import * as qbo from './lib/quickbooks.mjs'
 import { registerQuickbooksRoutes } from './lib/quickbooks-routes.mjs'
 import * as gdrive from './lib/gdrive.mjs'
 import { liveInventory } from './lib/suppliers.mjs'
+import { registerHandlingRoutes } from './lib/handling-routes.mjs'
 import { registerInventoryRoutes } from './lib/inventory-routes.mjs'
 import { registerRouteRuleRoutes } from './lib/route-rule-routes.mjs'
 import { registerProductionExecutionRoutes } from './lib/production-execution-routes.mjs'
@@ -6390,6 +6391,7 @@ app.get('/api/suppliers/lookup', async (req, res) => {
 
 app.get('/api/suppliers/status', wrap((_req, res) => res.json(supplierStatus(getSettings()))))
 registerInventoryRoutes(app,{requireRole,hasRole,broadcast:rtBroadcast})
+registerHandlingRoutes(app,{requireRole,publicOrigin})
 registerRouteRuleRoutes(app,{requireRole})
 registerProductionDemandRoutes(app,{requireRole,hasRole})
 registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,uploads:UPLOADS})

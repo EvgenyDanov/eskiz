@@ -61,6 +61,8 @@ try{
  assert.equal(await page.locator('.pd-row img').count(),0)
  assert.match(await page.locator('.pd-row').innerText(),/1[.,]234/)
  assert.match(await page.locator('.pd-row a[href^="#/production-rules?demand="]').getAttribute('href'),/^#\/production-rules\?demand=/)
+ assert.equal(await page.locator('.pd-row a[href^="#/handling-units?demand="]').count(),1)
+ assert.equal(await page.locator('.pd-row a[href^="#/production-execution/"]').count(),1)
  await page.locator('.pd-row [data-cancel]').click()
  await page.locator('#pd-reason').fill('Потребность отменена')
  await page.locator('button[form=pd-cancel]').click()
