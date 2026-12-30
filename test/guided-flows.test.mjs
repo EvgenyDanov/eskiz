@@ -48,6 +48,7 @@ test('workspace menus include every previous destination exactly once and keep e
  const old=['/','/cml-dispatch','/conversations','/contacts','/estimates','/board','/calendar','/studio','/run','/invoices','/admin','/admin/updates','/orders','/stores','/followups','/pipeline','/reorders','/autopilot','/art','/production','/to-order','/purchasing','/catalog','/storage','/inventory','/production-rules','/capacity','/scan','/dtf','/gangsheet','/job-statuses','/costing','/reports','/pricing','/profit-planner','/roi','/books','/auto-follow-ups','/automations','/receptionist','/tv','/products','/activity','/outbox','/developers','/billing','/support','/move-in','/setup','/settings']
  assert.ok(old.every(h=>DESTINATIONS.some(n=>n.href===h)))
  assert.ok(DESTINATIONS.some(n=>n.href==='/warehouse-picks'))
+ assert.ok((await import('../public/js/shared/workspace-navigation.js')).GROUPS.find(g=>g.id==='production').hrefs.includes('/tv'),'the valued department wallboard stays in the primary production group')
  const roles=[{role:'owner',is_owner:true,is_admin:true,can_manage:true,slug:'nav-owner'},{role:'manager',is_admin:true,can_manage:true,slug:'nav-manager'},{role:'staff',is_admin:true,can_manage:false,slug:'nav-staff'}]
  assert.deepEqual(roles.map(defaultWorkspace),['lead','orders','floor'])
  for(const me of roles)for(const w of WORKSPACES){

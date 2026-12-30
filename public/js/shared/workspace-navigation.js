@@ -93,14 +93,14 @@ export const WORKSPACES=Object.freeze([
 export const GROUPS=Object.freeze([
  {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/estimates','/calendar']},
  {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/conversations']},
- {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/cml-dispatch','/art','/production-stats','/scan']},
+ {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/cml-dispatch','/art','/production-stats','/tv','/scan']},
  {id:'warehouse',ico:'products',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/warehouse-picks','/inventory','/storage','/catalog','/quarantine','/handling-units','/production-demands/stock','/procurement','/purchasing']},
  {id:'finance',ico:'invoices',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/reports']},
  {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/production-rules','/production/workflows','/setup','/admin','/admin/updates']}
 ])
 export const SECONDARY=Object.freeze([
  {id:'sales',labelKey:'nav.group.orders',name:'Orders',hrefs:['/orders','/pipeline','/stores','/reorders','/followups','/auto-follow-ups','/autopilot','/outbox']},
- {id:'production',labelKey:'nav.group.production',name:'Production',hrefs:['/studio','/run','/capacity','/dtf','/gangsheet','/tv','/job-statuses']},
+ {id:'production',labelKey:'nav.group.production',name:'Production',hrefs:['/studio','/run','/capacity','/dtf','/gangsheet','/job-statuses']},
  {id:'warehouse',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/to-order','/suppliers','/products']},
  {id:'finance',labelKey:'nav.group.finance',name:'Finance',hrefs:['/pricing','/roi','/profit-planner','/costing']},
  {id:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/move-in','/automations','/receptionist','/activity','/developers','/billing','/support']}
