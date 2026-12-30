@@ -1,10 +1,11 @@
+import { t, th, localizeErrorMessage } from '../i18n.js'
 import { api, $, esc, modal, closeModal, formData, toast } from '../core.js'
 
 export function billingFields(value={}) {
-  return `<fieldset><legend>Accounts payable</legend><div class="field"><label for="billing-mode">Invoice emails</label><select class="input" id="billing-mode" name="billing_mode">
-    ${[['buyer','Same as buyer'],['custom','Separate accounts payable'],['none','No billing email']].map(([key,label])=>`<option value="${key}" ${value.billing_mode===key || (!value.billing_mode && key==='buyer')?'selected':''}>${label}</option>`).join('')}</select></div>
-    <div data-ap-fields><div class="field"><label for="billing-name">AP name</label><input class="input" id="billing-name" name="billing_name" maxlength="200" value="${esc(value.billing_name || '')}"></div>
-    <div class="field"><label for="billing-email">AP email</label><input class="input" id="billing-email" name="billing_email" type="email" maxlength="254" value="${esc(value.billing_email || '')}"></div></div></fieldset>`
+  return `<fieldset><legend>${th("shared-extra.billing-recipients.ap","Accounts payable")}</legend><div class="field"><label for="billing-mode">${th("shared-extra.billing-recipients.invoice-email","Invoice emails")}</label><select class="input" id="billing-mode" name="billing_mode">
+    ${[['buyer','Same as buyer'],['custom','Separate accounts payable'],['none','No billing email']].map(([key,label])=>`<option value="${key}" ${value.billing_mode===key || (!value.billing_mode && key==='buyer')?'selected':''}>${th("shared-extra.billing-recipients.mode-"+key,label)}</option>`).join('')}</select></div>
+    <div data-ap-fields><div class="field"><label for="billing-name">${th("shared-extra.billing-recipients.ap-name","AP name")}</label><input class="input" id="billing-name" name="billing_name" maxlength="200" value="${esc(value.billing_name || '')}"></div>
+    <div class="field"><label for="billing-email">${th("shared-extra.billing-recipients.ap-email","AP email")}</label><input class="input" id="billing-email" name="billing_email" type="email" maxlength="254" value="${esc(value.billing_email || '')}"></div></div></fieldset>`
 }
 export function bindBillingFields(root) {
   const mode=$('#billing-mode',root),fields=$('[data-ap-fields]',root)
@@ -16,21 +17,21 @@ export function recipientsPanel(doc,type,canEdit) {
   let s;try{s=JSON.parse(doc.recipient_snapshot)}catch{s={}}
   // Collapsed and below the document: who gets the email is admin detail, and it used to open
   // every estimate and invoice — the first phone screen — ahead of the lines and the total.
-  const billing = s?.billing_mode==='none' ? 'no invoice emails' : (s?.billing_email || s?.buyer_email || 'no email saved')
-  return `<details class="card" id="document-recipients" style="margin-top:var(--sp-6)"><summary class="card-h fold-sum"><h3>Delivery contacts</h3><span class="dim" style="font-size:12px;margin-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(billing)}</span></summary><div class="card-b">
-    <p><strong>Buyer / quote approval:</strong> ${esc(s?.buyer_name || '—')} · ${esc(s?.buyer_email || 'No email saved')}</p>
-    <p><strong>Invoice emails:</strong> ${s?.billing_mode==='none'?'Disabled':`${esc(s?.billing_name || '—')} · ${esc(s?.billing_email || 'No email saved')}`}</p>
-    <p class="dim">${type==='invoice'?'Invoice, payment-link and reminder emails use the saved billing contact.':'Quote emails use the saved buyer. An invoice inherits these delivery contacts.'} Customer default changes apply to new documents.</p>
-    ${doc.recipient_source==='legacy_migration'?'<p class="dim">Saved from the customer details known at upgrade; earlier exact recipients are unknown.</p>':''}
-    ${canEdit?'<button class="btn ghost sm" id="edit-recipients">Edit recipients</button>':''}</div></details>`
+  const billing = s?.billing_mode==='none' ? t("shared-extra.billing-recipients.no-invoices","no invoice emails") : (s?.billing_email || s?.buyer_email || t("shared-extra.billing-recipients.no-email","no email saved"))
+  return `<details class="card" id="document-recipients" style="margin-top:var(--sp-6)"><summary class="card-h fold-sum"><h3>${th("shared-extra.billing-recipients.delivery","Delivery contacts")}</h3><span class="dim" style="font-size:12px;margin-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(billing)}</span></summary><div class="card-b">
+    <p><strong>${th("shared-extra.billing-recipients.buyer","Buyer / quote approval:")}</strong> ${esc(s?.buyer_name || '—')} · ${esc(s?.buyer_email || t("shared-extra.billing-recipients.no-email2","No email saved"))}</p>
+    <p><strong>${th("shared-extra.billing-recipients.invoices","Invoice emails:")}</strong> ${s?.billing_mode==='none'?th("shared-extra.billing-recipients.disabled","Disabled"):`${esc(s?.billing_name || '—')} · ${esc(s?.billing_email || t("shared-extra.billing-recipients.no-email2","No email saved"))}`}</p>
+    <p class="dim">${type==='invoice'?th("shared-extra.billing-recipients.invoice-help","Invoice, payment-link and reminder emails use the saved billing contact."):th("shared-extra.billing-recipients.estimate-help","Quote emails use the saved buyer. An invoice inherits these delivery contacts.")} ${th("shared-extra.billing-recipients.default-help","Customer default changes apply to new documents.")}</p>
+    ${doc.recipient_source==='legacy_migration'?`<p class="dim">${th("shared-extra.billing-recipients.legacy","Saved from the customer details known at upgrade; earlier exact recipients are unknown.")}</p>`:''}
+    ${canEdit?`<button class="btn ghost sm" id="edit-recipients">${th("shared-extra.billing-recipients.edit","Edit recipients")}</button>`:''}</div></details>`
 }
 export function bindRecipientEditor(doc,type,after) {
   const button=$('#edit-recipients');if(!button)return
   button.onclick=()=>{
     const hash=location.hash
     let s;try{s=JSON.parse(doc.recipient_snapshot)}catch{s={}}
-    modal({title:'Delivery contacts',body:`${type==='estimate'?`<p class="dim">Changing the buyer name or email saves a new draft and expires its old approval link.</p><div class="field"><label for="buyer-name">Buyer name</label><input class="input" id="buyer-name" name="buyer_name" maxlength="200" value="${esc(s.buyer_name || '')}"></div><div class="field"><label for="buyer-email">Buyer email</label><input class="input" id="buyer-email" name="buyer_email" type="email" maxlength="254" value="${esc(s.buyer_email || '')}"></div>`:''}${billingFields(s)}<p class="dim">This edits only this document. Previous unsent messages will need to be recreated. A blank AP email does not fall back to the buyer.</p>`,
-      footer:'<button class="btn ghost" data-close>Cancel</button><button class="btn ghost" id="recipient-defaults">Use customer defaults</button><button class="btn" id="recipient-save">Save recipients</button>',onMount:root=>{
+    modal({title:t("shared-extra.billing-recipients.delivery","Delivery contacts"),body:`${type==='estimate'?`<p class="dim">${th("shared-extra.billing-recipients.buyer-change","Changing the buyer name or email saves a new draft and expires its old approval link.")}</p><div class="field"><label for="buyer-name">${th("shared-extra.billing-recipients.buyer-name","Buyer name")}</label><input class="input" id="buyer-name" name="buyer_name" maxlength="200" value="${esc(s.buyer_name || '')}"></div><div class="field"><label for="buyer-email">${th("shared-extra.billing-recipients.buyer-email","Buyer email")}</label><input class="input" id="buyer-email" name="buyer_email" type="email" maxlength="254" value="${esc(s.buyer_email || '')}"></div>`:''}${billingFields(s)}<p class="dim">${th("shared-extra.billing-recipients.scope","This edits only this document. Previous unsent messages will need to be recreated. A blank AP email does not fall back to the buyer.")}</p>`,
+      footer:`<button class="btn ghost" data-close>${th("shared-extra.billing-recipients.cancel","Cancel")}</button><button class="btn ghost" id="recipient-defaults">${th("shared-extra.billing-recipients.defaults","Use customer defaults")}</button><button class="btn" id="recipient-save">${th("shared-extra.billing-recipients.save","Save recipients")}</button>`,onMount:root=>{
         bindBillingFields(root)
         let saving=false
         const buttons=[$('#recipient-save',root),$('#recipient-defaults',root)]
@@ -44,7 +45,7 @@ export function bindRecipientEditor(doc,type,after) {
           try {
             await api.put(`/api/${type==='invoice'?'invoices':'estimates'}/${doc.id}/recipients`,payload)
             if(!current())return
-            closeModal();toast('Delivery contacts saved. Create fresh messages for any unsent drafts.');await after()
+            closeModal();toast(t("shared-extra.billing-recipients.saved","Delivery contacts saved. Create fresh messages for any unsent drafts."));await after()
           } catch(e) {if(current())toast(e.message,true)}
           finally {saving=false;if(current()){buttons.forEach(b=>{b.disabled=false});fields.forEach(([field,disabled])=>{field.disabled=disabled})}}
         }

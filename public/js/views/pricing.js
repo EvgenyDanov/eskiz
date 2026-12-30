@@ -1,3 +1,4 @@
+import { t as settingT, th as settingH } from '../i18n.js'
 import { t, th, tph } from '../i18n.js'
 import { feeLabel } from '../shared/fee-presets.js'
 import { api, $, $$, esc, money, setPage, toast, on, go, modal, closeModal, onOnce, announce, confirmModal, guardLeave } from '../core.js'
@@ -168,8 +169,8 @@ function renderBook(b, fees) {
     <div class="card"><div class="card-h"><h3>${th("pricing.book","Your prices")}</h3><div class="spacer"></div>
       <span class="dim" style="font-size:11px">${th("pricing.services","{count} services",{count:b.services.length})}</span></div>
       <div class="card-b">
-        <p class="dim" style="font-size:12.5px;line-height:1.6">Every shop starts on our stock rates so you can quote today. They are a starting point, not a rule. Change any number, rename any setup fee, or add work we've never heard of. Whatever you set here is what your quotes use, everywhere: Autopilot, Slack, and the estimate screen.</p>
-        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-top:10px">Sell something this calculator has never modelled — mug printing, laser engraving, banners by the square foot? Build a <a href="#/matrices">price matrix of your own</a>: any name, your row and column headings, your prices.</p>
+        <p class="dim" style="font-size:12.5px;line-height:1.6">${settingH("settings-extra.pricing.kba8357eee3f7","Every shop starts on our stock rates so you can quote today. They are a starting point, not a rule. Change any number, rename any setup fee, or add work we've never heard of. Whatever you set here is what your quotes use, everywhere: Autopilot, Slack, and the estimate screen.")}</p>
+        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-top:10px">${settingH("settings-extra.pricing.k2563358a18f6","Sell something this calculator has never modelled — mug printing, laser engraving, banners by the square foot? Build a")} <a href="#/matrices">${settingH("settings-extra.pricing.ke3be5b721bc0","price matrix of your own")}</a>${settingH("settings-extra.pricing.k209d504cae66",": any name, your row and column headings, your prices.")}</p>
       </div></div>
 
     ${feePresetsCard(fees)}
@@ -178,7 +179,7 @@ function renderBook(b, fees) {
     ${b.services.map(serviceCard).join('')}
     <div class="card"><div class="card-h"><h3>${th("pricing.add-service","Add a service")}</h3></div>
       <div class="card-b">
-        <p class="dim" style="font-size:12.5px;margin-bottom:12px">Puff embroidery, sublimation, foil, rhinestones — anything you sell.</p>
+        <p class="dim" style="font-size:12.5px;margin-bottom:12px">${settingH("settings-extra.pricing.k8719652d20de","Puff embroidery, sublimation, foil, rhinestones — anything you sell.")}</p>
         <div class="grid2">
           <div class="field"><label>${th("pricing.name","Name")}</label><input class="input" id="pb-new-name" placeholder="${th("pricing.ph-service","e.g. Puff Embroidery")}"></div>
           <div class="field"><label>${th("pricing.prices-on","Prices on")}</label><select class="input" id="pb-new-axis">
@@ -263,9 +264,9 @@ function wireBook(b) {
       if (fresh) {
         card.outerHTML = serviceCard(fresh)
         const again = $(`.pb-svc[data-svc="${CSS.escape(name)}"] .pb-note`, $('#view'))
-        if (again) again.innerHTML = '<span style="color:var(--accent)">Saved — your quotes use this now.</span>'
+        if (again) again.innerHTML = ("<span style=\"color:var(--accent)\">"+settingH("settings-extra.pricing.ke92dfb4f10f0","Saved — your quotes use this now.")+"</span>")
       } else {
-        note.innerHTML = '<span style="color:var(--accent)">Saved — your quotes use this now.</span>'
+        note.innerHTML = ("<span style=\"color:var(--accent)\">"+settingH("settings-extra.pricing.ke92dfb4f10f0","Saved — your quotes use this now.")+"</span>")
       }
       // The note element is REPLACED with the card, so writing into a live region is not enough
       // on its own — the region a screen reader was watching no longer exists. Say it out loud.
@@ -378,7 +379,7 @@ async function loadMatrix(service, colors) {
     const qs = new URLSearchParams({ colors: String(mxState.colors) })
     if (mxState.service) qs.set('service', mxState.service)
     r = await api.get(`/api/pricebook/matrix?${qs}`)
-  } catch { card.innerHTML = '<div class="card-b dim">Price matrix unavailable.</div>'; return }
+  } catch { card.innerHTML = ("<div class=\"card-b dim\">"+settingH("settings-extra.pricing.k6c9456b0f163","Price matrix unavailable.")+"</div>"); return }
   mxState.service = r.matrix.service
   renderMatrix(card, r)
 }
@@ -403,7 +404,7 @@ function renderMatrix(card, r) {
   card.innerHTML = `<div class="card-h"><h3>${th("pricing.matrix","Your price matrix")}</h3><div class="spacer"></div>
       <span class="dim" style="font-size:11px">${th("pricing.override","your number beats the calculator")}</span></div>
     <div class="card-b">
-      <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">Type your real price into any cell and that exact number is what quotes use for that quantity and color count, even if it doesn't match the calculator. Leave a cell blank to let the calculator fill it. Or upload your existing price sheet.</p>
+      <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${settingH("settings-extra.pricing.ke246e3090e29","Type your real price into any cell and that exact number is what quotes use for that quantity and color count, even if it doesn't match the calculator. Leave a cell blank to let the calculator fill it. Or upload your existing price sheet.")}</p>
       <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
         <div class="field" style="margin:0"><label style="font-size:11px">${th("pricing.service","Service")}</label>
           <select class="input" id="mx-svc">${r.services.map((sv) => `<option ${sv === m.service ? 'selected' : ''}>${esc(sv)}</option>`).join('')}</select></div>
@@ -499,8 +500,8 @@ function renderChart(m) {
         <span class="pill">${th("pricing.breaks","quantity breaks built in")}</span></div>
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${emb
-          ? 'Embroidery is sold by <strong style="color:var(--txt-2)">stitch count</strong>, not colors — thread is cheap, machine time is not. Set your rate per 1,000 stitches and the whole card prices itself. Digitizing is a one-time charge on the first order.'
-          : 'DTF is sold by the <strong style="color:var(--txt-2)">square inch</strong> of printed film, plus the per-piece labor of pressing it on. Set your per-square-inch rate and your pressing fee.'}
+          ? ("Embroidery is sold by <strong style=\"color:var(--txt-2)\">"+settingH("settings-extra.pricing.k443df068275c","stitch count")+"</strong>, not colors — thread is cheap, machine time is not. Set your rate per 1,000 stitches and the whole card prices itself. Digitizing is a one-time charge on the first order.")
+          : ("DTF is sold by the <strong style=\"color:var(--txt-2)\">"+settingH("settings-extra.pricing.kde4efee2f530","square inch")+"</strong> of printed film, plus the per-piece labor of pressing it on. Set your per-square-inch rate and your pressing fee.")}
           ${th("pricing.price-card-helper","Decoration price drops as the run grows; the blank and the pressing don't.")}</p>
         <div class="pm-controls">${controls.join('')}</div>
       </div>
@@ -554,7 +555,7 @@ function render(matrix, defaults) {
     <div class="card">
       <div class="card-h"><h3>${th("pricing.pricing-matrix","Pricing matrix")}</h3><span class="pill green">${th("pricing.margin-floor","margin floor {pct}%",{pct:matrix.targetMargin})}</span><div class="spacer"></div><button class="btn ghost sm" id="rate-wizard">◱ ${th("pricing.wizard","True shop rate")}</button></div>
       <div class="card-b">
-        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">Your whole price grid, generated from <strong style="color:var(--txt-2)">your</strong> costing — garment, markup, real press time, and the load-bearing <strong style="color:var(--txt-2)">press-utilization %</strong>. Every cell shows the true margin, and anything under your floor is flagged <span style="color:var(--red);font-weight:600">before</span> a customer ever asks. Change an assumption and the whole grid re-prices live — no spreadsheet.</p>
+        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${settingH("settings-extra.pricing.kea9f528ebe06","Your whole price grid, generated from")} <strong style="color:var(--txt-2)">${settingH("settings-extra.pricing.k4d040d3f6466","your")}</strong> ${settingH("settings-extra.pricing.kbc9ad145c660","costing — garment, markup, real press time, and the load-bearing")} <strong style="color:var(--txt-2)">${settingH("settings-extra.pricing.k9fd63bf710e1","press-utilization %")}</strong>${settingH("settings-extra.pricing.k4013e68c036c",". Every cell shows the true margin, and anything under your floor is flagged")} <span style="color:var(--red);font-weight:600">${settingH("settings-extra.pricing.k6db7d803e74f","before")}</span> ${settingH("settings-extra.pricing.k485e9007c670","a customer ever asks. Change an assumption and the whole grid re-prices live — no spreadsheet.")}</p>
         <div class="pm-controls">
           <div class="pm-input"><label>${th("pricing.decoration","Decoration")}</label>
             <select class="input" name="deco">${DECOS.map((d) => `<option value="${esc(d)}" ${state.deco === d ? 'selected' : ''}>${th("pricing.method-"+({"Screen Print":"screen","DTF Transfer":"dtf","Embroidery":"embroidery","UV DTF":"uv","Vinyl":"vinyl","Patch":"patch"})[d],d)}</option>`).join('')}</select>
@@ -584,7 +585,7 @@ function render(matrix, defaults) {
             </td>`).join('')}
           </tr>`).join('')}</tbody>
         </table></div>
-        <p class="dim" style="font-size:11.5px;margin-top:12px;line-height:1.6">Margin is figured against real job cost — blanks + <strong style="color:var(--txt-2)">press time costed at your rate ÷ utilization</strong> + screens + spoilage. That utilization divide is why a 12-piece, 6-color run shows red: the setup eats the run. Most shops price these at a loss and never know.</p>
+        <p class="dim" style="font-size:11.5px;margin-top:12px;line-height:1.6">${settingH("settings-extra.pricing.k525323a8711f","Margin is figured against real job cost — blanks +")} <strong style="color:var(--txt-2)">${settingH("settings-extra.pricing.k5adee6fa3e7f","press time costed at your rate ÷ utilization")}</strong> ${settingH("settings-extra.pricing.kae640712f420","+ screens + spoilage. That utilization divide is why a 12-piece, 6-color run shows red: the setup eats the run. Most shops price these at a loss and never know.")}</p>
       </div>
     </div>
   </div>`
@@ -617,7 +618,7 @@ function openRateWizard() {
     <div class="dim" style="font-size:11px;margin-top:3px">${hint}</div></div>`
   modal({
     title: t("pricing.wizard-title","Calculate your true shop rate"), wide: true,
-    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">Add up what the shop actually costs to run each month and the hours you actually work. We divide one by the other — that is the real rate your pricing should be built on, not a number you guessed.</p>
+    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${settingH("settings-extra.pricing.k6e6bd2f90e25","Add up what the shop actually costs to run each month and the hours you actually work. We divide one by the other — that is the real rate your pricing should be built on, not a number you guessed.")}</p>
       <div class="grid2">
         ${f('rent', th("pricing.control-23","Rent + facilities / mo"), 2800, th("pricing.control-24","Lease, insurance, utilities"))}
         ${f('wages', th("pricing.control-25","Total wages / mo"), 9000, th("pricing.control-26","Everyone who touches production"))}
@@ -638,7 +639,7 @@ function openRateWizard() {
         const monthly = v('rent') + v('wages') + v('other') + v('owner')
         const workedHours = v('staff') * v('hours') * 4.33
         const rate = workedHours > 0 ? monthly / workedHours : 0
-        $('#rate-out', bg).innerHTML = `<div class="rate-big">${money(rate)}<span>/ loaded hour</span></div>
+        $('#rate-out', bg).innerHTML = `<div class="rate-big">${money(rate)}<span>${settingH("settings-extra.pricing.k5bf90e68c0e4","/ loaded hour")}</span></div>
           <div class="dim" style="font-size:12px;line-height:1.6">${money(monthly)}/mo ÷ ${Math.round(workedHours)} worked hours. The pricing engine then divides this by your utilization %, since presses only run part of the clock — so the effective cost of press time is higher still.</div>`
         bg.__rate = Math.round(rate)
       }

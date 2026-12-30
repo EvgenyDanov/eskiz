@@ -34,7 +34,7 @@ test('money correctness over HTTP: currency precision, paid announcements, line 
     }
 
     await t.test('a yen invoice totals to whole yen and can be paid in full', async () => {
-      await ok('/api/settings', { currency: 'JPY' }, 'PUT')
+      await ok('/api/settings', { currency: 'JPY', confirm_currency_change: true }, 'PUT')
       try {
         const { estimate, invoice } = await invoiceFor([{ description: 'Yen tee', sizes: { M: 13 }, unit_price: 1150 }], { tax_rate: 7.75 })
         assert.deepEqual([estimate.subtotal, estimate.tax, estimate.total], [14950, 1159, 16109])
@@ -42,7 +42,7 @@ test('money correctness over HTTP: currency precision, paid announcements, line 
         const paid = await ok(`/api/invoices/${invoice.id}/payments`, { amount: 16109, method: 'cash' })
         assert.equal(paid.status, 'paid')
         assert.equal(paid.amount_paid, 16109)
-      } finally { await ok('/api/settings', { currency: 'USD' }, 'PUT') }
+      } finally { await ok('/api/settings', { currency: 'USD', confirm_currency_change: true }, 'PUT') }
     })
 
     await t.test('a payment settled under review is announced once, when the review clears', async () => {

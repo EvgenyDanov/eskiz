@@ -1,3 +1,8 @@
+import { t as px, th as pxh } from '../i18n.js'
+const stageLabels={new:['board.newStage','New'],art_approval:['board.approvalStage','Art Approval'],prepress:['board.prepressStage','Prepress'],production:['board.productionStage','Production'],qc:['board.qcStage','QC'],shipping:['board.shippingStage','Shipping'],complete:['board.completeStage','Complete']}
+const stageLabel=(key,fallback=key)=>Object.hasOwn(stageLabels,key)?px(...stageLabels[key]):fallback
+const decorationLabels={'Screen Print':'board.press','DTF Transfer':'board.dtf','DTF':'board.dtf','Embroidery':'board.embroidery','UV DTF':'board.uvdtf','Vinyl':'board.vinyl','Patch':'board.patch','Laser':'board.laser','Promo':'board.promo','Sublimation':'prod-extra.cml-dispatch.sublimation'}
+const decorationLabel=value=>Object.hasOwn(decorationLabels,value)?px(decorationLabels[value],value):value
 import { api, $, esc, icon, setPage, on, toast, onOnce, fmtDate, relTime, announce } from '../core.js'
 
 /**
@@ -34,7 +39,7 @@ if (typeof window !== 'undefined' && !window.__pscScanTeardown) {
 }
 
 export async function scanView() {
-  setPage('Floor Mode', '', '<span class="dim">Production</span>')
+  setPage(px("prod-extra.scan.floor-mode","Floor Mode"), '', ("<span class=\"dim\">" + pxh("prod-extra.scan.production","Production") + "</span>"))
   stopCamera()
   const hasDetector = 'BarcodeDetector' in window
   $('#view').innerHTML = `
@@ -42,13 +47,13 @@ export async function scanView() {
       <div class="card scan-cam-card">
         <video id="scan-video" playsinline muted style="display:none"></video>
         <div id="scan-cam-hint" class="dim" style="padding:14px">
-          ${hasDetector ? `${icon('camera', 'ico ico-inline')} Point the camera at a work-ticket barcode.` : 'Use your phone camera to open a QR label, or enter a job number here.'}
+          ${hasDetector ? `${icon('camera', 'ico ico-inline')} ${pxh("prod-extra.scan.point-camera","Point the camera at a work-ticket barcode.")}` : pxh("prod-extra.scan.use-your-phone-camera-to-open-a-qr-label-or-enter-a-job-number-here","Use your phone camera to open a QR label, or enter a job number here.")}
         </div>
-        ${hasDetector ? '<button class="btn" id="scan-start">Start camera</button><button class="btn ghost" id="scan-stop" hidden>Stop camera</button>' : ''}
+        ${hasDetector ? ("<button class=\"btn\" id=\"scan-start\">" + pxh("prod-extra.scan.start-camera","Start camera") + "</button><button class=\"btn ghost\" id=\"scan-stop\" hidden>" + pxh("prod-extra.scan.stop-camera","Stop camera") + "</button>") : ''}
       </div>
       <form id="scan-form" class="scan-form" autocomplete="off">
-        <input id="scan-input" name="code" aria-label="Job number to scan" inputmode="text" placeholder="Job number — e.g. JOB-1042" autofocus />
-        <button class="btn primary" type="submit">Find job</button>
+        <input id="scan-input" name="code" aria-label="${pxh("prod-extra.scan.job-number-to-scan","Job number to scan")}" inputmode="text" placeholder="${pxh("prod-extra.scan.job-number-e-g-job-1042","Job number — e.g. JOB-1042")}" autofocus />
+        <button class="btn primary" type="submit">${pxh("prod-extra.scan.find-job","Find job")}</button>
       </form>
       <div id="scan-job"></div>
     </div>`
@@ -59,7 +64,7 @@ export async function scanView() {
       const v = $('#scan-video')
       v.srcObject = stream
       v.style.display = 'block'
-      $('#scan-cam-hint').textContent = 'Scanning…'
+      $('#scan-cam-hint').textContent = px("prod-extra.scan.scanning","Scanning…")
       $('#scan-start').hidden = true
       $('#scan-stop').hidden = false
       await v.play()
@@ -79,7 +84,7 @@ export async function scanView() {
       }, 350)
     } catch (e) {
       stopCamera()
-      toast(`Camera unavailable: ${e.message}`, true)
+      toast(px("prod-extra.scan.camera-unavailable","Camera unavailable: {message}",{message:e.message}), true)
     }
   })
 
@@ -87,7 +92,7 @@ export async function scanView() {
   onOnce($('#view'), '#scan-stop', () => {
     stopCamera()
     const hint = $('#scan-cam-hint')
-    if (hint) hint.innerHTML = `${icon('camera', 'ico ico-inline')} Point the camera at a work-ticket barcode.`
+    if (hint) hint.innerHTML = `${icon('camera', 'ico ico-inline')} ${pxh("prod-extra.scan.point-camera","Point the camera at a work-ticket barcode.")}`
   })
 
   const form = $('#scan-form')
@@ -137,22 +142,22 @@ function renderJob(d, note) {
   if (!host) return
   const mins = d.minutes_in_production
   const stageBtns = d.stages.map((s) => s.key === d.stage
-    ? `<span class="scan-stage cur">${esc(s.label)}</span>`
-    : `<button class="scan-stage" data-advance="${esc(s.key)}" data-scanjob="${d.id}">${esc(s.label)}</button>`).join('')
+    ? `<span class="scan-stage cur">${esc(stageLabel(s.key,s.label))}</span>`
+    : `<button class="scan-stage" data-advance="${esc(s.key)}" data-scanjob="${d.id}">${esc(stageLabel(s.key,s.label))}</button>`).join('')
   host.innerHTML = `
     <div class="card scan-job-card">
       <div class="scan-done-wrap" role="status" aria-live="polite" aria-atomic="true">${note ? `<div class="scan-done">${icon('check', 'ico ico-inline')} ${esc(note)}</div>` : ''}</div>
       <div class="scan-job-head">
         <div>
-          <div class="scan-num">${esc(d.job_number)} ${d.rush ? '<span class="pill red">RUSH</span>' : ''}</div>
+          <div class="scan-num">${esc(d.job_number)} ${d.rush ? ("<span class=\"pill red\">" + pxh("prod-extra.scan.rush","RUSH") + "</span>") : ''}</div>
           <h2>${esc(d.title || '')}</h2>
-          <div class="dim">${esc(d.contact_name)} · ${d.pieces} pcs${d.decoration ? ` · ${esc(d.decoration)}` : ''}${d.due_date ? ` · due ${esc(fmtDate(d.due_date))}` : ''}</div>
+          <div class="dim">${esc(d.contact_name)} · ${pxh("prod-extra.scan.pieces","{count} pcs",{count:d.pieces})}${d.decoration ? ` · ${esc(decorationLabel(d.decoration))}` : ''}${d.due_date ? ` · ${pxh("prod-extra.scan.due","due {date}",{date:fmtDate(d.due_date)})}` : ''}</div>
         </div>
       </div>
-      ${d.next_stage ? `<button class="btn primary scan-advance" data-advance="${esc(d.next_stage.key)}" data-scanjob="${d.id}">Advance to ${esc(d.next_stage.label)} →</button>` : '<div class="scan-done">✓ Complete</div>'}
+      ${d.next_stage ? `<button class="btn primary scan-advance" data-advance="${esc(d.next_stage.key)}" data-scanjob="${d.id}">${pxh("prod-extra.scan.advance","Advance to {stage} →",{stage:stageLabel(d.next_stage.key,d.next_stage.label)})}</button>` : ("<div class=\"scan-done\">" + pxh("prod-extra.scan.complete","✓ Complete") + "</div>")}
       <div class="scan-stages">${stageBtns}</div>
-      ${mins > 0 ? `<div class="dim" style="margin-top:10px">${icon('clock', 'ico ico-inline')} ${mins} min measured in production${d.stage === 'production' ? ' so far' : ''}</div>` : ''}
-      ${d.scans.length ? `<div class="scan-log">${d.scans.map((s) => `<div class="dim">${esc(s.to_stage.replace('_', ' '))} — ${esc(s.actor || '')} · ${esc(relTime(s.created_at))}</div>`).join('')}</div>` : ''}
+      ${mins > 0 ? `<div class="dim" style="margin-top:10px">${icon('clock', 'ico ico-inline')} ${pxh("prod-extra.scan.production-time","Recorded production time: {minutes} min",{minutes:mins})}</div>` : ''}
+      ${d.scans.length ? `<div class="scan-log">${d.scans.map((s) => `<div class="dim">${esc(stageLabel(s.to_stage,s.to_stage.replace('_', ' ')))} — ${esc(s.actor || '')} · ${esc(relTime(s.created_at))}</div>`).join('')}</div>` : ''}
     </div>`
   host.scrollIntoView({ behavior: 'smooth', block: 'start' })
   // Floor Mode is a phone page used one-handed on the shop floor, and every tap here stamps a
@@ -162,7 +167,7 @@ function renderJob(d, note) {
   // no confirmation, no new stage, no error. The only safe thing to do is tap it again.
   announce(note
     ? `${note}. ${d.job_number}, ${d.title || ''}.`
-    : `${d.job_number}, ${d.title || ''}, ${d.contact_name}, ${d.pieces} pieces, currently ${d.stage.replace('_', ' ')}.`)
+    : px("prod-extra.scan.scan-announcement","{number}, {title}, {customer}, {count} pieces, currently {stage}.",{number:d.job_number,title:d.title||'',customer:d.contact_name,count:d.pieces,stage:stageLabel(d.stage)}))
   // …and the innerHTML above just destroyed the button that was pressed, so focus fell to <body>
   // and the next tab started from the top of the page. Put it on the control that does the next
   // thing — the same control the thumb is already over.

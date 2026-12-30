@@ -2,6 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+
+const english=Object.assign({},...['settings-extra','tools-extra','shared-extra'].map(module=>parseLanguageIni(readFileSync(new URL('../public/lang/en/'+module+'.ini',import.meta.url),'utf8'))))
+const translator=createTranslator({language:'en',english,messages:english})
+const { t: settingT, th: settingH } = translator
 
 const strip=path=>readFileSync(new URL(path,import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replace(/export (async )?function /g,'$1function ')
 const source=strip('../public/js/shared/payment-collections.js')+'\n'+strip('../public/js/views/payments.js')
@@ -46,7 +51,7 @@ function fixture(){
   const document=new Element('document');document.innerHTML='<div id="view"></div>'
   const location={origin:'http://127.0.0.1:4588',hash:'#/payments'},window={__me:{id:1},__EDITION:'full'},calls=[],notices=[]
   let put=async()=>({ok:true}),post=async()=>({environment:'sandbox'}),collection=async()=>({collections:[],receipts:[]})
-  const context=vm.createContext({URL,location,window,document,esc:escape,
+  const context=vm.createContext({...translator,settingT, settingH, URL,location,window,document,esc:escape,
     $:(s,r=document)=>r.querySelector(s),$$:(s,r=document)=>r.querySelectorAll(s),
     setPage:()=>{document.querySelector('#view').innerHTML=''},toast:(...args)=>notices.push(args),copyText:()=>{},confirmModal:async()=>false,modal:()=>{},closeModal:()=>{},
     FormData:class{constructor(form){this.rows=form.querySelectorAll('[name]').filter(n=>!n.disabled).map(n=>[n.name,n.value])}[Symbol.iterator](){return this.rows[Symbol.iterator]()}},

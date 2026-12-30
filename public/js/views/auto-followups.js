@@ -1,3 +1,4 @@
+import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, esc, relTime, setPage, toast, on } from '../core.js'
 
 /**
@@ -71,7 +72,7 @@ let data = null
 let shopName = 'Your shop'
 
 export async function autoFollowupsView() {
-  setPage('Automatic follow-ups', '<a class="btn ghost" href="#/automations">Custom rules</a>', '<a href="#/">Home</a> /')
+  setPage(settingT("tools-extra.auto-followups.kcfc889e0647f","Automatic follow-ups"), ("<a class=\"btn ghost\" href=\"#/automations\">"+settingH("tools-extra.auto-followups.kc601dc86d88c","Custom rules")+"</a>"), ("<a href=\"#/\">"+settingH("tools-extra.auto-followups.k3a78695388b3","Home")+"</a> /"))
   const [d, notify, cfg] = await Promise.all([api.get('/api/automations'), api.get('/api/notify/status').catch(() => null), api.get('/api/settings').catch(() => null)])
   data = d
   shopName = cfg?.settings?.shop_name || 'Your shop'
@@ -91,25 +92,25 @@ export async function autoFollowupsView() {
     const on = !!(rule && rule.enabled)
     return `<article class="af-card${on ? ' on' : ''}" data-card="${i}">
       <div class="af-head">
-        <label class="tog af-tog"><input type="checkbox" data-on="${i}"${on ? ' checked' : ''} aria-label="${esc(r.title)}: ${on ? 'on' : 'off'}"><span></span></label>
+        <label class="tog af-tog"><input type="checkbox" data-on="${i}"${on ? ' checked' : ''} aria-label="${settingH("tools-extra.auto-followups.title."+r.trigger,r.title)}: ${on ? settingH('tools-extra.auto-followups.on','On') : settingH('tools-extra.auto-followups.off','Off')}"><span></span></label>
         <div class="af-main">
-          <h3>${esc(r.title)} <span class="af-state">${on ? 'On' : 'Off'}</span></h3>
+          <h3>${settingH("tools-extra.auto-followups.title."+r.trigger,r.title)} <span class="af-state">${on ? settingH('tools-extra.auto-followups.on','On') : settingH('tools-extra.auto-followups.off','Off')}</span></h3>
           <p class="af-when">${timed
-            ? `${esc(r.when)} <label class="sr-only" for="af-days-${i}">Days</label><input class="input af-days" id="af-days-${i}" type="number" min="1" max="90" data-days="${i}" value="${esc(String(days))}"> ${esc(r.after)}`
-            : esc(r.when)}</p>
+            ? `${settingH("tools-extra.auto-followups.when."+r.trigger,r.when)} <label class="sr-only" for="af-days-${i}">${settingH("tools-extra.auto-followups.ke08c0aa8f558","Days")}</label><input class="input af-days" id="af-days-${i}" type="number" min="1" max="90" data-days="${i}" value="${esc(String(days))}"> ${settingH("tools-extra.auto-followups.after."+r.trigger,r.after)}`
+            : settingH("tools-extra.auto-followups.when."+r.trigger,r.when)}</p>
           ${others.length ? `<p class="af-then">Then: ${esc(others.join(' → '))}.</p>` : ''}
           ${rule?.run_count ? `<p class="af-meta">Ran ${rule.run_count} time${rule.run_count === 1 ? '' : 's'} · last ${relTime(rule.last_run_at)}</p>` : ''}
         </div>
       </div>
       <details class="af-email">
-        <summary>See or change the email</summary>
-        <div class="field"><label for="af-subj-${i}">Subject</label><input class="input" id="af-subj-${i}" data-subj="${i}" value="${esc(email.subject || '')}"></div>
-        <div class="field"><label for="af-body-${i}">Message</label><textarea class="input" id="af-body-${i}" data-body="${i}" rows="7">${esc(email.body || '')}</textarea></div>
-        <div class="af-tokens"><span class="dim">Fill in automatically:</span>${r.tokens.map(([label, key]) => `<button type="button" class="chip" data-token="${i}" data-key="${key}">${esc(label)}</button>`).join('')}</div>
-        <div class="af-preview" aria-live="polite"><div class="af-preview-l">What the customer sees</div>
+        <summary>${settingH("tools-extra.auto-followups.kc38f7198e186","See or change the email")}</summary>
+        <div class="field"><label for="af-subj-${i}">${settingH("tools-extra.auto-followups.k68971283841a","Subject")}</label><input class="input" id="af-subj-${i}" data-subj="${i}" value="${esc(email.subject || '')}"></div>
+        <div class="field"><label for="af-body-${i}">${settingH("tools-extra.auto-followups.k2f77668a9dfb","Message")}</label><textarea class="input" id="af-body-${i}" data-body="${i}" rows="7">${esc(email.body || '')}</textarea></div>
+        <div class="af-tokens"><span class="dim">${settingH("tools-extra.auto-followups.k5104c6e1889a","Fill in automatically:")}</span>${r.tokens.map(([label, key]) => `<button type="button" class="chip" data-token="${i}" data-key="${key}">${settingH("tools-extra.auto-followups.token."+key,label)}</button>`).join('')}</div>
+        <div class="af-preview" aria-live="polite"><div class="af-preview-l">${settingH("tools-extra.auto-followups.k43e0160cf756","What the customer sees")}</div>
           <div class="af-preview-s" id="af-pv-s-${i}">${esc(previewText(email.subject, shopName))}</div>
           <div class="af-preview-b" id="af-pv-b-${i}">${esc(previewText(email.body, shopName))}</div></div>
-        <button type="button" class="btn primary sm" data-save="${i}">Save email</button>
+        <button type="button" class="btn primary sm" data-save="${i}">${settingH("tools-extra.auto-followups.k99583e152ccf","Save email")}</button>
       </details>
     </article>`
   }).join('')
@@ -117,16 +118,16 @@ export async function autoFollowupsView() {
   const recent = (d.runs || []).slice(0, 6)
   $('#view').innerHTML = `<div class="af">
     <div class="af-intro">
-      <h1>Let the shop chase people for you</h1>
-      <p>Flip a switch and we send the follow-up when it’s due. Every email goes out from your shop and is logged below.</p>
+      <h1>${settingH("tools-extra.auto-followups.ke71fbd137cd6","Let the shop chase people for you")}</h1>
+      <p>${settingH("tools-extra.auto-followups.k682daa4ab70d","Flip a switch and we send the follow-up when it’s due. Every email goes out from your shop and is logged below.")}</p>
     </div>
-    ${emailReady ? '' : `<div class="af-warn" role="status"><strong>Email isn’t connected yet.</strong> You can set these up now, but nothing sends until it is. <a class="btn secondary sm" href="#/setup">Connect email →</a></div>`}
+    ${emailReady ? '' : `<div class="af-warn" role="status"><strong>${settingH("tools-extra.auto-followups.k6b48d734a514","Email isn’t connected yet.")}</strong> ${settingH("tools-extra.auto-followups.k64ecf38943f3","You can set these up now, but nothing sends until it is.")} <a class="btn secondary sm" href="#/setup">${settingH("tools-extra.auto-followups.k9a71d45eb5ba","Connect email →")}</a></div>`}
     <div class="af-list">${cards}</div>
     <div class="af-foot">
-      <div class="card"><div class="card-h"><h3>What went out lately</h3><div class="spacer"></div><a class="dim" href="#/outbox" style="font-size:12px">All sent mail →</a></div>
+      <div class="card"><div class="card-h"><h3>${settingH("tools-extra.auto-followups.kaef629e72ada","What went out lately")}</h3><div class="spacer"></div><a class="dim" href="#/outbox" style="font-size:12px">${settingH("tools-extra.auto-followups.k400a38134d01","All sent mail →")}</a></div>
         <div class="card-b">${recent.length ? `<ul class="af-runs">${recent.map((x) => `<li class="${x.status === 'error' ? 'bad' : ''}"><strong>${esc(x.automation_name || '')}</strong> · ${esc(x.entity_label || '')}<span class="dim"> — ${esc(x.detail || x.status || '')} · ${relTime(x.created_at)}</span></li>`).join('')}</ul>`
-          : '<p class="dim" style="margin:0">Nothing has gone out yet.</p>'}</div></div>
-      <p class="guide-hint">Need to nudge someone right now? <a href="#/followups">See who owes you →</a> · Something these don’t cover? <a href="#/automations">Build a custom rule →</a></p>
+          : ("<p class=\"dim\" style=\"margin:0\">"+settingH("tools-extra.auto-followups.k8f743e0c370d","Nothing has gone out yet.")+"</p>")}</div></div>
+      <p class="guide-hint">${settingH("tools-extra.auto-followups.k434966cee6aa","Need to nudge someone right now?")} <a href="#/followups">${settingH("tools-extra.auto-followups.kdc697b487df5","See who owes you →")}</a> ${settingH("tools-extra.auto-followups.k86be491a24ac","· Something these don’t cover?")} <a href="#/automations">${settingH("tools-extra.auto-followups.k6aa00b8c2472","Build a custom rule →")}</a></p>
     </div>
   </div>`
 
@@ -183,7 +184,7 @@ async function toggle(i, on, box) {
 async function saveDays(i, box) {
   if (!ruleFor(RECIPES[i], data.automations)) return   // saved with the rest when it is switched on
   box.disabled = true
-  try { await persist(i, {}); toast('Saved') } catch (err) { toast(err.message, true) }
+  try { await persist(i, {}); toast(settingT("tools-extra.auto-followups.kb5c120b316c2","Saved")) } catch (err) { toast(err.message, true) }
   autoFollowupsView()
 }
 

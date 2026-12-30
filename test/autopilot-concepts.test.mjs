@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+
+const { t: settingT, th: settingH } = createTranslator({language:'en',messages:Object.assign({},...['settings-extra','tools-extra'].map(module=>parseLanguageIni(readFileSync(new URL('../public/lang/en/'+module+'.ini',import.meta.url),'utf8'))))})
 
 // Exercise the actual view with a tiny DOM/canvas boundary. No model, email, proof upload,
 // provider account or real customer is involved.
@@ -18,6 +21,7 @@ function harness() {
     req: async (...args) => { posts.push(args); throw Error('A concept must not enter the proof queue') },
   }
   const context = vm.createContext({
+    settingT, settingH,
     api, $, $$: () => [], esc: v => String(v), money: v => '$' + v, setPage() {}, toast() {}, go() {}, on() {}, store: { get() { return null }, set() {} },
     URL: { createObjectURL: () => 'blob:reference', revokeObjectURL: u => revoked.push(u) },
     setTimeout: fn => { fn(); return 0 },
@@ -30,7 +34,7 @@ function harness() {
     } },
   })
   let source = readFileSync(new URL('../public/js/views/autopilot.js', import.meta.url), 'utf8')
-  source = source.replace(/^import[^\n]+\n/, '').replace('export async function autopilotView', 'async function autopilotView')
+  source = source.replace(/^import[^\n]+\n/gm, '').replace('export async function autopilotView', 'async function autopilotView')
   vm.runInContext(source + '\nglobalThis.subject = { autopilotView, run };', context)
   return { $, posts, labels, revoked, subject: context.subject, get canvases() { return canvases }, set failImage(v) { failImage = v } }
 }

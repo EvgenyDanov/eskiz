@@ -19,6 +19,8 @@
 
 export const DEFAULT_CURRENCY = 'USD'
 export const DEFAULT_LOCALE = 'en-US'
+// Новая организация ЭСКИЗ; legacy formatter fallback намеренно не меняется.
+export const NEW_SHOP_REGION = Object.freeze({ currency: 'RUB', locale: 'ru-RU', timezone: 'Europe/Moscow' })
 
 // The currencies this runtime actually knows. Intl accepts ANY three letters as "well-formed" —
 // `currency: 'ABC'` formats as "ABC 5.00" without complaint — so the shape check alone would let a
@@ -51,12 +53,13 @@ export function isLocale(tag) {
  * shop is likely to want without typing it. Ordered by how often a print shop is in that country.
  */
 export const CURRENCY_CHOICES = [
-  'USD', 'CAD', 'GBP', 'EUR', 'AUD', 'NZD', 'MXN', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK',
+  'RUB', 'USD', 'CAD', 'GBP', 'EUR', 'AUD', 'NZD', 'MXN', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK',
   'ZAR', 'INR', 'BRL', 'SGD', 'HKD', 'AED', 'PHP', 'THB', 'MYR', 'IDR', 'KRW', 'TRY', 'ILS',
 ]
 
 /** Locales offered in the Settings picker, as [tag, label]. Any BCP 47 tag works; these are the common ones. */
 export const LOCALE_CHOICES = [
+  ['ru-RU', 'Русский (Россия)'],
   ['en-US', 'English (US)'],
   ['en-GB', 'English (UK)'],
   ['en-CA', 'English (Canada)'],
@@ -146,4 +149,46 @@ export function moneyFormatter({ currency, locale, charset } = {}) {
   }
   CACHE.set(key, f)
   return f
+}
+
+/** Регион даты/времени отделён от языка интерфейса и денежных вычислений. */
+export function validDisplayZone(zone) {
+  if (!zone) return undefined
+  try { return new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone }
+  catch { return undefined }
+}
+export const isRussianLocale = (locale) => /^ru(?:-|$)/i.test(String(locale || ''))
+
+// День без времени — гражданская дата, а не мгновение. UTC здесь нужен
+// только для форматирования одинаковых календарных цифр на любом устройстве.
+function regionalInstant(value) {
+  if (value instanceof Date) return { date: value, civil: false }
+  const s = String(value ?? '')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return { date: new Date(s + 'T12:00:00Z'), civil: true }
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s)) {
+    const iso = s.replace(' ', 'T') + (/[Zz]$|[+-]\d\d:?\d\d$/.test(s) ? '' : 'Z')
+    return { date: new Date(iso), civil: false }
+  }
+  return { date: new Date(NaN), civil: false }
+}
+export function regionalDay(zone, at = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', { year:'numeric', month:'2-digit', day:'2-digit', timeZone: validDisplayZone(zone) }).formatToParts(at)
+  const part = type => parts.find(x => x.type === type).value
+  return part('year') + '-' + part('month') + '-' + part('day')
+}
+export function regionalDate(value, { locale = DEFAULT_LOCALE, timezone, now = new Date() } = {}) {
+  const { date, civil } = regionalInstant(value)
+  if (isNaN(date)) return null
+  const timeZone = civil ? 'UTC' : validDisplayZone(timezone)
+  const loc = isLocale(locale) ? locale : DEFAULT_LOCALE
+  if (isRussianLocale(loc)) return new Intl.DateTimeFormat(loc, { year:'numeric', month:'2-digit', day:'2-digit', timeZone }).format(date)
+  const year = regionalDay(timeZone, date).slice(0,4)
+  const currentYear = regionalDay(validDisplayZone(timezone), now).slice(0,4)
+  return new Intl.DateTimeFormat(loc, { month:'short', day:'numeric', year: year === currentYear ? undefined : 'numeric', timeZone }).format(date)
+}
+export function regionalTime(value, { locale = DEFAULT_LOCALE, timezone } = {}) {
+  const { date, civil } = regionalInstant(value)
+  if (isNaN(date) || civil) return ''
+  const loc = isLocale(locale) ? locale : DEFAULT_LOCALE
+  return new Intl.DateTimeFormat(loc, { hour: isRussianLocale(loc) ? '2-digit' : 'numeric', minute:'2-digit', ...(isRussianLocale(loc) ? {hourCycle:'h23'} : {}), timeZone:validDisplayZone(timezone) }).format(date)
 }

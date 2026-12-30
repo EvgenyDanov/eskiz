@@ -1,3 +1,4 @@
+import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, $$, el, esc, go, on, toast, announce, focusKeeper, store } from '../core.js'
 
 /**
@@ -54,16 +55,16 @@ const fmt = (s) => esc(String(s || '')).replace(/\*\*(.+?)\*\*/g, '<strong>$1</s
 export function openAssistant(seed) {
   if (panel) { $('#asst-input', panel)?.focus(); if (seed) send(seed); return }
   asstReturnFocus = focusKeeper()
-  panel = el(`<div class="asst" role="dialog" aria-label="Assistant">
+  panel = el(`<div class="asst" role="dialog" aria-label="${settingH("tools-extra.assistant.k391e40515277","Assistant")}">
     <div class="asst-head">
       <div class="asst-badge">◍</div>
-      <div style="flex:1"><div class="asst-title">Assistant</div><div class="asst-sub">Message your problem</div></div>
-      <button class="asst-x" data-close aria-label="Close the assistant">&times;</button>
+      <div style="flex:1"><div class="asst-title">${settingH("tools-extra.assistant.k391e40515277","Assistant")}</div><div class="asst-sub">${settingH("tools-extra.assistant.kd532ca4884a2","Message your problem")}</div></div>
+      <button class="asst-x" data-close aria-label="${settingH("tools-extra.assistant.k864b0bc275f8","Close the assistant")}">&times;</button>
     </div>
     <div class="asst-log" id="asst-log" role="log" aria-live="polite" aria-atomic="false"></div>
     <div class="asst-compose">
-      <textarea id="asst-input" rows="1" placeholder="Ask or tell me anything…"></textarea>
-      <button class="asst-send" id="asst-send" title="Send" aria-label="Send this message">↑</button>
+      <textarea id="asst-input" rows="1" placeholder="${settingH("tools-extra.assistant.kfa65a3f1bf22","Ask or tell me anything…")}"></textarea>
+      <button class="asst-send" id="asst-send" title="${settingH("tools-extra.assistant.kf6f4688ff23d","Send")}" aria-label="${settingH("tools-extra.assistant.k9c956c986c9f","Send this message")}">↑</button>
     </div>
   </div>`)
   document.body.appendChild(panel)
@@ -97,7 +98,7 @@ export function openAssistant(seed) {
   on(log, '[data-chip]', (_e, t) => send(t.dataset.chip))
   on(log, '[data-undo]', async (_e, t) => {
     const m = history[+t.dataset.undo]; const u = m?.action?.undo
-    if (u?.type === 'job_stage') { await api.patch(`/api/jobs/${u.id}/stage`, { stage: u.stage }); delete m.action; toast('Undone'); pushBot({ reply: 'Reverted — put it back where it was.' }) }
+    if (u?.type === 'job_stage') { await api.patch(`/api/jobs/${u.id}/stage`, { stage: u.stage }); delete m.action; toast(settingT("tools-extra.assistant.kdcccf568dff9","Undone")); pushBot({ reply: 'Reverted — put it back where it was.' }) }
   })
 
   const input = $('#asst-input', panel)
@@ -139,10 +140,10 @@ function render() {
   log.innerHTML = history.map((m, i) => m.role === 'user'
     ? `<div class="asst-msg user"><div class="asst-bub">${fmt(m.reply)}</div></div>`
     : `<div class="asst-msg bot">
-        <div class="asst-bub">${m.thinking ? '<span class="asst-dots"><i></i><i></i><i></i></span>' : fmt(m.reply)}${m.model ? ' <span class="asst-ai">AI</span>' : ''}</div>
+        <div class="asst-bub">${m.thinking ? '<span class="asst-dots"><i></i><i></i><i></i></span>' : fmt(m.reply)}${m.model ? (" <span class=\"asst-ai\">"+settingH("tools-extra.assistant.k11fb682be0a0","AI")+"</span>") : ''}</div>
         ${(m.cards || []).map((c) => `<a class="asst-card" href="#${esc(c.href)}" data-href="${esc(c.href)}" data-msg="${i}"><span class="asst-card-ic" aria-hidden="true">${c.icon || '→'}</span>
           <span><span class="asst-card-t">${esc(c.title)}</span>${c.sub ? `<span class="asst-card-s">${esc(c.sub)}</span>` : ''}</span></a>`).join('')}
-        ${m.action?.undo ? `<button class="asst-undo" data-undo="${i}">Undo that</button>` : ''}
+        ${m.action?.undo ? `<button class="asst-undo" data-undo="${i}">${settingH("tools-extra.assistant.k5d3c7a907af4","Undo that")}</button>` : ''}
         ${(m.followups || []).length ? `<div class="asst-chips">${m.followups.map((f) => `<button class="asst-chip" data-chip="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
       </div>`).join('')
   log.scrollTop = log.scrollHeight

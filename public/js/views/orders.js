@@ -1,3 +1,4 @@
+import { t as salesT, th as salesH } from '../i18n.js'
 import { api, $, $$, esc, money, fmtDate, setPage, toast, go, on, modal, closeModal, formData, daysOut } from '../core.js'
 import { mountShipments } from '../shared/shipments.js'
 
@@ -11,10 +12,11 @@ import { mountShipments } from '../shared/shipments.js'
  * actually lives on a shop floor — native DnD does not fire on touch at all.
  */
 
+const stageText=(k,fallback)=>({"quote":salesT("sales-extra.orders.estimate","Estimate"),"paid":salesT("sales-extra.orders.paid","Paid"),"mockup":salesT("sales-extra.orders.mockup","Mockup"),"printing":salesT("sales-extra.orders.printing","Printing"),"shipped":salesT("sales-extra.orders.shipped","Shipped")})[k]||fallback
 const STAGE_TONE = { quote: 'gray', paid: 'green', mockup: 'blue', printing: 'amber', shipped: 'green' }
 
 export async function ordersView() {
-  setPage('Orders', '<button class="btn ghost" id="ob-refresh">Refresh</button>')
+  setPage(salesT("sales-extra.orders.orders","Orders"), `<button class="btn ghost" id="ob-refresh">${salesH("sales-extra.orders.refresh","Refresh")}</button>`)
   const d = await api.get('/api/orders')
 
   const card = (c) => {
@@ -31,22 +33,22 @@ export async function ordersView() {
       </div>
       <div class="jc-who">${esc(c.contact_name || '—')}${c.company ? ` · ${esc(c.company)}` : ''}</div>
       <div class="jc-tags">
-        ${c.invoice_status === 'void' ? '<span class="tag">invoice voided</span>'
-          : c.balance > 0 ? `<span class="tag ${late ? 'red' : ''}">${late ? '⚠ overdue · ' : ''}${money(c.balance)} due</span>`
-          : c.invoice_id ? '<span class="tag green">paid</span>' : '<span class="tag">not invoiced</span>'}
-        ${c.mockup_status === 'approved' ? '<span class="tag green">art ok</span>' : ''}
-        ${c.mockup_status === 'sent' ? '<span class="tag amber">art out</span>' : ''}
-        ${c.mockup_status === 'rejected' ? '<span class="tag red">art changes</span>' : ''}
+        ${c.invoice_status === 'void' ? `<span class="tag">${salesH("sales-extra.orders.invoice-voided","invoice voided")}</span>`
+          : c.balance > 0 ? `<span class="tag ${late ? 'red' : ''}">${late ? '⚠ '+ salesT("sales-extra.orders.overdue","overdue")+' · ' : ''}${salesH("sales-extra.orders.amount-due","{amount} due",{amount:money(c.balance)})}</span>`
+          : c.invoice_id ? `<span class="tag green">${salesH("sales-extra.orders.paid-alt","paid")}</span>` : `<span class="tag">${salesH("sales-extra.orders.not-invoiced","not invoiced")}</span>`}
+        ${c.mockup_status === 'approved' ? `<span class="tag green">${salesH("sales-extra.orders.art-ok","art ok")}</span>` : ''}
+        ${c.mockup_status === 'sent' ? `<span class="tag amber">${salesH("sales-extra.orders.art-out","art out")}</span>` : ''}
+        ${c.mockup_status === 'rejected' ? `<span class="tag red">${salesH("sales-extra.orders.art-changes","art changes")}</span>` : ''}
       </div>
-      ${c.shipment_count ? `<div class="jc-track">${c.shipment_count} shipment record${c.shipment_count===1?'':'s'} · open for tracking</div>` : c.tracking_number ? `<div class="jc-track">${esc(c.carrier || 'Tracking')} ${esc(c.tracking_number)}</div>` : ''}
+      ${c.shipment_count ? `<div class="jc-track">${c.shipment_count} shipment record${c.shipment_count===1?'':'s'} · open for tracking</div>` : c.tracking_number ? `<div class="jc-track">${esc(c.carrier || salesT("sales-extra.orders.tracking","Tracking"))} ${esc(c.tracking_number)}</div>` : ''}
     </div>`
   }
 
   $('#view').innerHTML = `
-    <p class="dim" style="font-size:12.5px;margin:0 0 12px;line-height:1.6">Drag a card to move the job along. Tap one to open it, add a tracking number, or jump to the estimate.</p>
+    <p class="dim" style="font-size:12.5px;margin:0 0 12px;line-height:1.6">${salesH("sales-extra.orders.drag-a-card-to-move-the-job-along-tap-one-to-open-it-add-a-tracking-number-or-jump-to-the-estimate","Drag a card to move the job along. Tap one to open it, add a tracking number, or jump to the estimate.")}</p>
     <div class="board" id="board">
       ${d.columns.map((col) => `<div class="col" data-stage="${col.key}">
-        <div class="col-h"><span class="nm">${esc(col.label)}</span><span class="ct">${col.cards.length}</span></div>
+        <div class="col-h"><span class="nm">${esc(stageText(col.key,col.label))}</span><span class="ct">${col.cards.length}</span></div>
         <div class="col-b" data-drop="${col.key}">
           ${col.cards.map(card).join('') || `<div class="col-empty">${esc(col.hint)}</div>`}
         </div>
@@ -163,30 +165,30 @@ function openCard(c, rerender, stages) {
   const opts = (stages && stages.length ? stages : wireDnd.stages || [])
   modal({
     title: `${c.estimate_number}${c.invoice_number ? ` · ${c.invoice_number}` : ''}`,
-    body: `<div class="dim" style="font-size:13px;margin-bottom:14px">${esc(c.contact_name || '')}${c.company ? ` · ${esc(c.company)}` : ''} — ${money(c.total)}${c.invoice_status === 'void' ? ' · invoice voided' : c.balance > 0 ? ` · ${money(c.balance)} still due` : c.invoice_id ? ' · paid in full' : ''}</div>
-      ${opts.length ? `<div class="field"><label for="ob-stage">Stage</label>
+    body: `<div class="dim" style="font-size:13px;margin-bottom:14px">${esc(c.contact_name || '')}${c.company ? ` · ${esc(c.company)}` : ''} — ${money(c.total)}${c.invoice_status === 'void' ? salesT("sales-extra.orders.invoice-voided-alt"," · invoice voided") : c.balance > 0 ? ` · ${salesH("sales-extra.orders.amount-still-due","{amount} still due",{amount:money(c.balance)})}` : c.invoice_id ? salesT("sales-extra.orders.paid-in-full"," · paid in full") : ''}</div>
+      ${opts.length ? `<div class="field"><label for="ob-stage">${salesH("sales-extra.orders.stage","Stage")}</label>
         <select class="input" id="ob-stage" name="stage">
           ${opts.map((o) => `<option value="${esc(o.key)}"${c.stage === o.key ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}
         </select>
-        <div class="dim" style="font-size:11.5px;margin-top:4px">Moving a card back is allowed — this is the only way to do it on a touch screen, where a card cannot be dragged.</div></div>` : ''}
-      <p class="dim">Save the stage separately. Shipment records below do not move this card.</p>
+        <div class="dim" style="font-size:11.5px;margin-top:4px">${salesH("sales-extra.orders.moving-a-card-back-is-allowed-this-is-the-only-way-to-do-it-on-a-touch-screen-where-a-card-cannot-be","Moving a card back is allowed — this is the only way to do it on a touch screen, where a card cannot be dragged.")}</div></div>` : ''}
+      <p class="dim">${salesH("sales-extra.orders.save-the-stage-separately-shipment-records-below-do-not-move-this-card","Save the stage separately. Shipment records below do not move this card.")}</p>
       <div id="ob-shipments"></div>`,
-    footer: `<button class="btn ghost" data-close>Close</button>
-      <a class="btn ghost" href="#/estimates/${c.id}">Open estimate</a>
-      ${c.invoice_id ? `<a class="btn ghost" href="#/invoices/${c.invoice_id}">Open invoice</a>` : ''}
-      <button class="btn" id="ob-save">Save stage</button>`,
+    footer: `<button class="btn ghost" data-close>${salesH("sales-extra.orders.close","Close")}</button>
+      <a class="btn ghost" href="#/estimates/${c.id}">${salesH("sales-extra.orders.open-estimate","Open estimate")}</a>
+      ${c.invoice_id ? `<a class="btn ghost" href="#/invoices/${c.invoice_id}">${salesH("sales-extra.orders.open-invoice","Open invoice")}</a>` : ''}
+      <button class="btn" id="ob-save">${salesH("sales-extra.orders.save-stage","Save stage")}</button>`,
     onMount: (bg) => {
       mountShipments($('#ob-shipments',bg),{
         key:`order:${c.id}`,endpoint:`/api/orders/${c.id}/shipments`,
         load:()=>api.get(`/api/orders/${c.id}/shipments`),
       })
       $('#ob-save', bg).onclick = async () => {
-        const btn = $('#ob-save', bg); btn.disabled = true; btn.textContent = 'Saving…'
+        const btn = $('#ob-save', bg); btn.disabled = true; btn.textContent = salesT("sales-extra.orders.saving","Saving…")
         try {
           const stage = $('#ob-stage',bg)?.value
           if (stage && stage !== c.stage) await api.put(`/api/orders/${c.id}/stage`, { stage })
           if (bg.isConnected) { closeModal(); rerender() }
-        } catch (e) { if(bg.isConnected) {toast(e.message, true); btn.disabled = false; btn.textContent = 'Save stage'} }
+        } catch (e) { if(bg.isConnected) {toast(e.message, true); btn.disabled = false; btn.textContent = salesT("sales-extra.orders.save-stage","Save stage")} }
       }
       // Modal links are plain hashes; close so the board isn't left underneath.
       bg.querySelectorAll('a[href^="#/"]').forEach((a) => a.addEventListener('click', () => closeModal()))

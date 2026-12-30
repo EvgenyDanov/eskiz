@@ -18,7 +18,7 @@ const temp=mkdtempSync(join(tmpdir(),'eskiz-updates-browser-'))
 let server,browser
 const secrets=[]
 const old='1'.repeat(40), target='2'.repeat(40)
-const enabled={enabled:true,pending:false,state:'idle',current_sha:old,repository:'https://github.com/EvgenyDanov/eskiz',branch:'main'}
+const baseEnabled={enabled:true,pending:false,state:'idle',current_sha:old,repository:'https://github.com/EvgenyDanov/eskiz',branch:'main'}
 try {
   const dest=join(temp,'instance')
   server=await createHttpTestServer()
@@ -39,10 +39,13 @@ try {
     const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
     const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]}
     const isolation=await isolateBrowser(context,server.base,evidence)
+    await context.addInitScript(()=>localStorage.setItem('eskiz-interface-language','ru'))
     const page=await context.newPage()
     const errors=[], calls=[]
     page.on('pageerror',e=>errors.push(String(e.message || e)))
     let disabled=true,polls=0,terminal=null,started=false
+    const testBranch='feature/test', selectable=mobile
+    const enabled={...baseEnabled,...(selectable?{branch_selection:true,branches:['main',testBranch],default_branch:'main'}:{})}
     const reply=(route,json,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(json)})
     // Только точный синтетический origin. Авторизация подменена исключительно для проверки видимости UI.
     await context.route(server.base+'/api/auth/me',async route=>{
@@ -69,9 +72,12 @@ try {
         }
         return reply(route,enabled)
       }
-      if(path.endsWith('/check')&&req.method()==='GET')return reply(route,{...enabled,latest_sha:target,available:true})
+      if(path.endsWith('/check')&&req.method()==='GET'){
+        const branch=url.searchParams.get('branch'); if(selectable)assert(['main',testBranch].includes(branch));else assert.equal(branch,null)
+        return reply(route,{...enabled,latest_sha:target,available:true,...(selectable?{checked_branch:branch,fast_forward:true}:{})})
+      }
       if(path.endsWith('/start')&&req.method()==='POST'){
-        assert.deepEqual(req.postDataJSON(),{target_sha:target})
+        assert.deepEqual(req.postDataJSON(),{target_sha:target,...(selectable?{branch:testBranch}:{})})
         assert.equal(started,false,'POST start must not be repeated')
         started=true
         return reply(route,{...enabled,pending:true,state:'queued',target_sha:target,request_id:'ui-test'},202)
@@ -110,9 +116,15 @@ try {
       await page.waitForFunction(()=>!document.querySelector('#upd-check').disabled)
       await page.locator('#upd-check').click()
       await page.locator('#upd-install').waitFor({state:'visible'})
+      if(selectable){
+        assert.equal(await page.locator('#upd-select').isVisible(),true);assert.equal(await page.locator('#upd-select').inputValue(),'main')
+        await page.locator('#upd-select').selectOption(testBranch)
+        assert.equal(await page.locator('#upd-install').isVisible(),false,'branch change invalidates check')
+        await page.locator('#upd-check').click();await page.locator('#upd-install').waitFor({state:'visible'})
+      }else assert.equal(await page.locator('#upd-select').isVisible(),false)
       assert.equal(await page.locator('#upd-current').textContent(),old)
       assert.equal(await page.locator('#upd-latest').textContent(),target)
-      page.once('dialog',async d=>{assert.equal(d.type(),'confirm');assert(d.message().includes(target));assert(d.message().includes('резервную копию'));await d.dismiss()})
+      page.once('dialog',async d=>{assert.equal(d.type(),'confirm');assert(d.message().includes(target));if(selectable)assert(d.message().includes(testBranch));assert(d.message().includes('резервную копию'));await d.dismiss()})
       await page.locator('#upd-install').click()
       assert.equal(calls.filter(c=>c.method==='POST').length,0)
       assert.equal(await page.locator('#upd-install').isVisible(),true)
@@ -134,7 +146,7 @@ try {
       assert.deepEqual(evidence.networkErrors,[],'Unexpected browser network errors')
       if(mobile) assert(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
       console.log('PASS',mobile?'mobile':'desktop','disabled gate, read-only repo/branch, navigation, cancel, POST once, 503 reconnect, succeeded/reverted and escaped status')
-    } finally {await isolation.close()}
+    } catch (e) { console.error('Browser fixture state',operator,mobile,'errors',errors,'url',page.url(),'body',redact((await page.locator('body').innerText()).slice(0,800),secrets)); throw e } finally {await isolation.close()}
   }
   await exercise('owner')
   await exercise('staff')

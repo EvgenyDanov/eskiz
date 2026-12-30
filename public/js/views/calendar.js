@@ -1,3 +1,5 @@
+import { departmentLabel } from './production.js'
+import { t as px, th as pxh } from '../i18n.js'
 import { t as i18nText, th as i18nHtml } from '../i18n.js'
 import { api, $, esc, setPage, fmtDate, shopLocale, undoable, toast, runRouter } from '../core.js'
 const iso = d => d.toISOString().slice(0,10)
@@ -18,7 +20,7 @@ export async function calendarView() {
   const q = new URLSearchParams(location.hash.split('?')[1] || '')
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '') ? q.get('date') : today()
   const parsed = new Date(anchor + 'T12:00:00Z')
-  if (!Number.isFinite(+parsed)) throw new Error('Choose a valid calendar date.')
+  if (!Number.isFinite(+parsed)) throw new Error(px("prod-extra.calendar.choose-a-valid-calendar-date","Choose a valid calendar date."))
   // A month grid does not fit a phone, so a phone opens on the list and says so.
   const phone = globalThis.matchMedia?.('(max-width: 800px)')?.matches
   const mode = ['week','agenda'].includes(q.get('view')) ? q.get('view') : phone ? 'agenda' : 'month'
@@ -38,7 +40,7 @@ export async function calendarView() {
   setPage(i18nText('nav.calendar','Calendar'), `<a class="btn ghost" href="#/board">${i18nHtml("release210.calendar.board","Board")}</a><a class="btn ghost" href="#/production">${i18nHtml("release210.calendar.department-queue","Department queue")}</a>`)
   // A date the shop promised is a plain card with the job on it. The two optional kinds (a planned
   // print day, a task deadline) say what they are, because they are not the day it is due.
-  const event = e => `<a class="cal-event cal-${e.kind} jst-${colorOf(e)}" href="${e.kind === 'delivery' ? `#/jobs/${e.job_id}` : `#/production/jobs/${e.job_id}`}"${e.kind === 'delivery' ? ` draggable="true" data-job="${e.job_id}" data-date="${e.date}"` : ''} title="${esc([e.job_number, e.title, e.customer, e.status?.name || stageText(e.stage) || ''].filter(Boolean).join(' · '))}"><strong>${e.rush ? `<b class="cal-rush">${i18nHtml("release210.calendar.rush","Rush")}</b> ` : ''}${esc(e.title || e.job_number)}</strong><span>${esc([e.customer, e.pieces ? i18nText("release210.calendar.pieces","{count} pcs",{count:e.pieces}) : ''].filter(Boolean).join(' · ') || e.job_number)}</span><small>${e.kind === 'delivery' ? esc(e.status?.name || STAGE[e.stage] || e.stage) : `${e.kind === 'production' ? i18nHtml("release210.calendar.print-day","Print day") : i18nHtml("release210.calendar.task","Task: {name}",{name:e.label})}${e.department ? ' · '+esc(e.department) : ''}`}</small></a>`
+  const event = e => `<a class="cal-event cal-${e.kind} jst-${colorOf(e)}" href="${e.kind === 'delivery' ? `#/jobs/${e.job_id}` : `#/production/jobs/${e.job_id}`}"${e.kind === 'delivery' ? ` draggable="true" data-job="${e.job_id}" data-date="${e.date}"` : ''} title="${esc([e.job_number, e.title, e.customer, e.status?.name || stageText(e.stage) || ''].filter(Boolean).join(' · '))}"><strong>${e.rush ? `<b class="cal-rush">${i18nHtml("release210.calendar.rush","Rush")}</b> ` : ''}${esc(e.title || e.job_number)}</strong><span>${esc([e.customer, e.pieces ? i18nText("release210.calendar.pieces","{count} pcs",{count:e.pieces}) : ''].filter(Boolean).join(' · ') || e.job_number)}</span><small>${e.kind === 'delivery' ? esc(e.status?.name || stageText(e.stage)) : `${e.kind === 'production' ? i18nHtml("release210.calendar.print-day","Print day") : i18nHtml("release210.calendar.task","Task: {name}",{name:e.label})}${e.department ? ' · '+esc(departmentLabel(e.department)) : ''}`}</small></a>`
   const days = Array.from({length: mode === 'week' ? 7 : 42}, (_,i) => day(start,i))
   // The sixth row is usually all next month. Drop it, so the month fits a laptop screen.
   if (mode !== 'week' && days[35].slice(0,7) !== anchor.slice(0,7)) days.length = 35

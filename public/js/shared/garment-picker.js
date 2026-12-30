@@ -1,10 +1,11 @@
+import { t as px, th as pxh } from '../i18n.js'
 import { GARMENTS, bodySize, findGarment, photoScale } from './garments.js'
 /**
  * Pick a real S&S or SanMar garment, or bring your own photo of a blank. Used by the Studio and by the
  * free mockup maker on the website, so it has no app imports: the caller passes how to reach the server.
  */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-const pic = async (src) => { const i = new Image(); i.decoding = 'async'; await new Promise((ok, no) => { i.onload = ok; i.onerror = () => no(new Error('That photo would not open.')); i.src = src }); return i }
+const pic = async (src) => { const i = new Image(); i.decoding = 'async'; await new Promise((ok, no) => { i.onload = ok; i.onerror = () => no(new Error(px("prod-extra.garment-picker.that-photo-would-not-open","That photo would not open."))); i.src = src }); return i }
 function toCanvas(img) { const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, c.width, c.height); return c }
 
 /** Measure on a small copy, then scale the answer back up. */
@@ -37,7 +38,7 @@ export function garmentCatalog(base) {
 }
 
 export async function ownPhoto(file, type) {
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Use a PNG, JPG or WebP photo.')
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error(px("prod-extra.garment-picker.use-a-png-jpg-or-webp-photo","Use a PNG, JPG or WebP photo."))
   const url = URL.createObjectURL(file)
   try { const canvas = toCanvas(await pic(url)); return { canvas, scale: measure(canvas, type, null) } } finally { URL.revokeObjectURL(url) }
 }
@@ -49,8 +50,8 @@ const TYPES = Object.entries(GARMENTS)
  */
 export function garmentSearch(host, { catalog, connect, start = '', onPick, onOwn, say }) {
   let turn = 0
-  host.innerHTML = `<form class="gp-f" role="search"><label for="gp-q">Find a garment</label><div class="gp-r"><input class="input" id="gp-q" type="search" autocomplete="off" placeholder="Gildan 5000, PC61, 112…" value="${esc(start)}"><button class="btn" type="submit">Search</button></div></form><p class="gp-m" role="status"></p><div class="gp-list"></div>
-    <details class="gp-own"><summary>Use my own photo of a blank</summary><label for="gp-t">What is it?</label><select class="input" id="gp-t">${TYPES.map(([k, g]) => `<option value="${k}">${g.name}</option>`).join('')}</select><label class="btn gp-up">Choose a photo<input type="file" class="sr-only" id="gp-p" accept="image/png,image/jpeg,image/webp"></label></details>`
+  host.innerHTML = `<form class="gp-f" role="search"><label for="gp-q">${pxh("prod-extra.garment-picker.find-a-garment","Find a garment")}</label><div class="gp-r"><input class="input" id="gp-q" type="search" autocomplete="off" placeholder="Gildan 5000, PC61, 112…" value="${esc(start)}"><button class="btn" type="submit">${pxh("prod-extra.garment-picker.search","Search")}</button></div></form><p class="gp-m" role="status"></p><div class="gp-list"></div>
+    <details class="gp-own"><summary>${pxh("prod-extra.garment-picker.use-my-own-photo-of-a-blank","Use my own photo of a blank")}</summary><label for="gp-t">${pxh("prod-extra.garment-picker.what-is-it","What is it?")}</label><select class="input" id="gp-t">${TYPES.map(([k, g]) => `<option value="${k}">${g.name}</option>`).join('')}</select><label class="btn gp-up">${pxh("prod-extra.garment-picker.choose-a-photo","Choose a photo")}<input type="file" class="sr-only" id="gp-p" accept="image/png,image/jpeg,image/webp"></label></details>`
   const q = (s) => host.querySelector(s), msg = (html) => { q('.gp-m').innerHTML = html }
   const run = async () => {
     const words = q('#gp-q').value.trim(), mine = ++turn; if (words.length < 2) return msg('Type a style number or a name, like Gildan 5000.')

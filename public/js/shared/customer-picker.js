@@ -1,3 +1,4 @@
+import { t, th, localizeErrorMessage } from '../i18n.js'
 import { api, $, esc, toast, on } from '../core.js'
 
 /**
@@ -13,18 +14,18 @@ import { api, $, esc, toast, on } from '../core.js'
 export async function customerPicker(root, onPick) {
   const { contacts } = await api.get('/api/contacts')
   root.innerHTML = `<div class="cp">
-    <label class="sr-only" for="cp-q">Search customers</label>
-    <input class="input cp-q" id="cp-q" type="search" autocomplete="off" placeholder="Type a name, company or email…">
+    <label class="sr-only" for="cp-q">${th("shared-extra.customer-picker.search","Search customers")}</label>
+    <input class="input cp-q" id="cp-q" type="search" autocomplete="off" placeholder="${th("shared-extra.customer-picker.placeholder","Type a name, company or email…")}">
     <div class="cp-list" id="cp-list" role="list"></div>
     <details class="cp-new" id="cp-new"${contacts.length ? '' : ' open'}>
       <summary>＋ New customer</summary>
       <form class="cp-form" id="cp-form" novalidate>
         <div class="grid3">
-          <div class="field"><label for="cp-name">Name *</label><input class="input" id="cp-name" required autocomplete="off"></div>
-          <div class="field"><label for="cp-email">Email</label><input class="input" id="cp-email" type="email" autocomplete="off"></div>
-          <div class="field"><label for="cp-phone">Phone</label><input class="input" id="cp-phone" type="tel" autocomplete="off"></div>
+          <div class="field"><label for="cp-name">${th("shared-extra.customer-picker.name","Name *")}</label><input class="input" id="cp-name" required autocomplete="off"></div>
+          <div class="field"><label for="cp-email">${th("shared-extra.customer-picker.email","Email")}</label><input class="input" id="cp-email" type="email" autocomplete="off"></div>
+          <div class="field"><label for="cp-phone">${th("shared-extra.customer-picker.phone","Phone")}</label><input class="input" id="cp-phone" type="tel" autocomplete="off"></div>
         </div>
-        <button class="btn primary" type="submit" id="cp-save">Add and continue →</button>
+        <button class="btn primary" type="submit" id="cp-save">${th("shared-extra.customer-picker.continue","Add and continue →")}</button>
       </form>
     </details>
   </div>`
@@ -39,9 +40,9 @@ export async function customerPicker(root, onPick) {
     list.innerHTML = hits.length
       ? hits.map((c) => `<button type="button" class="cp-row" role="listitem" data-id="${c.id}">
           <span class="cp-av" aria-hidden="true">${esc(String(c.name || '?').trim().charAt(0).toUpperCase())}</span>
-          <span class="cp-txt"><span class="cp-n">${esc(c.name)}</span><span class="cp-d">${esc([c.company, c.email].filter(Boolean).join(' · ') || 'No email on file')}</span></span>
-          <span class="cp-go" aria-hidden="true">Choose →</span></button>`).join('')
-      : `<p class="dim cp-none">${needle ? `No customer matches “${esc(q.trim())}”. Add them below.` : 'No customers yet. Add your first one below.'}</p>`
+          <span class="cp-txt"><span class="cp-n">${esc(c.name)}</span><span class="cp-d">${esc([c.company, c.email].filter(Boolean).join(' · ') || t("shared-extra.customer-picker.no-email","No email on file"))}</span></span>
+          <span class="cp-go" aria-hidden="true">${th("shared-extra.customer-picker.choose","Choose →")}</span></button>`).join('')
+      : `<p class="dim cp-none">${needle ? `${th("shared-extra.customer-picker.no-match","No customer matches “{q}”. Add them below.",{q:q.trim()})}` : th("shared-extra.customer-picker.empty","No customers yet. Add your first one below.")}</p>`
     if (needle && !hits.length) {
       const nm = $('#cp-name', root)
       $('#cp-new', root).open = true
@@ -72,7 +73,7 @@ export async function customerPicker(root, onPick) {
     btn.disabled = true
     try {
       const c = await api.post('/api/contacts', { name, email: $('#cp-email', root).value.trim(), phone: $('#cp-phone', root).value.trim() })
-      toast(`Added ${c.name}`)
+      toast(t("shared-extra.customer-picker.added","Added {name}",{name:c.name}))
       onPick(c)
     } catch (err) { toast(err.message, true); btn.disabled = false }
   })

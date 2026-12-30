@@ -1,3 +1,4 @@
+import { t as settingT, th as settingH } from '../i18n.js'
 import { t as tr, th as trh } from '../i18n.js'
 import { api, $, $$, esc, icon, fmtDate, relTime, pill, setPage, empty, toast, go, on, modal, closeModal, confirmModal, formData, onOnce, copyText, guardLeave, promptModal, announce, setShopFormat, shopSymbol } from '../core.js'
 import { DEFAULT_UPCHARGES, SIZES } from '../shared/pricing.js'
@@ -115,14 +116,14 @@ export async function outboxView(showNeeds = false) {
   const sendable = (m) => !m.delivered && !m.recipient_stale && (m.via === 'draft' || m.via === 'error' || m.via === 'logged')
   $('#view').innerHTML = `
     <div class="card" style="margin-bottom:14px;border-color:var(--line-2)"><div class="card-b">
-      <strong style="font-size:13px">${live ? '✉ Delivery is live' : '▤ Logging only'}</strong>
+      <strong style="font-size:13px">${live ? settingT("settings-extra.misc.k1982684471c1","✉ Delivery is live") : settingT("settings-extra.misc.k2c0b05cd79e5","▤ Logging only")}</strong>
       <p class="muted" style="font-size:12.5px;margin-top:5px;line-height:1.6">${live
         ? (lite
           ? `Mail is going out from <strong>${esc(notif.shop_email_from || 'your address')}</strong> and logged here. Each row shows whether it actually left the building.`
           : `Messages are being delivered over your ${[notif.shop_email && 'SMTP', notif.sms && 'Twilio'].filter(Boolean).join(' + ')} connection and logged here. Each row shows whether it actually left the building.`)
         : (lite
           ? ("Your email isn't connected yet, so what you send is saved here with a shareable link instead of reaching the customer — nothing vanishes. Connect it under <strong>" + trh("misc.settingsSendingEmail","Settings → Sending Email") + "</strong> and it goes out from your own address.")
-          : 'Your shop email and texting are not connected yet, so messages are saved here instead of going to customers. Nothing is lost. Connect email (and texting, if you want it) in Settings → Message delivery and they go out for real.')}</p>
+          : settingT("settings-extra.misc.k19e8ec04f462","Your shop email and texting are not connected yet, so messages are saved here instead of going to customers. Nothing is lost. Connect email (and texting, if you want it) in Settings → Message delivery and they go out for real."))}</p>
     </div></div>
     <div class="row" style="gap:8px;align-items:center;margin-bottom:10px">
       <button class="btn ${showNeeds ? 'ghost' : ''} sm" type="button" id="ob-all" aria-pressed="${!showNeeds}">${trh("misc.recent","Recent")}</button>
@@ -200,7 +201,7 @@ function staffCard(d, me, esc) {
   const byRole = (r) => members.filter((m) => m.role === r).length
   const roster = members.length
     ? `${members.length} ${members.length === 1 ? 'login' : 'logins'} — ${['owner', 'manager', 'staff'].filter((r) => byRole(r)).map((r) => `${byRole(r)} ${r}`).join(' · ')}`
-    : 'No logins yet'
+    : settingT("settings-extra.misc.k7b08c18d6816","No logins yet")
   return `<div class="card">
     <div class="card-h"><h3>${trh("misc.staffLoginsTitle","Staff & Logins")}</h3><span class="pill green">${trh("misc.unlimitedSeats","unlimited seats")}</span><div class="spacer"></div>
       <button class="btn ghost sm" id="chg-pass">${trh("misc.changeMyPassword","Change my password")}</button>
@@ -214,7 +215,7 @@ function staffCard(d, me, esc) {
             <td>${roleCell(m)}</td>
             <td class="num" style="width:40px">${canManage && m.email !== myEmail && (isOwner || m.role !== 'owner') ? `<button class="btn danger sm" data-du="${m.id}" title="${trh("misc.remove","Remove")}" aria-label="Remove ${esc(m.name || m.email)} from this shop">&times;</button>` : ''}</td>
           </tr>`).join('')}</tbody></table>` : ("<div class=\"dim\">" + trh("misc.noStaff","No staff yet.") + "</div>")}
-          <p class="dim" style="font-size:12px;line-height:1.6"><strong style="color:var(--txt-2)">${trh("misc.owner","Owner")}</strong> ${ROLE_DESC.owner}. <strong style="color:var(--txt-2)">${trh("misc.manager","Manager")}</strong> ${ROLE_DESC.manager.toLowerCase()}. <strong style="color:var(--txt-2)">${trh("misc.staff","Staff")}</strong> ${ROLE_DESC.staff.toLowerCase()}. Printavo bills per seat — here your whole crew is free.</p>
+          <p class="dim" style="font-size:12px;line-height:1.6"><strong style="color:var(--txt-2)">${trh("misc.owner","Owner")}</strong> ${settingH("settings-extra.misc.role.owner",ROLE_DESC.owner)}. <strong style="color:var(--txt-2)">${trh("misc.manager","Manager")}</strong> ${settingH("settings-extra.misc.role.manager",ROLE_DESC.manager).toLowerCase()}. <strong style="color:var(--txt-2)">${trh("misc.staff","Staff")}</strong> ${settingH("settings-extra.misc.role.staff",ROLE_DESC.staff).toLowerCase()}. ${settingH("settings-extra.misc.role.free","Printavo bills per seat — here your whole crew is free.")}</p>
         </div></details>
     </div></div>`
 }
@@ -263,10 +264,10 @@ function aiCard(aiInfo, esc) {
       <p class="dim" style="font-size:12.5px;margin-bottom:12px;line-height:1.6">${trh("misc.aiFeatures","AI features run on")} <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> ${trh("misc.aiBilling","account and bill to you, never to us. Leave it")} <strong style="color:var(--txt-2)">${trh("misc.off","Off")}</strong> ${trh("misc.aiOffHint","and the shop still works: the built-in parser reads size runs and colors without a model.")}</p>
       <div class="row" style="gap:10px;align-items:center">
         <button class="btn ghost sm" id="ai-test" type="button">${trh("misc.testConnection","Test connection")}</button>
-        ${disconnectBtn('ai', 'AI model')}
+        ${disconnectBtn('ai', settingT("settings-extra.misc.k4d2e74abb828","AI model"))}
         <span class="dim" id="ai-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px">${statusNote}</span>
       </div>
-      <details class="disc"><summary>${configured ? trh("misc.changeProvider","Change provider, model or API key") : 'Set up AI — pick a provider and paste your key'}</summary>
+      <details class="disc"><summary>${configured ? trh("misc.changeProvider","Change provider, model or API key") : settingT("settings-extra.misc.k80d017fe8eab","Set up AI — pick a provider and paste your key")}</summary>
         <div class="disc-b">
           <p class="dim" style="font-size:11.5px;line-height:1.6">${trh("misc.aiFeaturesHint","Reading pasted customer emails into draft orders, drafting replies, and the website receptionist are the features this turns on.")}</p>
           <div class="grid2">
@@ -299,12 +300,12 @@ function slackCard(esc) {
     <div class="card-h"><h3>Slack</h3><span class="pill" id="slack-pill">${trh("misc.checking","checking…")}</span>
       <div class="spacer"></div><span class="dim" style="font-size:11px">${trh("misc.yourSlack","your workspace, your bot")}</span></div>
     <div class="card-b" id="slack"><p><a class="btn ghost" href="#/slack-assistant">${trh("misc.assistantModes","Shop assistant · modes & employees")}</a></p>
-      <p class="dim" style="font-size:12.5px;margin-bottom:16px;line-height:1.6">Paste a customer's message in Slack — get a priced draft estimate back in the thread. Type <code>/quote</code> and paste what the customer sent, or @-mention the bot in any channel. Runs on <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> Slack app in <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> workspace; nothing is ever sent to the customer.</p>
+      <p class="dim" style="font-size:12.5px;margin-bottom:16px;line-height:1.6">${settingH("settings-extra.misc.kae3dc75240f6","Paste a customer's message in Slack — get a priced draft estimate back in the thread. Type")} <code>/quote</code> ${settingH("settings-extra.misc.kabbe658001fb","and paste what the customer sent, or @-mention the bot in any channel. Runs on")} <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> ${settingH("settings-extra.misc.kcc42ba7e45ea","Slack app in")} <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> ${settingH("settings-extra.misc.k163821847edd","workspace; nothing is ever sent to the customer.")}</p>
 
       <ol class="steps">
         <li>
           <div class="step-t">${trh("misc.createSlackApp","Create the app in Slack")}</div>
-          <div class="step-d">Copy the setup file, then in Slack click <em>Create New App → From a manifest</em>. Choose the <strong style="color:var(--txt-2)">JSON</strong> tab, paste, pick your workspace, then <em>Next → Create</em>. Everything else is already filled in.</div>
+          <div class="step-d">${settingH("settings-extra.misc.k3034652c6209","Copy the setup file, then in Slack click")} <em>Create New App → From a manifest</em>${settingH("settings-extra.misc.k2cc2d2188323",". Choose the")} <strong style="color:var(--txt-2)">JSON</strong> ${settingH("settings-extra.misc.k18a88de1b90e","tab, paste, pick your workspace, then")} <em>Next → Create</em>${settingH("settings-extra.misc.kaf71590e0c13",". Everything else is already filled in.")}</div>
           <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
             <button class="btn sm" id="slack-copy" type="button">${trh("misc.copySetupFile","Copy setup file")}</button>
             <a class="btn ghost sm" href="https://api.slack.com/apps" target="_blank" rel="noopener noreferrer">${trh("misc.openSlack","Open Slack →")}</a>
@@ -312,13 +313,13 @@ function slackCard(esc) {
         </li>
         <li>
           <div class="step-t">${trh("misc.installSlack","Install it, then paste two values back")}</div>
-          <div class="step-d">In your new app, open <strong style="color:var(--txt-2)">OAuth &amp; Permissions</strong> → <em>Install to Workspace</em> → <em>Allow</em>. Copy the <strong style="color:var(--txt-2)">Bot User OAuth Token</strong> (starts <code>xoxb-</code>) from that same page. Then open <strong style="color:var(--txt-2)">Basic Information → App Credentials</strong> and click <em>Show</em> next to <strong style="color:var(--txt-2)">Signing Secret</strong>. Paste both below and save.</div>
+          <div class="step-d">${settingH("settings-extra.misc.kf2da697d0ec4","In your new app, open")} <strong style="color:var(--txt-2)">OAuth &amp; Permissions</strong> → <em>Install to Workspace</em> → <em>Allow</em>${settingH("settings-extra.misc.k109236dc4821",". Copy the")} <strong style="color:var(--txt-2)">Bot User OAuth Token</strong> ${settingH("settings-extra.misc.kf7f5f21d71de","(starts")} <code>xoxb-</code>${settingH("settings-extra.misc.kf36e152e12a8",") from that same page. Then open")} <strong style="color:var(--txt-2)">Basic Information → App Credentials</strong> ${settingH("settings-extra.misc.kb46e42f54e45","and click")} <em>Show</em> ${settingH("settings-extra.misc.kb032a8abd93a","next to")} <strong style="color:var(--txt-2)">Signing Secret</strong>${settingH("settings-extra.misc.k1f41bbf0f812",". Paste both below and save.")}</div>
           <div class="grid2" style="margin-top:10px">
             <div class="field"><label>Bot User OAuth Token</label>
               <input class="input" name="slack_bot_token" id="slack-token" type="password" autocomplete="off" placeholder="xoxb-…" value=""></div>
             <div class="field"><label>Signing Secret</label>
               <input class="input" name="slack_signing_secret" id="slack-secret" type="password" autocomplete="off" placeholder="" value="">
-              <div class="dim" style="font-size:11px;margin-top:4px">Find it under <strong style="color:var(--txt-2)">Basic Information → App Credentials → Signing Secret</strong>, then click <em>Show</em>. It is not the Client Secret.</div></div>
+              <div class="dim" style="font-size:11px;margin-top:4px">${settingH("settings-extra.misc.k0798c392b8c8","Find it under")} <strong style="color:var(--txt-2)">Basic Information → App Credentials → Signing Secret</strong>${settingH("settings-extra.misc.k273a57f32cac",", then click")} <em>Show</em>${settingH("settings-extra.misc.k5d2e0ca5786b",". It is not the Client Secret.")}</div></div>
           </div>
           <div class="row" style="gap:10px;align-items:center">
             <button class="btn ghost sm" id="slack-test" type="button">${trh("misc.testConnection","Test connection")}</button>
@@ -411,7 +412,7 @@ export async function settingsView() {
           <div class="logo-prev" id="logo-prev">${s.shop_logo ? `<img src="/uploads/${esc(s.shop_logo)}" alt="">` : ("<span class=\"dim\" style=\"font-size:11.5px\">" + trh("misc.noLogo","no logo yet") + "</span>")}</div>
           <div>
             <input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden>
-            <button class="btn ghost sm" id="logo-pick" type="button">${s.shop_logo ? 'Replace logo' : 'Upload logo'}</button>
+            <button class="btn ghost sm" id="logo-pick" type="button">${s.shop_logo ? settingT("settings-extra.misc.kb0bf6fb46797","Replace logo") : settingT("settings-extra.misc.kc33300828178","Upload logo")}</button>
             ${s.shop_logo ? ("<button class=\"btn ghost sm\" id=\"logo-clear\" type=\"button\" style=\"margin-left:6px\">" + trh("misc.remove","Remove") + "</button>") : ''}
             <div class="dim" style="font-size:11px;margin-top:6px">${trh("misc.logoHint","PNG, JPG, WEBP, GIF or SVG. Shows on every estimate, invoice and receipt you send.")}</div>
           </div>
@@ -424,9 +425,9 @@ export async function settingsView() {
       <div class="grid2">
         <div class="field"><label for="fs-currency">${trh("misc.currency","Currency")}</label>
           <select class="input" id="fs-currency" name="currency">${[...new Set([cur, ...CURRENCY_CHOICES])].map((c) => `<option value="${esc(c)}" ${c === cur ? 'selected' : ''}>${esc(c)} — ${esc(moneyFormatter({ currency: c, locale: loc }).money(1234.5))}</option>`).join('')}</select>
-          <div class="dim" style="font-size:11px;margin-top:4px">${trh("misc.currencyHint","Every screen, PDF, email and customer page writes money this way.")}</div></div>
+          <div class="dim" style="font-size:11px;margin-top:4px">${trh("misc.currencyHint","Changes how currency is displayed; amounts and existing prices are not converted. Review your own prices and catalog before sending a quote.")}</div></div>
         <div class="field"><label for="fs-locale">${trh("misc.numberDate","Number & date format")}</label>
-          <select class="input" id="fs-locale" name="locale">${[...(LOCALE_CHOICES.some(([t]) => t === loc) ? [] : [[loc, loc]]), ...LOCALE_CHOICES].map(([t, label]) => `<option value="${esc(t)}" ${t === loc ? 'selected' : ''}>${esc(label)} — ${esc(moneyFormatter({ currency: cur, locale: t }).number(1234.5))} · ${esc(new Date(2026, 7, 28, 12).toLocaleDateString(t, { month: 'short', day: 'numeric' }))}</option>`).join('')}</select>
+          <select class="input" id="fs-locale" name="locale">${[...(LOCALE_CHOICES.some(([t]) => t === loc) ? [] : [[loc, loc]]), ...LOCALE_CHOICES].map(([t, label]) => `<option value="${esc(t)}" ${t === loc ? 'selected' : ''}>${esc(label)} — ${esc(moneyFormatter({ currency: cur, locale: t }).number(1234.5))} · ${esc(new Date(2026, 7, 28, 12).toLocaleDateString(t, { month: 'short', day: 'numeric' }))} · ${esc(new Date(2026, 7, 28, 17, 30).toLocaleTimeString(t, { hour: '2-digit', minute: '2-digit' }))}</option>`).join('')}</select>
           <div class="dim" style="font-size:11px;margin-top:4px">${trh("misc.numberDateHint","How thousands, decimals and dates are written. Tax stays the rate above.")}</div></div>
       </div>
       <div class="field"><label for="fs-timezone">${trh("misc.timezone","Time zone")}</label>
@@ -437,9 +438,9 @@ export async function settingsView() {
     <div class="card">
       <div class="card-h"><h3>${trh("misc.costing","Costing")}</h3><span class="pill green">${trh("misc.marginWarnings","drives margin warnings")}</span></div>
       <div class="card-b" id="costing">
-        <p class="dim" style="font-size:12px;margin-bottom:13px;line-height:1.6">Your shop rate and screen fee are the two numbers you actually revisit — a raise, a rent hike, a new screen price. The three behind <strong style="color:var(--txt-2)">${trh("misc.advancedCosting","Advanced costing")}</strong> already hold working defaults; they're what lets the calculator tell you a job loses money.</p>
+        <p class="dim" style="font-size:12px;margin-bottom:13px;line-height:1.6">${settingH("settings-extra.misc.k7f001c00f26e","Your shop rate and screen fee are the two numbers you actually revisit — a raise, a rent hike, a new screen price. The three behind")} <strong style="color:var(--txt-2)">${trh("misc.advancedCosting","Advanced costing")}</strong> ${settingH("settings-extra.misc.kec1279137a9e","already hold working defaults; they're what lets the calculator tell you a job loses money.")}</p>
         <div class="grid2">
-          ${f('shop_hourly_rate', `Shop rate (${esc(sym)}/hr)`, 'Wages + rent + equipment ÷ productive hours', 'number')}
+          ${f('shop_hourly_rate', `Shop rate (${esc(sym)}/hr)`, settingT("settings-extra.misc.k260d3d351e6f","Wages + rent + equipment ÷ productive hours"), 'number')}
           ${f('screen_fee', `Screen fee charged (${esc(sym)})`, trh("misc.screenBillHint","What you bill per screen"), 'number')}
         </div>
         <div class="field">
@@ -479,12 +480,12 @@ export async function settingsView() {
 
         <details class="disc"><summary>Advanced costing — ${esc(cv('utilization_pct', '30'))}% utilization · ${esc(cv('spoilage_pct', '2'))}% spoilage · ${esc(cv('target_margin_pct', '45'))}% target margin</summary>
           <div class="disc-b">
-            <p class="dim" style="font-size:12px;line-height:1.6">These are set to what the industry actually measures, so you can leave them alone.
+            <p class="dim" style="font-size:12px;line-height:1.6">${settingH("settings-extra.misc.kc61437a18a1d","These are set to what the industry actually measures, so you can leave them alone.")}
               <strong style="color:var(--txt-2)">${trh("misc.utilization","Utilization")}</strong> is the one shops get wrong: presses only actually print 24–33% of the clock —
               the rest is setup, breaks, approvals and packing. Costing at your raw hourly rate understates labor by about 3×.</p>
             <div class="grid2">
-              ${f('utilization_pct', trh("misc.utilizationPct","Press utilization (%)"), 'Industry measured range: 24–33%', 'number')}
-              ${f('spoilage_pct', trh("misc.spoilagePct","Spoilage (%)"), 'Industry standard is 1–3%', 'number')}
+              ${f('utilization_pct', trh("misc.utilizationPct","Press utilization (%)"), settingT("settings-extra.misc.ka99ce412290a","Industry measured range: 24–33%"), 'number')}
+              ${f('spoilage_pct', trh("misc.spoilagePct","Spoilage (%)"), settingT("settings-extra.misc.k4f81bc40f639","Industry standard is 1–3%"), 'number')}
             </div>
             ${f('target_margin_pct', trh("misc.targetMargin","Target margin (%)"), trh("misc.marginHint","Below 25% gets flagged as too thin"), 'number')}
           </div></details>
@@ -534,7 +535,7 @@ export async function settingsView() {
       <div class="card-b" id="delivery">
         <p class="dim" style="font-size:12.5px;margin-bottom:2px;line-height:1.6">${trh("misc.deliveryHint","Wire your own email + text and estimates, proofs, and reminders actually go out. Left blank, messages still record to the Outbox (nothing vanishes) — they just aren't delivered. Your credentials stay on your server.")}</p>
 
-        <details class="disc"><summary>Email settings — ${notif.shop_email ? `sending as ${esc(notif.shop_email_from || 'your address')}` : 'not connected, add your SMTP details'}</summary>
+        <details class="disc"><summary>Email settings — ${notif.shop_email ? `sending as ${esc(notif.shop_email_from || 'your address')}` : settingT("settings-extra.misc.kced168b0f4bd","not connected, add your SMTP details")}</summary>
           <div class="disc-b">
             <div class="grid2">${f('smtp_host', trh("misc.smtpHost","SMTP host"), 'e.g. smtp.postmarkapp.com, email-smtp.us-east-1.amazonaws.com')}${f('smtp_port', trh("misc.port","Port"), '587 (TLS) or 465 (SSL)', 'number')}</div>
             <div class="grid2">${f('smtp_user', trh("misc.smtpUsername","SMTP username"))}${sf('smtp_pass', trh("misc.smtpPassword","SMTP password / API token"))}</div>
@@ -542,7 +543,7 @@ export async function settingsView() {
             <div class="row" style="gap:8px"><button class="btn ghost sm" id="verify-email">${trh("misc.verifySmtp","Verify SMTP")}</button><button class="btn ghost sm" id="test-email">${trh("misc.testEmail","Send test email")}</button>${disconnectBtn('smtp', 'email sending')}<span class="dim" id="email-test-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span></div>
           </div></details>
 
-        <details class="disc"><summary>Text-message settings — ${notif.sms ? `texting from ${esc(notif.sms_from || 'your number')}` : 'not connected, add your Twilio details'}</summary>
+        <details class="disc"><summary>Text-message settings — ${notif.sms ? `texting from ${esc(notif.sms_from || 'your number')}` : settingT("settings-extra.misc.k1011136c8a1e","not connected, add your Twilio details")}</summary>
           <div class="disc-b">
             <div class="grid2">${f('twilio_sid', trh("misc.twilioSid","Twilio Account SID"), 'ACxxxxxxxx')}${sf('twilio_token', trh("misc.twilioToken","Twilio Auth Token"))}</div>
             ${f('twilio_from', trh("misc.fromNumber","From number or Messaging Service SID"), '+1XXXXXXXXXX or MGxxxxxxxx')}
@@ -553,29 +554,29 @@ export async function settingsView() {
 
     ${window.__EDITION === 'lite' ? `
     <div class="card">
-      <div class="card-h"><h3>${trh("misc.takePayments","Take Payments")}</h3><span class="pill ${s.stripe_charges_enabled ? 'green' : ''}" id="pay-pill">${s.stripe_charges_enabled ? 'Stripe connected' : (s.stripe_account_id ? 'finish setup' : 'not connected')}</span></div>
+      <div class="card-h"><h3>${trh("misc.takePayments","Take Payments")}</h3><span class="pill ${s.stripe_charges_enabled ? 'green' : ''}" id="pay-pill">${s.stripe_charges_enabled ? settingT("settings-extra.misc.k14e04b702731","Stripe connected") : (s.stripe_account_id ? 'finish setup' : 'not connected')}</span></div>
       <div class="card-b" id="online">
-        <p class="dim" style="font-size:12.5px;margin-bottom:14px;line-height:1.6">Connect Stripe to accept card payments on your invoices — customers pay online and payouts go straight to your bank. A flat <strong style="color:var(--txt-2)">${trh("misc.stripeFee","4% fee")}</strong> on collected payments covers card processing and the platform, so there's nothing else to set up or pay.</p>
+        <p class="dim" style="font-size:12.5px;margin-bottom:14px;line-height:1.6">${settingH("settings-extra.misc.k6dd7e06ea54e","Connect Stripe to accept card payments on your invoices — customers pay online and payouts go straight to your bank. A flat")} <strong style="color:var(--txt-2)">${trh("misc.stripeFee","4% fee")}</strong> ${settingH("settings-extra.misc.k83024e47df24","on collected payments covers card processing and the platform, so there's nothing else to set up or pay.")}</p>
         <div class="row" style="gap:8px">
-          <button class="btn" id="connect-stripe">${s.stripe_charges_enabled ? 'Manage Stripe' : (s.stripe_account_id ? 'Finish Stripe setup' : 'Connect Stripe')}</button>
+          <button class="btn" id="connect-stripe">${s.stripe_charges_enabled ? settingT("settings-extra.misc.k6de8c4a95142","Manage Stripe") : (s.stripe_account_id ? settingT("settings-extra.misc.kaa4e305502c8","Finish Stripe setup") : settingT("settings-extra.misc.k7b6ba822b5d4","Connect Stripe"))}</button>
           ${disconnectBtn('stripe', 'Stripe', 'This shop stops being linked to that Stripe account: no new payment can be collected into it, and the Take Payments card goes back to &quot;not connected&quot;. Nothing already collected is touched, no invoice or payment record is deleted, and a card payment a customer is part-way through still lands on the right invoice. To take payments again, press Connect Stripe and go through Stripe&#39;s setup once more.')}
         </div>
       </div>
     </div>` : `
     <div class="card">
-      <div class="card-h"><h3>${trh("misc.onlinePayments","Online ordering & payments")}</h3><span class="pill ${s.stripe_secret_set ? 'green' : ''}">${s.payment_provider==='authorize_net' ? 'Authorize.net selected' : s.payment_provider==='off' ? 'Manual payments' : s.stripe_secret_set ? 'Stripe key saved' : 'Configure payments'}</span></div>
+      <div class="card-h"><h3>${trh("misc.onlinePayments","Online ordering & payments")}</h3><span class="pill ${s.stripe_secret_set ? 'green' : ''}">${s.payment_provider==='authorize_net' ? settingT("settings-extra.misc.kb2d0b10b1c41","Authorize.net selected") : s.payment_provider==='off' ? settingT("settings-extra.misc.ka0c937297862","Manual payments") : s.stripe_secret_set ? settingT("settings-extra.misc.kd9d5fb791692","Stripe key saved") : settingT("settings-extra.misc.ka2313fd7ba08","Configure payments")}</span></div>
       <div class="card-b" id="online">
-        <p class="dim" style="font-size:12.5px;margin-bottom:14px;line-height:1.6">Let your customers build their own DTF gang sheets on <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> website and pay through <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> payment provider — the money lands in your account, we never touch it. Without online payments, orders still come in as quotes you follow up on.</p>
+        <p class="dim" style="font-size:12.5px;margin-bottom:14px;line-height:1.6">${settingH("settings-extra.misc.k1fe5b58b30d8","Let your customers build their own DTF gang sheets on")} <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> ${settingH("settings-extra.misc.k89350428ca5c","website and pay through")} <strong style="color:var(--txt-2)">${trh("misc.your","your")}</strong> ${settingH("settings-extra.misc.k4600dbd5ba9a","payment provider — the money lands in your account, we never touch it. Without online payments, orders still come in as quotes you follow up on.")}</p>
         <div class="grid2">
-          ${f('dtf_price_per_inch', 'DTF price per linear inch ($)', trh("misc.dtfChargeHint","What you charge per inch of roll used"), 'number')}
-          ${f('dtf_min_charge', 'Minimum charge ($)', trh("misc.dtfMinimumHint","Floor price for any sheet"), 'number')}
+          ${f('dtf_price_per_inch', settingT("settings-extra.misc.kc866ac859295","DTF price per linear inch ($)"), trh("misc.dtfChargeHint","What you charge per inch of roll used"), 'number')}
+          ${f('dtf_min_charge', settingT("settings-extra.misc.k4ca473d4a119","Minimum charge ($)"), trh("misc.dtfMinimumHint","Floor price for any sheet"), 'number')}
         </div>
-        ${f('dtf_sheet_width', trh("misc.rollWidth","Roll width (in)"), 'Your DTF printer roll width — usually 22"', 'number')}
+        ${f('dtf_sheet_width', trh("misc.rollWidth","Roll width (in)"), settingT("settings-extra.misc.kd9a67863d565","Your DTF printer roll width — usually 22\""), 'number')}
 
         <p><a class="btn ghost" href="#/payments">${trh("misc.paymentConnections","Payment connections — Stripe or Authorize.net")}</a></p><details class="disc"><summary>Stripe keys — ${s.stripe_secret_set ? 'connected, replace the key' : 'take card payment on the builder'}</summary>
           <div class="disc-b">
             <div class="grid2">
-              ${sf('stripe_secret', trh("misc.stripeSecret","Your Stripe secret key"), 'In Stripe: Developers → API keys → Secret key → Reveal. Starts <code>sk_live_</code> or <code>sk_test_</code> — not the publishable <code>pk_</code> one. Stays on your server.')}
+              ${sf('stripe_secret', trh("misc.stripeSecret","Your Stripe secret key"), ("In Stripe: Developers → API keys → Secret key → Reveal. Starts <code>sk_live_</code> "+settingH("settings-extra.misc.k7175517a370b","or")+" <code>sk_test_</code> "+settingH("settings-extra.misc.kdb51a6f60862","— not the publishable")+" <code>pk_</code> one. Stays on your server."))}
               ${f('stripe_publishable', trh("misc.stripePublishable","Your Stripe publishable key (optional)"), 'Same page, starts <code>pk_live_</code> — not required for checkout')}
             </div>
             <div class="row" style="gap:8px;margin-top:8px">${disconnectBtn('stripe', 'Stripe')}</div>
@@ -602,14 +603,14 @@ export async function settingsView() {
         <p class="dim" style="font-size:12.5px;margin-bottom:2px;line-height:1.6">${trh("misc.storeArtwork","Store artwork in")} <strong style="color:var(--txt-2)">${trh("misc.ownDrive","your own Google Drive")}</strong> ${trh("misc.driveHint","on your own Google account, so there's no storage cap and you keep every file. You bring your own Google app, the same way you bring your own email and Stripe.")}</p>
         <details class="disc"><summary>${trh("misc.googleCredentials","Your Google Client ID & Secret + setup steps")}</summary>
           <div class="disc-b">
-            <p class="dim" style="font-size:11.5px;line-height:1.7">In <strong>console.cloud.google.com</strong>: enable the <strong>Google Drive API</strong>, create an <strong>OAuth client ID</strong> (Web application), and add this Authorized redirect URI:<br><code style="user-select:all;font-size:11px">${esc(location.origin)}/api/gdrive/callback</code></p>
+            <p class="dim" style="font-size:11.5px;line-height:1.7">${settingH("settings-extra.misc.k8bc1d53cc57c","In")} <strong>console.cloud.google.com</strong>${settingH("settings-extra.misc.kfec8d7367a39",": enable the")} <strong>Google Drive API</strong>${settingH("settings-extra.misc.k3ba5af00976f",", create an")} <strong>OAuth client ID</strong> ${settingH("settings-extra.misc.k06e3b9df9b1a","(Web application), and add this Authorized redirect URI:")}<br><code style="user-select:all;font-size:11px">${esc(location.origin)}/api/gdrive/callback</code></p>
             <div class="grid2">
               ${f('gdrive_client_id', trh("misc.googleClientId","Google Client ID"))}
               ${sf('gdrive_client_secret', trh("misc.googleClientSecret","Google Client secret"))}
             </div>
           </div></details>
         <div class="row" style="gap:10px;align-items:center;margin-top:10px">
-          <button class="btn sm" type="button" id="gdrive-connect" ${s.gdrive_client_id && s.gdrive_client_secret_set ? '' : 'disabled title="Save your Client ID and secret first"'}>${s.gdrive_connected ? 'Reconnect Drive' : 'Connect Drive'}</button>
+          <button class="btn sm" type="button" id="gdrive-connect" ${s.gdrive_client_id && s.gdrive_client_secret_set ? '' : 'disabled title="Save your Client ID and secret first"'}>${s.gdrive_connected ? settingT("settings-extra.misc.k29982c53b4ee","Reconnect Drive") : settingT("settings-extra.misc.k6c51d50b7a4b","Connect Drive")}</button>
           ${s.gdrive_connected ? ("<button class=\"btn ghost sm\" type=\"button\" id=\"gdrive-disconnect\">" + trh("misc.disconnect","Disconnect") + "</button>") : ''}
           <span class="dim" id="gdrive-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px">${s.gdrive_connected ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} Art saves to your Drive</span>` : ''}</span>
         </div>
@@ -624,14 +625,14 @@ export async function settingsView() {
           <div class="disc-b">
             <p class="dim" style="font-size:11.5px;line-height:1.6">${trh("misc.ssAcquisition","Since S&S acquired AlphaBroder, one S&S key now covers both catalogs.")}</p>
             <div class="grid2">
-              ${f('ss_account', 'S&S Activewear account #')}
-              ${sf('ss_api_key', 'S&S API key', 'ssactivewear.com → My Account → API, or api@ssactivewear.com')}
+              ${f('ss_account', settingT("settings-extra.misc.k640d7a7f8e9a","S&S Activewear account #"))}
+              ${sf('ss_api_key', settingT("settings-extra.misc.kd42c008614af","S&S API key"), 'ssactivewear.com → My Account → API, or api@ssactivewear.com')}
             </div>
             <div class="grid2">
               ${f('sanmar_user', trh("misc.sanmarUsername","SanMar username"))}
               ${sf('sanmar_pass', trh("misc.sanmarPassword","SanMar password"))}
             </div>
-            ${f('sanmar_cust', 'SanMar customer #', trh("misc.sanmarHint","Required for SanMar customer-specific pricing"))}
+            ${f('sanmar_cust', settingT("settings-extra.misc.kd7cacf6c9112","SanMar customer #"), trh("misc.sanmarHint","Required for SanMar customer-specific pricing"))}
             <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
               ${disconnectBtn('ss', 'S&amp;S Activewear')}${disconnectBtn('sanmar', 'SanMar')}${disconnectBtn('alpha', 'AlphaBroder')}
             </div>
@@ -666,7 +667,7 @@ export async function settingsView() {
     </div>
 
     ${me.can_manage === false
-      ? '<div class="card"><div class="card-b dim" style="font-size:12.5px">You have <strong>staff</strong> access — settings are read-only. Ask an owner or manager to change shop settings, keys, or integrations.</div></div>'
+      ? ("<div class=\"card\"><div class=\"card-b dim\" style=\"font-size:12.5px\">"+settingH("settings-extra.misc.kaf3f12e161fd","You have")+" <strong>"+settingH("settings-extra.misc.k1562206543da","staff")+"</strong> "+settingH("settings-extra.misc.ke4910fe02fa4","access — settings are read-only. Ask an owner or manager to change shop settings, keys, or integrations.")+"</div></div>")
       : ("<div class=\"row\" style=\"justify-content:flex-end\"><button class=\"btn\" id=\"save\">" + trh("misc.saveSettings","Save settings") + "</button></div>")}
   </div>`
 
@@ -762,14 +763,14 @@ export async function settingsView() {
   // The gang-sheet embed card only exists in the pro edition — guard so lite's settings don't crash.
   if ($('#embed-snippet')) {
     $('#embed-snippet').value = snippet
-    $('#copy-embed').onclick = () => copyText(snippet, 'Embed snippet copied')
+    $('#copy-embed').onclick = () => copyText(snippet, settingT("settings-extra.misc.k41ba7a8b83f8","Embed snippet copied"))
   }
 
   // Lite (Print Shop Control): Stripe Connect onboarding. The button kicks off (or resumes) Express
   // onboarding; returning from Stripe (?stripe=connected) refreshes and caches the charge state.
   const connectBtn = $('#connect-stripe')
   if (connectBtn) connectBtn.onclick = async () => {
-    connectBtn.disabled = true; connectBtn.textContent = 'Opening Stripe…'
+    connectBtn.disabled = true; connectBtn.textContent = settingT("settings-extra.misc.ke11c4c82a65f","Opening Stripe…")
     try { const r = await api.post('/api/stripe/connect', {}); if (r.url) { location.href = r.url; return } }
     catch (e) { toast(e.message, true) }
     connectBtn.disabled = false
@@ -777,7 +778,7 @@ export async function settingsView() {
   if (connectBtn && new URLSearchParams(location.hash.split('?')[1] || location.search).get('stripe') === 'connected') {
     try {
       const st = await api.get('/api/stripe/connect/status')
-      toast(st.charges_enabled ? 'Stripe connected — you can take payments' : 'Stripe setup started — finish the remaining steps to go live')
+      toast(st.charges_enabled ? settingT("settings-extra.misc.k5897d11deb41","Stripe connected — you can take payments") : settingT("settings-extra.misc.k7ad42f74d066","Stripe setup started — finish the remaining steps to go live"))
       if (st.charges_enabled) repaint()
     } catch { /* non-fatal */ }
   }
@@ -790,15 +791,15 @@ export async function settingsView() {
     $('#logo-file').onchange = async () => {
       const file = $('#logo-file').files[0]
       if (!file) return
-      pick.disabled = true; pick.textContent = 'Uploading…'
+      pick.disabled = true; pick.textContent = settingT("settings-extra.misc.k5ce44dd77dae","Uploading…")
       try {
         const fd = new FormData(); fd.append('file', file)
         const r = await fetch('/api/settings/logo', { method: 'POST', body: fd })
         const d = await r.json().catch(() => ({}))
-        if (!r.ok) throw new Error(d.error || 'Upload failed')
+        if (!r.ok) throw new Error(d.error || settingT("settings-extra.misc.k6efc5d27f30b","Upload failed"))
         toast(tr("misc.logoSaved","Logo saved"))
         repaintChrome()
-      } catch (e) { toast(e.message, true); pick.disabled = false; pick.textContent = 'Upload logo' }
+      } catch (e) { toast(e.message, true); pick.disabled = false; pick.textContent = settingT("settings-extra.misc.kc33300828178","Upload logo") }
     }
   }
   const logoClear = $('#logo-clear')
@@ -833,7 +834,7 @@ export async function settingsView() {
       const host = prov === 'other' ? $('#mail-host').value.trim() : preset.host
       const port = prov === 'other' ? ($('#mail-port').value || '587') : preset.port
       if (!host) { toast(tr("misc.addMailServer","Add your mail server"), true); return }
-      const btn = $('#mail-save'); btn.disabled = true; btn.textContent = 'Saving…'
+      const btn = $('#mail-save'); btn.disabled = true; btn.textContent = settingT("settings-extra.misc.k23e39291d613","Saving…")
       try {
         // An empty smtp_pass means "keep the stored one" (applySettingsPatch preserves secrets),
         // so sending it blank on a details-only edit is safe.
@@ -841,9 +842,9 @@ export async function settingsView() {
           smtp_host: host, smtp_port: String(port), smtp_secure: prov === 'other' ? '' : (preset.secure || ''),
           smtp_user: user, smtp_from: user, smtp_pass: pass,
         })
-        toast('Email connected — send yourself a test to be sure')
+        toast(settingT("settings-extra.misc.k1e622110d0d8","Email connected — send yourself a test to be sure"))
         repaint()
-      } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = 'Connect email' }
+      } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = settingT("settings-extra.misc.kcecd0c56d299","Connect email") }
     }
 
     $('#mail-test').onclick = async () => {
@@ -851,7 +852,7 @@ export async function settingsView() {
       // The test endpoint only delivers to the shop's own address or the signed-in member's, so
       // this can never be used to mail a stranger.
       const to = s.shop_email || me.member?.email || ''
-      if (!to) { note.textContent = 'Add your shop email first.'; return }
+      if (!to) { note.textContent = settingT("settings-extra.misc.k402d7a1fdec0","Add your shop email first."); return }
       note.textContent = `Sending to ${to}…`
       try {
         const r = await api.post('/api/notify/test', { channel: 'email', to })
@@ -874,13 +875,13 @@ export async function settingsView() {
     const pub = String(payload.stripe_publishable || '').trim()
     if (sec && !/^(sk|rk)_/.test(sec)) {
       return { name: 'stripe_secret', msg: /^pk_/.test(sec)
-        ? 'That’s your publishable key (pk_…), not your secret key. In Stripe open Developers → API keys → Standard keys, find the row named Secret key, click Reveal, and paste that — it starts with sk_live_ or sk_test_.'
-        : 'That doesn’t look like a Stripe secret key. In Stripe open Developers → API keys → Standard keys → Secret key → Reveal. It starts with sk_live_ or sk_test_.' }
+        ? settingT("settings-extra.misc.k9f7f1c65638b","That’s your publishable key (pk_…), not your secret key. In Stripe open Developers → API keys → Standard keys, find the row named Secret key, click Reveal, and paste that — it starts with sk_live_ or sk_test_.")
+        : settingT("settings-extra.misc.kacbc6def00b1","That doesn’t look like a Stripe secret key. In Stripe open Developers → API keys → Standard keys → Secret key → Reveal. It starts with sk_live_ or sk_test_.") }
     }
     if (pub && !/^pk_/.test(pub)) {
       return { name: 'stripe_publishable', msg: /^(sk|rk)_/.test(pub)
-        ? 'That’s your secret key — it belongs in the field above. The publishable key is on the same Stripe page and starts with pk_live_ or pk_test_.'
-        : 'A Stripe publishable key starts with pk_live_ or pk_test_ (Developers → API keys). Leave it blank if you don’t have one.' }
+        ? settingT("settings-extra.misc.kbd08eb5ef6f0","That’s your secret key — it belongs in the field above. The publishable key is on the same Stripe page and starts with pk_live_ or pk_test_.")
+        : settingT("settings-extra.misc.k5573e410c0e6","A Stripe publishable key starts with pk_live_ or pk_test_ (Developers → API keys). Leave it blank if you don’t have one.") }
     }
     return null
   }
@@ -911,7 +912,7 @@ export async function settingsView() {
       payload.size_upcharges = { ...keep, ...Object.fromEntries(upBoxes.map((el) => [el.dataset.up, Math.max(0, Number(el.value) || 0)])) }
     }
     // Two whole-number settings with a range. Blank means "leave it as it is", never zero.
-    for (const [key, lo, hi, what] of [['deposit_percent', 1, 100, 'The deposit is a percentage from 1 to 100.'], ['default_turnaround_days', 1, 120, 'Standard turnaround is 1 to 120 working days.']]) {
+    for (const [key, lo, hi, what] of [['deposit_percent', 1, 100, settingT("settings-extra.misc.k62d5bc66119e","The deposit is a percentage from 1 to 100.")], ['default_turnaround_days', 1, 120, settingT("settings-extra.misc.k2bcb8cd7e2c3","Standard turnaround is 1 to 120 working days.")]]) {
       if (!(key in payload)) continue
       if (payload[key] === null || payload[key] === '') { delete payload[key]; continue }
       const n = Number(payload[key])
@@ -934,6 +935,11 @@ export async function settingsView() {
       if (err) err.textContent = bad.msg
       toast(bad.msg, true)
       return
+    }
+    // A currency change changes the currency label, never the existing amounts.
+    if (payload.currency && String(payload.currency).toUpperCase() !== cur.toUpperCase()) {
+      if (!window.confirm(tr("misc.currencyChangeConfirm","Changing the currency changes its label only. Amounts are not converted. Existing invoices will be shown in the new currency. Make sure the amounts belong to it."))) return
+      payload.confirm_currency_change = true
     }
     try {
       const saved = await api.put('/api/settings', payload)
@@ -965,8 +971,8 @@ export async function settingsView() {
       const r = await api.post('/api/ai/test', { provider, model: $('#ai-model').value, api_key: key, use_saved: !key })
       note.innerHTML = r.available
         ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} Connected — ${esc(r.via || '')} · ${esc(r.model || '')}</span>`
-        : `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(r.reason || 'Failed')}</span>`
-      announce(r.available ? `AI connected — ${r.via || ''} ${r.model || ''}` : `AI test failed. ${r.reason || 'Failed'}`, !r.available)
+        : `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(r.reason || settingT("settings-extra.misc.k031a8f0f659d","Failed"))}</span>`
+      announce(r.available ? `AI connected — ${r.via || ''} ${r.model || ''}` : `AI test failed. ${r.reason || settingT("settings-extra.misc.k031a8f0f659d","Failed")}`, !r.available)
     } catch (e) { note.innerHTML = `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(e.message)}</span>`; announce(e.message, true) }
   }
 
@@ -987,7 +993,7 @@ export async function settingsView() {
       if (d.has_secret) $('#slack-secret').placeholder = '•••••••• saved — leave blank to keep'
     } catch (e) { pill.textContent = 'unavailable'; note.textContent = e.message }
   })()
-  if ($('#slack-copy')) $('#slack-copy').onclick = () => copyText($('#slack-manifest').value, 'Manifest copied — paste it into Slack')
+  if ($('#slack-copy')) $('#slack-copy').onclick = () => copyText($('#slack-manifest').value, settingT("settings-extra.misc.kfbaedd335f52","Manifest copied — paste it into Slack"))
   if ($('#slack-test')) $('#slack-test').onclick = async () => {
     const note = $('#slack-note')
     note.innerHTML = ("<span class=\"dim\">" + trh("misc.testing","Testing…") + "</span>")
@@ -997,8 +1003,8 @@ export async function settingsView() {
       const r = await api.post('/api/slack-test', {})
       note.innerHTML = r.ok
         ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} Connected to ${esc(r.team || 'your workspace')} as ${esc(r.bot || 'the bot')}</span>`
-        : `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(r.error || 'Failed')}</span>`
-      announce(r.ok ? `Slack connected to ${r.team || 'your workspace'}.` : `Slack test failed. ${r.error || 'Failed'}`, !r.ok)
+        : `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(r.error || settingT("settings-extra.misc.k031a8f0f659d","Failed"))}</span>`
+      announce(r.ok ? `Slack connected to ${r.team || 'your workspace'}.` : `Slack test failed. ${r.error || settingT("settings-extra.misc.k031a8f0f659d","Failed")}`, !r.ok)
     } catch (e) { note.innerHTML = `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(e.message)}</span>`; announce(e.message, true) }
   }
 
@@ -1008,7 +1014,7 @@ export async function settingsView() {
       // save any freshly-typed keys first, then start OAuth
       await api.put('/api/settings', { ...formData($('#gdrive')) })
       const r = await api.get('/api/gdrive/connect')
-      if (r?.url) { window.open(r.url, '_blank', 'noopener'); note.innerHTML = 'Finish on the Google tab, then reload this page.'; announce(tr("misc.finishGoogle","Finish on the Google tab, then reload this page.")) }
+      if (r?.url) { window.open(r.url, '_blank', 'noopener'); note.innerHTML = settingT("settings-extra.misc.k0a488be3f64d","Finish on the Google tab, then reload this page."); announce(tr("misc.finishGoogle","Finish on the Google tab, then reload this page.")) }
     } catch (e) { note.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`; announce(e.message, true) }
   }
   if ($('#gdrive-disconnect')) $('#gdrive-disconnect').onclick = async () => {
@@ -1020,7 +1026,7 @@ export async function settingsView() {
     btn.onclick = () => {
       const { disconnect: group, label, note } = btn.dataset
       confirmModal(`Disconnect ${label}?`,
-        note || 'Its saved credentials are removed from this shop. Nothing else is deleted, and you can connect it again by pasting the keys back in.',
+        note || settingT("settings-extra.misc.kb92386c4be03","Its saved credentials are removed from this shop. Nothing else is deleted, and you can connect it again by pasting the keys back in."),
         async () => {
           try { await api.post(`/api/settings/disconnect/${group}`, {}); toast(`${label} disconnected`); repaintChrome() }
           catch (e) { toast(e.message, true) }
@@ -1036,8 +1042,8 @@ export async function settingsView() {
       const r = await api.post('/api/suppliers/test', { style: $('#sup-style').value.trim() || 'Gildan 5000' })
       note.innerHTML = r.ok
         ? `<span style="color:var(--accent)">${icon('check', 'ico ico-inline')} ${esc(r.label)}</span>`
-        : `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(r.reason || 'No live price came back')}</span>`
-      announce(r.ok ? `Distributor connected. ${r.label}` : `Distributor check failed. ${r.reason || 'No live price came back'}`, !r.ok)
+        : `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(r.reason || settingT("settings-extra.misc.k999ba1bedf03","No live price came back"))}</span>`
+      announce(r.ok ? `Distributor connected. ${r.label}` : `Distributor check failed. ${r.reason || settingT("settings-extra.misc.k999ba1bedf03","No live price came back")}`, !r.ok)
     } catch (e) { note.innerHTML = `<span style="color:var(--red)">${icon('x', 'ico ico-inline')} ${esc(e.message)}</span>`; announce(e.message, true) }
   }
 
@@ -1046,27 +1052,27 @@ export async function settingsView() {
   // so every binding here has to be optional or the whole Settings view dies on a null element.
   const saveDelivery = () => api.put('/api/settings', { ...formData($('#delivery')) })
   if ($('#verify-email')) $('#verify-email').onclick = async () => {
-    $('#email-test-note').textContent = 'Checking…'; await saveDelivery()
+    $('#email-test-note').textContent = settingT("settings-extra.misc.kec963ffc911b","Checking…"); await saveDelivery()
     const r = await api.post('/api/notify/verify-email').catch((e) => ({ ok: false, error: e.message }))
-    $('#email-test-note').textContent = r.ok ? 'SMTP connection OK' : `Failed: ${r.error || 'check credentials'}`
+    $('#email-test-note').textContent = r.ok ? settingT("settings-extra.misc.kc948350bb782","SMTP connection OK") : `Failed: ${r.error || 'check credentials'}`
     // Spoken as well as shown. These spans sit beside the button they answer for, deliberately —
     // the fix is to make them audible, not to move them into a toast. A refusal interrupts,
     // because "will my customer actually receive this estimate?" has no other answer in the app.
     announce(r.ok ? tr("misc.smtpOkText","SMTP connection OK.") : `SMTP check failed. ${r.error || 'check credentials'}`, !r.ok)
   }
   if ($('#test-email')) $('#test-email').onclick = async () => {
-    const to = await promptModal({ title: tr("misc.sendTestEmail","Send a test email"), label: tr("misc.sendTo","Send it to"), type: 'email', value: s.shop_email || me.owner_email || '', okLabel: 'Send test' }); if (!to) return
-    $('#email-test-note').textContent = 'Sending…'; await saveDelivery()
+    const to = await promptModal({ title: tr("misc.sendTestEmail","Send a test email"), label: tr("misc.sendTo","Send it to"), type: 'email', value: s.shop_email || me.owner_email || '', okLabel: settingT("settings-extra.misc.k22d7b11d40c9","Send test") }); if (!to) return
+    $('#email-test-note').textContent = settingT("settings-extra.misc.kb8ed5279e897","Sending…"); await saveDelivery()
     const r = await api.post('/api/notify/test', { to, channel: 'email' }).catch((e) => ({ delivered: false, error: e.message }))
-    $('#email-test-note').textContent = r.delivered ? 'Sent. Check the inbox' : `Not sent: ${r.error || 'add SMTP credentials'}`
-    announce(r.delivered ? 'Test email sent — check the inbox.' : `Test email not sent. ${r.error || 'add SMTP credentials'}`, !r.delivered)
+    $('#email-test-note').textContent = r.delivered ? settingT("settings-extra.misc.k348bda0eb01e","Sent. Check the inbox") : `Not sent: ${r.error || settingT("settings-extra.misc.kdaf27b7358e5","add SMTP credentials")}`
+    announce(r.delivered ? settingT("settings-extra.misc.kf32962719bb7","Test email sent — check the inbox.") : `Test email not sent. ${r.error || settingT("settings-extra.misc.kdaf27b7358e5","add SMTP credentials")}`, !r.delivered)
   }
   if ($('#test-sms')) $('#test-sms').onclick = async () => {
-    const to = await promptModal({ title: tr("misc.sendTestText","Send a test text"), label: tr("misc.sendTo","Send it to"), type: 'tel', value: s.shop_phone || '', placeholder: '+17145551234', hint: 'Use the full international format, e.g. +17145551234.', okLabel: 'Send test' }); if (!to) return
-    $('#sms-test-note').textContent = 'Sending…'; await saveDelivery()
+    const to = await promptModal({ title: tr("misc.sendTestText","Send a test text"), label: tr("misc.sendTo","Send it to"), type: 'tel', value: s.shop_phone || '', placeholder: '+17145551234', hint: settingT("settings-extra.misc.kb9194e00bd75","Use the full international format, e.g. +17145551234."), okLabel: settingT("settings-extra.misc.k22d7b11d40c9","Send test") }); if (!to) return
+    $('#sms-test-note').textContent = settingT("settings-extra.misc.kb8ed5279e897","Sending…"); await saveDelivery()
     const r = await api.post('/api/notify/test', { to, channel: 'sms' }).catch((e) => ({ delivered: false, error: e.message }))
-    $('#sms-test-note').textContent = r.delivered ? 'Sent' : `Not sent: ${r.error || 'add Twilio credentials'}`
-    announce(r.delivered ? tr("misc.testTextSent","Test text sent.") : `Test text not sent. ${r.error || 'add Twilio credentials'}`, !r.delivered)
+    $('#sms-test-note').textContent = r.delivered ? settingT("settings-extra.misc.kc16bc82bf1f0","Sent") : `Not sent: ${r.error || settingT("settings-extra.misc.kb1aae3d31475","add Twilio credentials")}`
+    announce(r.delivered ? tr("misc.testTextSent","Test text sent.") : `Test text not sent. ${r.error || settingT("settings-extra.misc.kb1aae3d31475","add Twilio credentials")}`, !r.delivered)
   }
 
   // Change your own password.
@@ -1094,11 +1100,11 @@ export async function settingsView() {
         if (!body.current_password || !body.new_password) { toast(tr("misc.enterNewPassword","Enter your current password and a new one"), true); return }
         if (String(body.new_password).length < 8) { toast(tr("misc.newPasswordMin","The new password needs at least 8 characters"), true); return }
         if (body.new_password !== body.confirm) { toast(tr("misc.passwordMismatch","The two new passwords do not match"), true); return }
-        const btn = $('#cpgo', bg); btn.disabled = true; btn.textContent = 'Changing…'
+        const btn = $('#cpgo', bg); btn.disabled = true; btn.textContent = settingT("settings-extra.misc.k92a0c89d7c37","Changing…")
         try {
           await api.post('/api/auth/password', { current_password: body.current_password, new_password: body.new_password })
-          closeModal(); toast('Password changed — other sessions signed out')
-        } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = 'Change password' }
+          closeModal(); toast(settingT("settings-extra.misc.k3414236c5644","Password changed — other sessions signed out"))
+        } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = settingT("settings-extra.misc.k3f9c991f63a9","Change password") }
       }
     },
   })
@@ -1107,7 +1113,7 @@ export async function settingsView() {
   if (addBtn) addBtn.onclick = () => modal({
     title: tr("misc.inviteMember","Invite a team member"),
     body: `<div class="grid2">
-        <div class="field"><label>${trh("misc.name","Name")}</label><input class="input" name="name" placeholder="Marco Diaz"></div>
+        <div class="field"><label>${trh("misc.name","Name")}</label><input class="input" name="name" placeholder="${settingH("settings-extra.misc.k03e88c486de7","Marco Diaz")}"></div>
         <div class="field"><label>${trh("misc.email","Email")}</label><input class="input" name="email" type="email" placeholder="marco@example.com"></div>
       </div>
       <div class="grid2">
@@ -1175,7 +1181,7 @@ export const MAIL_PRESETS = {
     label: 'Namecheap Private Email', host: 'mail.privateemail.com', port: '587', secure: '',
     appPw: 'Use your normal mailbox password.',
   },
-  other: { label: 'Something else (enter manually)', host: '', port: '587', secure: '', appPw: '' },
+  other: { label: settingT("settings-extra.misc.k07aad3844e5a","Something else (enter manually)"), host: '', port: '587', secure: '', appPw: '' },
 }
 
 /** Guess which preset a shop is already on, so revisiting Settings shows the right provider. */

@@ -1,5 +1,6 @@
 import { $, $$, el, esc, go, on, trapTab, focusKeeper } from './core.js'
 import { openSearch } from './views/search.js'
+import { th } from './i18n.js'
 
 /**
  * Keyboard system — the click-saver power users expect, discoverable so beginners aren't
@@ -115,14 +116,14 @@ export function helpOverlay() {
   const back = focusKeeper()
   const ov = el(`<div class="kbd-help">
     <div class="kbd-card" role="dialog" aria-modal="true" aria-labelledby="kbd-help-t">
-      <div class="kbd-h"><h3 id="kbd-help-t">Keyboard shortcuts</h3><button class="x" data-close aria-label="Close the shortcut list">&times;</button></div>
+      <div class="kbd-h"><h3 id="kbd-help-t">${th('keyboard.title','Keyboard shortcuts')}</h3><button class="x" data-close aria-label="${th('keyboard.close','Close the shortcut list')}">&times;</button></div>
       <div class="kbd-cols">
-        <div><div class="kbd-sec">Anywhere</div>
-          ${SHORTCUTS.map((s) => `<div class="kbd-row"><span>${s.desc}</span><span class="kbd-keys">${s.keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span></div>`).join('')}</div>
-        <div><div class="kbd-sec">Go to (press <kbd>g</kbd> then…)</div>
-          ${GOTO.map(([k, , label]) => `<div class="kbd-row"><span>${esc(label)}</span><span class="kbd-keys"><kbd>g</kbd><kbd>${esc(k)}</kbd></span></div>`).join('')}</div>
+        <div><div class="kbd-sec">${th('keyboard.anywhere','Anywhere')}</div>
+          ${SHORTCUTS.map((s,i) => `<div class="kbd-row"><span>${th('keyboard.shortcut'+i,s.desc)}</span><span class="kbd-keys">${s.keys.map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span></div>`).join('')}</div>
+        <div><div class="kbd-sec">${th('keyboard.goto','Go to (press g then…)' )}</div>
+          ${GOTO.map(([k, , label]) => `<div class="kbd-row"><span>${th('keyboard.goto_'+(k===',' ? 'settings' : k),label)}</span><span class="kbd-keys"><kbd>g</kbd><kbd>${esc(k)}</kbd></span></div>`).join('')}</div>
       </div>
-      <div class="kbd-foot">Every shortcut also has a button — nothing here is the only way to do it.</div>
+      <div class="kbd-foot">${th('keyboard.foot','Every shortcut also has a button — nothing here is the only way to do it.')}</div>
     </div></div>`)
   document.body.appendChild(ov)
   const close = () => { ov.remove(); closeHelp = null; back() }

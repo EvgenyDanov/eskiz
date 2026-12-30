@@ -1,3 +1,4 @@
+import { t as salesT, th as salesH } from '../i18n.js'
 import { api, $, $$, esc, relTime, initials, setPage, empty, toast, on, onOnce, go, announce } from '../core.js'
 
 /**
@@ -22,7 +23,7 @@ function captureDraft(s) {
 }
 
 export async function conversationsView(contactId) {
-  setPage('Messages')
+  setPage(salesT("sales-extra.conversations.messages","Messages"))
   if (screen) captureDraft(screen)
   // A phone has room for the list or the conversation, not both. Opening Messages shows the list,
   // instead of a stranger's thread below it that has just been marked as read.
@@ -47,7 +48,7 @@ export async function conversationsView(contactId) {
    */
   if (!$('#convo-list')) {
     $('#view').innerHTML = `<div class="convo">
-      <div class="convo-list card" id="convo-list"><div class="dim" style="padding:20px">Loading…</div></div>
+      <div class="convo-list card" id="convo-list"><div class="dim" style="padding:20px">${salesH("sales-extra.conversations.loading","Loading…")}</div></div>
       <div class="convo-thread card" id="convo-thread"></div>
     </div>`
   }
@@ -63,12 +64,12 @@ export async function conversationsView(contactId) {
   const s = screen, request = ++s.viewRequest
   if (s.renderedId !== null && s.renderedId !== activeId) {
     s.renderedId = null
-    s.thread.innerHTML = '<div class="card-b dim" role="status">Loading conversation…</div>'
+    s.thread.innerHTML = `<div class="card-b dim" role="status">${salesH("sales-extra.conversations.loading-conversation","Loading conversation…")}</div>`
   }
   await drawList(s)
   if (!isCurrent(s) || request !== s.viewRequest) return
   if (activeId) await drawThread(activeId, s)
-  else s.thread.innerHTML = empty('conversations', 'Pick a conversation', 'Sent emails and connected inbound messages appear here.')
+  else s.thread.innerHTML = empty('conversations', salesT("sales-extra.conversations.pick-a-conversation","Pick a conversation"), salesT("sales-extra.conversations.sent-emails-and-connected-inbound-messages-appear-here","Sent emails and connected inbound messages appear here."))
 }
 
 async function drawList(s) {
@@ -77,14 +78,14 @@ async function drawList(s) {
   if (!isCurrent(s) || request !== s.listRequest) return
   if (!activeId && d.threads.length && !globalThis.matchMedia?.('(max-width: 800px)')?.matches) activeId = d.threads[0].id
   $('#convo-list').innerHTML = d.threads.length ? d.threads.map((t) => `
-    <div class="convo-item ${t.id === activeId ? 'on' : ''} ${t.unread ? 'unread' : ''}" role="button" tabindex="0" aria-label="Conversation with ${esc(t.name)}" data-c="${t.id}"${t.id === activeId ? ' aria-current="true"' : ''}>
+    <div class="convo-item ${t.id === activeId ? 'on' : ''} ${t.unread ? 'unread' : ''}" role="button" tabindex="0" aria-label="${salesH("sales-extra.conversations.conversation-with-name","Conversation with {name}",{name:t.name})}" data-c="${t.id}"${t.id === activeId ? ' aria-current="true"' : ''}>
       <div class="avatar">${esc(initials(t.name))}</div>
       <div class="ci-main">
         <div class="ci-top"><span class="ci-name">${esc(t.name)}</span><span class="ci-time">${relTime(t.last_at)}</span></div>
         <div class="ci-preview">${t.last_dir === 'out' ? '<span class="dim">You: </span>' : ''}${esc((t.last_body || '').replace(/\n/g, ' ').slice(0, 60))}</div>
       </div>
-      ${t.unread ? `<span class="ci-badge" aria-label="${t.unread} unread">${t.unread}</span>` : `<span class="ci-ch" aria-hidden="true">${t.last_channel === 'sms' ? 'Text' : 'Email'}</span>`}
-    </div>`).join('') : empty('conversations', 'No conversations', 'Send an estimate or a proof to start one.', '<a class="btn" href="#/autopilot">Create an estimate</a>')
+      ${t.unread ? `<span class="ci-badge" aria-label="${salesH("sales-extra.conversations.unread-count","Unread: {count}",{count:t.unread})}">${t.unread}</span>` : `<span class="ci-ch" aria-hidden="true">${t.last_channel === 'sms' ? salesT("sales-extra.conversations.text","Text") : salesT("sales-extra.conversations.email","Email")}</span>`}
+    </div>`).join('') : empty('conversations', salesT("sales-extra.conversations.no-conversations","No conversations"), salesT("sales-extra.conversations.send-an-estimate-or-a-proof-to-start-one","Send an estimate or a proof to start one."), `<a class="btn" href="#/autopilot">${salesH("sales-extra.conversations.create-an-estimate","Create an estimate")}</a>`)
   onOnce(s.list, '[data-c]', (_e, t) => go(`/conversations/${+t.dataset.c}`))
 }
 
@@ -99,33 +100,33 @@ async function drawThread(id, s) {
   const c = d.contact
   s.thread.innerHTML = `
     <div class="ct-head">
-      <a class="ct-back" href="#/conversations" aria-label="All messages">‹</a>
+      <a class="ct-back" href="#/conversations" aria-label="${salesH("sales-extra.conversations.all-messages","All messages")}">‹</a>
       <div class="avatar">${esc(initials(c.name))}</div>
       <div style="flex:1;min-width:0">
         <div style="font-weight:650">${esc(c.name)}</div>
         <div class="dim" style="font-size:12px">${esc(c.company || '')}${c.email ? ` · ${esc(c.email)}` : ''}</div>
       </div>
-      <a class="btn ghost sm" href="#/contacts/${c.id}">Profile</a>
+      <a class="btn ghost sm" href="#/contacts/${c.id}">${salesH("sales-extra.conversations.profile","Profile")}</a>
     </div>
     <div class="ct-body" id="ct-body">
       ${d.messages.map((m) => `<div class="bubble ${m.direction === 'out' ? 'out' : 'in'}">
         <div class="bub-txt">${esc(m.body).replace(/\n/g, '<br>')}</div>
-        <div class="bub-meta">${m.channel === 'sms' ? 'SMS' : 'Email'} · ${relTime(m.created_at)}${m.kind === 'automation' ? ' · auto' : ''}${m.direction==='out' && m.recipient_email?` · To: ${esc(m.recipient_name || '')} ${esc(m.recipient_email)}`:''}</div>
+        <div class="bub-meta">${m.channel === 'sms' ? 'SMS' : salesT("sales-extra.conversations.email","Email")} · ${relTime(m.created_at)}${m.kind === 'automation' ? salesT("sales-extra.conversations.auto"," · auto") : ''}${m.direction==='out' && m.recipient_email?` · ${salesH("sales-extra.conversations.to-name-email","To: {name} {email}",{name:m.recipient_name||"",email:m.recipient_email})}`:''}</div>
       </div>`).join('')}
     </div>
     <div class="ct-compose">
-      <p class="dim">Goes to ${esc(c.email || 'nobody yet: no email saved')}. To reach their billing person, send from the invoice.</p>
+      <p class="dim">${salesH("sales-extra.conversations.recipient-email-to-contact-their-billing-representative-send-from-the-invoice","Recipient: {email}. To contact their billing representative, send from the invoice.",{email:c.email||salesT("sales-extra.conversations.nobody-yet-no-email-saved","nobody yet: no email saved")})}</p>
       <div class="row" style="margin-bottom:7px">
-        <div class="tabs" id="ct-channel" role="group" aria-label="Send this reply as">
-          <button type="button" data-ch="email" class="${channelWas === 'email' ? 'on' : ''}" aria-pressed="${channelWas === 'email'}">Email</button><button type="button" data-ch="sms" class="${channelWas === 'sms' ? 'on' : ''}" aria-pressed="${channelWas === 'sms'}">Text</button>
+        <div class="tabs" id="ct-channel" role="group" aria-label="${salesH("sales-extra.conversations.send-this-reply-as","Send this reply as")}">
+          <button type="button" data-ch="email" class="${channelWas === 'email' ? 'on' : ''}" aria-pressed="${channelWas === 'email'}">${salesH("sales-extra.conversations.email","Email")}</button><button type="button" data-ch="sms" class="${channelWas === 'sms' ? 'on' : ''}" aria-pressed="${channelWas === 'sms'}">${salesH("sales-extra.conversations.text","Text")}</button>
         </div>
         <div class="sp"></div>
-        <button class="btn ghost sm" id="ct-ai" ${s.drafting.has(id) ? 'disabled' : ''}>${s.drafting.has(id) ? 'Drafting…' : 'Draft with AI'}</button>
-        ${window.__me?.demo ? '<button class="btn ghost sm" id="ct-sim" title="Demo only — fakes a customer reply">Simulate reply</button>' : ''}
+        <button class="btn ghost sm" id="ct-ai" ${s.drafting.has(id) ? 'disabled' : ''}>${s.drafting.has(id) ? salesT("sales-extra.conversations.drafting","Drafting…") : salesT("sales-extra.conversations.draft-with-ai","Draft with AI")}</button>
+        ${window.__me?.demo ? `<button class="btn ghost sm" id="ct-sim" title="${salesH("sales-extra.conversations.demo-only-fakes-a-customer-reply","Demo only — fakes a customer reply")}">${salesH("sales-extra.conversations.simulate-reply","Simulate reply")}</button>` : ''}
       </div>
-      <textarea class="input" id="ct-text" aria-label="Reply to ${esc(c.name)}" placeholder="Write a reply…" style="min-height:70px"></textarea>
+      <textarea class="input" id="ct-text" aria-label="${salesH("sales-extra.conversations.reply-to-name","Reply to {name}",{name:c.name})}" placeholder="${salesH("sales-extra.conversations.write-a-reply","Write a reply…")}" style="min-height:70px"></textarea>
       ${s.errors.has(id) ? `<p role="alert" class="dim">${esc(s.errors.get(id))}</p>` : ''}
-      <div class="row" style="margin-top:7px"><div class="sp"></div><button class="btn" id="ct-send" ${s.sending.has(id) ? 'disabled' : ''}>${s.sending.has(id) ? 'Sending…' : 'Send'}</button></div>
+      <div class="row" style="margin-top:7px"><div class="sp"></div><button class="btn" id="ct-send" ${s.sending.has(id) ? 'disabled' : ''}>${s.sending.has(id) ? salesT("sales-extra.conversations.sending","Sending…") : salesT("sales-extra.conversations.send","Send")}</button></div>
     </div>`
 
   s.renderedId = id
@@ -138,16 +139,16 @@ async function drawThread(id, s) {
     channel = t.dataset.ch
     $$('#ct-channel button', s.thread).forEach((b) => { const selected = b.dataset.ch === channel; b.classList.toggle('on', selected); b.setAttribute('aria-pressed', String(selected)) })
     saveDraft(s, id, input.value, channel)
-    announce(`Replying by ${channel === 'sms' ? 'text message' : 'email'}`)
+    announce(channel === 'sms' ? salesT("sales-extra.conversations.replying-by-text-message","Replying by text message") : salesT("sales-extra.conversations.replying-by-email","Replying by email"))
   })
 
   send.onclick = async () => {
     if (!isCurrent(s) || !input.isConnected || activeId !== id || s.sending.has(id)) return
     const saved = saveDraft(s, id, input.value, channel), text = saved.text.trim()
-    if (!text) return toast('Write a reply first', true)
+    if (!text) return toast(salesT("sales-extra.conversations.write-a-reply-first","Write a reply first"), true)
     s.sending.set(id, saved)
     s.errors.delete(id)
-    send.disabled = true; send.textContent = 'Sending…'
+    send.disabled = true; send.textContent = salesT("sales-extra.conversations.sending","Sending…")
     try {
       await api.post(`/api/conversations/${id}/reply`, { body: text, channel })
       captureDraft(s)
@@ -155,12 +156,12 @@ async function drawThread(id, s) {
         saveDraft(s, id, '', channel)
         if (isCurrent(s) && s.renderedId === id) $('#ct-text', s.thread).value = ''
       }
-      if (isCurrent(s)) toast(`Sent to ${c.name}`)
+      if (isCurrent(s)) toast(salesT("sales-extra.conversations.sent-to-name","Sent to {name}",{name:c.name}))
     } catch (e) { s.errors.set(id, e.message); if (isCurrent(s) && activeId === id) toast(e.message, true) }
     finally {
       s.sending.delete(id)
       if (isCurrent(s) && activeId === id) {
-        if (send.isConnected) { send.disabled = false; send.textContent = 'Send' }
+        if (send.isConnected) { send.disabled = false; send.textContent = salesT("sales-extra.conversations.send","Send") }
         try { await drawThread(id, s); await drawList(s) } catch (e) { if (isCurrent(s)) toast(e.message, true) }
       }
     }
@@ -169,19 +170,19 @@ async function drawThread(id, s) {
   ai.onclick = async () => {
     if (!isCurrent(s) || !input.isConnected || activeId !== id || s.drafting.has(id)) return
     const saved = saveDraft(s, id, input.value, channel)
-    s.drafting.add(id); ai.disabled = true; ai.textContent = 'Drafting…'
+    s.drafting.add(id); ai.disabled = true; ai.textContent = salesT("sales-extra.conversations.drafting","Drafting…")
     try {
       const last = d.messages.filter((m) => m.direction === 'in').slice(-1)[0]
       const r = await api.post('/api/ai/draft', { contact_id: id, intent: 'reply helpfully to the customer', context: last?.body || 'follow up on their order' })
       captureDraft(s)
       if (r.text && draftFor(s, id).revision === saved.revision) {
         saveDraft(s, id, r.text, saved.channel)
-        if (isCurrent(s) && s.renderedId === id) { $('#ct-text', s.thread).value = r.text; toast('Draft ready — edit before sending') }
-      } else if (isCurrent(s) && activeId === id) toast(r.text ? 'Your reply changed while drafting. Your edits were kept.' : r.ai_note || 'Model offline — type your reply', true)
+        if (isCurrent(s) && s.renderedId === id) { $('#ct-text', s.thread).value = r.text; toast(salesT("sales-extra.conversations.draft-ready-edit-before-sending","Draft ready — edit before sending")) }
+      } else if (isCurrent(s) && activeId === id) toast(r.text ? salesT("sales-extra.conversations.your-reply-changed-while-drafting-your-edits-were-kept","Your reply changed while drafting. Your edits were kept.") : r.ai_note || salesT("sales-extra.conversations.model-offline-type-your-reply","Model offline — type your reply"), true)
     } catch (e) { if (isCurrent(s) && activeId === id) toast(e.message, true) }
     finally {
       s.drafting.delete(id)
-      if (isCurrent(s) && s.renderedId === id) { const btn = $('#ct-ai', s.thread); btn.disabled = false; btn.textContent = 'Draft with AI' }
+      if (isCurrent(s) && s.renderedId === id) { const btn = $('#ct-ai', s.thread); btn.disabled = false; btn.textContent = salesT("sales-extra.conversations.draft-with-ai","Draft with AI") }
     }
   }
 

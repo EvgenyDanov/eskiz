@@ -13,8 +13,9 @@ import { createHttpTestServer } from './helpers/http-test-server.mjs'
 // Run the actual view against an actual HTTP response. Only the DOM/event boundary is stubbed;
 // the template is not copied into the test and this does not need a browser or provider account.
 async function taskPage(data, language = 'en') {
-  const messages = parseLanguageIni(readFileSync(new URL('../public/lang/' + language + '/production.ini', import.meta.url), 'utf8'))
-  const english = parseLanguageIni(readFileSync(new URL('../public/lang/en/production.ini', import.meta.url), 'utf8'))
+  const catalog = lang => Object.assign({}, ...['production','prod-extra'].map(module => parseLanguageIni(readFileSync(new URL('../public/lang/' + lang + '/' + module + '.ini', import.meta.url), 'utf8'))))
+  const messages = catalog(language)
+  const english = catalog('en')
   const translator = createTranslator({ language, messages, english })
   const elements = new Map()
   const $ = key => {
@@ -28,7 +29,7 @@ async function taskPage(data, language = 'en') {
     location: { hash: '#/production/jobs/' + data.job.id }, document: { body: { classList: { contains: () => false } } },
   })
   const source = readFileSync(new URL('../public/js/views/production.js', import.meta.url), 'utf8')
-    .replace(/^import[^\n]+\n/gm, '').replaceAll('export async function ', 'async function ')
+    .replace(/^import[^\n]+\n/gm, '').replace(/^export (?=(?:async )?function|const )/gm, '')
   vm.runInContext(source + '\nglobalThis.subject = productionJobView;', context)
   await context.subject(data.job.id)
   return $('#view').innerHTML

@@ -1,3 +1,4 @@
+import { t as px, th as pxh } from '../i18n.js'
 import { t as i18nText, th as i18nHtml } from '../i18n.js'
 import { api, $, esc, setPage, toast, on, guardLeave, confirmModal, go } from '../core.js'
 
@@ -49,7 +50,7 @@ function draw(focus) {
       </div></section>`
     }).join('')}</div>
     ${can ? `<div class="js-save"><button type="button" class="btn primary" id="js-save">${i18nHtml("release210.job-statuses.save","Save statuses")}</button>
-      <span class="dim">Want an email or text when a job gets a status? Save it here, then add a rule in <a href="#/automations">${i18nHtml("release210.job-statuses.rules","Custom rules")}</a>.</span></div>` : ''}
+      <span class="dim">${pxh("prod-extra.job-statuses.want-an-email-or-text-when-a-job-gets-a-status-save-it-here-then-add","Want an email or text when a job gets a status? Save it here, then add a rule in")} <a href="#/automations">${i18nHtml("release210.job-statuses.rules","Custom rules")}</a>.</span></div>` : ''}
   </div>`
   if (!can) return
   if (focus != null) $(`[data-name="${focus}"]`)?.focus()

@@ -1,12 +1,13 @@
+import { t, th, localizeErrorMessage } from '../i18n.js'
 import { api, $, esc, modal, closeModal, toast, go } from '../core.js'
 
 let owner, states = new Map(), sequence = 0
-const customerLabel = c => `${c.name || 'Unnamed customer'}${c.company ? ' · ' + c.company : ''}${c.email ? ' · ' + c.email : ''}`
+const customerLabel = c => `${c.name || t("shared-extra.estimate-duplicate.unnamed","Unnamed customer")}${c.company ? ' · ' + c.company : ''}${c.email ? ' · ' + c.email : ''}`
 function requestId() {
   if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
   if (typeof globalThis.crypto?.getRandomValues === 'function')
     return 'duplicate-' + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(24)), n => n.toString(16).padStart(2, '0')).join('')
-  throw new Error('This browser cannot create a secure retry reference. Use a current browser over HTTPS or localhost.')
+  throw new Error(t("shared-extra.estimate-duplicate.secure","This browser cannot create a secure retry reference. Use a current browser over HTTPS or localhost."))
 }
 
 // Keep an unresolved action across Close / Back / reopening in this signed-in app session.
@@ -21,15 +22,15 @@ export function duplicateEstimateModal(estimate, opener) {
     states.set(stateKey, state)
   }
   state.mount = mount
-  modal({ title: `Duplicate ${estimate.estimate_number}`, body: `
-    <p>Reuse these line items and sizes for the same customer or another existing customer.</p>
-    <div class="field"><label for="duplicate-customer">Customer for the new quote</label>
+  modal({ title: t("shared-extra.estimate-duplicate.title","Duplicate {number}",{number:estimate.estimate_number}), body: `
+    <p>${th("shared-extra.estimate-duplicate.intro","Reuse these line items and sizes for the same customer or another existing customer.")}</p>
+    <div class="field"><label for="duplicate-customer">${th("shared-extra.estimate-duplicate.customer","Customer for the new quote")}</label>
       <select class="input" id="duplicate-customer" aria-describedby="duplicate-review" disabled></select>
     </div>
-    <p class="dim" id="duplicate-review">Saved prices, decoration details, rush tier and notes are copied. Review prior prices and customer-specific notes in the new draft. The chosen customer's current addresses and delivery contacts and the shop's current terms apply. Tax is recalculated for a different customer. Nothing is sent.</p>
+    <p class="dim" id="duplicate-review">${th("shared-extra.estimate-duplicate.review","Saved prices, decoration details, rush tier and notes are copied. Review prior prices and customer-specific notes in the new draft. The chosen customer's current addresses and delivery contacts and the shop's current terms apply. Tax is recalculated for a different customer. Nothing is sent.")}</p>
     <p id="duplicate-feedback" role="status" aria-live="polite"></p>
-    <button class="btn ghost sm" type="button" id="duplicate-reload" hidden>Retry loading customers</button>`,
-    footer: '<button class="btn ghost" data-close>Close</button><button class="btn" type="button" id="duplicate-create" disabled>Create draft &amp; edit</button>',
+    <button class="btn ghost sm" type="button" id="duplicate-reload" hidden>${th("shared-extra.estimate-duplicate.retry","Retry loading customers")}</button>`,
+    footer: `<button class="btn ghost" data-close>${th("shared-extra.estimate-duplicate.close","Close")}</button><button class="btn" type="button" id="duplicate-create" disabled>${th("shared-extra.estimate-duplicate.create-html","Create draft & edit")}</button>`,
     onMount: root => {
       const select = $('#duplicate-customer', root), submit = $('#duplicate-create', root)
       const feedback = $('#duplicate-feedback', root), reload = $('#duplicate-reload', root)
@@ -37,13 +38,13 @@ export function duplicateEstimateModal(estimate, opener) {
       const render = () => {
         if (!current()) return
         const selected = state.pending ? String(state.pending.body.contact_id) : state.selected
-        const choices = state.contacts || [{ id: selected, name: state.pending?.customer || estimate.contact_name || 'Current customer' }]
+        const choices = state.contacts || [{ id: selected, name: state.pending?.customer || estimate.contact_name || t("shared-extra.estimate-duplicate.current","Current customer") }]
         select.innerHTML = choices.map(c => `<option value="${c.id}" ${String(c.id) === selected ? 'selected' : ''}>${esc(customerLabel(c))}</option>`).join('')
         select.value = selected
         select.disabled = state.busy || !!state.pending || !!state.result || !state.contacts
         submit.disabled = state.busy || (!state.result && !state.pending && (!state.contacts || !select.value))
-        submit.textContent = state.busy ? 'Creating…' : state.result ? `Open ${state.result.estimate_number}` : state.pending ? 'Retry same copy' : 'Create draft & edit'
-        feedback.textContent = state.message || (state.contacts ? 'This creates a new draft with its own estimate number.' : 'Loading customers…')
+        submit.textContent = state.busy ? t("shared-extra.estimate-duplicate.creating","Creating…") : state.result ? t("shared-extra.estimate-duplicate.open","Open {number}",{number:state.result.estimate_number}) : state.pending ? t("shared-extra.estimate-duplicate.retry-copy","Retry same copy") : t("shared-extra.estimate-duplicate.create","Create draft & edit")
+        feedback.textContent = localizeErrorMessage(state.message) || (state.contacts ? t("shared-extra.estimate-duplicate.new-draft","This creates a new draft with its own estimate number.") : t("shared-extra.estimate-duplicate.loading","Loading customers…"))
         feedback.setAttribute('role', state.error ? 'alert' : 'status')
         feedback.style.color = state.error ? 'var(--red)' : ''
         reload.hidden = !!state.contacts || state.busy || !!state.pending || !!state.result
@@ -69,7 +70,7 @@ export function duplicateEstimateModal(estimate, opener) {
       const openResult = () => {
         if (!current() || !state.result) return
         const result = state.result
-        states.delete(stateKey); closeModal(); toast(`Created ${result.estimate_number}`); go(`/estimates/${result.id}/edit`)
+        states.delete(stateKey); closeModal(); toast(t("shared-extra.estimate-duplicate.created","Created {number}",{number:result.estimate_number})); go(`/estimates/${result.id}/edit`)
       }
       submit.onclick = async () => {
         if (state.busy || !current()) return
@@ -77,17 +78,17 @@ export function duplicateEstimateModal(estimate, opener) {
           const customer = state.contacts?.find(c => String(c.id) === select.value)
           if (!customer) return
           try {
-            if (!/^[a-f0-9]{32}$/.test(estimate.source_identity || '')) throw new Error('Reload this quote before creating a copy so its source can be verified.')
+            if (!/^[a-f0-9]{32}$/.test(estimate.source_identity || '')) throw new Error(t("shared-extra.estimate-duplicate.reload-source","Reload this quote before creating a copy so its source can be verified."))
             state.pending = { body: { contact_id: customer.id, commercial_revision: estimate.commercial_revision, source_identity: estimate.source_identity, request_id: requestId() }, customer: customerLabel(customer) }
           } catch (error) { state.message = error.message; state.error = true; render(); return }
         }
         state.result = null
-        state.busy = true; state.error = false; state.message = 'Creating or checking this draft… You can close this dialog and reopen Duplicate to check this copy.'; render()
+        state.busy = true; state.error = false; state.message = t("shared-extra.estimate-duplicate.busy","Creating or checking this draft… You can close this dialog and reopen Duplicate to check this copy."); render()
         try {
           state.result = await api.post(`/api/estimates/${estimate.id}/duplicate`, state.pending.body)
           // Preserve the request for an offscreen completion. Reopening must check the durable
           // receipt again, because the saved draft could have been deleted while we were away.
-          state.busy = false; state.message = `Created ${state.result.estimate_number}. Open the draft to review it.`
+          state.busy = false; state.message = t("shared-extra.estimate-duplicate.created-review","Created {number}. Open the draft to review it.",{number:state.result.estimate_number})
           if (current()) openResult()
           else state.notify?.()
         } catch (error) {
@@ -95,7 +96,7 @@ export function duplicateEstimateModal(estimate, opener) {
           if (error.status >= 400 && error.status < 500 && ![408,429].includes(error.status)) {
             state.pending = null; state.result = null; state.message = error.message
           } else {
-            state.message = 'The result is uncertain. Retry the same copy to recover its saved result. Reopen Duplicate if you leave this page; before a full reload, check Estimates for the draft. ' + error.message
+            state.message = t("shared-extra.estimate-duplicate.uncertain","The result is uncertain. Retry the same copy to recover its saved result. Reopen Duplicate if you leave this page; before a full reload, check Estimates for the draft. {error}",{error:localizeErrorMessage(error.message)})
           }
           state.notify?.()
         }

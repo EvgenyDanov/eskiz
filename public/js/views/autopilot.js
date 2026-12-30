@@ -1,3 +1,4 @@
+import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, $$, esc, money, setPage, toast, go, on, store } from '../core.js'
 
 /**
@@ -51,7 +52,7 @@ function releaseArt() {
 let mode = store.get('psc-ap-mode') || 'review' // conservative default
 
 export async function autopilotView() {
-  setPage('Autopilot')
+  setPage(settingT("tools-extra.autopilot.k0c62cfcf5c72","Autopilot"))
   // uploadedArt is module state, so it outlives the render — and "Run another" IS this function,
   // as is navigating away and coming back. It was only ever written, never cleared, while the drop
   // zone repainted to its neutral placeholder: the screen said no file was attached and run() still
@@ -63,32 +64,32 @@ export async function autopilotView() {
   $('#view').innerHTML = `
     <div class="ap">
       <div class="ap-hero">
-        <div class="ap-badge">◆ AUTOPILOT</div>
-        <h1>From inquiry to estimate.</h1>
-        <p>Paste a customer email to draft an estimate and a job. Review it here, or let Full auto send the estimate. Customer approval, payment and production remain separate steps.</p>
+        <div class="ap-badge">${settingH("tools-extra.autopilot.k324cf6a092e0","◆ AUTOPILOT")}</div>
+        <h1>${settingH("tools-extra.autopilot.k5540d2173ae2","From inquiry to estimate.")}</h1>
+        <p>${settingH("tools-extra.autopilot.kc6b1f90fcb6a","Paste a customer email to draft an estimate and a job. Review it here, or let Full auto send the estimate. Customer approval, payment and production remain separate steps.")}</p>
       </div>
 
       <div class="ap-grid">
         <div class="card ap-input">
-          <div class="card-h"><h3>Inbound email</h3><div class="spacer"></div>
-            <button class="btn ghost sm" id="ap-sample">Use a sample</button></div>
+          <div class="card-h"><h3>${settingH("tools-extra.autopilot.k4e03a10ec1b2","Inbound email")}</h3><div class="spacer"></div>
+            <button class="btn ghost sm" id="ap-sample">${settingH("tools-extra.autopilot.kcbb910556bb3","Use a sample")}</button></div>
           <div class="card-b">
             <div class="grid2">
-              <div class="field"><label>From (name)</label><input class="input" id="ap-name" placeholder="Dana Wu"></div>
-              <div class="field"><label>Email</label><input class="input" id="ap-email" placeholder="dana@example.org"></div>
+              <div class="field"><label>${settingH("tools-extra.autopilot.k5360e262f9df","From (name)")}</label><input class="input" id="ap-name" placeholder="${settingH("tools-extra.autopilot.k63c2fc9972b8","Dana Wu")}"></div>
+              <div class="field"><label>${settingH("tools-extra.autopilot.k969ccbd3cf63","Email")}</label><input class="input" id="ap-email" placeholder="dana@example.org"></div>
             </div>
-            <div class="field"><label>The message</label>
-              <textarea class="input" id="ap-text" style="min-height:200px;font-size:13px" placeholder="Paste what the customer sent…"></textarea></div>
-            <div class="field"><label>Artwork reference (optional)</label>
-              <div class="drop" id="ap-drop" style="padding:14px">Drop a PNG or JPG for a local concept preview. Add the actual proof on the job.</div>
+            <div class="field"><label>${settingH("tools-extra.autopilot.k3f7b4597bf02","The message")}</label>
+              <textarea class="input" id="ap-text" style="min-height:200px;font-size:13px" placeholder="${settingH("tools-extra.autopilot.k73c31d8feca6","Paste what the customer sent…")}"></textarea></div>
+            <div class="field"><label>${settingH("tools-extra.autopilot.k8939332bde95","Artwork reference (optional)")}</label>
+              <div class="drop" id="ap-drop" style="padding:14px">${settingH("tools-extra.autopilot.ke1031366ddbc","Drop a PNG or JPG for a local concept preview. Add the actual proof on the job.")}</div>
               <input type="file" id="ap-file" accept="image/*" hidden>
-              <button type="button" class="btn ghost sm" id="ap-clear" hidden>Remove reference</button></div>
-            <div class="field" style="margin-bottom:0"><label>How far should it go?</label>
+              <button type="button" class="btn ghost sm" id="ap-clear" hidden>${settingH("tools-extra.autopilot.kcbeda6a6baa8","Remove reference")}</button></div>
+            <div class="field" style="margin-bottom:0"><label>${settingH("tools-extra.autopilot.ke25567389ab1","How far should it go?")}</label>
               <div class="ap-dial" id="ap-dial">
                 <button type="button" data-mode="review" class="${mode === 'review' ? 'on' : ''}" aria-pressed="${mode === 'review'}">
-                  <strong>Review first</strong><span>Drafts the estimate, then stops for you to review and send</span></button>
+                  <strong>${settingH("tools-extra.autopilot.ka6f703fd0ee8","Review first")}</strong><span>${settingH("tools-extra.autopilot.k0f9ad91dfae2","Drafts the estimate, then stops for you to review and send")}</span></button>
                 <button type="button" data-mode="auto" class="${mode === 'auto' ? 'on' : ''}" aria-pressed="${mode === 'auto'}">
-                  <strong>Full auto</strong><span>Sends the estimate for you — the customer approves, nothing is charged</span></button>
+                  <strong>${settingH("tools-extra.autopilot.k2de3c03fea24","Full auto")}</strong><span>${settingH("tools-extra.autopilot.k2027507f7ebc","Sends the estimate for you — the customer approves, nothing is charged")}</span></button>
               </div>
             </div>
           </div>
@@ -98,8 +99,8 @@ export async function autopilotView() {
           <div class="card-b" id="ap-stage">
             <div class="ap-empty">
               <div class="ap-orbit"><span>◆</span></div>
-              <p>Ready when you are.</p>
-              <button class="btn ap-go" id="ap-run">Run autopilot →</button>
+              <p>${settingH("tools-extra.autopilot.k182bf2ce919b","Ready when you are.")}</p>
+              <button class="btn ap-go" id="ap-run">${settingH("tools-extra.autopilot.k5ce4fbe79e5b","Run autopilot →")}</button>
             </div>
           </div>
         </div>
@@ -133,7 +134,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function run(resume = null) {
   const text = $('#ap-text').value.trim()
-  if (text.length < 8) return toast('Paste the customer email first', true)
+  if (text.length < 8) return toast(settingT("tools-extra.autopilot.k8bafbe5c7175","Paste the customer email first"), true)
 
   // Draw the pipeline skeleton, then light each node as it completes.
   $('#ap-stage').innerHTML = `<div class="ap-pipe">
@@ -141,7 +142,7 @@ async function run(resume = null) {
     <div class="ap-steps" id="ap-steps">${STEPS.map((s, i) => `
       <div class="ap-step" data-k="${s.key}" id="ap-step-${s.key}">
         <div class="ap-node"><span class="ap-ico">${s.ico}</span><span class="ap-check">✓</span></div>
-        <div class="ap-body"><div class="ap-title">${s.title}</div><div class="ap-detail" id="ap-d-${s.key}"></div></div>
+        <div class="ap-body"><div class="ap-title">${settingH("tools-extra.autopilot.step."+s.key,s.title)}</div><div class="ap-detail" id="ap-d-${s.key}"></div></div>
       </div>`).join('')}</div>
   </div>`
 
@@ -223,23 +224,23 @@ async function run(resume = null) {
 /** Review mode: the editable draft, waiting for a human to send it (or not). The manual gate. */
 function reviewReveal(r, mockUrl) {
   $('#ap-stage').innerHTML = `<div class="ap-reveal">
-    ${mockUrl ? `<div class="ap-mockup"><img src="${mockUrl}" alt="Generic T-shirt concept using the supplied artwork; not the ordered garment"></div>
-      <p class="ap-review-note">Generic T-shirt concept only. Garment, color and placement are approximate. This preview stays on this device and is not attached as a proof. Add the actual proof on the job.</p>` : '<p class="ap-review-note">Artwork still needed. Open the job to upload the actual proof when it is ready.</p>'}
+    ${mockUrl ? `<div class="ap-mockup"><img src="${mockUrl}" alt="${settingH("tools-extra.autopilot.k23584a478160","Generic T-shirt concept using the supplied artwork; not the ordered garment")}"></div>
+      <p class="ap-review-note">${settingH("tools-extra.autopilot.k95ad8aa1c80b","Generic T-shirt concept only. Garment, color and placement are approximate. This preview stays on this device and is not attached as a proof. Add the actual proof on the job.")}</p>` : ("<p class=\"ap-review-note\">"+settingH("tools-extra.autopilot.ke5c5a5df17a6","Artwork still needed. Open the job to upload the actual proof when it is ready.")+"</p>")}
     <div class="ap-review-h">${r.held_for_review?.length ? 'Held for your call' : 'Draft ready for your call'}</div>
     ${r.ai_note ? `<p class="ap-review-note ap-held">${esc(r.ai_note)}</p>` : ''}
     <div class="ap-stats">
-      <div><span>${money(r.estimate.total)}</span><em>quoted (not sent)</em></div>
-      <div><span>${r.job.job_number}</span><em>job drafted</em></div>
+      <div><span>${money(r.estimate.total)}</span><em>${settingH("tools-extra.autopilot.k6d1d4ca24e5f","quoted (not sent)")}</em></div>
+      <div><span>${r.job.job_number}</span><em>${settingH("tools-extra.autopilot.k606f06a0d008","job drafted")}</em></div>
     </div>
-    <p class="ap-review-note">Nothing has gone to the customer and nothing's been charged. Edit anything, then send — or leave it as a draft.</p>
-    ${r.held_for_review?.length ? `<p class="ap-review-note">Full auto was on, so this would have been sent unread. It stopped here because the assistant and the email disagree on <strong>${esc(r.held_for_review.join(', '))}</strong>.</p>` : ''}
+    <p class="ap-review-note">${settingH("tools-extra.autopilot.k7be339ac5ef0","Nothing has gone to the customer and nothing's been charged. Edit anything, then send — or leave it as a draft.")}</p>
+    ${r.held_for_review?.length ? `<p class="ap-review-note">${settingH("tools-extra.autopilot.kf8c09f0584f5","Full auto was on, so this would have been sent unread. It stopped here because the assistant and the email disagree on")} <strong>${esc(r.held_for_review.join(', '))}</strong>.</p>` : ''}
     <div class="ap-links">
-      <button class="btn" id="ap-commit">Send it to the customer →</button>
-      <a class="btn ghost" href="#/estimates/${r.estimate.id}/edit">Edit the estimate</a>
-      <a class="btn ghost" href="#/jobs/${r.job.id}">Open the job</a>
-      <button class="btn ghost" id="ap-again">Run another</button>
+      <button class="btn" id="ap-commit">${settingH("tools-extra.autopilot.k8781533f4c0c","Send it to the customer →")}</button>
+      <a class="btn ghost" href="#/estimates/${r.estimate.id}/edit">${settingH("tools-extra.autopilot.k547a584b63ac","Edit the estimate")}</a>
+      <a class="btn ghost" href="#/jobs/${r.job.id}">${settingH("tools-extra.autopilot.k3303aa8c09b2","Open the job")}</a>
+      <button class="btn ghost" id="ap-again">${settingH("tools-extra.autopilot.k4fd68bdc81fc","Run another")}</button>
     </div>
-    <p class="ap-foot">Customer <strong>${esc(r.contact.name)}</strong> and estimate <strong>${esc(r.estimate.estimate_number)}</strong> exist as a <strong>draft</strong>. This is the conservative default — flip to Full auto to skip this gate once you trust it.</p>
+    <p class="ap-foot">${settingH("tools-extra.autopilot.kbf3763383aaf","Customer")} <strong>${esc(r.contact.name)}</strong> ${settingH("tools-extra.autopilot.k7d09de3809e4","and estimate")} <strong>${esc(r.estimate.estimate_number)}</strong> ${settingH("tools-extra.autopilot.k448b9f982e31","exist as a")} <strong>${settingH("tools-extra.autopilot.k7743ce348d92","draft")}</strong>${settingH("tools-extra.autopilot.k7ff2e80ba212",". This is the conservative default — flip to Full auto to skip this gate once you trust it.")}</p>
   </div>`
   $('#ap-again').onclick = autopilotView
   $('#ap-commit').onclick = async () => {
@@ -270,22 +271,22 @@ function doneReveal(r, mockUrl) {
   // that does not report it keeps the old wording rather than a false alarm.
   const unsent = !approved && r.email_live === false
   $('#ap-stage').innerHTML = `<div class="ap-reveal">
-    ${mockUrl ? `<div class="ap-mockup"><img src="${mockUrl}" alt="Generic T-shirt concept using the supplied artwork; not the ordered garment"></div>
-      <p class="ap-review-note">Generic T-shirt concept only. Garment, color and placement are approximate. This preview stays on this device and is not attached as a proof. Add the actual proof on the job.</p>` : '<p class="ap-review-note">Artwork still needed. Open the job to upload the actual proof when it is ready.</p>'}
+    ${mockUrl ? `<div class="ap-mockup"><img src="${mockUrl}" alt="${settingH("tools-extra.autopilot.k23584a478160","Generic T-shirt concept using the supplied artwork; not the ordered garment")}"></div>
+      <p class="ap-review-note">${settingH("tools-extra.autopilot.k95ad8aa1c80b","Generic T-shirt concept only. Garment, color and placement are approximate. This preview stays on this device and is not attached as a proof. Add the actual proof on the job.")}</p>` : ("<p class=\"ap-review-note\">"+settingH("tools-extra.autopilot.ke5c5a5df17a6","Artwork still needed. Open the job to upload the actual proof when it is ready.")+"</p>")}
     <div class="ap-done-h">${approved ? 'Estimate approved.' : unsent ? 'Marked sent. No email connected yet.' : 'Sent. Waiting on the customer.'}</div>
-    ${unsent ? `<p class="ap-review-note">Nothing was emailed. Copy the customer link from <a href="#/estimates/${r.estimate.id}">estimate ${esc(r.estimate.estimate_number)}</a> to send it, or connect email in Setup &amp; connections.</p>` : ''}
+    ${unsent ? `<p class="ap-review-note">${settingH("tools-extra.autopilot.kf807aea1585f","Nothing was emailed. Copy the customer link from")} <a href="#/estimates/${r.estimate.id}">estimate ${esc(r.estimate.estimate_number)}</a> ${settingH("tools-extra.autopilot.k481842496261","to send it, or connect email in Setup & connections.")}</p>` : ''}
     <div class="ap-stats">
       <div><span>${money(r.estimate.total)}</span><em>quoted &amp; ${approved ? 'approved' : 'sent'}</em></div>
       ${r.invoice ? `<div><span>${money(paid)}</span><em>${paid > 0 ? 'collected' : 'invoiced, unpaid'}</em></div>` : ''}
       <div><span>${r.job.job_number}</span><em>${approved ? 'check production readiness' : 'drafted, not started'}</em></div>
     </div>
     <div class="ap-links">
-      <a class="btn" href="#/jobs/${r.job.id}">Open the job →</a>
-      ${r.invoice ? `<a class="btn ghost" href="#/invoices/${r.invoice.id}">Invoice</a>` : ''}
-      <a class="btn ghost" href="#/conversations/${r.contact.id}">Conversation</a>
-      <button class="btn ghost" id="ap-again">Run another</button>
+      <a class="btn" href="#/jobs/${r.job.id}">${settingH("tools-extra.autopilot.k0824cf45e883","Open the job →")}</a>
+      ${r.invoice ? `<a class="btn ghost" href="#/invoices/${r.invoice.id}">${settingH("tools-extra.autopilot.kb832002da297","Invoice")}</a>` : ''}
+      <a class="btn ghost" href="#/conversations/${r.contact.id}">${settingH("tools-extra.autopilot.kccca18175753","Conversation")}</a>
+      <button class="btn ghost" id="ap-again">${settingH("tools-extra.autopilot.k4fd68bdc81fc","Run another")}</button>
     </div>
-    <p class="ap-foot">Customer <strong>${esc(r.contact.name)}</strong>, estimate <strong>${esc(r.estimate.estimate_number)}</strong>${r.invoice ? `, invoice <strong>${esc(r.invoice.invoice_number)}</strong>` : ''} and job <strong>${esc(r.job.job_number)}</strong> now exist.
+    <p class="ap-foot">${settingH("tools-extra.autopilot.kbf3763383aaf","Customer")} <strong>${esc(r.contact.name)}</strong>${settingH("tools-extra.autopilot.kad1eebf0f211",", estimate")} <strong>${esc(r.estimate.estimate_number)}</strong>${r.invoice ? `, invoice <strong>${esc(r.invoice.invoice_number)}</strong>` : ''} and job <strong>${esc(r.job.job_number)}</strong> now exist.
       ${approved ? '' : 'The estimate still needs customer approval. Sending it does not collect a payment or approve artwork.'}</p>
   </div>`
   $('#ap-again').onclick = autopilotView

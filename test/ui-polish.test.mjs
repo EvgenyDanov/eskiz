@@ -54,16 +54,22 @@ test('every sprite icon the client references exists in the shell sprite', () =>
 test('no native prompt/confirm, and confirmModal is never awaited as if it returned a promise', () => {
   for (const f of clientFiles()) {
     let src = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-    // Only the two deliberately blocking, localized safety dialogs are exceptional.
+    // Only the explicitly scoped, localized safety dialogs are exceptional.
     // The injected update controller confirm is not a native prompt.
     const exceptions = f === 'public/js/app.js' ? [/const result = await requestLanguageChange\(next, \{confirm: \(\) => window\.confirm\(t\('language\.confirm'[^\n]+/]
-      : f === 'public/js/views/updates.js' ? [/confirm:\(\{target,repository,branch\}\)=>window\.confirm\(t\('updates\.confirm'[^\n]+/, /if \(!confirm\(\{target, repository:snapshot\.repository, branch:snapshot\.branch\}\)\) return/] : []
+      : f === 'public/js/views/misc.js' ? [/if \(!window\.confirm\(tr\("misc\.currencyChangeConfirm"[^\n]+/]
+      : f === 'public/js/views/updates.js' ? [/confirm:\(\{target,repository,branch\}\)=>window\.confirm\(t\('updates\.confirm'[^\n]+/, /if \(!confirm\(\{target, repository:snapshot\.repository, branch\}\)\) return/] : []
     for (const exception of exceptions) { assert.match(src, exception); src = src.replace(exception, '') }
     assert.doesNotMatch(src, /(?<![\w.])(?:window\.)?(?:prompt|confirm)\(/, `${f} uses a native prompt()/confirm()`)
     assert.doesNotMatch(src, /await\s+confirmModal\(/, `${f} awaits confirmModal, which takes a callback`)
   }
+  const updates = read('public/js/views/updates.js')
+  assert.match(updates,/const target=checked\.latest_sha/)
+  assert.match(updates,/const branch=snapshot\.branch_selection\?checked\.checked_branch:snapshot\.branch/)
+  assert.match(updates,/if \(!confirm\(\{target, repository:snapshot\.repository, branch\}\)\) return/)
+  assert.match(updates,/checked\.latest_sha!==target \|\| \(snapshot\.branch_selection && selectedBranch!==branch\)/,'the exact checked branch and revision must stay selected after confirmation')
   const payments = read('public/js/views/payments.js')
-  assert.match(payments, /confirmModal\('Remove payment credentials\?',[^]*?async\s*\(\)\s*=>[^]*?disconnect\/payments/, 'the disconnect runs in the confirm callback')
+  assert.match(payments, /confirmModal\(settingT\("settings-extra\.payments\.[a-z0-9]+","Remove payment credentials\?"\),[^]*?async\s*\(\)\s*=>[^]*?disconnect\/payments/, 'the disconnect runs in the confirm callback')
 })
 
 test('send toasts only claim an email when one is connected', () => {
@@ -122,7 +128,7 @@ test('single-tenant agent keys and non-admin Control Room render explanations, n
   const keys = read('public/js/views/agent-keys.js')
   assert.match(keys, /window\.__me\?\.single_tenant\)return unavailable\(\)/)
   assert.match(keys, /Agent connections need shop sign-in/)
-  assert.match(read('public/js/views/setup.js'), /window\.__me\?\.single_tenant \? '' : '<p><a class="btn ghost" href="#\/agent-keys">/)
+  assert.match(read('public/js/views/setup.js'), /window\.__me\?\.single_tenant \? '' : \("<p><a class=\\"btn ghost\\" href=\\"#\/agent-keys\\">/)
   const admin = read('public/js/views/admin.js')
   assert.doesNotMatch(admin, /<div class="empty">\$\{esc\(e\.message \|\| 'Admins only'\)\}<\/div>/)
   assert.match(admin, /Control Room is for the deployment admin/)

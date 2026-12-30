@@ -139,3 +139,15 @@ test('двойной клик, закрытый экран и некоррект
   const g=fixture();await g.controller.load();g.check({...base,available:true})
   await g.controller.check();assert.equal(g.controller.model().canInstall,false);assert(g.controller.model().error)
 })
+
+test('branch selection invalidates checked target and confirms exactly the chosen branch',async()=>{
+  const events=[], snapshots=[];const b={...base,branch_selection:true,branches:['main','feature/test'],default_branch:'main'}
+  const c=createUpdateController({transport:{getStatus:async()=>b,check:async branch=>{events.push(['check',branch]);return {...b,latest_sha:target,available:true,checked_branch:branch,fast_forward:true}},start:async body=>{events.push(['start',body]);return {...b,...pending,branch_selection:true,branches:b.branches,default_branch:'main',target_branch:'feature/test'}}},publish:x=>snapshots.push(x),confirm:x=>{events.push(['confirm',x.branch]);return true},schedule:()=>1,cancel:()=>{}})
+  await c.load(); assert.equal(c.model().selectedBranch,'main')
+  await c.check();assert.equal(c.model().canInstall,true)
+  c.selectBranch('feature/test');assert.equal(c.model().canInstall,false)
+  c.selectBranch('not-allowed');assert.equal(c.model().selectedBranch,'feature/test')
+  await c.check();assert.equal(c.model().canInstall,true)
+  await c.start();assert.deepEqual(events,[['check','main'],['check','feature/test'],['confirm','feature/test'],['start',{target_sha:target,branch:'feature/test'}]])
+  c.dispose()
+})

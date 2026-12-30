@@ -1,3 +1,4 @@
+import { t as salesT, th as salesH } from '../i18n.js'
 import { api, today, $, esc, money, fmtDate, setPage, toast, go, on, copyText } from '../core.js'
 
 /**
@@ -16,7 +17,7 @@ let state = null
 
 export async function doInvoiceView() {
   state = { step: 1, estimate: null, invoice: null }
-  setPage('Bill a customer', '', '<a href="#/">Home</a> /')
+  setPage(salesT("sales-extra.do-invoice.bill-a-customer","Bill a customer"), '', `<a href="#/">${salesH("sales-extra.do-invoice.home","Home")}</a> /`)
   const [approved, sent] = await Promise.all([api.get('/api/estimates?status=approved'), api.get('/api/estimates?status=sent')])
   // The shop's own deposit setting, for the hint on the terms step. Never worth failing the screen.
   api.get('/api/settings').then((cfg) => { const n = Number((cfg?.settings || cfg)?.deposit_percent); if (n >= 1 && n <= 100) depositPct = Math.round(n) }).catch(() => {})
@@ -28,8 +29,8 @@ export async function doInvoiceView() {
 const lite = () => window.__EDITION === 'lite'
 
 function stepper() {
-  const steps = ['What are you billing?', 'When is it due?', 'Send it']
-  return `<ol class="guide-steps" aria-label="Steps">${steps.map((s, i) => {
+  const steps = [salesT("sales-extra.do-invoice.what-are-you-billing","What are you billing?"), salesT("sales-extra.do-invoice.when-is-it-due","When is it due?"), salesT("sales-extra.do-invoice.send-it","Send it")]
+  return `<ol class="guide-steps" aria-label="${salesH("sales-extra.do-invoice.steps","Steps")}">${steps.map((s, i) => {
     const n = i + 1, cls = n < state.step ? 'done' : n === state.step ? 'on' : ''
     return `<li class="${cls}"${n === state.step ? ' aria-current="step"' : ''}><span class="gs-n">${n < state.step ? '✓' : n}</span>${s}</li>`
   }).join('')}</ol>`
@@ -44,7 +45,7 @@ function draw() {
 
 const estRow = (e, verb) => `<button type="button" class="cp-row" role="listitem" data-est="${e.id}">
   <span class="cp-av" aria-hidden="true"><svg viewBox="0 0 16 16"><use href="#i-estimates"></use></svg></span>
-  <span class="cp-txt"><span class="cp-n">${esc(e.contact_name || 'Customer')} · ${money(e.total)}</span>
+  <span class="cp-txt"><span class="cp-n">${esc(e.contact_name || salesT("sales-extra.do-invoice.customer","Customer"))} · ${money(e.total)}</span>
     <span class="cp-d">${esc([e.estimate_number, e.items?.[0]?.description, e.company].filter(Boolean).join(' · '))}</span></span>
   <span class="cp-go" aria-hidden="true">${verb} →</span></button>`
 
@@ -52,17 +53,17 @@ function drawPick() {
   const { approved, sent } = state
   $('#g-body').innerHTML = `<div class="guide-split even">
     <section class="guide-card">
-      <h2 class="guide-q">Ready to bill</h2>
-      <p class="guide-hint">These customers approved their estimate.</p>
-      ${approved.length ? `<div class="cp-list" role="list" id="inv-ready">${approved.map((e) => estRow(e, 'Bill this')).join('')}</div>`
-        : '<p class="dim">Nothing approved and waiting to be billed right now.</p>'}
+      <h2 class="guide-q">${salesH("sales-extra.do-invoice.ready-to-bill","Ready to bill")}</h2>
+      <p class="guide-hint">${salesH("sales-extra.do-invoice.these-customers-approved-their-estimate","These customers approved their estimate.")}</p>
+      ${approved.length ? `<div class="cp-list" role="list" id="inv-ready">${approved.map((e) => estRow(e, salesT("sales-extra.do-invoice.bill-this","Bill this"))).join('')}</div>`
+        : `<p class="dim">${salesH("sales-extra.do-invoice.nothing-approved-and-waiting-to-be-billed-right-now","Nothing approved and waiting to be billed right now.")}</p>`}
     </section>
     <section class="guide-card">
-      <h2 class="guide-q">Waiting on a yes</h2>
-      <p class="guide-hint">Sent but not approved online. If they said yes by phone or email, pick it and we’ll mark it approved.</p>
-      ${sent.length ? `<div class="cp-list" role="list" id="inv-sent">${sent.map((e) => estRow(e, 'They said yes')).join('')}</div>`
-        : '<p class="dim">No estimates waiting on the customer.</p>'}
-      <p class="guide-hint" style="margin-top:var(--sp-6)">Billing something new? <a href="#/do/estimate">Make the estimate first →</a> it takes a minute.</p>
+      <h2 class="guide-q">${salesH("sales-extra.do-invoice.waiting-on-a-yes","Waiting on a yes")}</h2>
+      <p class="guide-hint">${salesH("sales-extra.do-invoice.sent-but-not-approved-online-if-they-said-yes-by-phone-or-email-pick-it-and-we-ll-mark-it-approved","Sent but not approved online. If they said yes by phone or email, pick it and we’ll mark it approved.")}</p>
+      ${sent.length ? `<div class="cp-list" role="list" id="inv-sent">${sent.map((e) => estRow(e, salesT("sales-extra.do-invoice.they-said-yes","They said yes"))).join('')}</div>`
+        : `<p class="dim">${salesH("sales-extra.do-invoice.no-estimates-waiting-on-the-customer","No estimates waiting on the customer.")}</p>`}
+      <p class="guide-hint" style="margin-top:var(--sp-6)">${salesH("sales-extra.do-invoice.billing-something-new","Billing something new?")} <a href="#/do/estimate">${salesH("sales-extra.do-invoice.make-the-estimate-first","Make the estimate first →")}</a> ${salesH("sales-extra.do-invoice.it-takes-a-minute","it takes a minute.")}</p>
     </section>
   </div>`
   on($('#inv-ready'), '[data-est]', (_e, t) => pick(+t.dataset.est, false))
@@ -74,10 +75,10 @@ async function pick(id, needsApproval) {
     let e = await api.get(`/api/estimates/${id}`)
     if (needsApproval) {
       await api.post(`/api/estimates/${id}/approve`, { commercial_revision: e.commercial_revision })
-      toast(`${e.estimate_number} marked approved`)
+      toast(salesT("sales-extra.do-invoice.number-marked-approved","{number} marked approved",{number:e.estimate_number}))
       e = await api.get(`/api/estimates/${id}`)
     }
-    if (e.invoice) { toast(`${e.estimate_number} already has invoice ${e.invoice.invoice_number}`); go(`/invoices/${e.invoice.id}`); return }
+    if (e.invoice) { toast(salesT("sales-extra.do-invoice.number-already-has-invoice-invoice","{number} already has invoice {invoice}",{number:e.estimate_number,invoice:e.invoice.invoice_number})); go(`/invoices/${e.invoice.id}`); return }
     state.estimate = e
     state.step = 2
     draw()
@@ -89,17 +90,17 @@ function drawTerms() {
   const e = state.estimate
   const term = e.customer_payment_term || 'net_15'
   $('#g-body').innerHTML = `<section class="guide-card" style="max-width:720px">
-    <div class="guide-who">Billing <strong>${esc(e.contact_name || '')}</strong> · ${esc(e.estimate_number)} · <strong>${money(e.total)}</strong> <button type="button" class="linkbtn" id="inv-back">Change</button></div>
-    <h2 class="guide-q">When should they pay?</h2>
-    <div class="choice-row" id="inv-terms" role="radiogroup" aria-label="Payment terms">${TERMS.map(([v, l]) => `<button type="button" class="choice${v === term ? ' on' : ''}" role="radio" aria-checked="${v === term}" data-term="${v}">${l}</button>`).join('')}</div>
-    ${lite() ? '' : `<h2 class="guide-q">What should we call the job?</h2>
-      <div class="field"><label for="inv-title" class="sr-only">Job name</label><input class="input" id="inv-title" value="${esc(e.items?.[0]?.description || 'Custom order')}"></div>
-      <p class="guide-hint">The job goes on the board so the shop can start printing.</p>
-      <h2 class="guide-q">When do they need it? <span class="dim" style="font-weight:400;font-size:var(--fs-sm)">optional</span></h2>
-      <div class="field narrow"><label for="inv-due" class="sr-only">Date the order is needed</label><input class="input" id="inv-due" type="date" min="${today()}"></div>
-      <p class="guide-hint">Leave it blank and the job gets your normal turnaround.</p>`}
-    <p class="guide-hint">${depositPct >= 100 ? 'If you take cards, the pay page lets them pay the whole balance online.' : `If you take cards, the pay page lets them pay a ${depositPct}% deposit or the whole balance. Change the deposit in Settings.`}</p>
-    <button type="button" class="btn primary big" id="inv-go">${lite() ? 'Create invoice →' : 'Create invoice and job →'}</button>
+    <div class="guide-who">${salesH("sales-extra.do-invoice.billing","Billing")} <strong>${esc(e.contact_name || '')}</strong> · ${esc(e.estimate_number)} · <strong>${money(e.total)}</strong> <button type="button" class="linkbtn" id="inv-back">${salesH("sales-extra.do-invoice.change","Change")}</button></div>
+    <h2 class="guide-q">${salesH("sales-extra.do-invoice.when-should-they-pay","When should they pay?")}</h2>
+    <div class="choice-row" id="inv-terms" role="radiogroup" aria-label="${salesH("sales-extra.do-invoice.payment-terms","Payment terms")}">${TERMS.map(([v, l]) => `<button type="button" class="choice${v === term ? ' on' : ''}" role="radio" aria-checked="${v === term}" data-term="${v}">${esc(salesT("sales-extra.do-invoice.term-"+v,l))}</button>`).join('')}</div>
+    ${lite() ? '' : `<h2 class="guide-q">${salesH("sales-extra.do-invoice.what-should-we-call-the-job","What should we call the job?")}</h2>
+      <div class="field"><label for="inv-title" class="sr-only">${salesH("sales-extra.do-invoice.job-name","Job name")}</label><input class="input" id="inv-title" value="${esc(e.items?.[0]?.description || 'Custom order')}"></div>
+      <p class="guide-hint">${salesH("sales-extra.do-invoice.the-job-goes-on-the-board-so-the-shop-can-start-printing","The job goes on the board so the shop can start printing.")}</p>
+      <h2 class="guide-q">When do they need it? <span class="dim" style="font-weight:400;font-size:var(--fs-sm)">${salesH("sales-extra.do-invoice.optional","optional")}</span></h2>
+      <div class="field narrow"><label for="inv-due" class="sr-only">${salesH("sales-extra.do-invoice.date-the-order-is-needed","Date the order is needed")}</label><input class="input" id="inv-due" type="date" min="${today()}"></div>
+      <p class="guide-hint">${salesH("sales-extra.do-invoice.leave-it-blank-and-the-job-gets-your-normal-turnaround","Leave it blank and the job gets your normal turnaround.")}</p>`}
+    <p class="guide-hint">${depositPct >= 100 ? salesT("sales-extra.do-invoice.if-you-take-cards-the-pay-page-lets-them-pay-the-whole-balance-online","If you take cards, the pay page lets them pay the whole balance online.") : `${salesH("sales-extra.do-invoice.if-you-take-cards-the-payment-page-lets-clients-pay-a-percent-deposit-or-the-full-amount-set-the-dep","If you take cards, the payment page lets clients pay a {percent}% deposit or the full amount. Set the deposit in Settings.",{percent:depositPct})}`}</p>
+    <button type="button" class="btn primary big" id="inv-go">${lite() ? salesT("sales-extra.do-invoice.create-invoice","Create invoice →") : salesT("sales-extra.do-invoice.create-invoice-and-job","Create invoice and job →")}</button>
   </section>`
   let chosen = term
   $('#inv-back').onclick = () => { state.step = 1; draw() }
@@ -109,7 +110,7 @@ function drawTerms() {
   })
   $('#inv-go').onclick = async () => {
     const btn = $('#inv-go'), label = btn.textContent
-    btn.disabled = true; btn.textContent = 'Creating…'
+    btn.disabled = true; btn.textContent = salesT("sales-extra.do-invoice.creating","Creating…")
     try {
       const body = { payment_term: chosen, commercial_revision: e.commercial_revision }
       if (!lite()) body.title = $('#inv-title').value.trim() || 'Custom order'
@@ -131,25 +132,25 @@ function drawSend() {
   const link = i.pay_link ? new URL(i.pay_link, location.origin).href : ''
   $('#g-body').innerHTML = `<section class="guide-card guide-done">
     <div class="done-badge" aria-hidden="true">✓</div>
-    <h2 class="guide-q">${esc(i.invoice_number)} is ready · ${money(i.amount_due ?? i.total)}</h2>
-    <p class="guide-hint" id="inv-hint">Due ${esc(fmtDate(i.due_date))}.${state.job ? ` Job ${esc(state.job.number)} is ${state.job.reused ? 'already' : 'now'} on the board.` : ''}</p>
+    <h2 class="guide-q">${salesH("sales-extra.do-invoice.number-is-ready-amount","{number} is ready · {amount}",{number:i.invoice_number,amount:money(i.amount_due??i.total)})}</h2>
+    <p class="guide-hint" id="inv-hint">${salesH("sales-extra.do-invoice.due-date","Due {date}.",{date:fmtDate(i.due_date)})}${state.job ? ` ${salesH("sales-extra.do-invoice.job-number-is-on-the-board","Job {number} is on the board.",{number:state.job.number})}` : ''}</p>
     <div class="guide-actions" id="inv-actions">
-      <button type="button" class="btn primary big" id="inv-send">Email it to ${esc(String(e.contact_name || 'them').split(' ')[0])} →</button>
-      <a class="btn ghost big" href="#/invoices/${i.id}">Look it over first</a>
+      <button type="button" class="btn primary big" id="inv-send">${salesH("sales-extra.do-invoice.email-it-to-name","Email it to {name} →",{name:String(e.contact_name||salesT("sales-extra.do-invoice.them","them")).split(" ")[0]})}</button>
+      <a class="btn ghost big" href="#/invoices/${i.id}">${salesH("sales-extra.do-invoice.look-it-over-first","Look it over first")}</a>
     </div>
-    ${link ? `<p class="guide-hint" style="margin-top:var(--sp-6)">Or text them the pay link:</p>
-      <div class="copy-row"><input class="input" readonly value="${esc(link)}" aria-label="Pay link"><button type="button" class="btn secondary" id="inv-copy">Copy link</button></div>` : ''}
+    ${link ? `<p class="guide-hint" style="margin-top:var(--sp-6)">${salesH("sales-extra.do-invoice.or-text-them-the-pay-link","Or text them the pay link:")}</p>
+      <div class="copy-row"><input class="input" readonly value="${esc(link)}" aria-label="${salesH("sales-extra.do-invoice.pay-link","Pay link")}"><button type="button" class="btn secondary" id="inv-copy">${salesH("sales-extra.do-invoice.copy-link","Copy link")}</button></div>` : ''}
     <div id="inv-sent"></div>
   </section>`
-  $('#inv-copy')?.addEventListener('click', () => copyText(link, 'Pay link copied'))
+  $('#inv-copy')?.addEventListener('click', () => copyText(link, salesT("sales-extra.do-invoice.pay-link-copied","Pay link copied")))
   $('#inv-send').onclick = async () => {
     const btn = $('#inv-send'), label = btn.textContent
-    btn.disabled = true; btn.textContent = 'Sending…'
+    btn.disabled = true; btn.textContent = salesT("sales-extra.do-invoice.sending","Sending…")
     try {
       const r = await api.post(`/api/invoices/${i.id}/send`, { recipient_revision: i.recipient_revision })
-      $('#inv-actions').innerHTML = `<a class="btn ghost" href="#/invoices/${i.id}">Open ${esc(i.invoice_number)}</a>${state.job ? `<a class="btn ghost" href="#/jobs/${state.job.id}">Open the job</a>` : ''}`
-      $('#inv-sent').innerHTML = `<div class="sent-box"><p><strong>${r.email_live && r.emailed_to ? `Emailed to ${esc(r.emailed_to)}.` : 'Saved to Sent mail.'}</strong> ${r.email_live ? '' : 'Your shop email is not connected yet, so nothing went out. Copy the pay link above, or <a href="#/setup">connect email</a>.'}</p>
-        <div class="guide-actions"><a class="btn primary" href="#/do/invoice">Bill someone else</a><a class="btn ghost" href="#/">Back to Home</a></div></div>`
+      $('#inv-actions').innerHTML = `<a class="btn ghost" href="#/invoices/${i.id}">${salesH("sales-extra.do-invoice.open-number","Open {number}",{number:i.invoice_number})}</a>${state.job ? `<a class="btn ghost" href="#/jobs/${state.job.id}">${salesH("sales-extra.do-invoice.open-the-job","Open the job")}</a>` : ''}`
+      $('#inv-sent').innerHTML = `<div class="sent-box"><p><strong>${r.email_live && r.emailed_to ? `${salesH("sales-extra.do-invoice.emailed-to-email","Emailed to {email}.",{email:r.emailed_to})}` : salesT("sales-extra.do-invoice.saved-to-sent-mail","Saved to Sent mail.")}</strong> ${r.email_live ? '' : `${esc(salesT("sales-extra.do-invoice.your-shop-email-is-not-connected-yet-so-nothing-went-out-copy-the-pay-link-above-or-connect-email","Your shop email is not connected yet, so nothing went out. Copy the pay link above, or connect email."))} <a href="#/setup">${salesH("sales-extra.do-invoice.connect-email","connect email")}</a>`}</p>
+        <div class="guide-actions"><a class="btn primary" href="#/do/invoice">${salesH("sales-extra.do-invoice.bill-someone-else","Bill someone else")}</a><a class="btn ghost" href="#/">${salesH("sales-extra.do-invoice.back-to-home","Back to Home")}</a></div></div>`
     } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = label }
   }
 }

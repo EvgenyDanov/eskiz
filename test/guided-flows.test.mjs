@@ -43,19 +43,22 @@ test('every guided screen is routed, and Home and the New button both use the ta
   assert.match(read('public/index.html'), /\/css\/guided\.css\?v=__ASSET_V__/, 'the stylesheet is version-stamped like the rest')
 })
 
-test('the sidebar leads with the everyday screens and folds the rest under All tools', () => {
+test('the sidebar organizes every existing destination into five task groups', () => {
   const app = read('public/js/app.js')
-  const everyday = app.slice(app.indexOf('const NAV = ['), app.indexOf('const TOOLS = ['))
-  const links = [...everyday.matchAll(/\{ href: '([^']+)',[^\n]*labelKey: '([^']+)'[^\n]*\}/g)].filter(m => !/admin: true/.test(m[0]))
-  const names = links.map(m => m[2])
-  assert.ok(names.filter(key => key !== 'nav.dispatch').length <= 9, `the upstream always-visible list stays short (${names.join(', ')})`)
-  assert.ok(links.some(m => m[1] === '/calendar' && m[2] === 'nav.calendar'), 'Calendar retains its primary route and locale key')
-  assertLabel('nav.calendar','Calendar','Календарь')
-  assert.ok(links.some(m => m[1] === '/cml-dispatch' && m[2] === 'nav.dispatch'), 'ESKIZ dispatch stays reachable')
-  assert.ok(links.some(m => m[1] === '/estimates' && m[2] === 'nav.estimates'), 'Estimates route and locale key stay linked')
-  assertLabel('nav.estimates','Estimates','Предложения')
-  assert.match(app, /th\('nav\.all_tools','All tools'\)/)
-  assertLabel('nav.all_tools','All tools','Все инструменты')
+  const definitions = app.slice(app.indexOf('const NAV = ['), app.indexOf('function visibleNav'))
+  const routes = [...definitions.matchAll(/{ href: '([^']+)'/g)].map(m=>m[1]).filter(h=>h!=='/')
+  const groupSource = app.slice(app.indexOf('const NAV_GROUPS = ['), app.indexOf('let lastNavPath'))
+  const groups = groupSource.split('hrefs:[').slice(1).map(v=>v.split(']')[0])
+  assert.equal(groups.length,5,'short primary navigation')
+  const grouped = groups.flatMap(m=>[...m.matchAll(/'([^']+)'/g)].map(v=>v[1]))
+  assert.deepEqual(grouped.slice().sort(),routes.slice().sort(),'every existing destination is reachable exactly once')
+  assert.ok(app.includes('...visibleNav(NAV), ...visibleNav(TOOLS), ...visibleNav(FOOT_NAV)'),'same permission-aware route metadata')
+  assert.ok(app.includes('aria-expanded="${expanded}" aria-controls='),'accessible disclosure control')
+  assertLabel('nav.group.orders','Orders','Заказы')
+  assertLabel('nav.group.customers','Customers','Клиенты')
+  assertLabel('nav.group.production','Production','Производство')
+  assertLabel('nav.group.finance','Finance','Финансы')
+  assertLabel('nav.group.settings','Settings','Настройки')
 })
 
 test('"ready to bill" leaves out estimates that already carry a live invoice', () => {
@@ -67,7 +70,8 @@ test('every way to start an estimate lands on the guided screen, with the full e
   assert.match(read('public/js/views/estimates.js'), /go\('\/do\/estimate'\)/)
   assert.match(read('public/js/views/contacts.js'), /go\(`\/do\/estimate\?contact=\$\{id\}`\)/)
   assert.match(read('public/js/keys.js'), /'\*': '\/do\/estimate'/)
-  assert.match(read('public/js/views/do-estimate.js'), /href="#\/estimates\/new">Use the full editor/)
+  assert.match(read('public/js/views/do-estimate.js'), /href="#\/estimates\/new">\$\{salesH\("sales-extra.do-estimate.use-the-full-editor"/)
+  assertLabel("sales-extra.do-estimate.use-the-full-editor","Use the full editor","Открыть полный редактор","sales-extra")
 })
 
 test('a follow-up card edits only its own email step and previews what the customer reads', async () => {

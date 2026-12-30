@@ -281,40 +281,44 @@ function isActive(href, path) {
  * доступны в один клик, по ⌘K или адресу, но меню
  * начинается с ежедневных экранов.
  */
-const MORE_KEY = 'psc-nav-more'
-const moreOpen = () => store.get(MORE_KEY) === '1'
+// Every destination has one owner group. The route and permission metadata above remain canonical.
+const NAV_GROUPS = [
+  { id: 'orders', ico: 'orders', labelKey:'nav.group.orders', name:'Orders', hrefs:['/orders','/estimates','/calendar','/pipeline','/stores','/reorders'] },
+  { id: 'customers', ico: 'customers', labelKey:'nav.group.customers', name:'Customers', hrefs:['/contacts','/conversations','/followups','/auto-follow-ups','/autopilot','/outbox'] },
+  { id: 'production', ico: 'board', labelKey:'nav.group.production', name:'Production', hrefs:['/board','/cml-dispatch','/production','/art','/studio','/run','/to-order','/purchasing','/capacity','/scan','/dtf','/gangsheet','/tv','/job-statuses'] },
+  { id: 'finance', ico: 'invoices', labelKey:'nav.group.finance', name:'Finance', hrefs:['/invoices','/books','/pricing','/reports','/roi','/profit-planner','/costing'] },
+  { id: 'settings', ico: 'settings', labelKey:'nav.group.settings', name:'Settings', hrefs:['/settings','/products','/setup','/move-in','/automations','/receptionist','/activity','/developers','/billing','/admin','/admin/updates','/support'] },
+]
+let lastNavPath = null, openGroup = null
 
 function drawNav() {
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
-  const tools = visibleNav(TOOLS)
-  const toolCount = tools.filter((n) => !n.section).length
-  // Не скрываем текущий экран: переход по ссылке, результату поиска или
-  // закладке должен выделять соответствующий пункт боковой панели.
-  const onTool = tools.some((n) => !n.section && isActive(n.href, path))
-  const expanded = moreOpen() || onTool
-
+  const allowed = [...visibleNav(NAV), ...visibleNav(TOOLS), ...visibleNav(FOOT_NAV)].filter(n=>!n.section)
+  const byHref = new Map(allowed.map(n=>[n.href,n]))
+  const groups = NAV_GROUPS.map(g=>({...g,items:g.hrefs.map(h=>byHref.get(h)).filter(Boolean)})).filter(g=>g.items.length)
+  // Route changes reveal its parent, but a manual collapse is not undone by a badge refresh.
+  if (lastNavPath !== path) {
+    openGroup = groups.find(g=>g.items.some(n=>isActive(n.href,path)))?.id || null
+    lastNavPath = path
+  }
+  const nav = $('#nav')
+  const focused = nav.contains(document.activeElement) ? document.activeElement.getAttribute('data-nav-group') || document.activeElement.getAttribute('href') : null
+  const scroll = nav.scrollTop
   const link = (n) => {
     const on = isActive(n.href, path)
     const c = badges[n.badge]
-    return `<a href="#${n.href}" class="${on ? 'on' : ''} ${n.hot ? 'hot' : ''}"${on ? ' aria-current="page"' : ''}>${icon(n.ico, 'ico')}${th(n.labelKey, n.name)}${n.hot ? '<span class="hotdot"></span>' : ''}${c ? `<span class="count">${esc(c)}</span>` : ''}</a>`
+    return `<a href="#${n.href}" class="${on ? 'on' : ''} ${n.hot ? 'hot' : ''}"${on ? ' aria-current="page"' : ''}>${icon(n.ico, 'ico')}<span class="nav-title">${th(n.labelKey, n.name)}</span>${n.hot ? '<span class="hotdot"></span>' : ''}${c ? `<span class="count">${esc(c)}</span>` : ''}</a>`
   }
-  const paint = (list) => list.map((n) => (n.section ? `<div class="nav-label">${th(n.labelKey,n.label)}</div>` : link(n))).join('')
-
-  $('#nav').innerHTML = paint(visibleNav(NAV))
-    + (toolCount
-      ? `<button type="button" class="nav-more" id="nav-more" aria-expanded="${expanded}" aria-controls="nav-tools">${
-          expanded ? th('nav.hide_tools','Hide extra tools') : th('nav.all_tools','All tools')}</button>
-         <div id="nav-tools"${expanded ? '' : ' hidden'}>${expanded ? paint(tools) : ''}</div>`
-      : '')
-    + `<div class="nav-foot">${paint(visibleNav(FOOT_NAV))}</div>`
-
-  const btn = $('#nav-more')
-  if (btn) {
-    btn.onclick = () => {
-      store.set(MORE_KEY, expanded ? '0' : '1')
-      drawNav()
-    }
-  }
+  const home=byHref.get('/')
+  const assigned=new Set(['/',...NAV_GROUPS.flatMap(g=>g.hrefs)])
+  const remainder=allowed.filter(n=>!assigned.has(n.href))
+  nav.innerHTML = (home?`<div class="nav-primary-home">${link(home)}</div>`:'') + groups.map(g=>{
+    const expanded=openGroup===g.id, active=g.items.some(n=>isActive(n.href,path));const count=g.items.reduce((sum,n)=>sum+(Number(badges[n.badge])||0),0)
+    return `<div class="nav-group${active?' current':''}"><button type="button" class="nav-group-trigger" data-nav-group="${g.id}" aria-expanded="${expanded}" aria-controls="nav-group-${g.id}">${icon(g.ico,'ico')}<span class="nav-title">${th(g.labelKey,g.name)}</span>${count&&!expanded?`<span class="count">${esc(count)}</span>`:''}<svg class="nav-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="nav-group-items" id="nav-group-${g.id}"${expanded?'':' hidden'}>${g.items.map(link).join('')}</div></div>`
+  }).join('') + remainder.map(link).join('')
+  nav.querySelectorAll('[data-nav-group]').forEach(button=>button.onclick=()=>{openGroup=openGroup===button.dataset.navGroup?null:button.dataset.navGroup;drawNav()})
+  nav.scrollTop=scroll
+  if(focused) [...nav.querySelectorAll('[data-nav-group],a')].find(el=>(el.getAttribute('data-nav-group')||el.getAttribute('href'))===focused&&!el.closest('[hidden]'))?.focus({preventScroll:true})
   drawTabbar(path)
 }
 

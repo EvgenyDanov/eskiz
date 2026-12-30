@@ -1,3 +1,4 @@
+import { t as settingT, th as settingH } from '../i18n.js'
 import { t, th, tph } from '../i18n.js'
 import { quantityBands } from '../shared/location-pricing.js'
 import { api, $, $$, esc, money, fmtDate, setPage, empty, toast, go, on, modal, closeModal, confirmModal , onOnce, guardLeave, onceClick } from '../core.js'
@@ -29,7 +30,7 @@ async function drawList() {
   $('#mx-list').innerHTML = `
     <div class="card card-b" id="mx-drop"><strong>${th("matrices.import-existing","Bring your existing price sheet")}</strong><p class="dim">${th("matrices.import-help","Drop one CSV or TSV here, or choose a file. The first row supplies column headings; the first column supplies row headings. Creates a new editable matrix. Maximum 60 rows, 40 price columns and 2 MB. Invalid sheets leave saved prices unchanged.")}</p><label class="btn ghost">${th("matrices.choose-sheet","Choose price sheet")}<input id="mx-import-new" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden></label><p id="mx-import-note" role="status" aria-live="polite"></p></div>
     <div class="card"><div class="card-b">
-      <p class="dim" style="font-size:12.5px;line-height:1.6;margin:0">A price matrix is your own price sheet. Name it anything, label the rows and columns in your own words, and type your prices in. Screen printing by ink color, mugs by size, engraving by area, banners by the square foot — same grid, your labels. Quotes let you pick which matrix a line is priced from, so one estimate can use several.</p>
+      <p class="dim" style="font-size:12.5px;line-height:1.6;margin:0">${settingH("settings-extra.matrices.kaec8edc8db24","A price matrix is your own price sheet. Name it anything, label the rows and columns in your own words, and type your prices in. Screen printing by ink color, mugs by size, engraving by area, banners by the square foot — same grid, your labels. Quotes let you pick which matrix a line is priced from, so one estimate can use several.")}</p>
     </div></div>
 
     ${list.length ? `<div class="card"><div class="card-h"><h3>${th("matrices.your","Your matrices")}</h3><div class="spacer"></div>
@@ -43,7 +44,7 @@ async function drawList() {
 
     <div class="card"><div class="card-h"><h3>${th("matrices.from-template","Start from a template")}</h3></div>
       <div class="card-b">
-        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">These are <strong style="color:var(--txt-2)">starting points, not rules</strong>. Importing one gives you your own copy — rename it, add or delete rows and columns, and overwrite every price. Nothing links back to the template.</p>
+        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${settingH("settings-extra.matrices.kc3b331519d66","These are")} <strong style="color:var(--txt-2)">${settingH("settings-extra.matrices.k5101b7eb0f72","starting points, not rules")}</strong>${settingH("settings-extra.matrices.k632f8ce68c7c",". Importing one gives you your own copy — rename it, add or delete rows and columns, and overwrite every price. Nothing links back to the template.")}</p>
         <div class="mx-tpl">${templates.map(tplHtml).join('')}</div>
       </div></div>`
 
@@ -63,7 +64,7 @@ const rowHtml = (m) => `<tr>
   <td class="num mx-actions" data-label="">
     <button class="btn ghost sm" data-edit="${m.id}">${th("matrices.edit","Edit")}</button>
     <button class="btn ghost sm" data-dup="${m.id}" title="${th("matrices.duplicate-title","Make a copy of this matrix")}">${th("matrices.duplicate","Duplicate")}</button>
-    ${m.isDefault ? '' : `<button class="btn ghost sm" data-def="${m.id}" title="Pre-select this matrix on new quotes">${th("matrices.make-default","Make default")}</button>`}
+    ${m.isDefault ? '' : `<button class="btn ghost sm" data-def="${m.id}" title="${settingH("settings-extra.matrices.k779abe29d571","Pre-select this matrix on new quotes")}">${th("matrices.make-default","Make default")}</button>`}
     <button class="btn ghost sm" data-del="${m.id}" title="${th("matrices.delete-title","Delete this matrix")}" aria-label="${th("matrices.delete-name","Delete {name}",{name:m.name})}">&times;</button>
   </td></tr>`
 
@@ -157,7 +158,7 @@ function wireList() {
 function newMatrixModal() {
   modal({
     title: t("matrices.new-title","New price matrix"),
-    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">Name it whatever you call it in the shop. The row and column labels are just headings on your grid — you can change all of it later.</p>
+    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${settingH("settings-extra.matrices.ke64f1ccec5d4","Name it whatever you call it in the shop. The row and column labels are just headings on your grid — you can change all of it later.")}</p>
       <div class="field"><label>${th("matrices.name-required","Name *")}</label><input class="input" id="mx-n-name" placeholder="${th("matrices.ph-name","e.g. Mug Printing")}" maxlength="60"></div>
       <div class="field"><label>${th("matrices.purpose","What it's for")}</label><input class="input" id="mx-n-desc" placeholder="${th("matrices.ph-purpose","Optional — a note to yourself")}" maxlength="200"></div>
       <div class="grid2">
@@ -222,7 +223,7 @@ function drawEditor() {
           <option value="flat" ${m.unit === 'flat' ? 'selected' : ''}>${th("matrices.flat","A flat charge")}</option>
         </select></div>
       </div>
-      <div class="grid2"><label class="field">${th("matrices.type","Decoration / project type")}<input class="input" id="mx-method" value="${esc(m.decoration||'')}" maxlength="60" placeholder="Screen Print, DTF, Embroidery, Laser…"></label><label class="field"><input id="mx-contract" type="checkbox" ${m.customerSupplied?'checked':''}> ${th("matrices.customer-supplied","Customer-supplied garments (zero blank cost)")}</label></div>
+      <div class="grid2"><label class="field">${th("matrices.type","Decoration / project type")}<input class="input" id="mx-method" value="${esc(m.decoration||'')}" maxlength="60" placeholder="${settingH("settings-extra.matrices.kdfee91c0b8a3","Screen Print, DTF, Embroidery, Laser…")}"></label><label class="field"><input id="mx-contract" type="checkbox" ${m.customerSupplied?'checked':''}> ${th("matrices.customer-supplied","Customer-supplied garments (zero blank cost)")}</label></div>
       <p class="dim" style="font-size:12px;margin:0">${m.unit === 'flat'
         ? th("matrices.flat-help","A flat charge is the whole line total, whatever the quantity — right for setup fees, art charges and rush tiers.")
         : th("matrices.piece-help","A per-piece price is multiplied by the line quantity on the quote.")}</p>
@@ -348,8 +349,8 @@ function wireEditor() {
     if (importing) return toast(t("matrices.wait-import","Wait for the price sheet to finish importing"))
     if (!dirty) return go(to)
     confirmModal(t("matrices.leave","Leave without saving?"),
-      'The prices you typed are only in this browser. Leaving now discards them.',
-      () => { dirty = false; go(to) }, 'Discard changes')
+      settingT("settings-extra.matrices.kff926bdf7aba","The prices you typed are only in this browser. Leaving now discards them."),
+      () => { dirty = false; go(to) }, settingT("settings-extra.matrices.kf9bfa3dc7c8f","Discard changes"))
   }
   $('#mx-back').onclick = () => leaveEditor('/matrices')
 
@@ -361,8 +362,8 @@ function wireEditor() {
     if (importing) { toast(t("matrices.wait-import","Wait for the price sheet to finish importing")); return false }
     if (!dirty) return true
     confirmModal(t("matrices.leave","Leave without saving?"),
-      'The prices you typed are only in this browser. Leaving now discards them.',
-      () => { dirty = false; go(to) }, 'Discard changes')
+      settingT("settings-extra.matrices.kff926bdf7aba","The prices you typed are only in this browser. Leaving now discards them."),
+      () => { dirty = false; go(to) }, settingT("settings-extra.matrices.kf9bfa3dc7c8f","Discard changes"))
     return false
   })
   onceClick($('#mx-dup'), 'Copying…', async () => {
@@ -396,7 +397,7 @@ function wireEditor() {
       if (!active()) return
       const body = new FormData(); body.append('file', file); body.append('replace', String(id))
       await importSheet(() => api.req('POST', '/api/matrices/import', body))
-    }, 'Replace saved grid')
+    }, settingT("settings-extra.matrices.kd8b26562f44d","Replace saved grid"))
   }
 
   $('#mx-paste').onclick = () => pasteModal()
@@ -460,12 +461,12 @@ function pasteModal() {
   if (importing) return
   const id = m.id, active = captureImportContext($('#mx-table'))
   modal({
-    title: 'Paste a price grid', wide: true,
-    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">Copy the grid straight out of your spreadsheet and paste it here. First row = your column headings, first column = your row headings. Headings can be anything — “11 oz Mug”, “Both sides”, “1-11”.</p>
+    title: settingT("settings-extra.matrices.k8aba6e769bf6","Paste a price grid"), wide: true,
+    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${settingH("settings-extra.matrices.ke55d90ef9487","Copy the grid straight out of your spreadsheet and paste it here. First row = your column headings, first column = your row headings. Headings can be anything — “11 oz Mug”, “Both sides”, “1-11”.")}</p>
       <textarea class="input" id="mx-paste-text" rows="10" style="font-family:var(--mono,monospace);font-size:12px" placeholder="Quantity,11 oz Mug,15 oz Mug&#10;1-11,18.00,20.00&#10;12-23,13.00,14.50"></textarea>
       <p class="dim" style="font-size:11.5px;margin-top:8px">${esc(replacementWarning())}</p>
       <div class="dim" id="mx-paste-err" role="alert" style="color:var(--red);font-size:12px;display:none;margin-top:6px"></div>`,
-    footer: `<button class="btn ghost" data-close>${th("matrices.cancel","Cancel")}</button><button class="btn" id="mx-paste-go">Replace saved grid</button>`,
+    footer: `<button class="btn ghost" data-close>${th("matrices.cancel","Cancel")}</button><button class="btn" id="mx-paste-go">${settingH("settings-extra.matrices.kd8b26562f44d","Replace saved grid")}</button>`,
     onMount: (bg) => {
       $('#mx-paste-go', bg).onclick = async () => {
         const text = $('#mx-paste-text', bg).value
@@ -500,7 +501,7 @@ async function save() {
     m = r.matrix; dirty = false
     // The server may have de-duplicated headings or renamed a blank one, so redraw from its answer.
     drawEditor()
-    $('#mx-note').innerHTML = '<span style="color:var(--accent)">Saved — quotes use these prices now.</span>'
+    $('#mx-note').innerHTML = ("<span style=\"color:var(--accent)\">"+settingH("settings-extra.matrices.k8d35dbb12112","Saved — quotes use these prices now.")+"</span>")
     toast(t("matrices.saved","Matrix saved"))
   } catch (e) { note.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>` }
 }
@@ -518,8 +519,8 @@ export async function matrixPickerModal({ qty = 0, onPick, lockQty = false } = {
   if (!payload.matrices.length) {
     return modal({
       title: t("matrices.empty","No price matrices yet"),
-      body: `<p class="dim" style="font-size:13px;line-height:1.6">A price matrix is your own price sheet — your rows, your columns, your prices. Set one up and every quote can pull from it.</p>`,
-      footer: `<button class="btn ghost" data-close>Not now</button><button class="btn" id="mx-goto">Set one up</button>`,
+      body: `<p class="dim" style="font-size:13px;line-height:1.6">${settingH("settings-extra.matrices.k0a34c4ad926f","A price matrix is your own price sheet — your rows, your columns, your prices. Set one up and every quote can pull from it.")}</p>`,
+      footer: `<button class="btn ghost" data-close>${settingH("settings-extra.matrices.ka0e63d7c7125","Not now")}</button><button class="btn" id="mx-goto">${settingH("settings-extra.matrices.k2336ae1d49c7","Set one up")}</button>`,
       onMount: (bg) => { $('#mx-goto', bg).onclick = () => { closeModal(); go('/matrices') } },
     })
   }
@@ -528,7 +529,7 @@ export async function matrixPickerModal({ qty = 0, onPick, lockQty = false } = {
   let loaded = null, loadSequence = 0
 
   modal({
-    title: 'Price from a matrix', wide: true,
+    title: settingT("settings-extra.matrices.k133ea2500120","Price from a matrix"), wide: true,
     body: `<div class="grid2">
         <div class="field"><label>${th("matrices.matrix","Matrix")}</label><select class="input" id="mp-matrix">
           ${payload.matrices.map((x) => `<option value="${x.id}" ${x.id === start.id ? 'selected' : ''}>${esc(x.name)}${x.isDefault ? ' — default' : ''}</option>`).join('')}
@@ -541,7 +542,7 @@ export async function matrixPickerModal({ qty = 0, onPick, lockQty = false } = {
       </div>
       <div id="mp-out" class="mx-out"></div>
       <div class="field"><label>${th("matrices.line-desc","Line description")}</label><input class="input" id="mp-desc" placeholder="${th("matrices.ph-description","What the customer sees on the quote")}"></div>`,
-    footer: `<button class="btn ghost" data-close>${th("matrices.cancel","Cancel")}</button><button class="btn" id="mp-use">Use this price</button>`,
+    footer: `<button class="btn ghost" data-close>${th("matrices.cancel","Cancel")}</button><button class="btn" id="mp-use">${settingH("settings-extra.matrices.k2de2e8c09958","Use this price")}</button>`,
     onMount: (bg) => {
       const load = async (id) => {
         const sequence=++loadSequence
@@ -570,7 +571,7 @@ export async function matrixPickerModal({ qty = 0, onPick, lockQty = false } = {
         const out = $('#mp-out', bg)
         if (price === null || price === undefined) {
           out.className = 'mx-out empty'
-          out.innerHTML = `<div>No price set for <strong>${esc(loaded.rows[ri])}</strong> × <strong>${esc(loaded.cols[ci])}</strong>. Fill that cell in on the matrix, or pick another combination.</div>`
+          out.innerHTML = `<div>${settingH("settings-extra.matrices.k804869573aa9","No price set for")} <strong>${esc(loaded.rows[ri])}</strong> × <strong>${esc(loaded.cols[ci])}</strong>${settingH("settings-extra.matrices.k3b624e0cf913",". Fill that cell in on the matrix, or pick another combination.")}</div>`
         } else {
           const amount = loaded.unit === 'flat' ? price : price * q
           out.className = 'mx-out'

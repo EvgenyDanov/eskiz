@@ -34,7 +34,7 @@ await new Promise((resolve,reject)=>{
 const TMP = createE2eDirectory('main')
 // Only these spawned test applications load the network fixture. The harness keeps real
 // loopback HTTP/WebSocket access, including the explicit off-loopback bind regression.
-const E2E_ENV = e2eEnvironment()
+const E2E_ENV = { ...e2eEnvironment(), PSC_CUSTOMER_LANGUAGE: 'en' }
 
 let fails = 0, skips = 0
 const say = (mark, msg) => console.log(`  ${mark} ${msg}`)
@@ -273,6 +273,12 @@ try {
     body: { shop_name: 'Gate Shop', owner_name: 'Gate', owner_email: 'gate@e2e.test', password: 'GatePass-123456' },
   })
   chk('signup creates a tenant', r.text, '"ok":true|"shop"|"user"')
+
+  // The legacy US fixture uses explicit settings; new shops start with Russian formatting.
+  const initialFormat = (await req('GET', '/api/settings')).json?.settings || {}
+  chk('a new shop starts with Russian regional formats', `${initialFormat.currency}/${initialFormat.locale}/${initialFormat.timezone}`, '^RUB/ru-RU/Europe/Moscow$')
+  r = await req('PUT', '/api/settings', { body: { currency: 'USD', locale: 'en-US', confirm_currency_change: true } })
+  chk('the US fixture explicitly chooses dollars and US formatting', String(r.status), '^200$')
 
   // Keep the requested deadline in the future so the intake assertion survives date rollover.
   const intakeDeadline = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10)
@@ -1947,7 +1953,7 @@ try {
     chk('…with a code an integration can act on', String(r.json?.code || ''), '^currency_invalid$')
     r = await req('PUT', '/api/settings', { body: { locale: 'american' } })
     chk('a locale the server cannot format is refused', String(r.status), '^400$')
-    r = await req('PUT', '/api/settings', { body: { currency: 'eur', locale: 'de-DE' } })
+    r = await req('PUT', '/api/settings', { body: { currency: 'eur', locale: 'de-DE', confirm_currency_change: true } })
     chk('a lowercase ISO code is accepted', String(r.status), '^200$')
     let cs = (await req('GET', '/api/settings')).json?.settings || {}
     chk('…and stored normalised, so every screen and PDF agree', `${cs.currency}/${cs.locale}`, '^EUR/de-DE$')
@@ -1970,7 +1976,10 @@ try {
 
     r = await req('PUT', '/api/settings', { body: { currency: '', locale: '' } })
     cs = (await req('GET', '/api/settings')).json?.settings || {}
-    chk('clearing both fields means "back to the default", and the rest of the suite is in dollars again', `${cs.currency}/${cs.locale}`, '^USD/en-US$')
+    chk('clearing both fields preserves the existing currency and locale', `${cs.currency}/${cs.locale}`, '^EUR/de-DE$')
+    r = await req('PUT', '/api/settings', { body: { currency: 'USD', locale: 'en-US', confirm_currency_change: true } })
+    cs = (await req('GET', '/api/settings')).json?.settings || {}
+    chk('the rest of the US fixture explicitly returns to dollars', `${cs.currency}/${cs.locale}`, '^USD/en-US$')
   }
 
   /* ---------- a documented filter must actually filter ----------

@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+
+const { t: settingT, th: settingH } = createTranslator({language:'en',messages:Object.assign({},...['settings-extra','tools-extra'].map(module=>parseLanguageIni(readFileSync(new URL('../public/lang/en/'+module+'.ini',import.meta.url),'utf8'))))})
 
 const source = readFileSync(new URL('../public/js/views/books.js', import.meta.url), 'utf8').replace(/^import[^\n]+\n/gm, '').replace(/export (async )?function /g, '$1function ')
 const escape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
@@ -12,7 +15,7 @@ function fixture() {
   let loading, html = '', get = async path => path.includes('ar-aging') ? data() : { forbidden: true }
   const view = { set innerHTML(value) { if (loading) loading.isConnected = false; html = value; loading = { isConnected: true, innerHTML: '' } }, get innerHTML() { return html } }
   const retry = {}, location = { hash: '#/books' }, window = { __me: { id: 1 } }
-  const context = vm.createContext({ api: { get: (...args) => get(...args) }, $: selector => selector === '#view' ? view : selector === '#books-loading' ? loading : selector === '#books-retry' ? retry : null,
+  const context = vm.createContext({ settingT, settingH, api: { get: (...args) => get(...args) }, $: selector => selector === '#view' ? view : selector === '#books-loading' ? loading : selector === '#books-retry' ? retry : null,
     esc: escape, fmtDate: d => String(d), money: n => '$' + Number(n).toFixed(2), setPage() {}, onOnce() {}, empty: (_icon, title, detail) => title + detail, toast() {}, location, window })
   vm.runInContext(source + '\nglobalThis.open=booksView;globalThis.render=render;', context)
   return { context, view, retry, location, window, setGet: fn => get = fn, loading: () => loading }

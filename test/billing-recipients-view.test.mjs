@@ -1,13 +1,17 @@
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 const source=readFileSync(new URL('../public/js/shared/billing-recipients.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replaceAll('export function ','function ')
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{promise,resolve,reject}}
-function fixture(){
+const english=parseLanguageIni(readFileSync(new URL('../public/lang/en/shared-extra.ini',import.meta.url),'utf8'))
+const russian=parseLanguageIni(readFileSync(new URL('../public/lang/ru/shared-extra.ini',import.meta.url),'utf8'))
+function fixture(language='en'){
+  const translator=createTranslator({language,english,messages:language==='ru'?russian:english})
   const edit={isConnected:true},save={},defaults={},mode={value:'custom',disabled:false},email={disabled:false},locked={disabled:true},fields={},root={isConnected:true,querySelectorAll:()=>[mode,email,locked]},sent=[],notices=[]
   let after=0,closed=0,call=deferred()
-  const context=vm.createContext({api:{put:async(...args)=>{sent.push(args);return call.promise}},location:{hash:'#/invoices/1'},
+  const context=vm.createContext({...translator,api:{put:async(...args)=>{sent.push(args);return call.promise}},location:{hash:'#/invoices/1'},
     $:selector=>({'#edit-recipients':edit,'#recipient-save':save,'#recipient-defaults':defaults,'#billing-mode':mode,'[data-ap-fields]':fields})[selector],
     esc:String,formData:()=>({billing_mode:'custom',billing_name:'Saved AP',billing_email:'saved@example.test'}),toast:(...args)=>notices.push(args),
     modal:options=>options.onMount(root),closeModal:()=>{closed++;root.isConnected=false}})

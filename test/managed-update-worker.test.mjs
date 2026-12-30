@@ -107,7 +107,7 @@ test('managed worker parses only supported explicit host as dotenv data', () => 
       return spawnSync(process.execPath,['--input-type=module','-e',js.replace('import path from "node:path"','import {posix as path} from "node:path"'),file],{encoding:'utf8'})
     }
     for (const host of ['127.0.0.1','0.0.0.0']) {
-      const r=get('PSC_HOST='+host); assert.equal(r.status,0,r.stderr); assert.equal(r.stdout.trim().split(/\r?\n/).at(-1),host)
+      const r=get('PSC_HOST='+host); assert.equal(r.status,0,r.stderr); assert.equal(r.stdout.trim().split(/\r?\n/).at(-2),host)
     }
     for(const host of ['','PSC_HOST=','PSC_HOST=::','PSC_HOST=192.168.1.2','PSC_HOST="$(id)"','PSC_HOST="0.0.0.0\nextra"']) assert.notEqual(get(host).status,0,host)
   } finally { rmSync(dir,{recursive:true,force:true}) }
@@ -155,5 +155,46 @@ test('explicit helper refresh verifies the reviewed remote object and quiesces b
     for(const state of ['active','activating','deactivating','failed']) assert.notEqual(run(state),0)
     writeFileSync(join(dir,'maintenance'),'fixture')
     assert.notEqual(run('inactive'),0)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('root worker validates versioned requested branch from dotenv allowlist and enforces git ancestry before activation',()=>{
+  assert.match(script,/^# ESKIZ_UPDATE_REQUEST_VERSION=2$/m)
+  assert.match(script,/x.version===2&&Object.keys\(x\).length===5/)
+  assert.match(script,/ESKIZ_UPDATE_ALLOWED_BRANCHES/)
+  assert.match(script,/[[ ",$allowed_branches," == *","?$requested_branch,"?* ]]/)
+  assert.match(script,/git -C "\$HOME\/source" merge-base --is-ancestor "\$5" "\$4" \|\| exit 42/)
+  assert.match(script,/failure_code=not_fast_forward/)
+  assert.match(script,/printf '%s\\n' "\$branch" > "\$release\/branch"/)
+  assert.ok(script.indexOf('failure_code=branch_not_allowed')<script.indexOf('systemd-run --unit=eskiz-update-build.service'))
+  assert.ok(script.indexOf('merge-base --is-ancestor')<script.indexOf('npm ci'))
+  assert.ok(script.indexOf('npm ci')<script.indexOf('install -m 644 /dev/null "$maintenance"'))
+})
+
+test('actual root request parser rejects arbitrary additional fields, unsafe branches and malformed record',()=>{
+  const parser=script.match(/mapfile -t req < <\(printf '%s' "\$raw" \| "\$runtime" --input-type=module -e '([\s\S]*?)'\)/)?.[1]
+  assert(parser)
+  const base={version:1,request_id:'ad1d8f41-7733-4f90-bd7f-4f47ed1e3cc4',target_sha:'a'.repeat(40),requested_at:'2026-12-30T12:00:00.000Z'}
+  const run=value=>spawnSync(process.execPath,['--input-type=module','-e',parser],{input:JSON.stringify(value),encoding:'utf8'})
+  assert.equal(run(base).status,0)
+  assert.deepEqual(run({...base,version:2,branch:'feature/test'}).stdout.trim().split(/\r?\n/),[base.request_id,base.target_sha,'feature/test'])
+  for(const payload of [
+    {...base,version:2,branch:'feature/test\nextra'}, {...base,version:2,branch:'--option'}, {...base,version:2,branch:'x,y'},
+    {...base,version:2,branch:'feature/test',repo:'https://evil.test'}, {...base,version:1,branch:'feature/test'},
+    {...base,requested_at:'bad'}, {...base,target_sha:[base.target_sha]}, {...base,version:3}
+  ])assert.notEqual(run(payload).status,0,JSON.stringify(payload))
+})
+test('actual root dotenv parser rejects an invalid branch allowlist, preserves configured default and emits exact approved branch names',()=>{
+  const js=script.match(/mapfile -t settings < <\("\$runtime" --input-type=module -e '([\s\S]*?)' "\$config"\)/)?.[1]
+  assert(js)
+  const dir=mkdtempSync(join(tmpdir(),'eskiz-branch-test-'))
+  try{
+    const file=join(dir,'config.env')
+    const get=allow=>{
+      writeFileSync(file,'PSC_AUTH=1\nESKIZ_UPDATE_ENABLED=1\nPORT=3333\nPSC_HOST=127.0.0.1\nESKIZ_UPDATE_BRANCH=main\nESKIZ_UPDATE_ALLOWED_BRANCHES='+allow+'\n')
+      return spawnSync(process.execPath,['--input-type=module','-e',js.replace('import path from "node:path"','import {posix as path} from "node:path"'),file],{encoding:'utf8'})
+    }
+    const good=get('feature/test,main,release/2');assert.equal(good.status,0,good.stderr);assert.equal(good.stdout.trim().split(/\r?\n/).at(-1),'main,feature/test,release/2')
+    for(const allow of ['*','feature/../bad','feature//bad','x,','x,'.repeat(12)+'main'])assert.notEqual(get(allow).status,0,allow)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })

@@ -1537,7 +1537,7 @@ await t('…and the button asks first, and reports what actually happened', asyn
   assert.doesNotMatch(fu, /await api\.post\(`\/api\/estimates\/\$\{t\.dataset\.nudgeEst\}\/nudge`\)\n\s*toast\('Follow-up sent/,
     'a rejected send became an unhandled rejection while the toast said it had gone')
   assert.match(fu, /catch \(err\) \{ toast\(err\.message, true\); t\.disabled = false \}/, 'a failure has to be shown and the button given back')
-  assert.match(fu, /r\.delivered === false \? `Drafted to the Outbox/, 'in Manual mode the toast must not claim a send')
+  assert.match(fu, /r\.delivered === false \? salesT\("sales-extra\.followups\.drafted-to-the-outbox-manual-mode","Drafted to the Outbox/, 'in Manual mode the toast must not claim a send')
 })
 
 section('receptionist: one long message cannot become an unbounded prompt, forever')
@@ -3816,7 +3816,7 @@ await t('the router\'s failure and 404 panels are announced and take focus', asy
   const core = fs.readFileSync(join(root, 'public/js/core.js'), 'utf8')
   const rr = core.slice(core.indexOf('export async function runRouter()'), core.indexOf('export function setPage('))
   assert.ok(rr.length > 200, 'runRouter moved — re-point this test')
-  assert.match(rr, /announce\(t\('error\.view_announcement','That screen did not load\. \{message\}',\{message:e\.message\}\), true\)/, 'the failure panel is silent')
+  assert.match(rr, /announce\(t\('error\.view_announcement','That screen did not load\. \{message\}',\{message:displayMessage\}\), true\)/, 'the failure panel is silent')
   assert.match(rr, /setAttribute\('role', 'alert'\)/, '…and is not a live region')
   assert.match(rr, /again\.focus\?\.\(\)/, 'the one control that gets the shop off it never gets the keyboard')
   assert.match(rr, /announce\(t\('error\.page_announcement','Page not found: \{path\}',\{path\}\), true\)/, 'the 404 panel is silent too')
@@ -4774,7 +4774,7 @@ await t('the camera can be switched off from the page itself', async () => {
   const { fileURLToPath } = await import('node:url')
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const src = readFileSync(join(root, 'public/js/views/scan.js'), 'utf8')
-  assert.match(src, /id="scan-stop"/, 'there must be a stop control in the markup')
+  assert.match(src, /id=\\?"scan-stop\\?"/, 'there must be a stop control in the markup')
   assert.match(src, /Stop camera/, 'and it has to say what it does')
 })
 
@@ -8169,7 +8169,7 @@ section('a document never hides money between its subtotal and its total')
     const { fileURLToPath } = await import('node:url')
     const root = join(dirname(fileURLToPath(import.meta.url)), '..')
     const src = readFileSync(join(root, 'server.mjs'), 'utf8')
-    const i = src.indexOf('Tax (${esc(e.tax_rate')
+    const i = src.indexOf('pt("Tax","Налог")} (${esc(e.tax_rate')
     assert.ok(i > 0, 'the public page should still render a tax row')
     const branch = src.slice(i - 220, i)
     assert.ok(!/Number\(e\.tax\) > 0/.test(branch),

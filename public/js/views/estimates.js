@@ -1,3 +1,4 @@
+import { t as salesT, th as salesH } from '../i18n.js'
 import { t as tr, th as trh, tp as trp, tph as trph } from '../i18n.js'
 import { duplicateEstimateModal } from '../shared/estimate-duplicate.js'
 import { locationPricing, normalizeLocationItem, pickedLocation } from '../shared/location-pricing.js'
@@ -548,9 +549,9 @@ export async function estimateEditor(id) {
     syncTaxExempt(false)
     modal({
       title: tr("estimates.newCustomer","New customer"),
-      body: `<div class="field"><label>${trh("estimates.nameRequired","Name *")}</label><input class="input" id="nc-name" placeholder="Jamie Rivera"></div>
-        <div class="grid2"><div class="field"><label>${trh("estimates.company","Company")}</label><input class="input" id="nc-company" placeholder="Lakeside High School"></div>
-        <div class="field"><label>${trh("estimates.email","Email")}</label><input class="input" id="nc-email" type="email" placeholder="jamie@example.com"></div></div>
+      body: `<div class="field"><label>${trh("estimates.nameRequired","Name *")}</label><input class="input" id="nc-name" placeholder="${salesH("sales-extra.estimates.jamie-rivera","Jamie Rivera")}"></div>
+        <div class="grid2"><div class="field"><label>${trh("estimates.company","Company")}</label><input class="input" id="nc-company" placeholder="${salesH("sales-extra.estimates.lakeside-high-school","Lakeside High School")}"></div>
+        <div class="field"><label>${trh("estimates.email","Email")}</label><input class="input" id="nc-email" type="email" placeholder="${salesH("sales-extra.estimates.jamie-example-com","jamie@example.com")}"></div></div>
         <div class="dim" id="nc-err" role="alert" style="color:var(--red);font-size:12px;display:none;margin-top:6px"></div>`,
       footer: `<button class="btn ghost" data-close>${trh("estimates.cancel","Cancel")}</button><button class="btn" id="nc-save">${trh("estimates.createUse","Create & use")}</button>`,
       onMount: (bg) => {
@@ -1075,7 +1076,7 @@ function convertModal(e) {
     body: `<p class="muted" style="margin-bottom:15px;line-height:1.6">${lite
         ? trh("estimates.convertInvoiceHint","This creates an invoice for {amount} linked to this estimate, ready to send and take payment on.",{amount:money(e.total)})
         : trh("estimates.convertJobHint","This creates invoice for {amount}, opens a production job on the board, and links all three together.",{amount:money(e.total)})}</p>
-      <div class="field"><label>${lite ? trh("estimates.orderName","Order name") : trh("estimates.jobTitle","Job title")}</label><input class="input" name="title" value="${esc(plainPrintSpec(e.items[0]?.description || 'Custom order'))}"></div>
+      <div class="field"><label>${lite ? trh("estimates.orderName","Order name") : trh("estimates.jobTitle","Job title")}</label><input class="input" name="title" value="${esc(plainPrintSpec(e.items[0]?.description || salesT("sales-extra.estimates.custom-order","Custom order")))}"></div>
       <div class="field"><label for="convert-payment-term">${trh("estimates.paymentTerms","Payment terms")}</label><select class="input" id="convert-payment-term" name="payment_term">${[
         ['due_on_receipt', tr("estimates.dueReceipt","Due on receipt")], ['net_15', tr("estimates.net15","Net 15")], ['net_30', tr("estimates.net30","Net 30")], ['net_45', tr("estimates.net45","Net 45")],
       ].map(([value, label]) => `<option value="${value}" ${value === (e.customer_payment_term || 'net_15') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>

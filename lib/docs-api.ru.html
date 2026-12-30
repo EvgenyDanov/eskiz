@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ЭСКИЗ API — REST и вебхуки</title>
+<style>
+  :root { --bg:#0b0d10; --panel:#14171c; --line:#242a33; --txt:#e8ecf1; --dim:#8b95a3; --acc:#10d39a; --amber:#f7b955; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.65 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 40px 20px 100px; }
+  h1 { font-size: 30px; letter-spacing:-.5px; margin: 0 0 6px; }
+  h2 { font-size: 20px; margin: 44px 0 10px; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 26px 0 6px; }
+  p, li { color: var(--dim); }
+  strong { color: var(--txt); }
+  code { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; font: 12.5px/1.6 ui-monospace, Menlo, monospace; color: var(--txt); }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+  pre code { background: none; border: 0; padding: 0; color: #c9d4e0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; color: var(--dim); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .tag { display: inline-block; min-width: 46px; text-align: center; font: 700 11px/1.8 ui-monospace, monospace; border-radius: 5px; margin-right: 6px; }
+  .get { background: rgba(74,168,255,.15); color: #7cbcff; }
+  .post { background: rgba(16,211,154,.15); color: var(--acc); }
+  .del { background: rgba(255,95,109,.15); color: #ff8b96; }
+  .note { border-left: 3px solid var(--acc); padding: 8px 14px; background: var(--panel); border-radius: 0 8px 8px 0; }
+  a { color: var(--acc); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>API ЭСКИЗ</h1>
+  <p><a href="/docs-api.html?lang=en">English</a></p>
+  <p>REST и вебхуки с проверяемой подписью доступны <strong>во всех тарифах</strong>, без скрытых доплат и ограничений на корпоративный тариф.
+     Лимит: <strong>120 запросов в минуту на организацию</strong>.</p>
+
+  <h2>Аутентификация</h2>
+  <p>Создайте ключ в разделе <strong>Настройки → Разработчикам</strong>, затем передавайте его как Bearer-токен:</p>
+  <p>Задайте BASE_URL своей установки (для стандартного локального запуска — <code>http://127.0.0.1:3333</code>).</p>
+  <pre><code>BASE_URL="http://127.0.0.1:3333"
+curl "$BASE_URL/api/v1/me" \
+  -H "Authorization: Bearer psc_live_XXXXXXXXXXXX"</code></pre>
+  <p>Ключ действует в пределах организации. Его можно заменить или отозвать в любой момент. При замене старый ключ сразу становится недействительным.</p>
+
+  <h2>Отдельные подключения агентов</h2>
+  <p><a href="/openapi.json">Описание инструментов OpenAPI</a> содержит 22 поддерживаемые операции агентов. В настройках подключения выберите <strong>Скачать инструменты</strong> для получения файла с операциями согласно правам и абсолютным URL API этой установки. Импортируйте его в совместимый агент и отдельно настройте Bearer-аутентификацию. Файл не содержит ключей или данных организации. GET <code>/api/v1/production/team</code> возвращает ID и имена активных сотрудников для назначения заданий с правом production:read.</p>
+  <p>Нового агента можно подключить через <strong>Настройки и подключения → Подключить своего агента</strong>. У каждого именованного ключа независимые права, срок действия и отзыв. Ключ связан с активной учётной записью менеджера, который его создал. <code>GET /api/v1/me</code> возвращает права и срок действия. Скопируйте ключ в защищённое хранилище агента при создании: сервер хранит только хеш.</p>
+  <p>Права агента охватывают цены, чтение и изменение клиентов и предложений, чтение счетов и платежей, этапы заказов и производственные задания. Не разрешённые явно операции отклоняются даже при наличии cookie браузера. Ключи агентов не дают доступ к внутренним методам, настройкам, учётным данным и управлению вебхуками. Изменения применяются сразу; агент должен иметь собственную политику подтверждений. Создание клиента и изменение этапов могут запускать настроенные автоматизации.</p>
+  <table>
+    <tr><td><code>GET /api/v1/pricing</code></td><td>Действующие цены, сводка пользовательских таблиц и выбранные настройки расчёта; право pricing:read</td></tr>
+    <tr><td><code>GET /api/v1/matrices/:id</code></td><td>Ячейки пользовательской таблицы; pricing:read</td></tr>
+    <tr><td><code>GET /api/v1/matrices/:id/price?row=0&amp;col=0&amp;qty=24</code></td><td>Поиск цены в таблице; pricing:read. Отсутствующая цена возвращается как null.</td></tr>
+    <tr><td><code>GET /api/v1/production/queue?department=QC</code></td><td>Очередь цеха; production:read</td></tr>
+    <tr><td><code>GET /api/v1/jobs/:id/workflow</code></td><td>Задания и текущая ревизия; production:read</td></tr>
+    <tr><td><code>POST /api/v1/jobs/:id/tasks/:taskId/action</code></td><td>{revision, action:"complete"}; production:write</td></tr>
+    <tr><td><code>PUT /api/v1/jobs/:id/tasks/:taskId/assignment</code></td><td>{revision, assigned_id}; production:write. Null снимает назначение.</td></tr>
+    <tr><td><code>PUT /api/v1/jobs/:id/timing</code></td><td>{revision, timing:{enabled:true,production_date:"YYYY-MM-DD"}, reason}; production:write</td></tr>
+  </table>
+  <p>Используйте числовые ID записей. Ограничения рабочего процесса сохраняются. При конфликте 409 заново загрузите рабочий процесс, проверьте его и только затем повторите изменение. Создание черновика с новым клиентом требует также customers:write. Для POST /api/v1/customers и /api/v1/estimates перед отправкой сохраните уникальный Idempotency-Key (8-128 букв, цифр, точек, двоеточий, подчёркиваний или дефисов). После тайм-аута используйте те же ключ, учётные данные и тело запроса: успешный повтор вернёт исходный ответ 201 с Idempotency-Replayed: true. Изменённое тело вызывает 409, отклонённые запросы откатываются и не расходуют ключ. Записи повторов сохраняются после перезапуска без автоматического истечения срока. Новый ключ доступа образует новый набор запросов, а повтор возвращает исходный снимок ответа; для текущего состояния используйте GET. Без заголовка создание не защищено от повторов. Вызовы вебхуков клиентов происходят после фиксации данных и не гарантируют доставку ровно один раз. Подключение использует существующую среду выполнения, не устанавливая Slack или модель агента.</p>
+
+  <h2>Методы API</h2>
+  <table>
+    <tr><th>Маршрут</th><th>Назначение</th></tr>
+    <tr><td><span class="tag get">GET</span><code>/api/v1/me</code></td><td>Данные организации и лимит запросов</td></tr>
+    <tr><td><span class="tag get">GET</span><code>/api/v1/customers</code></td><td>Список клиентов — <code>?query=</code>, <code>?limit=</code> (≤100), <code>?offset=</code></td></tr>
+    <tr><td><span class="tag get">GET</span><code>/api/v1/customers/:id</code></td><td>Карточка клиента, недавние заказы и счета</td></tr>
+    <tr><td><span class="tag post">POST</span><code>/api/v1/customers</code></td><td>Создание — <code>{name, email?, phone?, company?}</code>; 409 при дублировании почты</td></tr>
+    <tr><td><span class="tag get">GET</span><code>/api/v1/estimates</code></td><td>Список — <code>?status=draft|sent|approved|declined</code></td></tr>
+    <tr><td><span class="tag post">POST</span><code>/api/v1/estimates</code></td><td>Создание черновика предложения — см. далее</td></tr>
+    <tr><td><span class="tag get">GET</span><code>/api/v1/invoices</code></td><td>Список — <code>?status=unpaid|partial|paid|overdue</code></td></tr>
+    <tr><td><span class="tag get">GET</span><code>/api/v1/invoices/:id</code></td><td>Счёт и платежи по нему</td></tr>
+    <tr><td><span class="tag get">GET</span><code>/api/v1/jobs</code></td><td>Список — <code>?stage=new|art_approval|prepress|production|qc|shipping|complete</code></td></tr>
+    <tr><td><span class="tag post">POST</span><code>/api/v1/jobs/:id/stage</code></td><td>Изменение этапа заказа — <code>{stage}</code>; запускает автоматизации и вебхуки</td></tr>
+    <tr><td><span class="tag get">GET</span><code>/api/v1/payments</code></td><td>Список платежей</td></tr>
+    <tr><td><span class="tag get">GET</span><code>/api/v1/webhooks</code></td><td>Список подписок на вебхуки</td></tr>
+    <tr><td><span class="tag post">POST</span><code>/api/v1/webhooks</code></td><td>Подписка — <code>{url, events}</code>; секрет подписи возвращается <strong>один раз</strong></td></tr>
+    <tr><td><span class="tag del">DEL</span><code>/api/v1/webhooks/:id</code></td><td>Отписка</td></tr>
+  </table>
+
+  <h3>Создание предложения</h3>
+  <pre><code>curl -X POST "$BASE_URL/api/v1/estimates" \
+  -H "Authorization: Bearer psc_live_XXXX" -H "Content-Type: application/json" \
+  -d '{
+    "customer": { "name": "Jamie Rivera", "email": "jamie@example.edu", "company": "Lakeside High School" },
+    "items": [{ "description": "Gildan 5000 Black", "sizes": { "S": 12, "M": 24, "L": 24, "XL": 12 },
+                "unit_price": 11.50, "decoration": "Screen Print 3-color front" }],
+    "notes": "From the website order form"
+  }'</code></pre>
+  <p>Передайте <code>customer_id</code> вместо <code>customer</code>, чтобы использовать существующую запись. Ответы списков имеют формат
+     <code>{"data": [...], "has_more": true|false}</code>; страницы выбираются через <code>limit</code>/<code>offset</code>.</p>
+
+  <h2>Таблицы цен</h2>
+  <p>Собственные таблицы цен доступны через <code>/api/matrices</code> (сессионная аутентификация, не <code>/api/v1</code>). Таблица — именованная сетка с произвольными заголовками строк и столбцов, а в ячейках находятся цены. <code>cells</code> — плотный позиционный массив
+     (<code>cells[row][col]</code>, <code>null</code> = цена не задана), поэтому переименование столбца не теряет цену.</p>
+  <table>
+    <tr><td><code>GET /api/matrices</code></td><td>Все таблицы и стартовые шаблоны</td></tr>
+    <tr><td><code>GET /api/matrices/:id</code></td><td>Одна таблица со всеми ячейками</td></tr>
+    <tr><td><code>POST /api/matrices</code></td><td>Создание — полная таблица или <code>{"template":"dtf"}</code></td></tr>
+    <tr><td><code>PUT /api/matrices/:id</code></td><td>Сохранение</td></tr>
+    <tr><td><code>POST /api/matrices/:id/duplicate</code></td><td>Копирование для создания варианта</td></tr>
+    <tr><td><code>POST /api/matrices/:id/default</code></td><td>Выбор по умолчанию для новых предложений</td></tr>
+    <tr><td><code>DELETE /api/matrices/:id</code></td><td>Удаление</td></tr>
+    <tr><td><code>POST /api/matrices/import</code></td><td>Чтение загруженного CSV или вставленной сетки</td></tr>
+    <tr><td><code>GET /api/matrices/:id/price</code></td><td>Поиск отдельной цены</td></tr>
+  </table>
+  <pre><code>curl "$BASE_URL/api/matrices/3/price?col=11%20oz&amp;qty=30" -b cookies.txt
+
+{ "price": 11.5, "row": "24+", "col": "11 oz", "unit": "piece", "amount": 345 }</code></pre>
+  <p><code>row</code> и <code>col</code> принимают индекс <em>или</em> текст заголовка. Без <code>row</code>, но с <code>qty</code>, таблица с диапазонами количества сама выбирает строку. Пустая ячейка возвращает <code>200</code> с <code>"price": null</code> — это означает <em>цена для сочетания не задана</em>, а не ноль.</p>
+
+  <h2>Вебхуки</h2>
+  <p>Подпишите URL (Zapier, Make или собственный обработчик) на любые события:</p>
+  <p><code>contact.created</code> <code>estimate.sent</code> <code>estimate.approved</code> <code>invoice.paid</code>
+     <code>job.stage</code> <code>art.sent</code> <code>art.approved</code> <code>art.rejected</code>
+     <code>opportunity.won</code> <code>opportunity.lost</code> <code>conversation.received</code>
+     — или <code>*</code> для всех событий.</p>
+  <pre><code>POST (your URL)
+X-PSC-Event: invoice.paid
+X-PSC-Signature: t=1755763200,v1=6f1a…e3c9
+
+{ "event": "invoice.paid", "at": "2026-08-21 06:10:00",
+  "data": { "invoice": { "id": 41, "number": "INV-1041", "status": "paid",
+            "amount_due": 1284, "amount_paid": 1284 },
+            "contact": { "id": 7, "name": "Jamie Rivera", "company": "Lakeside High School" } } }</code></pre>
+  <h3>Проверка подписи</h3>
+  <pre><code>const [t, v1] = header.match(/t=(\d+),v1=([0-9a-f]+)/).slice(1)
+const expected = crypto.createHmac('sha256', WEBHOOK_SECRET)
+  .update(`${t}.${rawBody}`).digest('hex')
+// compare with timingSafeEqual; reject if |now - t| > 300s</code></pre>
+  <p>Неудачные доставки повторяются дважды (через 30&nbsp;с, затем 5&nbsp;мин). Каждая попытка, результат и причина ошибки доступны в разделе <strong>Настройки → Разработчикам</strong>.</p>
+
+  <h2>Доступ к своим данным</h2>
+  <p class="note">Ваши данные принадлежат вам. В приложении в любое время доступны полные выгрузки клиентов, заказов с позициями и размерами, платежей в документированном формате CSV/JSON, <strong>в том числе после отмены подписки</strong>.</p>
+
+  <p style="margin-top:48px"><a href="/">← Вернуться в приложение</a></p>
+</div>
+</body>
+</html>

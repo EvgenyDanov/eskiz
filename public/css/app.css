@@ -2084,3 +2084,29 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
     letter-spacing: .4px; text-transform: uppercase; color: var(--txt-3); line-height: 1;
   }
 }
+
+/* A short, task-oriented navigation with one expanded category at a time. */
+.nav{padding:14px 12px;scrollbar-width:thin}
+.nav-primary-home a,.nav-group-trigger{display:flex;align-items:center;gap:11px;width:100%;padding:11px 12px;min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--txt-2);font:inherit;font-weight:600;font-size:var(--fs-sm);text-align:left;cursor:pointer;margin:0 0 4px;box-sizing:border-box}
+.nav-group-trigger:hover{background:var(--panel);color:var(--txt)}
+.nav-group.current>.nav-group-trigger{color:var(--accent-text);background:var(--accent-glow)}
+.nav-group-trigger:focus-visible,.nav a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.nav-group-trigger .ico{width:18px;height:18px;flex:none;opacity:.9}
+.nav-title{flex:1;min-width:0;overflow-wrap:anywhere}
+.nav-group-trigger .count{font-size:var(--fs-3xs);background:var(--panel-2);border-radius:999px;padding:2px 6px;flex:none}
+.nav-chevron{width:14px;height:14px;color:var(--txt-3);flex:none;transition:transform .15s}
+.nav-group-trigger[aria-expanded=true] .nav-chevron{transform:rotate(90deg)}
+.nav-group-items{margin:0 0 8px 19px;padding:3px 0 3px 8px;border-left:1px solid var(--line)}
+.nav-group-items[hidden]{display:none!important}
+.nav-group-items a{min-height:36px;padding:8px;gap:8px;border-radius:8px;font-size:var(--fs-xs);font-weight:500;line-height:1.35}
+.nav-group-items a .ico{flex:none;width:14px;height:14px}
+.nav-group-items a .count{flex:none;margin-left:0}
+.nav-group-items a.on{font-weight:650}
+/* Settings navigation is a visible, wrapping collection, not an invisible horizontal scroller. */
+.settings-workspace{max-width:1000px;min-width:0}
+.settings-jumps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;overflow:visible;padding:0 0 14px;min-width:0}
+.settings-jumps :is(a,button){min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;line-height:1.35;text-align:left;justify-content:flex-start;padding:10px 12px}
+.settings-workspace .card-h{min-width:0;flex-wrap:wrap}
+.settings-workspace .card-h h2,.settings-workspace .card-h h3{min-width:0;overflow-wrap:anywhere}
+@media(max-width:900px){.nav-group-items a{min-height:44px}.settings-jumps{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-jumps :is(a,button){font-size:var(--fs-xs);padding:10px}.nav-group-trigger{min-height:46px}}
+@media(max-width:360px){.settings-jumps{grid-template-columns:1fr}}

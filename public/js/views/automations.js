@@ -1,3 +1,4 @@
+import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, $$, el, esc, relTime, setPage, empty, toast, on, modal, closeModal, confirmModal } from '../core.js'
 
 /**
@@ -9,7 +10,7 @@ import { api, $, $$, el, esc, relTime, setPage, empty, toast, on, modal, closeMo
 let cfg = null
 
 export async function automationsView() {
-  setPage('Automations', `<button class="btn ghost" id="run-tick">Run timed rules now</button><button class="btn primary" id="new-auto">+ New automation</button>`)
+  setPage(settingT("tools-extra.automations.kad1fb9ec0cb3","Automations"), `<button class="btn ghost" id="run-tick">${settingH("tools-extra.automations.kcac1cc1588a3","Run timed rules now")}</button><button class="btn primary" id="new-auto">${settingH("tools-extra.automations.k64edbb22f657","+ New automation")}</button>`)
   const d = await api.get('/api/automations')
   cfg = d
 
@@ -21,27 +22,27 @@ export async function automationsView() {
   $('#view').innerHTML = `
     <div id="au-body">
     <div class="kpis">
-      <div class="kpi"><div class="lbl">Active rules</div><div class="val">${d.stats.enabled}</div>
-        <div class="sub">Switched on now</div></div>
-      <div class="kpi info"><div class="lbl">Ran this week</div><div class="val">${d.stats.runs_7d}</div>
-        <div class="sub">Work you didn't do by hand</div></div>
-      <div class="kpi"><div class="lbl">Total fires</div><div class="val">${d.stats.total_runs}</div>
-        <div class="sub">Since setup</div></div>
-      <div class="kpi ${d.stats.pending ? 'info' : ''}"><div class="lbl">In a sequence</div><div class="val">${d.stats.pending || 0}</div>
-        <div class="sub">${d.stats.parked ? `${d.stats.parked} stopped` : 'Waiting mid-drip'}</div></div>
+      <div class="kpi"><div class="lbl">${settingH("tools-extra.automations.kad33c06b8494","Active rules")}</div><div class="val">${d.stats.enabled}</div>
+        <div class="sub">${settingH("tools-extra.automations.k0981854933a5","Switched on now")}</div></div>
+      <div class="kpi info"><div class="lbl">${settingH("tools-extra.automations.ke49310cc3301","Ran this week")}</div><div class="val">${d.stats.runs_7d}</div>
+        <div class="sub">${settingH("tools-extra.automations.kcf37cb26f84c","Work you didn't do by hand")}</div></div>
+      <div class="kpi"><div class="lbl">${settingH("tools-extra.automations.k1c3ed41f30d3","Total fires")}</div><div class="val">${d.stats.total_runs}</div>
+        <div class="sub">${settingH("tools-extra.automations.kc53e8c4fa46d","Since setup")}</div></div>
+      <div class="kpi ${d.stats.pending ? 'info' : ''}"><div class="lbl">${settingH("tools-extra.automations.k14709a6e8a2d","In a sequence")}</div><div class="val">${d.stats.pending || 0}</div>
+        <div class="sub">${d.stats.parked ? `${d.stats.parked} stopped` : settingT("settings-extra.automations.k1db0cd40048a","Waiting mid-drip")}</div></div>
     </div>
 
     ${(d.pending || []).length ? `<div class="card" style="margin-bottom:14px">
-      <div class="card-h"><h3>In a sequence</h3><div class="spacer"></div>
-        <span class="dim" style="font-size:12px">who is mid-drip, and what is holding them up</span></div>
+      <div class="card-h"><h3>${settingH("tools-extra.automations.k14709a6e8a2d","In a sequence")}</h3><div class="spacer"></div>
+        <span class="dim" style="font-size:12px">${settingH("tools-extra.automations.kf0caec712807","who is mid-drip, and what is holding them up")}</span></div>
       <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>Customer</th><th>Rule</th><th>Next step</th><th>Status</th><th class="num"></th></tr></thead>
+        <thead><tr><th>${settingH("tools-extra.automations.kbf3763383aaf","Customer")}</th><th>${settingH("tools-extra.automations.k62845f31a2fe","Rule")}</th><th>${settingH("tools-extra.automations.k298a9207a732","Next step")}</th><th>${settingH("tools-extra.automations.k920e413c7d41","Status")}</th><th class="num"></th></tr></thead>
         <tbody>${d.pending.map((p) => {
           const rule = d.automations.find((a) => a.id === p.automation_id)
           const stopped = !!p.status
-          const why = p.status === 'orphaned' ? (p.note || 'the record it was about is gone')
-            : p.status === 'failed' ? (p.note || 'the step kept failing')
-              : p.note || (rule && !rule.enabled ? 'the rule is switched off' : '')
+          const why = p.status === 'orphaned' ? (p.note || settingT("settings-extra.automations.kf88c8106c134","the record it was about is gone"))
+            : p.status === 'failed' ? (p.note || settingT("settings-extra.automations.ke41a7a628e86","the step kept failing"))
+              : p.note || (rule && !rule.enabled ? settingT("settings-extra.automations.kff7309e941e3","the rule is switched off") : '')
           const recipientDocument=Number.isSafeInteger(p.invoice_id)?`/invoices/${p.invoice_id}`:Number.isSafeInteger(p.estimate_id)?`/estimates/${p.estimate_id}`:null
           return `<tr data-pending="${p.id}">
             <td style="font-weight:600">${esc(p.label || '—')}</td>
@@ -49,15 +50,15 @@ export async function automationsView() {
             <td class="dim" style="font-size:12px">${stopped ? '—' : relTime(p.due_at)}</td>
             <td>${stopped || why
               ? `<span class="pill ${stopped ? 'red' : 'gray'}" title="${esc(why)}">${esc(p.status || 'paused')}</span>`
-              : '<span class="pill gray">waiting</span>'}${why ? `<div class="dim" style="font-size:11px;margin-top:2px">${esc(why)}</div>` : ''}</td>
-            <td class="num">${p.status==='recipient_review' && recipientDocument?`<a class="btn ghost sm" href="#${recipientDocument}">Review document</a> `:''}${stopped && p.status!=='recipient_review' ? `<button class="btn ghost sm" data-resume="${p.id}">Resume</button> ` : ''}<button class="btn ghost sm" data-cancel-seq="${p.id}">Cancel</button></td>
+              : ("<span class=\"pill gray\">"+settingH("tools-extra.automations.k80cfa3e7f28d","waiting")+"</span>")}${why ? `<div class="dim" style="font-size:11px;margin-top:2px">${esc(why)}</div>` : ''}</td>
+            <td class="num">${p.status==='recipient_review' && recipientDocument?`<a class="btn ghost sm" href="#${recipientDocument}">${settingH("tools-extra.automations.k8612007e996d","Review document")}</a> `:''}${stopped && p.status!=='recipient_review' ? `<button class="btn ghost sm" data-resume="${p.id}">${settingH("tools-extra.automations.kd640c7421da0","Resume")}</button> ` : ''}<button class="btn ghost sm" data-cancel-seq="${p.id}">${settingH("tools-extra.automations.k19766ed6ccb2","Cancel")}</button></td>
           </tr>`
         }).join('')}</tbody></table></div>
     </div>` : ''}
 
     <div class="cols">
       <div class="card">
-        <div class="card-h"><h3>Rules</h3><div class="spacer"></div><span class="dim" style="font-size:12px">${d.automations.length} total</span></div>
+        <div class="card-h"><h3>${settingH("tools-extra.automations.k4228aeb07c41","Rules")}</h3><div class="spacer"></div><span class="dim" style="font-size:12px">${d.automations.length} total</span></div>
         ${d.automations.length ? `<div>${d.automations.map((a) => `
           <div class="autorow ${a.enabled ? '' : 'off'}" data-edit="${a.id}">
             <label class="tog" data-nodrag>
@@ -66,8 +67,8 @@ export async function automationsView() {
             <div class="au-main">
               <div class="au-name">${esc(a.name)}</div>
               <div class="au-flow">
-                <span class="au-when">${esc(trigLabel(a.trigger))}${a.params?.days ? ` · ${esc(String(a.params.days))}d` : ''}${a.params?.stage ? ` · ${esc(String(a.params.stage).replace('_', ' '))}` : ''}${a.params?.status_id ? ` · ${esc(d.triggers.find((t) => t.key === a.trigger)?.param?.labels?.[a.params.status_id] || 'deleted status')}` : ''}</span>
-                ${a.needs_setup ? '<span class="au-if" title="This rule names no stage, so it cannot run. Open it and choose one.">needs setup</span>' : ''}
+                <span class="au-when">${esc(trigLabel(a.trigger))}${a.params?.days ? ` · ${esc(String(a.params.days))}d` : ''}${a.params?.stage ? ` · ${esc(String(a.params.stage).replace('_', ' '))}` : ''}${a.params?.status_id ? ` · ${esc(d.triggers.find((t) => t.key === a.trigger)?.param?.labels?.[a.params.status_id] || settingT("settings-extra.automations.k605eb2d20de6","deleted status"))}` : ''}</span>
+                ${a.needs_setup ? ("<span class=\"au-if\" title=\""+settingH("tools-extra.automations.kd145e6e543a6","This rule names no stage, so it cannot run. Open it and choose one.")+"\">"+settingH("tools-extra.automations.kdd706573e74d","needs setup")+"</span>") : ''}
                 ${(a.conditions || []).length ? `<span class="au-if">if ${a.conditions.map((c) => `${esc(String(c.key).replace('_', ' '))} ${esc(String(c.value))}`).join(' & ')}</span>` : ''}
                 <span class="au-arrow">→</span>
                 ${(a.actions || []).map((x) => x.key === 'wait'
@@ -76,15 +77,15 @@ export async function automationsView() {
               </div>
             </div>
             <div class="au-meta">
-              ${a.run_count ? `<div class="au-count">${a.run_count}×</div><div class="dim" style="font-size:10px">${relTime(a.last_run_at)}</div>` : '<div class="dim" style="font-size:10.5px">never run</div>'}
+              ${a.run_count ? `<div class="au-count">${a.run_count}×</div><div class="dim" style="font-size:10px">${relTime(a.last_run_at)}</div>` : ("<div class=\"dim\" style=\"font-size:10.5px\">"+settingH("tools-extra.automations.kde5f9d00b872","never run")+"</div>")}
             </div>
-            <button class="del" data-del="${a.id}" data-nodrag title="Delete" aria-label="Delete the automation ${esc(a.name)}">&times;</button>
+            <button class="del" data-del="${a.id}" data-nodrag title="${settingH("tools-extra.automations.ke2d0a54968ea","Delete")}" aria-label="Delete the automation ${esc(a.name)}">&times;</button>
           </div>`).join('')}</div>`
-          : empty('automations', 'No automations yet', 'Rules run themselves so you stop chasing people by hand.')}
+          : empty('automations', settingT("tools-extra.automations.kb777509a8aea","No automations yet"), settingT("tools-extra.automations.k96a618acd956","Rules run themselves so you stop chasing people by hand."))}
       </div>
 
       <div class="card">
-        <div class="card-h"><h3>What they did</h3>${d.failed_runs ? `<span class="pill red">${d.failed_runs} failed</span>` : ''}<div class="spacer"></div><a class="btn ghost sm" href="#/outbox">Outbox</a></div>
+        <div class="card-h"><h3>${settingH("tools-extra.automations.k969fc3f07d71","What they did")}</h3>${d.failed_runs ? `<span class="pill red">${d.failed_runs} failed</span>` : ''}<div class="spacer"></div><a class="btn ghost sm" href="#/outbox">${settingH("tools-extra.automations.k49668afa9237","Outbox")}</a></div>
         <div class="card-b" style="max-height:520px;overflow-y:auto">
           ${d.runs.length ? `<div class="tl">${d.runs.map((r) => `
             <div class="tl-i ${r.status === 'ran' ? '' : 'gray'}">
@@ -93,9 +94,9 @@ export async function automationsView() {
                 ${r.status === 'ran' ? '' : `<span class="pill ${r.status === 'error' ? 'red' : 'gray'}">${esc(r.status)}</span>`}
               </div>
               <div class="dim" style="font-size:11.5px;margin-top:2px">${esc(r.entity_label || '')} — ${esc(r.detail || '')}</div>
-              <div class="dt">${relTime(r.created_at)}${r.status === 'error' || /: skipped/.test(r.detail || '') ? ` · <button class="btn ghost sm" data-retry-run="${r.id}">Try again</button>` : ''}</div>
+              <div class="dt">${relTime(r.created_at)}${r.status === 'error' || /: skipped/.test(r.detail || '') ? ` · <button class="btn ghost sm" data-retry-run="${r.id}">${settingH("tools-extra.automations.kd8b8392e2c54","Try again")}</button>` : ''}</div>
             </div>`).join('')}</div>`
-            : '<div class="dim">Nothing has fired yet. Hit “Run timed rules now” to see them work.</div>'}
+            : ("<div class=\"dim\">"+settingH("tools-extra.automations.kbefc61d9af39","Nothing has fired yet. Hit “Run timed rules now” to see them work.")+"</div>")}
         </div>
       </div>
     </div>
@@ -108,7 +109,7 @@ export async function automationsView() {
     // outside the catch: either way the checkbox goes back to what the server says.
     try {
       await api.put(`/api/automations/${t.dataset.toggle}`, { enabled: t.checked })
-      toast(t.checked ? 'Automation on' : 'Automation paused')
+      toast(t.checked ? settingT("settings-extra.automations.kdd30e80cecfb","Automation on") : settingT("settings-extra.automations.k79112a7f368d","Automation paused"))
     } catch (err) { toast(err.message, true) }
     automationsView()
   }, 'change')
@@ -116,9 +117,9 @@ export async function automationsView() {
   on($('#au-body'), '[data-del]', (e, t) => {
     e.stopPropagation()
     const a = d.automations.find((x) => x.id === +t.dataset.del)
-    confirmModal('Delete automation?', `“${a.name}” will stop running.`, async () => {
+    confirmModal(settingT("tools-extra.automations.ke68e23dc04b0","Delete automation?"), `“${a.name}” will stop running.`, async () => {
       await api.del(`/api/automations/${t.dataset.del}`)
-      toast('Automation deleted')
+      toast(settingT("tools-extra.automations.kca8e1bb2621a","Automation deleted"))
       automationsView()
     })
   })
@@ -153,11 +154,11 @@ export async function automationsView() {
   on($('#au-body'), '[data-cancel-seq]', (e, t) => {
     e.stopPropagation()
     const p = (d.pending || []).find((x) => x.id === +t.dataset.cancelSeq)
-    confirmModal('Cancel this sequence?', `${p?.label || 'This customer'} will get no more steps of “${p?.automation_name || 'this rule'}”.`, async () => {
+    confirmModal(settingT("tools-extra.automations.k34786ed7c846","Cancel this sequence?"), `${p?.label || settingT("settings-extra.automations.ka810692f2fbf","This customer")} will get no more steps of “${p?.automation_name || settingT("settings-extra.automations.k05a4d598fdd5","this rule")}”.`, async () => {
       await api.del(`/api/automations/pending/${t.dataset.cancelSeq}`)
-      toast('Sequence cancelled')
+      toast(settingT("tools-extra.automations.k8b1fbc31cf4c","Sequence cancelled"))
       automationsView()
-    }, 'Cancel sequence')
+    }, settingT("tools-extra.automations.kfd69465a6cab","Cancel sequence"))
   })
 
   $('#new-auto').onclick = () => autoForm(null)
@@ -182,17 +183,17 @@ function autoForm(a) {
   }
 
   const bg = modal({
-    title: isNew ? 'New automation' : 'Edit automation',
+    title: isNew ? settingT("settings-extra.automations.kdb87a63d537e","New automation") : settingT("settings-extra.automations.kb16f31c12b91","Edit automation"),
     wide: true,
-    body: `<div class="field"><label>Name</label>
-        <input class="input" id="a-name" value="${esc(state.name)}" placeholder="Chase a quote after 3 quiet days"></div>
+    body: `<div class="field"><label>${settingH("tools-extra.automations.kdcd1d5223f73","Name")}</label>
+        <input class="input" id="a-name" value="${esc(state.name)}" placeholder="${settingH("tools-extra.automations.k67383558ea15","Chase a quote after 3 quiet days")}"></div>
       <div class="autobuild">
-        <div class="ab-step"><div class="ab-badge when">WHEN</div><div id="ab-trigger" style="flex:1"></div></div>
-        <div class="ab-step"><div class="ab-badge if">IF</div><div id="ab-conds" style="flex:1"></div></div>
-        <div class="ab-step"><div class="ab-badge then">THEN</div><div id="ab-actions" style="flex:1"></div></div>
+        <div class="ab-step"><div class="ab-badge when">${settingH("tools-extra.automations.kcd474e127f4f","WHEN")}</div><div id="ab-trigger" style="flex:1"></div></div>
+        <div class="ab-step"><div class="ab-badge if">${settingH("tools-extra.automations.k7020fd7aaf16","IF")}</div><div id="ab-conds" style="flex:1"></div></div>
+        <div class="ab-step"><div class="ab-badge then">${settingH("tools-extra.automations.k365578f9527e","THEN")}</div><div id="ab-actions" style="flex:1"></div></div>
       </div>
-      <div class="dim" style="font-size:11.5px;margin-top:12px">Tokens: <code>{{first_name}} {{contact_name}} {{shop_name}} {{estimate_number}} {{invoice_number}} {{job_number}} {{job_title}} {{total}} {{due_date}} {{version}} {{days}} {{stage}} {{status}}</code></div>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="a-save">${isNew ? 'Create automation' : 'Save'}</button>`,
+      <div class="dim" style="font-size:11.5px;margin-top:12px">${settingH("tools-extra.automations.ke1c97fd10751","Tokens:")} <code>{{first_name}} {{contact_name}} {{shop_name}} {{estimate_number}} {{invoice_number}} {{job_number}} {{job_title}} {{total}} {{due_date}} {{version}} {{days}} {{stage}} {{status}}</code></div>`,
+    footer: `<button class="btn ghost" data-close>${settingH("tools-extra.automations.k19766ed6ccb2","Cancel")}</button><button class="btn" id="a-save">${isNew ? settingT("settings-extra.automations.k779471949aa3","Create automation") : settingT("settings-extra.automations.k1509f561f241","Save")}</button>`,
     onMount: (root) => {
       const drawTrigger = () => {
         const t = cfg.triggers.find((x) => x.key === state.trigger)
@@ -202,7 +203,7 @@ function autoForm(a) {
         // board mailed the customer once per column, on every job in the shop.
         if (t?.param && state.params[t.param.key] == null) state.params[t.param.key] = t.param.default
         $('#ab-trigger', root).innerHTML = `
-          <select class="input" id="a-trig" aria-label="When this happens">${cfg.triggers.map((x) => `<option value="${x.key}" ${x.key === state.trigger ? 'selected' : ''}>${esc(x.label)}${x.timed ? ' (timed)' : ''}</option>`).join('')}</select>
+          <select class="input" id="a-trig" aria-label="${settingH("tools-extra.automations.k6a46bd57b5c0","When this happens")}">${cfg.triggers.map((x) => `<option value="${x.key}" ${x.key === state.trigger ? 'selected' : ''}>${esc(x.label)}${x.timed ? ' (timed)' : ''}</option>`).join('')}</select>
           ${t?.param ? `<div class="row" style="margin-top:7px;gap:7px">
             <span class="dim" style="font-size:12px">${esc(t.param.label)}</span>
             ${t.param.options
@@ -210,7 +211,7 @@ function autoForm(a) {
                   .map((s) => `<option value="${esc(s)}" ${String(state.params[t.param.key]) === String(s) ? 'selected' : ''}>${esc(t.param.labels?.[s] || String(s).replace('_', ' '))}</option>`).join('')}</select>`
               : `<input class="input" id="a-param" type="number" min="0" aria-label="${esc(t.param.label)}" style="max-width:90px" value="${esc(state.params[t.param.key] ?? t.param.default)}">`}
           </div>` : ''}
-          ${t?.timed ? '<div class="dim" style="font-size:11px;margin-top:6px">Checked every 5 minutes.</div>' : ''}`
+          ${t?.timed ? ("<div class=\"dim\" style=\"font-size:11px;margin-top:6px\">"+settingH("tools-extra.automations.kbe10b94cabe1","Checked every 5 minutes.")+"</div>") : ''}`
         $('#a-trig', root).onchange = (e) => { state.trigger = e.target.value; state.params = {}; drawTrigger() }
         const p = $('#a-param', root)
         if (p) p.oninput = p.onchange = (e) => { state.params[t.param.key] = t.param.options ? e.target.value : Number(e.target.value) }
@@ -223,9 +224,9 @@ function autoForm(a) {
       const condInput = (def, c, i) => (def?.kind === 'bool'
         ? `<label class="sr-only" for="cv-${i}">${esc(def.label)}</label>
            <select class="input" id="cv-${i}" data-cv="${i}" style="max-width:130px">
-             <option value="true" ${String(c.value ?? 'true') !== 'false' ? 'selected' : ''}>Yes</option>
-             <option value="false" ${String(c.value) === 'false' ? 'selected' : ''}>No</option></select>`
-        : `<label class="sr-only" for="cv-${i}">${esc(def?.label || 'Value')}</label>
+             <option value="true" ${String(c.value ?? 'true') !== 'false' ? 'selected' : ''}>${settingH("tools-extra.automations.k85a39ab345d6","Yes")}</option>
+             <option value="false" ${String(c.value) === 'false' ? 'selected' : ''}>${settingH("tools-extra.automations.k1ea442a134b2","No")}</option></select>`
+        : `<label class="sr-only" for="cv-${i}">${esc(def?.label || settingT("settings-extra.automations.k8e37953d23da","Value"))}</label>
            <input class="input" id="cv-${i}" data-cv="${i}" type="${def?.kind === 'number' ? 'number' : 'text'}" value="${esc(c.value ?? '')}" style="max-width:130px">`)
 
       const drawConds = () => {
@@ -233,8 +234,8 @@ function autoForm(a) {
             <select class="input" data-ck="${i}" aria-label="Condition ${i + 1}" style="max-width:180px">${cfg.conditions.map((x) => `<option value="${x.key}" ${x.key === c.key ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
             ${condInput(cfg.conditions.find((x) => x.key === c.key), c, i)}
             <button class="del" data-rmc="${i}" aria-label="Remove condition ${i + 1}">&times;</button></div>`).join('')}
-          <button class="btn ghost sm" id="add-cond">+ Add condition</button>
-          ${state.conditions.length ? '' : '<span class="dim" style="font-size:11.5px;margin-left:8px">Always runs</span>'}`
+          <button class="btn ghost sm" id="add-cond">${settingH("tools-extra.automations.k1993824499e5","+ Add condition")}</button>
+          ${state.conditions.length ? '' : ("<span class=\"dim\" style=\"font-size:11.5px;margin-left:8px\">"+settingH("tools-extra.automations.k429600ec35d8","Always runs")+"</span>")}`
         // Born with its kind's own default, not always ''. A 'Job is a rush' condition added with a
         // blank value used to mean the opposite of what its label says.
         $('#add-cond', root).onclick = () => { state.conditions.push({ key: 'total_over', value: defaultFor(cfg.conditions.find((x) => x.key === 'total_over')) }); drawConds() }
@@ -273,7 +274,7 @@ function autoForm(a) {
                 : `<input class="input" data-af="${i}:${f.key}" placeholder="${esc(f.label)}" aria-label="${esc(f.label)}" value="${esc(act.config?.[f.key] || '')}" style="margin-top:6px">`)).join('')}
           </div>`
         }).join('')}
-        <button class="btn ghost sm" id="add-act">+ Add action</button>`
+        <button class="btn ghost sm" id="add-act">${settingH("tools-extra.automations.k36afc1e47bb3","+ Add action")}</button>`
         $('#add-act', root).onclick = () => { state.actions.push({ key: 'notify.staff', config: {} }); drawActions() }
         on($('#ab-actions', root), '[data-ak]', (_e, t) => {
           const i = +t.dataset.ak
@@ -299,7 +300,7 @@ function autoForm(a) {
 
       $('#a-save', root).onclick = async () => {
         state.name = $('#a-name', root).value.trim()
-        if (!state.name) return toast('Give it a name', true)
+        if (!state.name) return toast(settingT("tools-extra.automations.k9f8e1fe39a5b","Give it a name"), true)
         try {
           if (isNew) await api.post('/api/automations', state)
           else await api.put(`/api/automations/${a.id}`, state)

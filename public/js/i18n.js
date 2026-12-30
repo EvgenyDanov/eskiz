@@ -3,7 +3,7 @@ export const LANGUAGES = Object.freeze(['ru', 'en'])
 export const LANGUAGE_KEY = 'eskiz-interface-language'
 export const DEFAULT_LANGUAGE = 'ru'
 // Отдельный INI на каждый экран позволяет работать над переводами независимо.
-export const LANGUAGE_MODULES = Object.freeze(['auth','board','estimates','production','today','dashboard','onboarding','contacts','invoices','updates','misc','pricing','products','matrices','release210'])
+export const LANGUAGE_MODULES = Object.freeze(['auth','board','estimates','production','today','dashboard','onboarding','contacts','invoices','updates','misc','pricing','products','matrices','release210','sales-extra','prod-extra','settings-extra','tools-extra','shared-extra','api-errors'])
 const validLanguage = (lang) => LANGUAGES.includes(lang)
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key)
 
@@ -60,7 +60,17 @@ export function createTranslator({ language = DEFAULT_LANGUAGE, messages = {}, e
       ?? key
     return interpolate(template, {...params, count})
   }
-  return Object.freeze({language:lang, t, tp,
+  // Only translate complete, known fixed API error messages for display. Keep the original error
+  // object and unknown strings (including user-entered content or provider diagnostics) intact.
+  const normalizeError = s => String(s).trim().replace(/[‘’]/g, "'").replace(/[—–]/g, '-').replace(/\s+/g,' ')
+  const errorKeys = new Map(Object.entries(english).filter(([key]) => key.startsWith('api-errors.'))
+    .map(([key, value]) => [normalizeError(value), key]))
+  function localizeErrorMessage(text) {
+    if (lang !== 'ru' || typeof text !== 'string') return text
+    const key = errorKeys.get(normalizeError(text))
+    return key ? t(key, text) : text
+  }
+  return Object.freeze({language:lang, t, tp, localizeErrorMessage,
     th:(key, fallback, params) => escapeLanguageHtml(t(key, fallback, params)),
     tph:(key,count,fallback,params) => escapeLanguageHtml(tp(key,count,fallback,params))})
 }
@@ -101,6 +111,7 @@ export const t = (...args) => current.t(...args)
 export const th = (...args) => current.th(...args)
 export const tp = (...args) => current.tp(...args)
 export const tph = (...args) => current.tph(...args)
+export const localizeErrorMessage = (text) => current.localizeErrorMessage(text)
 
 // Подходит также standalone-страницам. Не изменяет DOM, локаль документов или серверные данные.
 export async function initLanguage({ language = preferredLanguage(), fetcher = globalThis.fetch } = {}) {

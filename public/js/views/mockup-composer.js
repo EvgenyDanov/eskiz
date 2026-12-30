@@ -1,3 +1,4 @@
+import { t as px, th as pxh } from '../i18n.js'
 import { $, esc, setPage, toast, go, guardLeave, confirmModal } from '../core.js'
 import { MOCKUP_LIMITS } from '../shared/raster-header.js'
 import { INITIAL_PLACEMENT, clamp, inspectRaster, decodeRaster, validateInputHeader, makeRecipe, paintMockup, movePlacement, artworkClipped, exportProof, makeSaveReceipt, receiptFormData } from '../shared/mockup-canvas.js'
@@ -37,9 +38,9 @@ async function mediaFile(mediaId, signal) {
     throw new Error(data?.error || (response.status === 401 ? 'Your session expired. Sign in in another tab, then select the photo again.' : 'This supplier photo is unavailable. Look up the exact SKU again or upload your own photo.'))
   }
   const ticket = response.headers.get('X-PSC-Media-Ticket')
-  if (!ticket) throw new Error('The supplier photo has no verified source receipt. Look up the SKU again, or upload a shop photo.')
-  if (Number(response.headers.get('content-length')) > MOCKUP_LIMITS.inputBytes) { await response.body?.cancel(); throw new Error('This supplier image exceeds 10 MiB. Use a smaller shop photo.') }
-  if (!response.body?.getReader) throw new Error('This browser cannot safely download supplier images. Upload a shop photo instead.')
+  if (!ticket) throw new Error(px("prod-extra.mockup-composer.the-supplier-photo-has-no-verified-source-receipt-look-up-the-sku-ag","The supplier photo has no verified source receipt. Look up the SKU again, or upload a shop photo."))
+  if (Number(response.headers.get('content-length')) > MOCKUP_LIMITS.inputBytes) { await response.body?.cancel(); throw new Error(px("prod-extra.mockup-composer.this-supplier-image-exceeds-10-mib-use-a-smaller-shop-photo","This supplier image exceeds 10 MiB. Use a smaller shop photo.")) }
+  if (!response.body?.getReader) throw new Error(px("prod-extra.mockup-composer.this-browser-cannot-safely-download-supplier-images-upload-a-shop-ph","This browser cannot safely download supplier images. Upload a shop photo instead."))
   const reader = response.body.getReader(), chunks = []
   let size = 0
   try {
@@ -47,7 +48,7 @@ async function mediaFile(mediaId, signal) {
       const { done, value } = await reader.read()
       if (done) break
       size += value.byteLength
-      if (size > MOCKUP_LIMITS.inputBytes) { await reader.cancel(); throw new Error('This supplier image exceeds 10 MiB. Use a smaller shop photo.') }
+      if (size > MOCKUP_LIMITS.inputBytes) { await reader.cancel(); throw new Error(px("prod-extra.mockup-composer.this-supplier-image-exceeds-10-mib-use-a-smaller-shop-photo","This supplier image exceeds 10 MiB. Use a smaller shop photo.")) }
       chunks.push(value)
     }
   } finally { reader.releaseLock() }
@@ -60,63 +61,63 @@ export async function mockupComposerView(jobId) {
   activeCleanup?.()
   loadStyles()
   const id = String(jobId)
-  if (!/^\d+$/.test(id)) throw new Error('Choose a job before creating a mockup.')
-  setPage('Make a mockup', `<a class="btn ghost" href="#/jobs/${id}">Open the order</a>`, '<a href="#/do/mockup">Pick another order</a> /')
+  if (!/^\d+$/.test(id)) throw new Error(px("prod-extra.mockup-composer.choose-a-job-before-creating-a-mockup","Choose a job before creating a mockup."))
+  setPage(px("prod-extra.mockup-composer.make-a-mockup","Make a mockup"), `<a class="btn ghost" href="#/jobs/${id}">${pxh("prod-extra.mockup-composer.open-the-order","Open the order")}</a>`, ("<a href=\"#/do/mockup\">" + pxh("prod-extra.mockup-composer.pick-another-order","Pick another order") + "</a> /"))
   $('#view').innerHTML = `<section class="mockup-composer" aria-labelledby="mc-title">
-    <header class="mc-intro"><div><h2 id="mc-title">Put the artwork on a product photo</h2><p id="mc-job-context" class="mc-muted" role="status">Loading job…</p></div><span class="mc-local-label">Made on your device · No AI</span></header>
-    <p class="mc-explanation">1. Pick a photo of the shirt. 2. Add their artwork. 3. Drag it where it goes, then save. It is saved on this order as a draft proof. This is a visual preview: it does not measure print size or follow the fabric’s folds.</p>
+    <header class="mc-intro"><div><h2 id="mc-title">${pxh("prod-extra.mockup-composer.put-the-artwork-on-a-product-photo","Put the artwork on a product photo")}</h2><p id="mc-job-context" class="mc-muted" role="status">${pxh("prod-extra.mockup-composer.loading-job","Loading job…")}</p></div><span class="mc-local-label">${pxh("prod-extra.mockup-composer.made-on-your-device-no-ai","Made on your device · No AI")}</span></header>
+    <p class="mc-explanation">${pxh("prod-extra.mockup-composer.1-pick-a-photo-of-the-shirt-2-add-their-artwork-3-drag-it-where-it-g","1. Pick a photo of the shirt. 2. Add their artwork. 3. Drag it where it goes, then save. It is saved on this order as a draft proof. This is a visual preview: it does not measure print size or follow the fabric’s folds.")}</p>
     <div id="mc-job-error" class="mc-error" role="alert" hidden></div>
-    <button type="button" class="btn ghost" id="mc-retry-job" hidden>Retry loading job, keep this draft</button>
+    <button type="button" class="btn ghost" id="mc-retry-job" hidden>${pxh("prod-extra.mockup-composer.retry-loading-job-keep-this-draft","Retry loading job, keep this draft")}</button>
     <div class="mc-workspace">
       <div class="mc-preview-column">
         <section class="mc-preview-panel" aria-labelledby="mc-preview-title">
-          <div class="mc-section-heading"><h3 id="mc-preview-title">Appearance preview</h3><span id="mc-output-size" class="mc-muted"></span></div>
-          <div class="mc-stage" id="mc-stage"><div id="mc-empty" class="mc-empty"><strong>Start with a product photo</strong><p>Then add the artwork your customer supplied.</p></div><canvas id="mc-canvas" width="1" height="1" tabindex="0" role="img" aria-label="Mockup preview. Drag to move artwork, or use arrow keys. Hold Shift for a larger step." aria-describedby="mc-canvas-help mc-clipped" hidden></canvas></div>
-          <p id="mc-canvas-help" class="mc-help">Drag to move. Arrow keys move artwork; Shift takes a larger step. Size, rotation and exact placement are editable below.</p>
-          <p id="mc-clipped" class="mc-warning" role="status" hidden>Some artwork is outside the photo and will be cropped in the proof. Move it inward or reduce its size.</p>
+          <div class="mc-section-heading"><h3 id="mc-preview-title">${pxh("prod-extra.mockup-composer.appearance-preview","Appearance preview")}</h3><span id="mc-output-size" class="mc-muted"></span></div>
+          <div class="mc-stage" id="mc-stage"><div id="mc-empty" class="mc-empty"><strong>${pxh("prod-extra.mockup-composer.start-with-a-product-photo","Start with a product photo")}</strong><p>${pxh("prod-extra.mockup-composer.then-add-the-artwork-your-customer-supplied","Then add the artwork your customer supplied.")}</p></div><canvas id="mc-canvas" width="1" height="1" tabindex="0" role="img" aria-label="${pxh("prod-extra.mockup-composer.mockup-preview-drag-to-move-artwork-or-use-arrow-keys-hold-shift-for","Mockup preview. Drag to move artwork, or use arrow keys. Hold Shift for a larger step.")}" aria-describedby="mc-canvas-help mc-clipped" hidden></canvas></div>
+          <p id="mc-canvas-help" class="mc-help">${pxh("prod-extra.mockup-composer.drag-to-move-arrow-keys-move-artwork-shift-takes-a-larger-step-size","Drag to move. Arrow keys move artwork; Shift takes a larger step. Size, rotation and exact placement are editable below.")}</p>
+          <p id="mc-clipped" class="mc-warning" role="status" hidden>${pxh("prod-extra.mockup-composer.some-artwork-is-outside-the-photo-and-will-be-cropped-in-the-proof-m","Some artwork is outside the photo and will be cropped in the proof. Move it inward or reduce its size.")}</p>
         </section>
         <section class="mc-panel" aria-labelledby="mc-placement-title">
-          <div class="mc-section-heading"><h3 id="mc-placement-title">Placement</h3><button type="button" class="btn ghost" id="mc-reset" disabled>Reset placement</button></div>
-          <fieldset id="mc-placement-fields" class="mc-fieldset" disabled><legend class="sr-only">Artwork placement</legend>
+          <div class="mc-section-heading"><h3 id="mc-placement-title">${pxh("prod-extra.mockup-composer.placement","Placement")}</h3><button type="button" class="btn ghost" id="mc-reset" disabled>${pxh("prod-extra.mockup-composer.reset-placement","Reset placement")}</button></div>
+          <fieldset id="mc-placement-fields" class="mc-fieldset" disabled><legend class="sr-only">${pxh("prod-extra.mockup-composer.artwork-placement","Artwork placement")}</legend>
             <div class="mc-placement-grid">
-              <label>Across photo (%)<input class="input" id="mc-x" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="50"></label>
-              <label>Down photo (%)<input class="input" id="mc-y" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="40"></label>
-              <label>Artwork width (%)<input class="input" id="mc-width" type="number" inputmode="decimal" min="1" max="200" step="0.1" value="30"></label>
-              <label>Rotation (degrees)<input class="input" id="mc-rotation" type="number" inputmode="decimal" min="-180" max="180" step="1" value="0"></label>
-            </div><p class="mc-help">Across and down set the artwork’s center. Width is a percentage of the photo. Artwork proportions stay locked.</p>
-            <label class="mc-range-label" for="mc-size-range">Artwork size<input id="mc-size-range" type="range" min="1" max="200" step="0.1" value="30"></label>
+              <label>${pxh("prod-extra.mockup-composer.across-photo","Across photo (%)")}<input class="input" id="mc-x" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="50"></label>
+              <label>${pxh("prod-extra.mockup-composer.down-photo","Down photo (%)")}<input class="input" id="mc-y" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="40"></label>
+              <label>${pxh("prod-extra.mockup-composer.artwork-width","Artwork width (%)")}<input class="input" id="mc-width" type="number" inputmode="decimal" min="1" max="200" step="0.1" value="30"></label>
+              <label>${pxh("prod-extra.mockup-composer.rotation-degrees","Rotation (degrees)")}<input class="input" id="mc-rotation" type="number" inputmode="decimal" min="-180" max="180" step="1" value="0"></label>
+            </div><p class="mc-help">${pxh("prod-extra.mockup-composer.across-and-down-set-the-artwork-s-center-width-is-a-percentage-of-th","Across and down set the artwork’s center. Width is a percentage of the photo. Artwork proportions stay locked.")}</p>
+            <label class="mc-range-label" for="mc-size-range">${pxh("prod-extra.mockup-composer.artwork-size","Artwork size")}<input id="mc-size-range" type="range" min="1" max="200" step="0.1" value="30"></label>
           </fieldset>
           <div id="mc-placement-error" class="mc-error" role="alert" hidden></div>
-          <details class="mc-details"><summary>Requested print size (optional)</summary><p class="mc-help">Notes for human review only. These values do not calibrate this photo, resize the original or prepare a production file.</p>
-            <fieldset id="mc-print-fields" class="mc-fieldset"><legend class="sr-only">Requested print size</legend><div class="mc-print-grid">
-              <label>Width<input class="input" id="mc-print-width" type="number" inputmode="decimal" min="0.001" step="any" placeholder="Optional"></label>
-              <label>Height<input class="input" id="mc-print-height" type="number" inputmode="decimal" min="0.001" step="any" placeholder="Optional"></label>
-              <label>Units<select class="input" id="mc-units"><option value="in">Inches</option><option value="mm">Millimeters</option><option value="cm">Centimeters</option></select></label>
+          <details class="mc-details"><summary>${pxh("prod-extra.mockup-composer.requested-print-size-optional","Requested print size (optional)")}</summary><p class="mc-help">${pxh("prod-extra.mockup-composer.notes-for-human-review-only-these-values-do-not-calibrate-this-photo","Notes for human review only. These values do not calibrate this photo, resize the original or prepare a production file.")}</p>
+            <fieldset id="mc-print-fields" class="mc-fieldset"><legend class="sr-only">${pxh("prod-extra.mockup-composer.requested-print-size","Requested print size")}</legend><div class="mc-print-grid">
+              <label>${pxh("prod-extra.mockup-composer.width","Width")}<input class="input" id="mc-print-width" type="number" inputmode="decimal" min="0.001" step="any" placeholder="${pxh("prod-extra.mockup-composer.optional","Optional")}"></label>
+              <label>${pxh("prod-extra.mockup-composer.height","Height")}<input class="input" id="mc-print-height" type="number" inputmode="decimal" min="0.001" step="any" placeholder="${pxh("prod-extra.mockup-composer.optional","Optional")}"></label>
+              <label>${pxh("prod-extra.mockup-composer.units","Units")}<select class="input" id="mc-units"><option value="in">${pxh("prod-extra.mockup-composer.inches","Inches")}</option><option value="mm">${pxh("prod-extra.mockup-composer.millimeters","Millimeters")}</option><option value="cm">${pxh("prod-extra.mockup-composer.centimeters","Centimeters")}</option></select></label>
             </div></fieldset>
           </details>
         </section>
       </div>
       <div class="mc-source-column">
-        <section class="mc-panel" aria-labelledby="mc-photo-title"><h3 id="mc-photo-title">1. Product photo</h3><p class="mc-help">Use a clear photo of the actual product and color.</p>
-          <label class="mc-file-pick btn ghost">Choose shop photo<input id="mc-photo-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
-          <p id="mc-photo-meta" class="mc-file-meta">No photo selected</p><p id="mc-photo-status" class="mc-help" role="status"></p><div id="mc-photo-error" class="mc-error" role="alert" hidden></div>
-          <button type="button" id="mc-cancel-photo" class="btn ghost" hidden>Cancel photo loading</button>
-          <button type="button" id="mc-clear-ticket" class="btn ghost" hidden>Use as unverified shop photo</button>
-          <details class="mc-details"><summary>Use an S&amp;S catalog photo</summary><p class="mc-help">Requires your shop’s configured S&amp;S API credentials. Enter an exact SKU, including its color and size variant.</p>
-            <form id="mc-supplier-form"><label>Exact S&amp;S SKU<input class="input" id="mc-sku" autocomplete="off" maxlength="120" required></label><button type="submit" class="btn ghost" id="mc-lookup">Find available photos</button></form>
+        <section class="mc-panel" aria-labelledby="mc-photo-title"><h3 id="mc-photo-title">${pxh("prod-extra.mockup-composer.1-product-photo","1. Product photo")}</h3><p class="mc-help">${pxh("prod-extra.mockup-composer.use-a-clear-photo-of-the-actual-product-and-color","Use a clear photo of the actual product and color.")}</p>
+          <label class="mc-file-pick btn ghost">${pxh("prod-extra.mockup-composer.choose-shop-photo","Choose shop photo")}<input id="mc-photo-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
+          <p id="mc-photo-meta" class="mc-file-meta">${pxh("prod-extra.mockup-composer.no-photo-selected","No photo selected")}</p><p id="mc-photo-status" class="mc-help" role="status"></p><div id="mc-photo-error" class="mc-error" role="alert" hidden></div>
+          <button type="button" id="mc-cancel-photo" class="btn ghost" hidden>${pxh("prod-extra.mockup-composer.cancel-photo-loading","Cancel photo loading")}</button>
+          <button type="button" id="mc-clear-ticket" class="btn ghost" hidden>${pxh("prod-extra.mockup-composer.use-as-unverified-shop-photo","Use as unverified shop photo")}</button>
+          <details class="mc-details"><summary>${pxh("prod-extra.mockup-composer.use-an-s-s-catalog-photo","Use an S&S catalog photo")}</summary><p class="mc-help">${pxh("prod-extra.mockup-composer.requires-your-shop-s-configured-s-s-api-credentials-enter-an-exact-s","Requires your shop’s configured S&S API credentials. Enter an exact SKU, including its color and size variant.")}</p>
+            <form id="mc-supplier-form"><label>${pxh("prod-extra.mockup-composer.exact-s-s-sku","Exact S&S SKU")}<input class="input" id="mc-sku" autocomplete="off" maxlength="120" required></label><button type="submit" class="btn ghost" id="mc-lookup">${pxh("prod-extra.mockup-composer.find-available-photos","Find available photos")}</button></form>
             <p id="mc-supplier-status" class="mc-help" role="status"></p><div id="mc-supplier-error" class="mc-error" role="alert" hidden></div><div id="mc-supplier-result"></div>
           </details>
         </section>
-        <section class="mc-panel" aria-labelledby="mc-artwork-title"><h3 id="mc-artwork-title">2. Original artwork</h3><p class="mc-help">A transparent PNG or WebP usually places best. An opaque background remains visible.</p>
-          <label class="mc-file-pick btn ghost">Choose original artwork<input id="mc-artwork-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
-          <p id="mc-artwork-meta" class="mc-file-meta">No artwork selected</p><p id="mc-artwork-status" class="mc-help" role="status"></p><div id="mc-artwork-error" class="mc-error" role="alert" hidden></div><button type="button" id="mc-cancel-artwork" class="btn ghost" hidden>Cancel artwork loading</button>
+        <section class="mc-panel" aria-labelledby="mc-artwork-title"><h3 id="mc-artwork-title">${pxh("prod-extra.mockup-composer.2-original-artwork","2. Original artwork")}</h3><p class="mc-help">${pxh("prod-extra.mockup-composer.a-transparent-png-or-webp-usually-places-best-an-opaque-background-r","A transparent PNG or WebP usually places best. An opaque background remains visible.")}</p>
+          <label class="mc-file-pick btn ghost">${pxh("prod-extra.mockup-composer.choose-original-artwork","Choose original artwork")}<input id="mc-artwork-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"></label>
+          <p id="mc-artwork-meta" class="mc-file-meta">${pxh("prod-extra.mockup-composer.no-artwork-selected","No artwork selected")}</p><p id="mc-artwork-status" class="mc-help" role="status"></p><div id="mc-artwork-error" class="mc-error" role="alert" hidden></div><button type="button" id="mc-cancel-artwork" class="btn ghost" hidden>${pxh("prod-extra.mockup-composer.cancel-artwork-loading","Cancel artwork loading")}</button>
         </section>
-        <p class="mc-help mc-limits">Still PNG, JPEG or WebP. Up to 10 MiB per file, 4096 pixels per edge and 8 million pixels combined. Originals keep their uploaded bytes; the preview is resized to at most 2000 pixels per edge.</p>
-        <section class="mc-panel mc-save-panel" aria-labelledby="mc-save-title"><h3 id="mc-save-title">3. Save for review</h3><p class="mc-help">This saves an appearance draft. Customer approval and staff production review happen separately on the job.</p><button type="button" class="btn" id="mc-save" disabled>Save draft mockup</button>
-          <p id="mc-save-status" class="mc-help" role="status">Add both images to continue.</p><div id="mc-save-error" class="mc-error" role="alert" hidden></div>
-          <a id="mc-sign-in" class="btn ghost" href="/login" target="_blank" rel="noopener" hidden>Sign in in another tab</a>
-          <button type="button" id="mc-refresh-revision" class="btn ghost" hidden>Refresh job version, keep this draft</button>
-          <button type="button" class="btn ghost" id="mc-cancel">Back to job</button>
+        <p class="mc-help mc-limits">${pxh("prod-extra.mockup-composer.still-png-jpeg-or-webp-up-to-10-mib-per-file-4096-pixels-per-edge-an","Still PNG, JPEG or WebP. Up to 10 MiB per file, 4096 pixels per edge and 8 million pixels combined. Originals keep their uploaded bytes; the preview is resized to at most 2000 pixels per edge.")}</p>
+        <section class="mc-panel mc-save-panel" aria-labelledby="mc-save-title"><h3 id="mc-save-title">${pxh("prod-extra.mockup-composer.3-save-for-review","3. Save for review")}</h3><p class="mc-help">${pxh("prod-extra.mockup-composer.this-saves-an-appearance-draft-customer-approval-and-staff-productio","This saves an appearance draft. Customer approval and staff production review happen separately on the job.")}</p><button type="button" class="btn" id="mc-save" disabled>${pxh("prod-extra.mockup-composer.save-draft-mockup","Save draft mockup")}</button>
+          <p id="mc-save-status" class="mc-help" role="status">${pxh("prod-extra.mockup-composer.add-both-images-to-continue","Add both images to continue.")}</p><div id="mc-save-error" class="mc-error" role="alert" hidden></div>
+          <a id="mc-sign-in" class="btn ghost" href="/login" target="_blank" rel="noopener" hidden>${pxh("prod-extra.mockup-composer.sign-in-in-another-tab","Sign in in another tab")}</a>
+          <button type="button" id="mc-refresh-revision" class="btn ghost" hidden>${pxh("prod-extra.mockup-composer.refresh-job-version-keep-this-draft","Refresh job version, keep this draft")}</button>
+          <button type="button" class="btn ghost" id="mc-cancel">${pxh("prod-extra.mockup-composer.back-to-job","Back to job")}</button>
         </section>
       </div>
     </div>
@@ -138,14 +139,14 @@ export async function mockupComposerView(jobId) {
   function markChanged() {
     dirty = true; receipt = null; saveFailed = false
     showError('#mc-save-error'); find('#mc-sign-in').hidden = true
-    if (!stale) find('#mc-save-status').textContent = 'Unsaved draft. Files stay in this tab until you save.'
+    if (!stale) find('#mc-save-status').textContent = px("prod-extra.mockup-composer.unsaved-draft-files-stay-in-this-tab-until-you-save","Unsaved draft. Files stay in this tab until you save.")
     updateControls()
   }
   function updateControls() {
     const processing = loading.photo || loading.artwork || inputTasks > 0
     const ready = !!(slots.photo && slots.artwork && context)
     find('#mc-save').disabled = saving || processing || !ready || revision === null || stale
-    find('#mc-save').textContent = saving ? 'Saving draft…' : saveFailed && receipt ? 'Retry same draft save' : 'Save draft mockup'
+    find('#mc-save').textContent = saving ? 'Saving draft…' : saveFailed && receipt ? px("prod-extra.mockup-composer.retry-same-draft-save","Retry same draft save") : px("prod-extra.mockup-composer.save-draft-mockup","Save draft mockup")
     find('#mc-placement-fields').disabled = saving || !ready
     find('#mc-reset').disabled = saving || !ready
     find('#mc-print-fields').disabled = saving
@@ -156,7 +157,7 @@ export async function mockupComposerView(jobId) {
     find('#mc-artwork-input').disabled = saving || inputTasks > 0
     find('#mc-sku').disabled = saving || supplierBusy
     find('#mc-lookup').disabled = saving || supplierBusy
-    find('#mc-lookup').textContent = supplierBusy ? 'Finding photos…' : 'Find available photos'
+    find('#mc-lookup').textContent = supplierBusy ? 'Finding photos…' : px("prod-extra.mockup-composer.find-available-photos","Find available photos")
     find('#mc-refresh-revision').disabled = saving
     find('#mc-clear-ticket').disabled = saving || processing
     for (const button of root.querySelectorAll('[data-media-id]')) button.disabled = saving || loading.photo || inputTasks > 0
@@ -182,11 +183,11 @@ export async function mockupComposerView(jobId) {
   function scheduleRender() { if (raf === null) raf = requestAnimationFrame(render) }
   function updateFileMeta(role) {
     const asset = slots[role]
-    find(`#mc-${role}-meta`).textContent = asset ? `${asset.file.name} · ${asset.header.orientedWidth} × ${asset.header.orientedHeight} px · ${(asset.file.size / 1048576).toFixed(2)} MiB` : `No ${role === 'photo' ? 'photo' : 'artwork'} selected`
+    find(`#mc-${role}-meta`).textContent = asset ? `${asset.file.name} · ${asset.header.orientedWidth} × ${asset.header.orientedHeight} px · ${(asset.file.size / 1048576).toFixed(2)} MiB` : (role==='photo'?px("prod-extra.mockup-composer.no-photo-selected","No photo selected"):px("prod-extra.mockup-composer.no-artwork-selected","No artwork selected"))
     if (role === 'photo') {
-      find('#mc-photo-status').textContent = asset?.supplierLabel ? `Verified supplier source: ${asset.supplierLabel}` : asset ? 'Shop photo. Confirm product and color during review.' : ''
+      find('#mc-photo-status').textContent = asset?.supplierLabel ? px("prod-extra.mockup-composer.verified-source","Verified supplier source: {label}",{label:asset.supplierLabel}) : asset ? px("prod-extra.mockup-composer.shop-photo-confirm-product-and-color-during-review","Shop photo. Confirm product and color during review.") : ''
       find('#mc-clear-ticket').hidden = !asset?.mediaTicket
-    } else find('#mc-artwork-status').textContent = asset ? 'Original file retained unchanged. Only this preview is resized.' : ''
+    } else find('#mc-artwork-status').textContent = asset ? px("prod-extra.mockup-composer.original-file-retained-unchanged-only-this-preview-is-resized","Original file retained unchanged. Only this preview is resized.") : ''
   }
   async function selectFile(role, file, extra = {}, externalSequence = null) {
     if (!file || saving || !alive) return
@@ -229,10 +230,10 @@ export async function mockupComposerView(jobId) {
   }
   find('#mc-clear-ticket').addEventListener('click', () => {
     if (saving || !slots.photo?.mediaTicket) return
-    confirmModal('Remove supplier verification?', 'Keep this photo and placement, but save it as an unverified shop photo. Staff must confirm the product and color.', () => {
+    confirmModal(px("prod-extra.mockup-composer.remove-supplier-verification","Remove supplier verification?"), px("prod-extra.mockup-composer.keep-this-photo-and-placement-but-save-it-as-an-unverified-shop-phot","Keep this photo and placement, but save it as an unverified shop photo. Staff must confirm the product and color."), () => {
       if (!alive || saving || !slots.photo) return
       slots.photo.mediaTicket = ''; slots.photo.supplierLabel = ''; updateFileMeta('photo'); markChanged()
-    }, 'Use as shop photo')
+    }, px("prod-extra.mockup-composer.use-as-shop-photo","Use as shop photo"))
   })
   find('#mc-supplier-form').addEventListener('submit', async event => {
     event.preventDefault()
@@ -245,12 +246,12 @@ export async function mockupComposerView(jobId) {
     try {
       const product = await jsonRequest(`/api/catalog/ss/products/${encodeURIComponent(sku)}/media`, { signal: supplierAbort.signal })
       if (!alive || seq !== lookupSequence) return
-      if (!Array.isArray(product.views) || !product.views.length) throw new Error('No usable photos are available for this exact SKU. Upload a shop photo instead.')
+      if (!Array.isArray(product.views) || !product.views.length) throw new Error(px("prod-extra.mockup-composer.no-usable-photos-are-available-for-this-exact-sku-upload-a-shop-phot","No usable photos are available for this exact SKU. Upload a shop photo instead."))
       const identity = [product.brand, product.style, product.color, product.size].filter(Boolean).join(' · ')
       find('#mc-supplier-status').textContent = `SKU ${product.sku} · ${identity}`
       const views = product.views.filter(view => typeof view.media_id === 'string' && view.media_id && typeof view.label === 'string')
-      if (!views.length) throw new Error('No usable photos are available for this exact SKU. Upload a shop photo instead.')
-      find('#mc-supplier-result').innerHTML = `<p class="mc-help">Choose an available view. Verify the photo before saving.</p><div class="mc-media-views">${views.map(view => `<button type="button" class="btn ghost" data-media-id="${esc(view.media_id)}">${esc(view.label)}</button>`).join('')}</div>`
+      if (!views.length) throw new Error(px("prod-extra.mockup-composer.no-usable-photos-are-available-for-this-exact-sku-upload-a-shop-phot","No usable photos are available for this exact SKU. Upload a shop photo instead."))
+      find('#mc-supplier-result').innerHTML = `<p class="mc-help">${pxh("prod-extra.mockup-composer.choose-an-available-view-verify-the-photo-before-saving","Choose an available view. Verify the photo before saving.")}</p><div class="mc-media-views">${views.map(view => `<button type="button" class="btn ghost" data-media-id="${esc(view.media_id)}">${esc(view.label)}</button>`).join('')}</div>`
       for (const button of find('#mc-supplier-result').querySelectorAll('[data-media-id]')) button.addEventListener('click', async () => {
         if (saving || loading.photo || inputTasks > 0) return
         const view = views.find(v => v.media_id === button.dataset.mediaId)
@@ -330,23 +331,23 @@ export async function mockupComposerView(jobId) {
         if (!alive) return
         receipt = makeSaveReceipt({ revision, photo: slots.photo.file, artwork: slots.artwork.file, proof, recipe, mediaTicket: slots.photo.mediaTicket || '' })
       }
-      find('#mc-save-status').textContent = 'Uploading draft proof and private originals…'
+      find('#mc-save-status').textContent = px("prod-extra.mockup-composer.uploading-draft","Uploading draft proof and private originals…")
       const controller = new AbortController()
       const timeout = setTimeout(() => controller.abort(), 75000)
       let result
       try { result = await jsonRequest(`/api/jobs/${id}/mockup-compositions`, { method: 'POST', body: receiptFormData(receipt), signal: controller.signal }) }
-      catch (error) { if (error.name === 'AbortError') throw new Error('The server did not confirm this save in time. Retry the same draft to check its receipt.'); throw error }
+      catch (error) { if (error.name === 'AbortError') throw new Error(px("prod-extra.mockup-composer.the-server-did-not-confirm-this-save-in-time-retry-the-same-draft-to","The server did not confirm this save in time. Retry the same draft to check its receipt.")); throw error }
       finally { clearTimeout(timeout) }
       if (!alive) return
-      if (!Number.isSafeInteger(result.proof_id) || String(result.job_id) !== id) throw new Error('The server response did not confirm this job’s saved proof. Retry the same draft to check its receipt.')
+      if (!Number.isSafeInteger(result.proof_id) || String(result.job_id) !== id) throw new Error(px("prod-extra.mockup-composer.unconfirmed-proof","The server response did not confirm this job’s saved proof. Retry the same draft to check its receipt."))
       dirty = false; saveFailed = false
-      find('#mc-save-status').textContent = `Draft version ${result.version} saved.`
-      toast('Appearance draft saved. Review and send it from the job.')
+      find('#mc-save-status').textContent = px("prod-extra.mockup-composer.draft-saved","Draft version {version} saved.",{version:result.version})
+      toast(px("prod-extra.mockup-composer.appearance-draft-saved-review-and-send-it-from-the-job","Appearance draft saved. Review and send it from the job."))
       go(`#/jobs/${id}`)
     } catch (error) {
       if (!alive) return
       saveFailed = true; showError('#mc-save-error', error.message)
-      find('#mc-save-status').textContent = receipt ? 'Draft preserved. Retry sends the same files and receipt without creating a duplicate.' : 'Draft preserved. Correct the fields or files, then save again.'
+      find('#mc-save-status').textContent = receipt ? px("prod-extra.mockup-composer.draft-preserved-retry-sends-the-same-files-and-receipt-without-creat","Draft preserved. Retry sends the same files and receipt without creating a duplicate.") : px("prod-extra.mockup-composer.draft-preserved-correct-the-fields-or-files-then-save-again","Draft preserved. Correct the fields or files, then save again.")
       if (error.status === 401) find('#mc-sign-in').hidden = false
       if (['art_revision_conflict', 'mockup_receipt_unavailable', 'mockup_request_conflict'].includes(error.code)) { stale = true; find('#mc-refresh-revision').hidden = false }
     } finally {
@@ -362,7 +363,7 @@ export async function mockupComposerView(jobId) {
     try {
       const job = await jsonRequest(`/api/jobs/${id}`)
       if (!alive) return
-      if (!Number.isSafeInteger(job.art_revision)) throw new Error('The job version could not be read. Retry in a moment.')
+      if (!Number.isSafeInteger(job.art_revision)) throw new Error(px("prod-extra.mockup-composer.the-job-version-could-not-be-read-retry-in-a-moment","The job version could not be read. Retry in a moment."))
       revision = job.art_revision; stale = false; receipt = null; saveFailed = false
       find('#mc-refresh-revision').hidden = true
       find('#mc-save-status').textContent = 'Job version refreshed. Review this draft, then save it as a new version; current approval will be cleared.'
@@ -388,17 +389,17 @@ export async function mockupComposerView(jobId) {
   guardLeave(target => {
     if (!alive || (!dirty && !saving)) { cleanup(); return true }
     if (saving) { showError('#mc-save-error', 'Wait for this save to finish before leaving. A retry receipt must stay in this tab until the result is known.'); return false }
-    confirmModal('Discard this unsaved mockup?', 'The images and placement are held in this tab. Leaving will discard this draft.', () => { dirty = false; cleanup(); go(target) }, 'Discard draft')
+    confirmModal(px("prod-extra.mockup-composer.discard-this-unsaved-mockup","Discard this unsaved mockup?"), px("prod-extra.mockup-composer.the-images-and-placement-are-held-in-this-tab-leaving-will-discard-t","The images and placement are held in this tab. Leaving will discard this draft."), () => { dirty = false; cleanup(); go(target) }, px("prod-extra.mockup-composer.discard-draft","Discard draft"))
     return false
   })
   if (!context) showError('#mc-job-error', 'This browser cannot create a canvas preview. Use a current browser to create a mockup.')
   async function loadJob() {
     find('#mc-retry-job').disabled = true
-    find('#mc-job-context').textContent = 'Loading job…'
+    find('#mc-job-context').textContent = px("prod-extra.mockup-composer.loading-job","Loading job…")
     try {
       const job = await jsonRequest(`/api/jobs/${id}`)
       if (!alive) return
-      if (!Number.isSafeInteger(job.art_revision)) throw new Error('The job has no current artwork version. Retry loading the job before saving.')
+      if (!Number.isSafeInteger(job.art_revision)) throw new Error(px("prod-extra.mockup-composer.the-job-has-no-current-artwork-version-retry-loading-the-job-before","The job has no current artwork version. Retry loading the job before saving."))
       revision = job.art_revision
       find('#mc-job-context').textContent = [job.job_number, job.title, job.contact_name].filter(Boolean).join(' · ')
       find('#mc-retry-job').hidden = true
@@ -406,7 +407,7 @@ export async function mockupComposerView(jobId) {
       updateControls()
     } catch (error) {
       if (alive) {
-        find('#mc-job-context').textContent = 'Job could not be loaded.'; showError('#mc-job-error', error.message)
+        find('#mc-job-context').textContent = px("prod-extra.mockup-composer.job-could-not-be-loaded","Job could not be loaded."); showError('#mc-job-error', error.message)
         find('#mc-retry-job').hidden = false
         if (error.status === 401) find('#mc-sign-in').hidden = false
       }

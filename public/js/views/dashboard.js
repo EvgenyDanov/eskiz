@@ -49,7 +49,7 @@ export async function dashboardView() {
         <td class="muted">${esc(j.contact_name || '—')}</td>
         <td><span style="text-decoration:line-through;color:var(--txt-3)">${fmtDate(j.due_date)}</span></td>
         <td><strong style="color:var(--amber)">${fmtDate(j.projected_due)}</strong> <span class="dim" style="font-size:11px">${th("dashboard.slip","+{count}d",{count:j.slip})}</span></td>
-        <td class="num">${j.waiting_days != null ? `<span style="color:${j.waiting_days >= 2 ? 'var(--red)' : 'var(--txt-2)'}">${tph("dashboard.days",j.waiting_days,{one:"{count} day",other:"{count} days"})}</span>` : '<span class="dim">${th("dashboard.no-proof", "no proof sent")}</span>'}</td>
+        <td class="num">${j.waiting_days != null ? `<span style="color:${j.waiting_days >= 2 ? 'var(--red)' : 'var(--txt-2)'}">${tph("dashboard.days",j.waiting_days,{one:"{count} day",other:"{count} days"})}</span>` : `<span class="dim">${th("dashboard.no-proof", "no proof sent")}</span>`}</td>
       </tr>`).join('')}</tbody></table>
       <div class="card-b" style="border-top:1px solid var(--line);padding:10px 16px">
         <span class="dim" style="font-size:11.5px">${th("dashboard.turnaround","Turnaround starts at art approval, not at order. These dates already slipped — the customer just doesn't know yet.")}</span>
@@ -96,7 +96,7 @@ export async function dashboardView() {
               <div class="tl-i ${['stage', 'note'].includes(a.type) ? 'gray' : ''}">
                 <div class="tx">${ICON[a.type] || '•'} ${esc(a.description)}</div>
                 <div class="dt">${relTime(a.created_at)}${a.contact_name ? ` · ${esc(a.contact_name)}` : ''}</div>
-              </div>`).join('')}</div>` : '<div class="dim">${th("dashboard.no-activity", "No activity yet.")}</div>'}
+              </div>`).join('')}</div>` : `<div class="dim">${th("dashboard.no-activity", "No activity yet.")}</div>`}
           </div>
         </div>
       </div>

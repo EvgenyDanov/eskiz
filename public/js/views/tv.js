@@ -1,4 +1,5 @@
-import { api, esc, money0, setPage, shopLocale } from '../core.js'
+import { t as px, th as pxh } from '../i18n.js'
+import { api, esc, money0, setPage, shopLocale, shopNumber, fmtTime, shopTimezone } from '../core.js'
 
 /**
  * Shop TV — a full-screen wallboard for the screen over the presses (or the booth monitor).
@@ -10,25 +11,29 @@ import { api, esc, money0, setPage, shopLocale } from '../core.js'
  * moved columns glows for a few seconds: on a wall, motion is what tells you something happened.
  */
 
+const stageLabels={new:['board.newStage','New'],art_approval:['board.approvalStage','Art Approval'],prepress:['board.prepressStage','Prepress'],production:['board.productionStage','Production'],qc:['board.qcStage','QC'],shipping:['board.shippingStage','Shipping'],complete:['board.completeStage','Complete']}
+const stageLabel=(key,fallback)=>Object.hasOwn(stageLabels,key)?px(...stageLabels[key]):fallback
+const decorationLabels={'Screen Print':'board.press','DTF Transfer':'board.dtf','DTF':'board.dtf','Embroidery':'board.embroidery','UV DTF':'board.uvdtf','Vinyl':'board.vinyl','Patch':'board.patch','Laser':'board.laser','Promo':'board.promo','Sublimation':'prod-extra.cml-dispatch.sublimation'}
+const decorationLabel=value=>Object.hasOwn(decorationLabels,value)?px(decorationLabels[value],value):value
 const POLL_MS = 20000
 let state = null // { timer, clock, idle, prev: Map(id -> stage), theme, root, onHash, onKey, onMove }
 
 const dueText = (j, today) => {
-  if (!j.due_date) return { cls: '', txt: 'No date' }
-  if (j.late > 0) return { cls: 'late', txt: `${j.late}d late` }
-  if (j.due_date === today) return { cls: 'today', txt: 'Due today' }
-  if (j.late === -1) return { cls: 'soon', txt: 'Tomorrow' }
-  const d = new Date(`${j.due_date}T12:00:00`)
-  return { cls: j.late >= -3 ? 'soon' : '', txt: d.toLocaleDateString(shopLocale(), { weekday: 'short', month: 'short', day: 'numeric' }) }
+  if (!j.due_date) return { cls: '', txt: px("prod-extra.tv.no-date","No date") }
+  if (j.late > 0) return { cls: 'late', txt: px("prod-extra.tv.days-late","{count}d late",{count:j.late}) }
+  if (j.due_date === today) return { cls: 'today', txt: px("prod-extra.tv.due-today","Due today") }
+  if (j.late === -1) return { cls: 'soon', txt: px("prod-extra.tv.tomorrow","Tomorrow") }
+  const d = new Date(`${j.due_date}T12:00:00Z`)
+  return { cls: j.late >= -3 ? 'soon' : '', txt: d.toLocaleDateString(shopLocale(), { weekday: 'short', month: 'short', day: 'numeric', timeZone:'UTC' }) }
 }
 
 const card = (j, today, moved) => {
   const due = dueText(j, today)
   return `<div class="tv-card${j.rush ? ' rush' : ''}${j.late > 0 ? ' is-late' : ''}${moved ? ' moved' : ''}" data-id="${j.id}">
-    <div class="tv-card-top"><span class="tv-num">${esc(j.job_number || '')}</span>${j.rush ? '<span class="tv-rush">RUSH</span>' : ''}<span class="tv-due ${due.cls}">${esc(due.txt)}</span></div>
-    <div class="tv-title">${esc(j.title || 'Untitled job')}</div>
-    <div class="tv-meta"><span>${esc(j.customer || '')}</span>${j.pieces ? `<span class="tv-pcs">${j.pieces.toLocaleString(shopLocale())} pcs</span>` : ''}</div>
-    ${j.decoration || j.assigned_to ? `<div class="tv-tags">${j.decoration ? `<span>${esc(j.decoration)}</span>` : ''}${j.assigned_to ? `<span class="who">${esc(j.assigned_to)}</span>` : ''}</div>` : ''}
+    <div class="tv-card-top"><span class="tv-num">${esc(j.job_number || '')}</span>${j.rush ? ("<span class=\"tv-rush\">" + pxh("prod-extra.tv.rush","RUSH") + "</span>") : ''}<span class="tv-due ${due.cls}">${esc(due.txt)}</span></div>
+    <div class="tv-title">${esc(j.title || px("prod-extra.tv.untitled-job","Untitled job"))}</div>
+    <div class="tv-meta"><span>${esc(j.customer || '')}</span>${j.pieces ? `<span class="tv-pcs">${pxh("prod-extra.tv.pieces","{count} pcs",{count:shopNumber(j.pieces)})}</span>` : ''}</div>
+    ${j.decoration || j.assigned_to ? `<div class="tv-tags">${j.decoration ? `<span>${esc(decorationLabel(j.decoration))}</span>` : ''}${j.assigned_to ? `<span class="who">${esc(j.assigned_to)}</span>` : ''}</div>` : ''}
   </div>`
 }
 
@@ -56,30 +61,30 @@ function paint(d) {
   const moved = (j) => prev.size > 0 && prev.has(j.id) && prev.get(j.id) !== j.stage
   state.prev = next
 
-  const s = d.stats, n = (v) => Number(v || 0).toLocaleString(shopLocale())
+  const s = d.stats, n = (v) => shopNumber(Number(v || 0))
   const money = d.money
   root.querySelector('.tv-stats').innerHTML = [
-    stat('Pieces on the floor', n(s.pieces_on_floor), '', `${n(s.active_jobs)} jobs`),
-    stat('Due today', n(s.due_today), s.due_today ? 'warn' : ''),
-    stat('Late', n(s.overdue), s.overdue ? 'bad' : 'good', s.overdue ? 'past promise date' : 'nothing late'),
-    stat('Proofs out', n(s.proofs_out), s.proofs_out ? 'violet' : ''),
-    stat('On track · 7 days', s.on_track_pct == null ? '—' : `${s.on_track_pct}%`, s.on_track_pct == null ? '' : s.on_track_pct >= 90 ? 'good' : s.on_track_pct >= 70 ? 'warn' : 'bad'),
-    stat('Shipped this week', n(s.shipped_week), '', s.pieces_completed_week ? `${n(s.pieces_completed_week)} pcs done` : ''),
-    money ? `<div class="tv-stat money"><div class="tv-stat-v">${money0(money.revenue_mtd)}</div><div class="tv-stat-l">Collected this month</div><div class="tv-stat-s">${money0(money.revenue_today)} today</div>${spark(money.daily)}</div>` : '',
+    stat(pxh("prod-extra.tv.pieces-on-the-floor","Pieces on the floor"), n(s.pieces_on_floor), '', pxh("prod-extra.tv.jobs","{count} jobs",{count:n(s.active_jobs)})),
+    stat(pxh("prod-extra.tv.due-today","Due today"), n(s.due_today), s.due_today ? 'warn' : ''),
+    stat(pxh("prod-extra.tv.late","Late"), n(s.overdue), s.overdue ? 'bad' : 'good', s.overdue ? pxh("prod-extra.tv.past-date","past promise date") : pxh("prod-extra.tv.no-late","nothing late")),
+    stat(pxh("prod-extra.tv.proofs-out","Proofs out"), n(s.proofs_out), s.proofs_out ? 'violet' : ''),
+    stat(pxh("prod-extra.tv.on-track","On track · 7 days"), s.on_track_pct == null ? '—' : `${s.on_track_pct}%`, s.on_track_pct == null ? '' : s.on_track_pct >= 90 ? 'good' : s.on_track_pct >= 70 ? 'warn' : 'bad'),
+    stat(pxh("prod-extra.tv.shipped-this-week","Shipped this week"), n(s.shipped_week), '', s.pieces_completed_week ? pxh("prod-extra.tv.pieces-done","{count} pcs done",{count:n(s.pieces_completed_week)}) : ''),
+    money ? `<div class="tv-stat money"><div class="tv-stat-v">${money0(money.revenue_mtd)}</div><div class="tv-stat-l">${pxh("prod-extra.tv.collected-this-month","Collected this month")}</div><div class="tv-stat-s">${pxh("prod-extra.tv.money-today","{money} today",{money:money0(money.revenue_today)})}</div>${spark(money.daily)}</div>` : '',
   ].join('')
 
   root.querySelector('.tv-lanes').innerHTML = d.columns.map((c) => `<section class="tv-lane" data-stage="${esc(c.key)}">
-      <header><span class="tv-lane-nm">${esc(c.label)}</span><span class="tv-lane-ct">${c.count}</span>${c.pieces ? `<span class="tv-lane-pcs">${n(c.pieces)} pcs</span>` : ''}${c.late ? `<span class="tv-lane-late">${c.late} late</span>` : ''}</header>
-      <div class="tv-lane-b">${c.jobs.length ? c.jobs.map((j) => card(j, d.today, moved(j))).join('') : '<div class="tv-empty">Clear</div>'}
-      ${c.more ? `<div class="tv-more">+${c.more} more</div>` : ''}</div>
+      <header><span class="tv-lane-nm">${esc(stageLabel(c.key,c.label))}</span><span class="tv-lane-ct">${c.count}</span>${c.pieces ? `<span class="tv-lane-pcs">${pxh("prod-extra.tv.pieces","{count} pcs",{count:n(c.pieces)})}</span>` : ''}${c.late ? `<span class="tv-lane-late">${pxh("prod-extra.tv.lane-late","{count} late",{count:c.late})}</span>` : ''}</header>
+      <div class="tv-lane-b">${c.jobs.length ? c.jobs.map((j) => card(j, d.today, moved(j))).join('') : ("<div class=\"tv-empty\">" + pxh("prod-extra.tv.clear","Clear") + "</div>")}
+      ${c.more ? `<div class="tv-more">${pxh("prod-extra.tv.more","+{count} more",{count:c.more})}</div>` : ''}</div>
     </section>`).join('')
 
-  const items = d.recent.length ? d.recent.map((a) => `<span class="tv-tick tv-t-${esc(a.type)}">${esc(a.description)}</span>`).join('') : '<span class="tv-tick">Waiting for the first move of the day</span>'
+  const items = d.recent.length ? d.recent.map((a) => `<span class="tv-tick tv-t-${esc(a.type)}">${esc(a.description)}</span>`).join('') : ("<span class=\"tv-tick\">" + pxh("prod-extra.tv.waiting-for-the-first-move-of-the-day","Waiting for the first move of the day") + "</span>")
   // Doubled so the marquee loops seamlessly; the duration scales with length so it reads at the same pace.
   const tick = root.querySelector('.tv-ticker-track')
   tick.innerHTML = items + items
   tick.style.animationDuration = `${Math.max(30, d.recent.length * 7)}s`
-  root.querySelector('.tv-updated').textContent = `Updated ${new Date().toLocaleTimeString(shopLocale(), { hour: 'numeric', minute: '2-digit' })}`
+  root.querySelector('.tv-updated').textContent = px("prod-extra.tv.updated","Updated {time}",{time:fmtTime()})
   root.classList.remove('loading')
 }
 
@@ -98,8 +103,8 @@ function tick() {
   const root = state?.root
   if (!root) return
   const d = new Date()
-  root.querySelector('.tv-time').textContent = d.toLocaleTimeString(shopLocale(), { hour: 'numeric', minute: '2-digit' })
-  root.querySelector('.tv-date').textContent = d.toLocaleDateString(shopLocale(), { weekday: 'long', month: 'long', day: 'numeric' })
+  root.querySelector('.tv-time').textContent = fmtTime(d)
+  root.querySelector('.tv-date').textContent = d.toLocaleDateString(shopLocale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone:shopTimezone() })
 }
 
 function teardown() {
@@ -118,8 +123,8 @@ function teardown() {
 
 export async function tvView() {
   teardown()
-  setPage('Shop TV')
-  document.getElementById('view').innerHTML = '<div class="dim">Shop TV is on screen. Press Esc to leave.</div>'
+  setPage(px("prod-extra.tv.shop-tv","Shop TV"))
+  document.getElementById('view').innerHTML = ("<div class=\"dim\">" + pxh("prod-extra.tv.shop-tv-is-on-screen-press-esc-to-leave","Shop TV is on screen. Press Esc to leave.") + "</div>")
   const shop = document.getElementById('shop-name')?.textContent || ''
   const logo = document.getElementById('brand-logo')
   const source = document.querySelector('.sidebar a.source-link')
@@ -127,17 +132,17 @@ export async function tvView() {
   const root = document.createElement('div')
   root.className = 'tv loading'
   root.setAttribute('role', 'region')
-  root.setAttribute('aria-label', 'Shop TV wallboard')
+  root.setAttribute('aria-label', px("prod-extra.tv.wallboard","Shop TV wallboard"))
   root.innerHTML = `
     <header class="tv-head">
-      <div class="tv-brand">${logo && !logo.hidden && logo.src ? `<img src="${esc(logo.src)}" alt="">` : '<span class="tv-mark"></span>'}<span>${esc(shop)}</span><span class="tv-live"><i></i>LIVE</span></div>
+      <div class="tv-brand">${logo && !logo.hidden && logo.src ? `<img src="${esc(logo.src)}" alt="">` : '<span class="tv-mark"></span>'}<span>${esc(shop)}</span><span class="tv-live"><i></i>${pxh("prod-extra.tv.live","LIVE")}</span></div>
       <div class="tv-clock"><div class="tv-time"></div><div class="tv-date"></div></div>
-      <div class="tv-ctl"><button type="button" class="tv-btn" data-fs>Full screen</button><button type="button" class="tv-btn" data-exit>Exit <kbd>Esc</kbd></button></div>
+      <div class="tv-ctl"><button type="button" class="tv-btn" data-fs>${pxh("prod-extra.tv.full-screen","Full screen")}</button><button type="button" class="tv-btn" data-exit>${pxh("prod-extra.tv.exit","Exit")} <kbd>Esc</kbd></button></div>
     </header>
     <div class="tv-stats"></div>
     <div class="tv-lanes"></div>
     <footer class="tv-foot"><div class="tv-ticker"><div class="tv-ticker-track"></div></div>
-      <span class="tv-updated"></span>${source ? `<a class="tv-src" href="${esc(source.href)}" target="_blank" rel="noopener">Source · AGPL-3.0</a>` : ''}</footer>`
+      <span class="tv-updated"></span>${source ? `<a class="tv-src" href="${esc(source.href)}" target="_blank" rel="noopener">${pxh("prod-extra.tv.source-license","Source · AGPL-3.0")}</a>` : ''}</footer>`
   document.body.appendChild(root)
   document.body.classList.add('tv-on')
 

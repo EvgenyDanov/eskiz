@@ -52,8 +52,9 @@ test('purchasing HTTP is authenticated and read-only for staff; live receipts an
     // Execute the actual existing job view with an actual staff HTTP response. Only the DOM
     // boundary is stubbed; this verifies the handoff even when no workflow exists on the job.
     const detail = (await request('/api/production/jobs/' + fixtures.partial.jobId)).json
-    const english = parseLanguageIni(readFileSync(new URL('../public/lang/en/production.ini', import.meta.url), 'utf8'))
-    const russian = parseLanguageIni(readFileSync(new URL('../public/lang/ru/production.ini', import.meta.url), 'utf8'))
+    const catalog = lang => Object.assign({}, ...['production','prod-extra'].map(module => parseLanguageIni(readFileSync(new URL('../public/lang/' + lang + '/' + module + '.ini', import.meta.url), 'utf8'))))
+    const english = catalog('en')
+    const russian = catalog('ru')
     for (const language of ['en', 'ru']) for (const query of ['', '?receiving=1', '?receiving=10', '?other=1&receiving=1']) {
       const translator = createTranslator({ language, messages: language === 'ru' ? russian : english, english })
       const nodes = new Map()
@@ -62,7 +63,7 @@ test('purchasing HTTP is authenticated and read-only for staff; live receipts an
         $, $$: () => [], esc: value => String(value ?? ''), setPage() {}, mountShipments() {}, mountLabels() {}, fmtDate: value => value,
         tr: translator.t, trh: translator.th,
         window: { addEventListener() {} }, location: { hash: '#/production/jobs/' + fixtures.partial.jobId + query }, document: { body: { classList: { contains: () => false } } } })
-      const source = readFileSync(new URL('../public/js/views/production.js', import.meta.url), 'utf8').replace(/^import[^\n]+\n/gm, '').replaceAll('export async function ', 'async function ')
+      const source = readFileSync(new URL('../public/js/views/production.js', import.meta.url), 'utf8').replace(/^import[^\n]+\n/gm, '').replace(/^export (?=(?:async )?function|const )/gm, '')
       vm.runInContext(source + '\nglobalThis.show = productionJobView;', context)
       await context.show(fixtures.partial.jobId)
       const summary = translator.th('production.receiving', 'Receiving & garment counts')

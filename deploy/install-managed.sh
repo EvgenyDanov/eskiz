@@ -318,8 +318,9 @@ for locked in "$release" "$release/public" "$release/.build" "$release/.build/re
 done
 revision=$(cat "$release/.build/revision")
 [[ $revision =~ ^[a-f0-9]{40}$ ]] || fail 'Не удалось определить точную ревизию.'
-rm -f -- "$release/revision"
+rm -f -- "$release/revision" "$release/branch"
 printf '%s\n' "$revision" > "$release/revision"
+printf '%s\n' "$branch" > "$release/branch"
 rm -rf -- "$release/.build"
 rm -rf -- "$release/public/uploads"
 ln -s "$data/uploads" "$release/public/uploads"
@@ -340,6 +341,8 @@ PSC_SOURCE_URL=
 ESKIZ_UPDATE_ENABLED=1
 ESKIZ_UPDATE_REPOSITORY=$repo
 ESKIZ_UPDATE_BRANCH=$branch
+# Дополнительные доверенные ветки через запятую (только root).
+# ESKIZ_UPDATE_ALLOWED_BRANCHES=main,feature/example
 EOF
 )
 unset secret

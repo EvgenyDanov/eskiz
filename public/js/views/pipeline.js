@@ -1,3 +1,4 @@
+import { t as salesT, th as salesH } from '../i18n.js'
 import { api, $, $$, esc, money, money0, relTime, initials, setPage, empty, toast, undoable, on, go, modal, closeModal, confirmModal, formData } from '../core.js'
 import { contactForm } from './contacts.js'
 
@@ -8,6 +9,7 @@ import { contactForm } from './contacts.js'
  * without the shop maintaining a second list.
  */
 // Theme tokens, so the stage dots follow the light theme instead of staying dark-palette neon.
+const stageText=(k,fallback)=>({"lead":salesT("sales-extra.pipeline.lead","Lead"),"quoted":salesT("sales-extra.pipeline.quoted","Quoted"),"sent":salesT("sales-extra.pipeline.sent","Sent"),"negotiation":salesT("sales-extra.pipeline.negotiating","Negotiating"),"won":salesT("sales-extra.pipeline.won","Won"),"lost":salesT("sales-extra.pipeline.lost","Lost")})[k]||fallback
 const STAGE_COLOR = { lead: 'var(--txt-3)', quoted: 'var(--violet)', sent: 'var(--blue)', negotiation: 'var(--amber)', won: 'var(--accent)', lost: 'var(--red)' }
 // Mirrors lib/pipeline.mjs STAGES. The board's only way to change a stage was to DRAG a card, so a
 // deal could never be marked Won or Lost without a mouse: no keyboard path, and after the touch
@@ -20,23 +22,23 @@ let dragEndedAt = 0
 let st = null
 
 export async function pipelineView() {
-  setPage('Pipeline', `<button class="btn primary" id="new-opp">+ New opportunity</button>`)
+  setPage(salesT("sales-extra.pipeline.pipeline","Pipeline"), `<button class="btn primary" id="new-opp">${salesH("sales-extra.pipeline.new-opportunity","+ New opportunity")}</button>`)
   const d = await api.get('/api/pipeline')
 
   $('#view').innerHTML = `
     <div class="kpis">
-      <div class="kpi info"><div class="lbl">Open pipeline</div><div class="val">${money0(d.stats.open_value)}</div><div class="sub">${d.stats.open_count} live deal${d.stats.open_count === 1 ? '' : 's'}</div></div>
-      <div class="kpi"><div class="lbl">Weighted</div><div class="val">${money0(d.stats.weighted_value)}</div><div class="sub">By stage probability</div></div>
-      <div class="kpi"><div class="lbl">Won</div><div class="val">${money0(d.stats.won_value)}</div><div class="sub">Closed business</div></div>
-      <div class="kpi ${d.stats.win_rate != null && d.stats.win_rate < 50 ? 'warn' : ''}"><div class="lbl">Win rate</div><div class="val">${d.stats.win_rate == null ? '—' : d.stats.win_rate + '%'}</div><div class="sub">Won ÷ decided</div></div>
+      <div class="kpi info"><div class="lbl">${salesH("sales-extra.pipeline.open-pipeline","Open pipeline")}</div><div class="val">${money0(d.stats.open_value)}</div><div class="sub">${d.stats.open_count} live deal${d.stats.open_count === 1 ? '' : 's'}</div></div>
+      <div class="kpi"><div class="lbl">${salesH("sales-extra.pipeline.weighted","Weighted")}</div><div class="val">${money0(d.stats.weighted_value)}</div><div class="sub">${salesH("sales-extra.pipeline.by-stage-probability","By stage probability")}</div></div>
+      <div class="kpi"><div class="lbl">Won</div><div class="val">${money0(d.stats.won_value)}</div><div class="sub">${salesH("sales-extra.pipeline.closed-business","Closed business")}</div></div>
+      <div class="kpi ${d.stats.win_rate != null && d.stats.win_rate < 50 ? 'warn' : ''}"><div class="lbl">${salesH("sales-extra.pipeline.win-rate","Win rate")}</div><div class="val">${d.stats.win_rate == null ? '—' : d.stats.win_rate + '%'}</div><div class="sub">${salesH("sales-extra.pipeline.won-decided","Won ÷ decided")}</div></div>
     </div>
     <div class="board" id="pipe">
       ${d.columns.map((c) => `<div class="col" data-stage="${c.key}">
         <div class="col-h"><div class="bar" style="background:${STAGE_COLOR[c.key]}"></div>
-          <div class="nm">${esc(c.label)}</div>
+          <div class="nm">${esc(stageText(c.key,c.label))}</div>
           ${c.value ? `<span class="pcs">${money0(c.value)}</span>` : ''}
           <div class="ct">${c.opps.length}</div></div>
-        <div class="col-b" data-drop="${c.key}">${c.opps.map(card).join('') || '<div class="col-empty">Drop a deal here</div>'}</div>
+        <div class="col-b" data-drop="${c.key}">${c.opps.map(card).join('') || `<div class="col-empty">${salesH("sales-extra.pipeline.drop-a-deal-here","Drop a deal here")}</div>`}</div>
       </div>`).join('')}
     </div>`
 
@@ -52,7 +54,7 @@ function card(o) {
     <div class="cn"><div class="avatar" style="width:17px;height:17px;font-size:8px;border-radius:5px">${esc(initials(o.contact_name))}</div>${esc(o.contact_name || '—')}</div>
     <div class="ft"><strong style="font-size:13px">${money0(o.value)}</strong><div class="sp"></div>
       <span class="dim" style="font-size:10px">${esc(o.source)}</span></div>
-    ${o.stage === 'won' ? '<div class="jassign" style="color:var(--accent)">WON</div>' : o.stage === 'lost' ? `<div class="jassign" style="color:var(--red)">${o.lost_reason ? esc(o.lost_reason.slice(0, 18)) : 'LOST'}</div>` : ''}
+    ${o.stage === 'won' ? `<div class="jassign" style="color:var(--accent)">${salesH("sales-extra.pipeline.won-alt","WON")}</div>` : o.stage === 'lost' ? `<div class="jassign" style="color:var(--red)">${o.lost_reason ? esc(o.lost_reason.slice(0, 18)) : salesT("sales-extra.pipeline.lost-alt","LOST")}</div>` : ''}
   </div>`
 }
 
@@ -100,7 +102,7 @@ function wireDnd() {
     api.patch(`/api/opportunities/${s.id}/stage`, { stage })
       .then(() => { if (stage === 'won') pipelineView() })
       .catch((e) => { toast(e.message, true); pipelineView() })
-    undoable(`Moved to ${col.querySelector('.nm').textContent}`, {
+    undoable(salesT("sales-extra.pipeline.moved-to-stage","Moved to {stage}",{stage:col.querySelector(".nm").textContent}), {
       undo: async () => {
         // A move to Won already rebuilt the board, so the card and column held here are detached
         // nodes: moving them changed nothing on screen and the deal looked stuck in Won. Write
@@ -121,16 +123,16 @@ function promptLost(id) {
   // the server had never agreed to. The drop handler has not moved it either at this point, so the
   // card simply stays where it was until the shop actually answers.
   modal({
-    title: 'Mark as lost', body: `<div class="field"><label>What happened? (optional)</label>
-      <input class="input" name="lost_reason" placeholder="Price · went with another shop · ghosted…"></div>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn danger" id="go">Mark lost</button>`,
+    title: salesT("sales-extra.pipeline.mark-as-lost","Mark as lost"), body: `<div class="field"><label>${salesH("sales-extra.pipeline.what-happened-optional","What happened? (optional)")}</label>
+      <input class="input" name="lost_reason" placeholder="${salesH("sales-extra.pipeline.price-went-with-another-shop-ghosted","Price · went with another shop · ghosted…")}"></div>`,
+    footer: `<button class="btn ghost" data-close>${salesH("sales-extra.pipeline.cancel","Cancel")}</button><button class="btn danger" id="go">${salesH("sales-extra.pipeline.mark-lost","Mark lost")}</button>`,
     onMount: (bg) => $('#go', bg).onclick = async () => {
       const btn = $('#go', bg)
       btn.disabled = true
       try {
         await api.patch(`/api/opportunities/${id}/stage`, { stage: 'lost', lost_reason: $('[name=lost_reason]', bg).value })
       } catch (e) { toast(e.message, true); btn.disabled = false; return }
-      closeModal(); toast('Marked lost'); pipelineView()
+      closeModal(); toast(salesT("sales-extra.pipeline.marked-lost","Marked lost")); pipelineView()
     },
   })
 }
@@ -145,7 +147,7 @@ function oppForm(o) {
   const isNew = !o
   api.get('/api/contacts').then(({ contacts }) => {
     modal({
-      title: isNew ? 'New opportunity' : o.title,
+      title: isNew ? salesT("sales-extra.pipeline.new-opportunity-alt","New opportunity") : o.title,
       /* A brand-new shop has no contacts, and this select had no empty state and no placeholder.
        * It rendered with ZERO options, Create posted contact_id: '', and POST /api/opportunities
        * answered 400 customer_required — "Pick a customer to open a deal for." — which the dialog
@@ -158,21 +160,21 @@ function oppForm(o) {
        * has a comment about precisely this hazard. */
       body: `<div class="field"><label>Customer${isNew ? ' *' : ''}</label>${o || contacts.length
         ? `<select class="input" name="contact_id" ${o ? 'disabled' : ''}>
-          ${o ? '' : '<option value="">Choose a customer…</option>'}
+          ${o ? '' : `<option value="">${salesH("sales-extra.pipeline.choose-a-customer","Choose a customer…")}</option>`}
           ${contacts.map((c) => `<option value="${c.id}" ${c.id === o?.contact_id ? 'selected' : ''}>${esc(c.name)}${c.company ? ` — ${esc(c.company)}` : ''}</option>`).join('')}</select>`
-        : `<div class="dim" style="font-size:13px">No customers yet — every deal belongs to one.</div>
-          <button class="btn ghost sm" id="add-contact" type="button" style="margin-top:7px">+ Add your first customer</button>`}</div>
+        : `<div class="dim" style="font-size:13px">${salesH("sales-extra.pipeline.no-customers-yet-every-deal-belongs-to-one","No customers yet — every deal belongs to one.")}</div>
+          <button class="btn ghost sm" id="add-contact" type="button" style="margin-top:7px">${salesH("sales-extra.pipeline.add-your-first-customer","+ Add your first customer")}</button>`}</div>
         <div class="grid2">
-          <div class="field"><label>Title</label><input class="input" name="title" value="${esc(o?.title || '')}" placeholder="Fall spirit wear"></div>
-          <div class="field"><label>Value ($)</label><input class="input" name="value" type="number" min="0" value="${esc(o?.value || '')}"></div>
+          <div class="field"><label>${salesH("sales-extra.pipeline.title","Title")}</label><input class="input" name="title" value="${esc(o?.title || '')}" placeholder="${salesH("sales-extra.pipeline.fall-spirit-wear","Fall spirit wear")}"></div>
+          <div class="field"><label>${salesH("sales-extra.pipeline.value","Value ($)")}</label><input class="input" name="value" type="number" min="0" value="${esc(o?.value || '')}"></div>
         </div>
-        <div class="field"><label>Notes</label><textarea class="input" name="notes" placeholder="Where it came from, next step…">${esc(o?.notes || '')}</textarea></div>
-        ${o ? `<div class="field"><label for="opp-stage">Stage</label>
+        <div class="field"><label>${salesH("sales-extra.pipeline.notes","Notes")}</label><textarea class="input" name="notes" placeholder="${salesH("sales-extra.pipeline.where-it-came-from-next-step","Where it came from, next step…")}">${esc(o?.notes || '')}</textarea></div>
+        ${o ? `<div class="field"><label for="opp-stage">${salesH("sales-extra.pipeline.stage","Stage")}</label>
           <select class="input" id="opp-stage">${STAGE_OPTIONS.map(([k, l]) => `<option value="${k}" ${o.stage === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-          <div class="field" id="opp-lost-wrap" style="display:${o.stage === 'lost' ? 'block' : 'none'}"><label for="opp-lost">What happened? (optional)</label>
-          <input class="input" id="opp-lost" value="${esc(o.lost_reason || '')}" placeholder="Price · went with another shop · ghosted…"></div>
-          ${o.estimate_id ? `<div class="dim" style="font-size:11.5px"><a href="#/estimates/${o.estimate_id}" style="color:var(--accent)">view estimate →</a></div>` : ''}` : ''}`,
-      footer: `${o ? '<button class="btn danger" id="del" style="margin-right:auto">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn" id="save">${isNew ? 'Create' : 'Save'}</button>`,
+          <div class="field" id="opp-lost-wrap" style="display:${o.stage === 'lost' ? 'block' : 'none'}"><label for="opp-lost">${salesH("sales-extra.pipeline.what-happened-optional","What happened? (optional)")}</label>
+          <input class="input" id="opp-lost" value="${esc(o.lost_reason || '')}" placeholder="${salesH("sales-extra.pipeline.price-went-with-another-shop-ghosted","Price · went with another shop · ghosted…")}"></div>
+          ${o.estimate_id ? `<div class="dim" style="font-size:11.5px"><a href="#/estimates/${o.estimate_id}" style="color:var(--accent)">${salesH("sales-extra.pipeline.view-estimate","view estimate →")}</a></div>` : ''}` : ''}`,
+      footer: `${o ? `<button class="btn danger" id="del" style="margin-right:auto">${salesH("sales-extra.pipeline.delete","Delete")}</button>` : ''}<button class="btn ghost" data-close>${salesH("sales-extra.pipeline.cancel","Cancel")}</button><button class="btn" id="save">${isNew ? salesT("sales-extra.pipeline.create","Create") : salesT("sales-extra.pipeline.save","Save")}</button>`,
       onMount: (bg) => {
         // Reopens this dialog when the customer is saved, so the deal being written is not lost.
         $('#add-contact', bg)?.addEventListener('click', () => contactForm(null, () => oppForm(o)))
@@ -182,9 +184,9 @@ function oppForm(o) {
         $('#save', bg).onclick = async () => {
           if (saving) return
           const data = formData(bg)
-          if (isNew && !data.title) return toast('Give it a title', true)
+          if (isNew && !data.title) return toast(salesT("sales-extra.pipeline.give-it-a-title","Give it a title"), true)
           // Said here rather than by a 400 the dialog cannot act on.
-          if (isNew && !data.contact_id) return toast(contacts.length ? 'Choose a customer for this deal first' : 'Add a customer first', true)
+          if (isNew && !data.contact_id) return toast(contacts.length ? salesT("sales-extra.pipeline.choose-a-customer-for-this-deal-first","Choose a customer for this deal first") : salesT("sales-extra.pipeline.add-a-customer-first","Add a customer first"), true)
           saving = true
           const saveBtn = $('#save', bg); if (saveBtn) saveBtn.disabled = true
           try {
@@ -198,13 +200,13 @@ function oppForm(o) {
                 await api.patch(`/api/opportunities/${o.id}/stage`, { stage, lost_reason: $('#opp-lost', bg)?.value || '' })
               }
             }
-            closeModal(); toast(isNew ? 'Opportunity created' : 'Saved'); pipelineView()
+            closeModal(); toast(isNew ? salesT("sales-extra.pipeline.opportunity-created","Opportunity created") : salesT("sales-extra.pipeline.saved","Saved")); pipelineView()
           } catch (e) { toast(e.message, true) } finally { saving = false; if (saveBtn) saveBtn.disabled = false }
         }
         const stageSel = $('#opp-stage', bg)
         if (stageSel) stageSel.onchange = () => { $('#opp-lost-wrap', bg).style.display = stageSel.value === 'lost' ? 'block' : 'none' }
-        $('#del', bg)?.addEventListener('click', () => confirmModal('Delete opportunity?', `"${o.title}" will be removed.`, async () => {
-          await api.del(`/api/opportunities/${o.id}`); closeModal(); toast('Deleted'); pipelineView()
+        $('#del', bg)?.addEventListener('click', () => confirmModal(salesT("sales-extra.pipeline.delete-opportunity","Delete opportunity?"), `"${o.title}" will be removed.`, async () => {
+          await api.del(`/api/opportunities/${o.id}`); closeModal(); toast(salesT("sales-extra.pipeline.deleted","Deleted")); pipelineView()
         }))
       },
     })

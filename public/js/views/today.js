@@ -1,3 +1,4 @@
+import { t as salesT, th as salesH } from '../i18n.js'
 import { t, th, tph } from '../i18n.js'
 import { api, $, esc, money0, setPage, empty, skeleton, shopLocale } from '../core.js'
 import { taskTiles } from '../shared/tasks.js'
@@ -9,6 +10,29 @@ import { taskTiles } from '../shared/tasks.js'
  * shop doing?" — a fine question, and never the first one.
  */
 
+const actionLabel=value=>({"Collect":salesT("sales-extra.today.collect","Collect"),"Fix the date":salesT("sales-extra.today.fix-the-date","Fix the date"),"Nudge":salesT("sales-extra.today.nudge","Nudge"),"Open job":salesT("sales-extra.today.open-job","Open job"),"Reply":salesT("sales-extra.today.reply","Reply"),"Follow up":salesT("sales-extra.today.follow-up","Follow up"),"Bill it":salesT("sales-extra.today.bill-it","Bill it"),"Fix the art":salesT("sales-extra.today.fix-the-art","Fix the art"),"Send it":salesT("sales-extra.today.send-it","Send it"),"Add the art":salesT("sales-extra.today.add-the-art","Add the art"),"Open":salesT("sales-extra.today.open","Open")})[value]||value
+function actionText(a,field){const raw=String(a[field]??"");let m;const causes={"the proof is not approved":salesT("sales-extra.today.the-proof-is-not-approved","the proof is not approved"),"the customer asked for art changes":salesT("sales-extra.today.the-customer-asked-for-art-changes","the customer asked for art changes"),"the proof has not been sent":salesT("sales-extra.today.the-proof-has-not-been-sent","the proof has not been sent"),"there is no proof yet":salesT("sales-extra.today.there-is-no-proof-yet","there is no proof yet")};
+if(a.kind==="collect" && field==="title" && (m=new RegExp("^Collect (.+?) from (.+)$").exec(raw)))return salesT("sales-extra.today.collect-amount-from-customer","Collect {amount} from {customer}",{amount:m[1],customer:m[2]});
+if(a.kind==="collect" && field==="sub" && (m=new RegExp("^(.+) · overdue since (.+)$").exec(raw)))return salesT("sales-extra.today.number-overdue-since-date","{number} · overdue since {date}",{number:m[1],date:m[2]});
+if(a.kind==="approval" && field==="title" && (m=new RegExp("^Chase proof approval [—-] (.+)$").exec(raw)))return salesT("sales-extra.today.chase-proof-approval-name","Chase proof approval — {name}",{name:m[1]});
+if(a.kind==="approval" && field==="title" && (m=new RegExp("^Revise artwork [—-] (.+)$").exec(raw)))return salesT("sales-extra.today.revise-artwork-name","Revise artwork — {name}",{name:m[1]});
+if(a.kind==="approval" && field==="title" && (m=new RegExp("^Send proof [—-] (.+)$").exec(raw)))return salesT("sales-extra.today.send-proof-name","Send proof — {name}",{name:m[1]});
+if(a.kind==="approval" && field==="title" && (m=new RegExp("^Add artwork for approval [—-] (.+)$").exec(raw)))return salesT("sales-extra.today.add-artwork-for-approval-name","Add artwork for approval — {name}",{name:m[1]});
+if(a.kind==="approval" && field==="sub" && (m=new RegExp("^(.+) · waiting since today$").exec(raw)))return salesT("sales-extra.today.number-waiting-since-today","{number} · waiting since today",{number:m[1]});
+if(a.kind==="approval" && field==="sub" && (m=new RegExp("^(.+) · waiting (\\d+) days?$").exec(raw)))return salesT("sales-extra.today.number-waiting-count-days","{number} · waiting {count} days",{number:m[1],count:m[2]});
+if(a.kind==="risk" && field==="title" && (m=new RegExp("^(.+) will miss its date$").exec(raw)))return salesT("sales-extra.today.name-will-miss-its-date","{name} will miss its date",{name:m[1]});
+if(a.kind==="risk" && field==="sub" && (m=new RegExp("^(.+) · ready (.+) at best, (\\d+) working days? late(?:, because (.+))?$").exec(raw)))return salesT("sales-extra.today.number-ready-date-at-best-count-working-days-late-reason","{number} · ready {date} at best, {count} working days late{reason}",{number:m[1],date:m[2],count:m[3],reason:(m[4] ? ", "+(causes[m[4]]||m[4]) : "")});
+if(a.kind==="floor" && field==="title" && (m=new RegExp("^(.+) [—-] overdue since (.+)$").exec(raw)))return salesT("sales-extra.today.name-overdue-since-date","{name} — overdue since {date}",{name:m[1],date:m[2]});
+if(a.kind==="floor" && field==="title" && (m=new RegExp("^(.+) [—-] due today$").exec(raw)))return salesT("sales-extra.today.name-due-today","{name} — due today",{name:m[1]});
+if(a.kind==="floor" && field==="title" && (m=new RegExp("^(.+) [—-] due tomorrow$").exec(raw)))return salesT("sales-extra.today.name-due-tomorrow","{name} — due tomorrow",{name:m[1]});
+if(a.kind==="bill" && field==="title" && (m=new RegExp("^(.+) approved (.+) [—-] bill it and start the job$").exec(raw)))return salesT("sales-extra.today.name-approved-amount-bill-it-and-start-the-job","{name} approved {amount} — bill it and start the job",{name:m[1],amount:m[2]});
+if(a.kind==="bill" && field==="sub" && (m=new RegExp("^(.+) · approved (.+)$").exec(raw)))return salesT("sales-extra.today.number-approved-date","{number} · approved {date}",{number:m[1],date:m[2]});
+if(a.kind==="bill" && field==="title" && (m=new RegExp("^(.+) is done [—-] (.+) still to collect$").exec(raw)))return salesT("sales-extra.today.name-is-done-amount-still-to-collect","{name} is done — {amount} still to collect",{name:m[1],amount:m[2]});
+if(a.kind==="reply" && field==="title" && (m=new RegExp("^(\\d+) unread customer messages?$").exec(raw)))return salesT("sales-extra.today.count-unread-customer-messages","{count} unread customer messages",{count:m[1]});
+if(a.kind==="reply" && field==="sub" && (m=new RegExp("^Reply from the inbox$").exec(raw)))return salesT("sales-extra.today.reply-from-the-inbox","Reply from the inbox",{});
+if(a.kind==="followup" && field==="title" && (m=new RegExp("^Follow up: (.+) quote to (.+)$").exec(raw)))return salesT("sales-extra.today.follow-up-amount-quote-to-name","Follow up: {amount} quote to {name}",{amount:m[1],name:m[2]});
+if(a.kind==="followup" && field==="sub" && (m=new RegExp("^(.+) · sent, gone quiet$").exec(raw)))return salesT("sales-extra.today.number-sent-gone-quiet","{number} · sent, gone quiet",{number:m[1]});
+return raw}
 const KIND_TINT = { collect: 'var(--red)', risk: 'var(--amber)', approval: 'var(--violet)', floor: 'var(--blue)', reply: 'var(--accent)', followup: 'var(--accent)', bill: 'var(--accent)' }
 
 /**
@@ -54,7 +78,7 @@ export async function todayView() {
   // What to do about it, in one or two words, so the queue reads as a list of moves.
   const DO = { collect: 'Collect', risk: 'Fix the date', approval: 'Nudge', floor: 'Open job', reply: 'Reply', followup: 'Follow up', bill: 'Bill it' }
   const row = (a) => `<li><a href="${a.href}"><i style="--k:${KIND_TINT[a.kind] || 'var(--txt-3)'}" aria-hidden="true"></i>
-    <span><span class="hm-t">${esc(a.title)}</span><br><span class="hm-s">${esc(a.sub)}</span></span><span class="hm-do">${esc(a.do || DO[a.kind] || 'Open')}</span></a></li>`
+    <span><span class="hm-t">${esc(actionText(a,"title"))}</span><br><span class="hm-s">${esc(actionText(a,"sub"))}</span></span><span class="hm-do">${esc(actionLabel(a.do || DO[a.kind] || 'Open'))}</span></a></li>`
   // Seven fits a screen. The rest is one press away, and the heading still says how many there are.
   const TOP = 7, total = Math.max(d.total || 0, d.actions.length)
 
@@ -103,10 +127,10 @@ export async function todayView() {
 
 /** The press list in three lines, and what is holding up the rest. */
 function runCard(r) {
-  const w = r.waiting_on || {}, waits = [[w.art, 'art or an approval'], [w.blanks, 'blanks'], [w.count, 'sizes'], [w.release, 'a print file sign-off'], [w.hold, 'a payment review']].filter(([n]) => n)
+  const w = r.waiting_on || {}, waits = [[w.art, salesT("sales-extra.today.art-or-an-approval","art or an approval")], [w.blanks, salesT("sales-extra.today.blanks","blanks")], [w.count, salesT("sales-extra.today.sizes","sizes")], [w.release, salesT("sales-extra.today.a-print-file-sign-off","a print file sign-off")], [w.hold, salesT("sales-extra.today.a-payment-review","a payment review")]].filter(([n]) => n)
   return `<h2 id="hm-run-h">${th("today.ready-print","Ready to print")} <a href="#/run">${th("today.full-list","Full list")}</a></h2>
-    ${r.ready.length ? `<ol>${r.ready.slice(0, 4).map((j) => `<li><a href="#/jobs/${j.id}">${esc(j.title || j.job_number)}</a><div>${j.pieces} pcs${j.garment ? ` · ${esc(j.garment)}` : ''}</div></li>`).join('')}</ol>` : '<p class="hm-s">Nothing yet. Jobs land here once the art is approved and the blanks are in.</p>'}
-    ${waits.length ? `<p class="hm-wait">${waits.map(([n, l]) => `${n} job${n === 1 ? '' : 's'} waiting on ${l}`).join('<br>')}</p>` : ''}`
+    ${r.ready.length ? `<ol>${r.ready.slice(0, 4).map((j) => `<li><a href="#/jobs/${j.id}">${esc(j.title || j.job_number)}</a><div>${salesH("sales-extra.today.count-pcs","{count} pcs",{count:j.pieces})}${j.garment ? ` · ${esc(j.garment)}` : ''}</div></li>`).join('')}</ol>` : `<p class="hm-s">${salesH("sales-extra.today.nothing-yet-jobs-land-here-once-the-art-is-approved-and-the-blanks-are-in","Nothing yet. Jobs land here once the art is approved and the blanks are in.")}</p>`}
+    ${waits.length ? `<p class="hm-wait">${waits.map(([n, l]) => salesH("sales-extra.today.jobs-waiting-on-reason-count","Jobs waiting on {reason}: {count}",{reason:l,count:n})).join('<br>')}</p>` : ''}`
 }
 
 /** Twelve weeks of collected vs. won as paired bars, plus the three numbers that say how it's going. */

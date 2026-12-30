@@ -1,3 +1,4 @@
+import { customerLanguage, customerText as pt, customerStage } from './lib/customer-language.mjs'
 import { usageEligible, USAGE_KINDS } from './lib/usage.mjs'
 import { contactSearchFilter } from './lib/contact-filters.mjs'
 import { normalizeLocationItem } from './public/js/shared/location-pricing.js'
@@ -1658,8 +1659,11 @@ function recordLoginFail(email) {
 }
 const clearLoginFails = (email) => loginFails.delete(acctKey(email))
 
+// Private managed self-host: operator provisions organizations via Admin/CLI; explicit root opt-in only.
+const publicSignupEnabled = process.env.PSC_DEMO === '1' || process.env.ESKIZ_UPDATE_ENABLED !== '1' || process.env.PSC_PUBLIC_SIGNUP === '1'
 app.post('/api/auth/signup', ipLimit(6), wrap(async (req, res) => {
   if (!AUTH_ENABLED) return res.status(400).json({ error: 'Signups are disabled in single-tenant mode' })
+  if (!publicSignupEnabled) return res.status(403).json({error:'Public organization signup is disabled on this server.',code:'public_signup_disabled'})
   const b = req.body || {}
   // Honeypot: the form carries an off-screen "website" field no human can see or tab into, so
   // anything in it means a script filled every input on the page. Answer 200 with a plausible
@@ -2013,7 +2017,8 @@ app.post('/api/auth/onboarding', requireRole('owner'), wrap((req, res) => {
   res.json({ ok: true })
 }))
 
-app.get(['/login', '/signup'], (_req, res) => res.type('html').send(authHtml()))
+app.get('/login', (_req, res) => res.type('html').send(authHtml()))
+app.get('/signup', (_req, res) => publicSignupEnabled ? res.type('html').send(authHtml()) : res.redirect(302,'/login'))
 
 /* ---- AI-assisted onboarding ---- */
 
@@ -2199,7 +2204,7 @@ const updateRoute = (fn, successStatus=200) => async (req,res) => {
   catch (error) { const result=updateErrorResponse(error); res.status(result.status).json(result.body) }
 }
 app.get('/api/admin/updates/status',updateRoute(()=>managedUpdates.status()))
-app.get('/api/admin/updates/check',updateRoute(()=>managedUpdates.check()))
+app.get('/api/admin/updates/check',updateRoute(req=>managedUpdates.check(req.query.branch)))
 app.post('/api/admin/updates/start',updateRoute(req=>managedUpdates.start(req.body),202))
 
 app.get('/api/admin/billing', wrap((req, res) => {
@@ -9379,17 +9384,23 @@ app.put('/api/settings', requireRole('manager'), wrap(async (req, res) => {
   // a default on the way out. format.js does fall back to USD/en-US on a value it cannot use, so a
   // bad row can never break a PDF — but a 200 for `currency: "US$"` that then invoices in dollars
   // is the setting silently not taking, which is the exact complaint this feature answers. An
-  // empty value means "back to the default", the way a cleared field reads to a person.
+  // empty value preserves the existing choice, avoiding a silent currency or locale change.
   if ('currency' in patch) {
-    const c = String(patch.currency ?? '').trim().toUpperCase()
-    if (!c) patch.currency = 'USD'
-    else if (!isCurrencyCode(c)) return res.status(400).json({ error: `"${patch.currency}" is not an ISO 4217 currency code — use USD, CAD, GBP, EUR, AUD…`, code: 'currency_invalid' })
-    else patch.currency = c
+    const current = shopFormat().currency
+    const c = String(patch.currency ?? '').trim().toUpperCase() || current
+    if (!isCurrencyCode(c)) return res.status(400).json({ error: 'Invalid currency code. Use RUB, USD, EUR or another supported ISO 4217 code.', code: 'currency_invalid' })
+    if (c !== current && patch.confirm_currency_change !== true) return res.status(409).json({
+      error: 'Changing currency changes labels only; existing amounts are not converted. Confirm the currency change first.',
+      code: 'currency_change_confirmation_required', current_currency: current, requested_currency: c
+    })
+    patch.currency = c
   }
+  // The confirmation is an API command, never persisted as a setting.
+  delete patch.confirm_currency_change
   if ('locale' in patch) {
-    const l = String(patch.locale ?? '').trim()
-    if (!l) patch.locale = 'en-US'
-    else if (!isLocale(l)) return res.status(400).json({ error: `"${patch.locale}" is not a locale this server can format — use a tag like en-GB, fr-CA, de-DE`, code: 'locale_invalid' })
+    const l = String(patch.locale ?? '').trim() || shopFormat().locale
+    if (!isLocale(l)) return res.status(400).json({ error: 'Invalid locale. Use ru-RU, en-GB, fr-CA or another supported language tag.', code: 'locale_invalid' })
+    patch.locale = Intl.getCanonicalLocales(l)[0]
   }
   // The zone decides what "today" is for due dates, overdue and ship dates (lib/shop-time.mjs), so
   // a name the runtime cannot use is refused rather than silently falling back to the server zone.
@@ -9692,8 +9703,8 @@ app.post('/api/embed/gangsheet/order', embedLimit(20, 'Too many orders from this
 
 /** The embeddable page itself — chrome-less, drops into an iframe on the shop's website. */
 app.get('/embed/gangsheet', (_req, res) => {
-  res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1"><title>DTF Gang Sheet Builder</title>
+  res.send(`<!doctype html><html lang="${customerLanguage()}"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1"><title>${pt("DTF Gang Sheet Builder","Раскладка принтов DTF")}</title>
     <link rel="stylesheet" href="/css/embed.css"><style>${SOURCE_FOOT_CSS}</style></head>
     <body><div id="gs-root"></div>${sourceFooterHtml()}<script type="module" src="/embed/gangsheet.js"></script></body></html>`)
 })
@@ -9713,7 +9724,8 @@ const CHAT_WIDGET_JS = String.raw`(function(){
   var ORIGIN = src.origin;
   var KEY = src.searchParams.get('shop') || me.getAttribute('data-shop') || '';
   if(!KEY) { console.warn('[ЭСКИЗ chat] missing shop key'); return; }
-  var session=null, accent='#10d39a', botName='Assistant', busy=false, started=false;
+  var LANG='__PSC_CUSTOMER_LANGUAGE__'; function L(en,ru){return LANG==='ru'?ru:en;}
+  var session=null, accent='#10d39a', botName=L("Assistant","Помощник"), busy=false, started=false;
 
   var host=document.createElement('div');
   host.setAttribute('id','psc-chat-widget');
@@ -9751,19 +9763,19 @@ const CHAT_WIDGET_JS = String.raw`(function(){
   function icon(){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>'}
 
   root.innerHTML='<style>'+css()+'</style>'+
-    '<button class="bubble" id="b">'+icon()+'</button>'+
+    '<button class="bubble" id="b" aria-label="'+L("Open chat","Открыть чат")+'">'+icon()+'</button>'+
     '<div class="panel" id="p"><div class="hd"><div class="av" id="av">A</div>'+
-      '<div><div class="nm" id="nm">Assistant</div><div class="st">Typically replies instantly</div></div>'+
-      '<button class="x" id="x">&times;</button></div>'+
+      '<div><div class="nm" id="nm">'+L("Assistant","Помощник")+'</div><div class="st">'+L("Typically replies instantly","Обычно отвечает сразу")+'</div></div>'+
+      '<button class="x" id="x" aria-label="'+L("Close chat","Закрыть чат")+'">&times;</button></div>'+
       '<div class="body" id="body"></div><div class="quick" id="quick"></div>'+
-      '<div class="ft"><input id="in" placeholder="Type a message..." autocomplete="off"><button id="send">Send</button></div>'+
+      '<div class="ft"><input id="in" placeholder="'+L("Type a message...","Напишите сообщение...")+'" autocomplete="off"><button id="send">'+L("Send","Отправить")+'</button></div>'+
       '<div class="powered"><a href="__PSC_SOURCE_URL__" target="_blank" rel="noopener noreferrer" class="source-link">Исходный код · AGPL-3.0</a></div></div>';
 
   var $=function(id){return root.getElementById(id)};
   function api(path,body){return fetch(ORIGIN+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({shop:KEY},body||{}))}).then(function(r){return r.json()})}
   function add(text,who){var d=document.createElement('div');d.className='msg '+(who==='me'?'me':'bot');d.textContent=text;$('body').appendChild(d);$('body').scrollTop=$('body').scrollHeight;return d}
-  function typing(on){var t=root.getElementById('typing');if(on){if(!t){t=document.createElement('div');t.className='typing';t.id='typing';t.textContent=botName+' is typing…';$('body').appendChild(t);$('body').scrollTop=$('body').scrollHeight}}else if(t){t.remove()}}
-  function chips(list){var q=$('quick');q.innerHTML='';(list||[]).forEach(function(c){var b=document.createElement('button');b.className='chip';b.textContent=c;b.onclick=function(){sendMsg(c)};q.appendChild(b)})}
+  function typing(on){var t=root.getElementById('typing');if(on){if(!t){t=document.createElement('div');t.className='typing';t.id='typing';t.textContent=botName+L(" is typing…"," печатает…");$('body').appendChild(t);$('body').scrollTop=$('body').scrollHeight}}else if(t){t.remove()}}
+  function chips(list){var q=$('quick');q.innerHTML='';(list||[]).forEach(function(c){var b=document.createElement('button');b.className='chip';var label=({'Get a quote':L("Get a quote","Рассчитать стоимость"),'What is your minimum?':L("What is your minimum?","Какой минимальный тираж?"),'How fast can you turn it around?':L("How fast can you turn it around?","Какие сроки изготовления?")})[c]||c;b.textContent=label;b.onclick=function(){sendMsg(c,label)};q.appendChild(b)})}
 
   function open(){$('p').classList.add('open');if(!started){started=true;boot()};setTimeout(function(){$('in').focus()},50)}
   function close(){$('p').classList.remove('open')}
@@ -9771,23 +9783,23 @@ const CHAT_WIDGET_JS = String.raw`(function(){
 
   function boot(){
     api('/api/embed/chat/start',{page_url:location.href}).then(function(d){
-      if(d&&d.enabled===false){add('Chat is currently offline. Please email us and we will get right back to you.','bot');return}
-      if(!d||!d.session){add('Sorry, chat is unavailable right now.','bot');return}
-      session=d.session; accent=d.accent||accent; botName=d.name||'Assistant';
+      if(d&&d.enabled===false){add(L("Chat is currently offline. Please email us and we will get right back to you.","Чат сейчас недоступен. Напишите нам на электронную почту, и мы ответим."),'bot');return}
+      if(!d||!d.session){add(L("Sorry, chat is unavailable right now.","Извините, чат сейчас недоступен."),'bot');return}
+      session=d.session; accent=d.accent||accent; botName=d.name||L("Assistant","Помощник");
       $('av').textContent=(botName[0]||'A').toUpperCase(); $('nm').textContent=botName;
       root.querySelector('style').textContent=css();
-      add(d.greeting||('Hi! I am '+botName+'. How can I help?'),'bot');
+      add(d.greeting||(L("Hi! I am ","Здравствуйте! Я ")+botName+L(". How can I help?",". Чем могу помочь?")),'bot');
       chips(['Get a quote','What is your minimum?','How fast can you turn it around?']);
-    }).catch(function(){add('Sorry, chat is unavailable right now.','bot')});
+    }).catch(function(){add(L("Sorry, chat is unavailable right now.","Извините, чат сейчас недоступен."),'bot')});
   }
-  function sendMsg(text){
+  function sendMsg(text,visibleText){
     text=(text||'').trim(); if(!text||busy||!session)return;
-    add(text,'me'); $('in').value=''; chips([]); busy=true; typing(true);
+    add(visibleText||text,'me'); $('in').value=''; chips([]); busy=true; typing(true);
     api('/api/embed/chat/message',{session:session,text:text}).then(function(d){
       typing(false); busy=false;
-      if(d&&d.reply)add(d.reply,'bot'); else add('Hmm, I did not catch that. Try again?','bot');
+      if(d&&d.reply)add(d.reply,'bot'); else add(L("Hmm, I did not catch that. Try again?","Не удалось понять сообщение. Попробуйте ещё раз."),'bot');
       if(d&&d.quick)chips(d.quick);
-    }).catch(function(){typing(false);busy=false;add('Connection hiccup — say that again?','bot')});
+    }).catch(function(){typing(false);busy=false;add(L("Connection hiccup — say that again?","Не удалось подключиться. Повторите сообщение."),'bot')});
   }
   $('send').onclick=function(){sendMsg($('in').value)};
   $('in').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();sendMsg($('in').value)}});
@@ -9860,17 +9872,17 @@ app.get('/embed/chat.js', (_req, res) => {
   // AGPL §13 again: the widget is the app talking to a stranger on a shop's own website, so the
   // offer of Corresponding Source rides along in its footer. Resolved here rather than baked into
   // the string, because PSC_SOURCE_URL is what a modified install has to be able to point at.
-  res.type('application/javascript').send(CHAT_WIDGET_JS.replaceAll('__PSC_SOURCE_URL__', htmlEscape(SOURCE_URL)))
+  res.type('application/javascript').send(CHAT_WIDGET_JS.replaceAll('__PSC_SOURCE_URL__', htmlEscape(SOURCE_URL)).replaceAll('__PSC_CUSTOMER_LANGUAGE__',customerLanguage()))
 })
 
 /** A blank demo page so a shop can try the real widget exactly as a visitor would. */
 app.get('/embed/chatdemo', (req, res) => {
   const key = String(req.query.shop || '').replace(/[^A-Za-z0-9_-]/g, '')
-  res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="robots" content="noindex"><title>Receptionist demo</title>
+  res.send(`<!doctype html><html lang="${customerLanguage()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex"><title>${pt("Receptionist demo","Демонстрация помощника")}</title>
     <style>body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0b0f0d;color:#cfe;display:grid;place-items:center;height:100vh;text-align:center}
     .b{max-width:440px;padding:24px}h1{font-size:20px}p{color:#7fa;line-height:1.6;font-size:14px}</style></head>
-    <body><div class="b"><h1>Your website (demo)</h1><p>This is a blank page standing in for your site. The chat bubble in the bottom-right is your live AI receptionist — click it and have a conversation as a customer would.</p></div>
+    <body><div class="b"><h1>${pt("Your website (demo)","Ваш сайт (демонстрация)")}</h1><p>${pt("This is a blank page standing in for your site. The chat bubble in the bottom-right is your live AI receptionist — click it and have a conversation as a customer would.","Эта страница имитирует ваш сайт. В правом нижнем углу доступен виджет помощника — откройте его и попробуйте общение от лица клиента.")}</p></div>
     <style>${SOURCE_FOOT_CSS}</style>${sourceFooterHtml()}
     <script src="/embed/chat.js?shop=${key}" defer></` + `script></body></html>`)
 })
@@ -9891,7 +9903,7 @@ const docAccentCss = () => {
 
 // Every customer-facing document goes through here, so the AGPL §13 offer does too — see
 // sourceFooterHtml(). It is appended unconditionally, exactly like the app shell's.
-const page = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+const page = (title, body) => `<!doctype html><html lang="${customerLanguage()}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>${title}</title><link rel="stylesheet" href="/css/public.css"><style>${SOURCE_FOOT_CSS}</style>${docAccentCss()}</head><body>${body}${sourceFooterHtml()}</body></html>`
 
@@ -9909,13 +9921,13 @@ const page = (title, body) => `<!doctype html><html lang="en"><head><meta charse
  * rather than only in the shop's own screen.
  */
 const documentAddresses = doc => ['billing_address', 'shipping_address'].filter(key => doc[key]).map(key =>
-  `<div class="to"><strong>${key === 'billing_address' ? 'Billing address' : 'Ship to'}</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(doc[key])}</div></div>`).join('')
+  `<div class="to"><strong>${key === 'billing_address' ? pt("Billing address","Платёжный адрес") : pt("Ship to","Адрес доставки")}</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(doc[key])}</div></div>`).join('')
 const savedDocumentContact = (doc,c,type) => {
   const saved=recipientSnapshot(doc),recipient=documentRecipient(doc,type)
   return {...c,name:saved.buyer_name,email:recipient.email,attention:type==='invoice' && saved.billing_mode==='custom'?recipient.name:''}
 }
-const billedTo = (inv, c) => `<div class="to">Billed to <strong>${esc(recipientSnapshot(inv).buyer_name)}</strong>${c?.company ? ` · ${esc(c.company)}` : ''}`
-  + `${inv.po_number ? ` · PO ${esc(inv.po_number)}` : ''}${inv.due_date ? ` · due ${esc(inv.due_date)}` : ''}</div>` + documentAddresses(inv)
+const billedTo = (inv, c) => `<div class="to">${pt("Billed to","Получатель счёта")} <strong>${esc(recipientSnapshot(inv).buyer_name)}</strong>${c?.company ? ` · ${esc(c.company)}` : ''}`
+  + `${inv.po_number ? ` · ${pt("PO","Заказ")} ${esc(inv.po_number)}` : ''}${inv.due_date ? ` · ${pt("due","срок")} ${esc(inv.due_date)}` : ''}</div>` + documentAddresses(inv)
 
 /**
  * The invoice's line items. Invoices carry no items of their own — they inherit the estimate they
@@ -9934,10 +9946,10 @@ function itemsTable(inv) {
       + `${i.detail ? `<div class="detail">${esc(i.detail)}</div>` : ''}`
       + `${i.sizes && sizeTotal(i.sizes) > 0 ? `<div class="detail">${esc(sizeSummary(i.sizes))}</div>` : ''}</td>`
       + `<td class="num">${esc(lineQty(i) || '')}</td>`
-      + `<td class="num">${money(i.unit_price)}${extra ? `<div class="detail">+${money(extra)} sizes</div>` : ''}</td>`
+      + `<td class="num">${money(i.unit_price)}${extra ? `<div class="detail">+${money(extra)} ${pt("sizes","за размеры")}</div>` : ''}</td>`
       + `<td class="num">${money(lineAmount(i, up))}</td></tr>`
   }).join('')
-  return `<table><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody>${rows}</tbody></table>`
+  return `<table><thead><tr><th>${pt("Description","Описание")}</th><th class="num">${pt("Qty","Кол-во")}</th><th class="num">${pt("Rate","Цена")}</th><th class="num">${pt("Amount","Сумма")}</th></tr></thead><tbody>${rows}</tbody></table>`
 }
 
 /**
@@ -9962,14 +9974,14 @@ function invoiceTotals(inv, balance, s, c) {
     && Math.abs(round2(sub + tax) - (Number(inv.amount_due) || 0)) <= 0.005
   const credit=invoiceCreditSummary(inv)
   const head = reconciles
-    ? `<div><span>Subtotal</span><span>${money(sub)}</span></div>`
+    ? `<div><span>${pt("Subtotal","Подытог")}</span><span>${money(sub)}</span></div>`
       + (Math.abs(tax) > 0.005
-        ? `<div><span>Tax (${esc(e.tax_rate ?? s.tax_rate)}%)</span><span>${money(tax)}</span></div>`
-        : `<div><span>Tax</span><span>${c?.tax_exempt ? 'Exempt (resale)' : money(0)}</span></div>`)
+        ? `<div><span>${pt("Tax","Налог")} (${esc(e.tax_rate ?? s.tax_rate)}%)</span><span>${money(tax)}</span></div>`
+        : `<div><span>${pt("Tax","Налог")}</span><span>${c?.tax_exempt ? pt("Exempt (resale)","Без налога") : money(0)}</span></div>`)
     : ''
-  return `<div class="totals">${head}${credit.credit_base ? `<div><span>Original invoice</span><span>${money(credit.credit_base.amount_due)}</span></div>${credit.credits.filter(c=>!c.cancelled_at).map(c=>`<div><span>Credit: ${esc(c.reason)}${c.tax_cents ? ` (includes ${money(c.tax_cents/100)} tax)` : ''}</span><span>-${money((c.subtotal_cents+c.tax_cents)/100)}</span></div>`).join('')}` : ''}<div><span>Invoice total</span><span>${money(inv.amount_due)}</span></div>`
-    + `${inv.amount_paid > 0 ? `<div><span>Already paid</span><span>${money(inv.amount_paid)}</span></div>` : ''}`
-    + `<div class="grand"><span>Balance due</span><span>${money(balance)}</span></div></div>`
+  return `<div class="totals">${head}${credit.credit_base ? `<div><span>${pt("Original invoice","Исходный счёт")}</span><span>${money(credit.credit_base.amount_due)}</span></div>${credit.credits.filter(c=>!c.cancelled_at).map(c=>`<div><span>${pt("Credit:","Корректировка:")} ${esc(c.reason)}${c.tax_cents ? ` (${pt("includes","включая")} ${money(c.tax_cents/100)} ${pt("tax","налог")})` : ''}</span><span>-${money((c.subtotal_cents+c.tax_cents)/100)}</span></div>`).join('')}` : ''}<div><span>${pt("Invoice total","Сумма счёта")}</span><span>${money(inv.amount_due)}</span></div>`
+    + `${inv.amount_paid > 0 ? `<div><span>${pt("Already paid","Оплачено")}</span><span>${money(inv.amount_paid)}</span></div>` : ''}`
+    + `<div class="grand"><span>${pt("Balance due","К оплате")}</span><span>${money(balance)}</span></div></div>`
 }
 
 const SAFE_UPLOAD_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/
@@ -10009,8 +10021,8 @@ const depositLabel = (s) => `${Math.round(depositRate(s) * 100)}%`
 const dueHero = (inv, balance) => {
   const today = todayIso(), due = inv.due_date
   const late = due && due < today ? Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${due}T12:00:00Z`)) / 864e5) : 0
-  const when = !due ? '' : late > 0 ? `Was due ${sayDate(due)} · ${late} day${late === 1 ? '' : 's'} late` : due === today ? 'Due today' : `Due ${sayDate(due)}`
-  return `<div class="due-hero${late > 0 ? ' late' : ''}"><div class="due-label">Balance due</div><div class="due-amt">${money(balance)}</div>${when ? `<div class="due-when">${esc(when)}</div>` : ''}</div>`
+  const when = !due ? '' : late > 0 ? pt(`Was due ${sayDate(due)} · ${late} day${late === 1 ? '' : 's'} late`,`Срок ${sayDate(due)} · просрочка ${late} дн.`) : due === today ? pt("Due today","Срок сегодня") : pt(`Due ${sayDate(due)}`,`Срок ${sayDate(due)}`)
+  return `<div class="due-hero${late > 0 ? ' late' : ''}"><div class="due-label">${pt("Balance due","К оплате")}</div><div class="due-amt">${money(balance)}</div>${when ? `<div class="due-when">${esc(when)}</div>` : ''}</div>`
 }
 
 // Customer share links carry the shop slug (?s=) so they resolve to the right shop's database.
@@ -10021,7 +10033,7 @@ const pPage = (fn) => (req, res) => {
   const t = getTenantBySlug(String(req.query.s))
   // Same rule as the embed routes: a suspended shop's public documents close with it. A pay button
   // on one of them would route money into an account the operator has just cut off.
-  if (!tenantOpen(t)) return res.status(404).send('Unknown shop')
+  if (!tenantOpen(t)) return res.status(404).send(pt("Unknown shop","Организация не найдена"))
   // So trustedOrigin() uses the origin this shop's owner signed in on, not whatever Host header a
   // stranger holding a pay link chose — that header became the checkout's return URL.
   if (!req.tenant) req.tenant = t
@@ -10040,9 +10052,9 @@ registerQuickbooksRoutes(app,{requireRole,hasRole,wrap,publicOrigin,processQboQu
 
 app.get('/p/estimate/:id', pPage((req, res) => {
   const id = +req.params.id
-  if (!checkToken('estimate', id, req.query.k)) return res.status(403).send(page('Not found', '<div class="card"><h1>Link expired</h1><p>Ask the shop to resend this estimate.</p></div>'))
+  if (!checkToken('estimate', id, req.query.k)) return res.status(403).send(page(pt("Not found","Не найдено"), pt("<div class=\"card\"><h1>Link expired</h1><p>Ask the shop to resend this estimate.</p></div>","<div class=\"card\"><h1>Срок действия ссылки истёк</h1><p>Попросите организацию отправить предложение повторно.</p></div>")))
   const e = get('SELECT * FROM estimates WHERE id = ?', id)
-  if (!e) return res.status(404).send(page('Not found', '<div class="card"><h1>Not found</h1></div>'))
+  if (!e) return res.status(404).send(page(pt("Not found","Не найдено"), pt("<div class=\"card\"><h1>Not found</h1></div>","<div class=\"card\"><h1>Не найдено</h1></div>")))
   const c = get('SELECT * FROM contacts WHERE id = ?', e.contact_id)
   const s = getSettings()
   const items = parse(e.items, [])
@@ -10054,34 +10066,34 @@ app.get('/p/estimate/:id', pPage((req, res) => {
   const rows = items.map((i) => {
     const extra = lineUpcharge(i, up)
     return `<tr><td><strong>${esc(plainPrintSpec(i.description || ''))}</strong>${i.detail ? `<div class="detail">${esc(plainPrintSpec(i.detail))}</div>` : ''}${i.sizes && sizeTotal(i.sizes) > 0 ? `<div class="detail">${esc(sizeSummary(i.sizes))}</div>` : ''}</td>
-    <td class="num">${esc(lineQty(i) || '')}</td><td class="num">${money(i.unit_price)}${extra ? `<div class="detail">+${money(extra)} sizes</div>` : ''}</td><td class="num">${money(lineAmount(i, up))}</td></tr>`
+    <td class="num">${esc(lineQty(i) || '')}</td><td class="num">${money(i.unit_price)}${extra ? `<div class="detail">+${money(extra)} ${pt("sizes","за размеры")}</div>` : ''}</td><td class="num">${money(lineAmount(i, up))}</td></tr>`
   }).join('')
   const done = e.status === 'approved' || e.status === 'invoiced'
-  res.send(page(`Estimate ${esc(e.estimate_number)}`, `<div class="wrap">
+  res.send(page(`${pt("Estimate","Предложение")} ${esc(e.estimate_number)}`, `<div class="wrap">
     <div class="card">
       <div class="head"><div>${logoImg(s)}<div class="shop">${esc(s.shop_name)}</div><div class="tag">${esc(s.shop_tagline)}</div></div>
-        <div class="right"><div class="doc">ESTIMATE</div><div class="num2">${esc(e.estimate_number)}</div></div></div>
-      <div class="to">Prepared for <strong>${esc(recipientSnapshot(e).buyer_name)}</strong>${c?.company ? ` · ${esc(c.company)}` : ''}${e.sent_at || e.created_at ? ` · ${esc(sayDate(localDateOf(e.sent_at || e.created_at)))}` : ''}</div>
+        <div class="right"><div class="doc">${pt("ESTIMATE","ПРЕДЛОЖЕНИЕ")}</div><div class="num2">${esc(e.estimate_number)}</div></div></div>
+      <div class="to">${pt("Prepared for ","Подготовлено для ")}<strong>${esc(recipientSnapshot(e).buyer_name)}</strong>${c?.company ? ` · ${esc(c.company)}` : ''}${e.sent_at || e.created_at ? ` · ${esc(sayDate(localDateOf(e.sent_at || e.created_at)))}` : ''}</div>
       ${documentAddresses(e)}
-      <table><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="totals"><div><span>Subtotal</span><span>${money(e.subtotal)}</span></div>
+      <table><thead><tr><th>${pt("Description","Описание")}</th><th class="num">${pt("Qty","Кол-во")}</th><th class="num">${pt("Rate","Цена")}</th><th class="num">${pt("Amount","Сумма")}</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="totals"><div><span>${pt("Subtotal","Подытог")}</span><span>${money(e.subtotal)}</span></div>
         ${Math.abs(Number(e.tax) || 0) > 0.005
-          ? `<div><span>Tax (${esc(e.tax_rate ?? s.tax_rate)}%)</span><span>${money(e.tax)}</span></div>`
-          : `<div><span>Tax</span><span>${c?.tax_exempt ? 'Exempt (resale)' : money(0)}</span></div>`}
-        <div class="grand"><span>Total</span><span>${money(e.total)}</span></div></div>
-      ${e.notes ? `<div class="notes"><strong>Notes</strong><p>${esc(e.notes)}</p></div>` : ''}
+          ? `<div><span>${pt("Tax","Налог")} (${esc(e.tax_rate ?? s.tax_rate)}%)</span><span>${money(e.tax)}</span></div>`
+          : `<div><span>${pt("Tax","Налог")}</span><span>${c?.tax_exempt ? pt("Exempt (resale)","Без налога") : money(0)}</span></div>`}
+        <div class="grand"><span>${pt("Total","Итого")}</span><span>${money(e.total)}</span></div></div>
+      ${e.notes ? `<div class="notes"><strong>${pt("Notes","Примечания")}</strong><p>${esc(e.notes)}</p></div>` : ''}
       <div class="terms">${esc(e.terms_snapshot)}</div>
-      ${done ? '<div class="ok">✓ Approved — thank you! The shop has been notified.</div>'
+      ${done ? pt("<div class=\"ok\">✓ Approved — thank you! The shop has been notified.</div>","<div class=\"ok\">✓ Предложение подтверждено. Спасибо! Организация получила уведомление.</div>")
         : `<form method="POST" action="/p/estimate/${id}/approve?k=${req.query.k}${sQ(req)}">
-             <button class="btn">Approve this estimate</button>
-             <button type="button" class="btn ghost" onclick="window.print()">Print / Save PDF</button>
+             <button class="btn">${pt("Approve this estimate","Подтвердить предложение")}</button>
+             <button type="button" class="btn ghost" onclick="window.print()">${pt("Print / Save PDF","Печать / Сохранить PDF")}</button>
            </form>
-           ${req.query.asked ? '<div class="ok">✓ Sent. The shop has your message and will get back to you.</div>'
-             : `<details class="ask"><summary>Question, or need something changed?</summary>
+           ${req.query.asked ? pt("<div class=\"ok\">✓ Sent. The shop has your message and will get back to you.</div>","<div class=\"ok\">✓ Сообщение отправлено. Организация получила его и свяжется с вами.</div>")
+             : `<details class="ask"><summary>${pt("Question, or need something changed?","Есть вопросы или нужны изменения?")}</summary>
              <form method="POST" action="/p/estimate/${id}/question?k=${req.query.k}${sQ(req)}">
-               <label for="ask-msg">Tell ${esc(s.shop_name)} what you need — sizes, quantities, colors, dates.</label>
+               <label for="ask-msg">${pt("Tell","Сообщите")} ${esc(s.shop_name)} ${pt("what you need — sizes, quantities, colors, dates.","что нужно изменить: размеры, количество, цвета, сроки.")}</label>
                <textarea id="ask-msg" name="message" required maxlength="2000" rows="4"></textarea>
-               <button class="btn ghost">Send to the shop</button>
+               <button class="btn ghost">${pt("Send to the shop","Отправить сообщение")}</button>
              </form></details>`}`}
     </div><div class="foot">${shopFoot()}</div>${portal.allOrdersLink(e.contact_id)}</div>`))
 }))
@@ -10094,9 +10106,9 @@ app.get('/p/estimate/:id', pPage((req, res) => {
  */
 app.post('/p/estimate/:id/question', ipLimit(10, 'That is a lot of messages. Please call or email the shop instead.'), express.urlencoded({ extended: false, limit: '16kb' }), pPage((req, res) => {
   const id = +req.params.id
-  if (!checkToken('estimate', id, req.query.k)) return res.status(403).send('Forbidden')
+  if (!checkToken('estimate', id, req.query.k)) return res.status(403).send(pt("Forbidden","Доступ запрещён"))
   const e = get('SELECT * FROM estimates WHERE id = ?', id)
-  if (!e) return res.status(404).send('Not found')
+  if (!e) return res.status(404).send(pt("Not found","Не найдено"))
   const text = String(req.body?.message || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, 2000)
   const back = `/p/estimate/${id}?k=${req.query.k}${sQ(req)}`
   if (!text) return res.redirect(back)
@@ -10109,9 +10121,9 @@ app.post('/p/estimate/:id/question', ipLimit(10, 'That is a lot of messages. Ple
 
 app.post('/p/estimate/:id/approve', express.urlencoded({ extended: false }), pPage((req, res) => {
   const id = +req.params.id
-  if (!checkToken('estimate', id, req.query.k)) return res.status(403).send('Forbidden')
+  if (!checkToken('estimate', id, req.query.k)) return res.status(403).send(pt("Forbidden","Доступ запрещён"))
   const e = get('SELECT * FROM estimates WHERE id = ?', id)
-  if (!e) return res.status(404).send('Not found')
+  if (!e) return res.status(404).send(pt("Not found","Не найдено"))
   // Approve once. Its sibling /p/art/:id/decide has had exactly this guard, for exactly this
   // reason, since it was written — and this route did not. An estimate link gets forwarded around
   // a purchasing department and re-opened for weeks, and without a guard every re-POST re-stamped
@@ -10428,17 +10440,17 @@ function recordStripePayment(inv, session, sessionId, kind, effects=null) {
 
 app.get('/p/checkout/:reference', pPage((req,res) => {
   const a=paymentAttempt(req.params.reference)
-  if(!a || a.provider!=='authorize_net' || !a.checkout_token || a.status!=='pending' || Date.now()-Date.parse(a.created_at+'Z') > 14*60*1000) return res.status(410).send(page('Checkout expired','<div class="wrap"><div class="card"><h1>Checkout expired</h1><p>Return to your invoice for a new payment link.</p></div></div>'))
+  if(!a || a.provider!=='authorize_net' || !a.checkout_token || a.status!=='pending' || Date.now()-Date.parse(a.created_at+'Z') > 14*60*1000) return res.status(410).send(page(pt("Checkout expired","Срок действия оплаты истёк"),pt("<div class=\"wrap\"><div class=\"card\"><h1>Checkout expired</h1><p>Return to your invoice for a new payment link.</p></div></div>","<div class=\"wrap\"><div class=\"card\"><h1>Срок действия оплаты истёк</h1><p>Вернитесь к своему счёту для получения новой ссылки.</p></div></div>")))
   const c=paymentCollection(a.reference)
-  if(c && c.snapshot!==JSON.stringify(collectionSnapshot({invoiceId:a.invoice_id,estimateId:a.estimate_id,storeOrderId:a.store_order_id,currency:currencyCode(getSettings().currency)}))) return res.status(409).send(page('Payment under review','<div class="wrap"><div class="card"><h1>Payment under review</h1><p>The invoice changed. Do not open another payment form; ask the shop to check this checkout.</p></div></div>'))
-  if(!['https://accept.authorize.net/payment/payment','https://test.authorize.net/payment/payment'].includes(a.checkout_url)) return res.status(500).send('Invalid checkout destination')
+  if(c && c.snapshot!==JSON.stringify(collectionSnapshot({invoiceId:a.invoice_id,estimateId:a.estimate_id,storeOrderId:a.store_order_id,currency:currencyCode(getSettings().currency)}))) return res.status(409).send(page(pt("Payment under review","Платёж проверяется"),pt("<div class=\"wrap\"><div class=\"card\"><h1>Payment under review</h1><p>The invoice changed. Do not open another payment form; ask the shop to check this checkout.</p></div></div>","<div class=\"wrap\"><div class=\"card\"><h1>Платёж проверяется</h1><p>Счёт изменился. Не открывайте новую форму оплаты; попросите организацию проверить этот платёж.</p></div></div>")))
+  if(!['https://accept.authorize.net/payment/payment','https://test.authorize.net/payment/payment'].includes(a.checkout_url)) return res.status(500).send(pt("Invalid checkout destination","Недопустимый адрес оплаты"))
   res.setHeader('Content-Security-Policy',String(res.getHeader('Content-Security-Policy')).replace("form-action 'self'", "form-action 'self' https://accept.authorize.net https://test.authorize.net"))
   res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer')
-  res.send(page('Secure checkout',`<div class="wrap"><div class="card"><h1>Continue to secure payment</h1><p>Your card details are entered on Authorize.net.</p><form id="gateway-form" method="POST" action="${a.checkout_url}"><input type="hidden" name="token" value="${esc(a.checkout_token)}"><button class="btn">Continue to Authorize.net</button></form></div></div><script>document.getElementById('gateway-form').submit()</script>`))
+  res.send(page(pt("Secure checkout","Безопасная оплата"),`<div class="wrap"><div class="card"><h1>${pt("Continue to secure payment","Перейти к безопасной оплате")}</h1><p>${pt("Your card details are entered on Authorize.net.","Данные карты вводятся на Authorize.net.")}</p><form id="gateway-form" method="POST" action="${a.checkout_url}"><input type="hidden" name="token" value="${esc(a.checkout_token)}"><button class="btn">${pt("Continue to Authorize.net","Продолжить на Authorize.net")}</button></form></div></div><script>document.getElementById('gateway-form').submit()</script>`))
 }))
 app.get('/p/checkout/:reference/return', pPage(async (req,res) => {
   const a=paymentAttempt(req.params.reference)
-  if(!a) return res.status(404).send('Checkout not found')
+  if(!a) return res.status(404).send(pt("Checkout not found","Платёж не найден"))
   if(req.query.session_id && ['stripe','stripe_connect'].includes(a.provider)) {
     try {
       const {session,account}=await paymentEvidence(a.provider,String(req.query.session_id))
@@ -10450,10 +10462,10 @@ app.get('/p/checkout/:reference/return', pPage(async (req,res) => {
   res.setHeader('Cache-Control','no-store')
   // A team-store order has its own page, which says paid / not finished / refunded for itself.
   if(fresh.store_order_id) { const back=merchStores.orderReturnPath(fresh.store_order_id); if(back) return res.redirect(303,back) }
-  if(get('SELECT 1 FROM payment_reversals WHERE attempt_ref=? AND is_test=0',a.reference)) return res.send(page('Payment updated','<div class="wrap"><div class="card"><h1>Payment updated</h1><p>A refund or payment change has been recorded. Do not pay again from this checkout. Contact the shop for your current invoice and refund status.</p></div></div>'))
-  if(fresh.status==='test_paid') return res.type('html').send(page('Test payment complete','<div class="wrap"><div class="card"><h1>Test payment complete</h1><p>No real money was collected. The invoice balance and production status have not changed.</p></div></div>'))
+  if(get('SELECT 1 FROM payment_reversals WHERE attempt_ref=? AND is_test=0',a.reference)) return res.send(page(pt("Payment updated","Статус платежа изменён"),pt("<div class=\"wrap\"><div class=\"card\"><h1>Payment updated</h1><p>A refund or payment change has been recorded. Do not pay again from this checkout. Contact the shop for your current invoice and refund status.</p></div></div>","<div class=\"wrap\"><div class=\"card\"><h1>Статус платежа изменён</h1><p>Зафиксирован возврат или изменение платежа. Не платите повторно по этой ссылке. Свяжитесь с организацией, чтобы уточнить состояние счёта и возврата.</p></div></div>")))
+  if(fresh.status==='test_paid') return res.type('html').send(page(pt("Test payment complete","Тестовый платёж завершён"),pt("<div class=\"wrap\"><div class=\"card\"><h1>Test payment complete</h1><p>No real money was collected. The invoice balance and production status have not changed.</p></div></div>","<div class=\"wrap\"><div class=\"card\"><h1>Тестовый платёж завершён</h1><p>Деньги не списывались. Баланс счёта и статус производства не изменились.</p></div></div>")))
   res.setHeader('Cache-Control','no-store')
-  res.send(page(paid ? 'Payment received' : 'Payment confirmation',`<div class="wrap"><div class="card"><h1>${paid ? 'Payment received' : 'Waiting for payment confirmation'}</h1><p>${paid ? 'Your payment has been recorded. Thank you.' : 'We are checking with your payment provider. If your card was charged, do not pay again. Refresh this page in a moment or contact the shop.'}</p>${!paid ? '<button class="btn" onclick="location.reload()">Check again</button>' : ''}</div></div>`))
+  res.send(page(paid ? pt("Payment received","Платёж получен") : pt("Payment confirmation","Подтверждение платежа"),`<div class="wrap"><div class="card"><h1>${paid ? pt("Payment received","Платёж получен") : pt("Waiting for payment confirmation","Ожидаем подтверждения платежа")}</h1><p>${paid ? pt("Your payment has been recorded. Thank you.","Ваш платёж получен. Спасибо.") : pt("We are checking with your payment provider. If your card was charged, do not pay again. Refresh this page in a moment or contact the shop.","Проверяем платёж у платёжного сервиса. Если деньги списались, не платите повторно. Обновите страницу через некоторое время или свяжитесь с организацией.")}</p>${!paid ? pt("<button class=\"btn\" onclick=\"location.reload()\">Check again</button>","<button class=\"btn\" onclick=\"location.reload()\">Проверить ещё раз</button>") : ''}</div></div>`))
 }))
 
 function paymentChoice(inv,settings) {
@@ -10475,10 +10487,10 @@ function validPaymentChoice(token,inv,settings) {
 
 app.get('/p/pay/:id', pPage(async (req, res) => {
   const id = +req.params.id
-  if (!checkToken('pay', id, req.query.k)) return res.status(403).send(page('Link expired', '<div class="wrap"><div class="card"><h1>Link expired</h1><p>Ask the shop to resend your payment link.</p></div></div>'))
+  if (!checkToken('pay', id, req.query.k)) return res.status(403).send(page(pt("Link expired","Срок действия ссылки истёк"), pt("<div class=\"wrap\"><div class=\"card\"><h1>Link expired</h1><p>Ask the shop to resend your payment link.</p></div></div>","<div class=\"wrap\"><div class=\"card\"><h1>Срок действия ссылки истёк</h1><p>Попросите организацию отправить ссылку для оплаты повторно.</p></div></div>")))
   const inv = get('SELECT * FROM invoices WHERE id = ?', id)
-  if (!inv) return res.status(404).send(page('Not found', '<div class="wrap"><div class="card"><h1>Not found</h1></div></div>'))
-  if(inv.payment_review) return res.status(409).send(page('Payment under review','<div class="wrap"><div class="card"><h1>Payment under review</h1><p>The shop is reviewing a refund or payment change. Do not pay again; contact the shop for the updated invoice.</p></div></div>'))
+  if (!inv) return res.status(404).send(page(pt("Not found","Не найдено"), pt("<div class=\"wrap\"><div class=\"card\"><h1>Not found</h1></div></div>","<div class=\"wrap\"><div class=\"card\"><h1>Не найдено</h1></div></div>")))
+  if(inv.payment_review) return res.status(409).send(page(pt("Payment under review","Платёж проверяется"),pt("<div class=\"wrap\"><div class=\"card\"><h1>Payment under review</h1><p>The shop is reviewing a refund or payment change. Do not pay again; contact the shop for the updated invoice.</p></div></div>","<div class=\"wrap\"><div class=\"card\"><h1>Платёж проверяется</h1><p>Организация проверяет возврат или изменение платежа. Не платите повторно; свяжитесь с организацией для уточнения счёта.</p></div></div>")))
   const s = escView(getSettings())
   const c = get('SELECT * FROM contacts WHERE id = ?', inv.contact_id)
 
@@ -10487,10 +10499,10 @@ app.get('/p/pay/:id', pPage(async (req, res) => {
   // click opened a NEW Stripe session — so the same cancelled invoice could be paid over and over,
   // each charge real and none of them visible on the invoice.
   if (inv.status === 'void') {
-    return res.send(page('Invoice cancelled', `<div class="wrap"><div class="card">
-      <div class="head"><div>${logoImg(s)}<div class="shop">${s.shop_name}</div><div class="tag">${s.shop_tagline}</div></div><div class="right"><div class="doc">CANCELLED</div><div class="num2">${esc(inv.invoice_number)}</div></div></div>
-      <h1>This invoice was cancelled</h1>
-      <p>Nothing is owed on ${esc(inv.invoice_number)} and it can no longer be paid. If you were expecting to pay for this order, please contact us and we will send you a current invoice.</p>
+    return res.send(page(pt("Invoice cancelled","Счёт аннулирован"), `<div class="wrap"><div class="card">
+      <div class="head"><div>${logoImg(s)}<div class="shop">${s.shop_name}</div><div class="tag">${s.shop_tagline}</div></div><div class="right"><div class="doc">${pt("CANCELLED","АННУЛИРОВАНО")}</div><div class="num2">${esc(inv.invoice_number)}</div></div></div>
+      <h1>${pt("This invoice was cancelled","Счёт аннулирован")}</h1>
+      <p>${pt("Nothing is owed on","По счёту")} ${esc(inv.invoice_number)} ${pt("and it can no longer be paid. If you were expecting to pay for this order, please contact us and we will send you a current invoice.","ничего не требуется оплачивать. Если вы ожидали оплаты заказа, свяжитесь с нами для получения актуального счёта.")}</p>
     </div><div class="foot">${joinDot(s.shop_name, s.shop_phone, s.shop_email)}</div></div>`))
   }
 
@@ -10539,35 +10551,35 @@ app.get('/p/pay/:id', pPage(async (req, res) => {
     const fresh = get('SELECT * FROM invoices WHERE id = ?', id)
     const bal = roundMoney(fresh.amount_due - fresh.amount_paid)
     const headline = outcome === 'paid'
-      ? '<div class="ok">✓ Thank you — your payment went through.</div>'
+      ? pt("<div class=\"ok\">✓ Thank you — your payment went through.</div>","<div class=\"ok\">✓ Спасибо! Платёж прошёл.</div>")
       : outcome === 'not_paid'
-        ? `<div class="ok">This payment was not completed. Nothing has been charged — you can try again below.</div>`
-        : `<div class="ok">We could not confirm this payment just yet. <strong>Do not pay again.</strong> If your card was charged, the shop must verify the payment before applying it to ${esc(fresh.invoice_number)}; ${esc(s.shop_name)} has been notified and will be in touch.</div>`
+        ? `<div class="ok">${pt("This payment was not completed. Nothing has been charged — you can try again below.","Платёж не завершён. Деньги не списывались — можно повторить попытку ниже.")}</div>`
+        : `<div class="ok">${pt("We could not confirm this payment just yet.","Пока не удалось подтвердить платёж.")} <strong>${pt("Do not pay again.","Не платите повторно.")}</strong> ${pt("If your card was charged, the shop must verify the payment before applying it to","Если деньги списались, организация должна проверить платёж перед зачислением на счёт")} ${esc(fresh.invoice_number)}; ${esc(s.shop_name)} ${pt("has been notified and will be in touch.","получила уведомление и свяжется с вами.")}</div>`
     // Only invite another payment when we KNOW the first one did not happen. Offering it after a
     // failed confirm is exactly how a customer pays the same balance twice.
     const offerPay = bal > 0 && outcome === 'not_paid'
-    return res.send(page(outcome === 'paid' ? 'Payment received' : 'Payment status', `<div class="wrap"><div class="card">
-      <div class="head"><div>${logoImg(s)}<div class="shop">${s.shop_name}</div><div class="tag">${s.shop_tagline}</div></div><div class="right"><div class="doc">${outcome === 'paid' ? 'RECEIPT' : 'INVOICE'}</div><div class="num2">${fresh.invoice_number}</div></div></div>
+    return res.send(page(outcome === 'paid' ? pt("Payment received","Платёж получен") : pt("Payment status","Статус платежа"), `<div class="wrap"><div class="card">
+      <div class="head"><div>${logoImg(s)}<div class="shop">${s.shop_name}</div><div class="tag">${s.shop_tagline}</div></div><div class="right"><div class="doc">${outcome === 'paid' ? pt("RECEIPT","КВИТАНЦИЯ") : pt("INVOICE","СЧЁТ")}</div><div class="num2">${fresh.invoice_number}</div></div></div>
       ${headline}
-      <div class="totals"><div><span>Invoice total</span><span>${money(fresh.amount_due)}</span></div>
-        <div><span>Paid</span><span>${money(fresh.amount_paid)}</span></div>
-        <div class="grand"><span>${bal > 0 ? 'Remaining balance' : 'Balance'}</span><span>${money(bal)}</span></div></div>
-      ${offerPay ? `<form method="GET" action="/p/pay/${id}"><input type="hidden" name="k" value="${req.query.k}">${req.query.s ? `<input type="hidden" name="s" value="${esc(req.query.s)}">` : ''}<button class="btn">Pay the remaining ${money(bal)}</button></form>` : ''}
+      <div class="totals"><div><span>${pt("Invoice total","Сумма счёта")}</span><span>${money(fresh.amount_due)}</span></div>
+        <div><span>${pt("Paid","Оплачено")}</span><span>${money(fresh.amount_paid)}</span></div>
+        <div class="grand"><span>${bal > 0 ? pt("Remaining balance","Остаток к оплате") : pt("Balance","Баланс")}</span><span>${money(bal)}</span></div></div>
+      ${offerPay ? `<form method="GET" action="/p/pay/${id}"><input type="hidden" name="k" value="${req.query.k}">${req.query.s ? `<input type="hidden" name="s" value="${esc(req.query.s)}">` : ''}<button class="btn">${pt("Pay the remaining","Оплатить остаток")} ${money(bal)}</button></form>` : ''}
     </div><div class="foot">${joinDot(s.shop_name, s.shop_phone, s.shop_email)}</div></div>`))
   }
 
   const balance = roundMoney(inv.amount_due - inv.amount_paid)
-  if (balance <= 0) return res.send(page('Paid', `<div class="wrap"><div class="card"><div class="head"><div>${logoImg(s)}<div class="shop">${s.shop_name}</div></div><div class="right"><div class="doc">RECEIPT</div><div class="num2">${inv.invoice_number}</div></div></div><div class="ok">${inv.credit_base ? 'This invoice is settled, including credit adjustments.' : '✓ This invoice is paid in full. Thank you!'}</div>${invoiceTotals(inv,balance,s,c)}</div>${portal.allOrdersLink(inv.contact_id)}</div>`))
+  if (balance <= 0) return res.send(page(pt("Paid","Оплачено"), `<div class="wrap"><div class="card"><div class="head"><div>${logoImg(s)}<div class="shop">${s.shop_name}</div></div><div class="right"><div class="doc">${pt("RECEIPT","КВИТАНЦИЯ")}</div><div class="num2">${inv.invoice_number}</div></div></div><div class="ok">${inv.credit_base ? pt("This invoice is settled, including credit adjustments.","Счёт закрыт с учётом корректировок.") : pt("✓ This invoice is paid in full. Thank you!","✓ Счёт полностью оплачен. Спасибо!")}</div>${invoiceTotals(inv,balance,s,c)}</div>${portal.allOrdersLink(inv.contact_id)}</div>`))
 
   if (!paymentsReady(s)) {
     // Until the shop connects Stripe this IS the invoice its customers receive, so it has to be a
     // real document — itemized, with totals, terms and how to pay. It used to be one sentence
     // ("online payment isn't set up yet") over a bare header, which reads like a broken link.
-    return res.send(page(`Invoice ${inv.invoice_number}`, `<div class="wrap"><div class="card">
+    return res.send(page(`${pt("Invoice","Счёт")} ${inv.invoice_number}`, `<div class="wrap"><div class="card">
       <div class="head"><div>${logoImg(s)}<div class="shop">${s.shop_name}</div><div class="tag">${s.shop_tagline}</div></div>
-        <div class="right"><div class="doc">INVOICE</div><div class="num2">${inv.invoice_number}</div></div></div>
+        <div class="right"><div class="doc">${pt("INVOICE","СЧЁТ")}</div><div class="num2">${inv.invoice_number}</div></div></div>
       ${dueHero(inv, balance)}
-      <div class="notes"><strong>How to pay</strong><p>To pay this invoice, contact ${shopFoot()}. Card payment online isn't switched on for this shop yet.</p></div>
+      <div class="notes"><strong>${pt("How to pay","Как оплатить")}</strong><p>${pt("To pay this invoice, contact","Для оплаты свяжитесь с")} ${shopFoot()}. ${pt("Card payment online isn't switched on for this shop yet.","Онлайн-оплата пока не подключена.")}</p></div>
       ${billedTo(inv, c)}
       ${itemsTable(inv)}
       ${invoiceTotals(inv, balance, s, c)}
@@ -10579,33 +10591,33 @@ app.get('/p/pay/:id', pPage(async (req, res) => {
   // currency's minor unit, the same way the checkout below does.
   const deposit = roundMoney(Math.min(balance, Math.max(0, inv.amount_due * depositRate(s) - inv.amount_paid)))
   const depositBtn = (deposit > 0 && deposit < balance)
-    ? `<button class="btn" name="kind" value="deposit">Pay ${inv.amount_paid > 0 ? 'remaining ' : ''}${depositLabel(s)} deposit — ${money(deposit)}</button>`
+    ? `<button class="btn" name="kind" value="deposit">${pt(`Pay ${inv.amount_paid > 0 ? 'remaining ' : ''}${depositLabel(s)} deposit — ${money(deposit)}`,`Оплатить ${inv.amount_paid > 0 ? 'остаток аванса ' : 'аванс '}${depositLabel(s)} — ${money(deposit)}`)}</button>`
     : ''
-  res.send(page(`Pay ${inv.invoice_number}`, `<div class="wrap"><div class="card">
-    <div class="head"><div>${logoImg(s)}<div class="shop">${s.shop_name}</div><div class="tag">${s.shop_tagline}</div></div><div class="right"><div class="doc">INVOICE</div><div class="num2">${inv.invoice_number}</div></div></div>
+  res.send(page(`${pt("Pay","Оплата")} ${inv.invoice_number}`, `<div class="wrap"><div class="card">
+    <div class="head"><div>${logoImg(s)}<div class="shop">${s.shop_name}</div><div class="tag">${s.shop_tagline}</div></div><div class="right"><div class="doc">${pt("INVOICE","СЧЁТ")}</div><div class="num2">${inv.invoice_number}</div></div></div>
     ${dueHero(inv, balance)}
     <form method="POST" action="/p/pay/${id}/checkout?k=${req.query.k}${sQ(req)}" style="display:flex;flex-direction:column;gap:10px;margin:14px 0 22px">
       <input type="hidden" name="choice" value="${paymentChoice(inv,getSettings())}">
       ${depositBtn}
-      <button class="btn ${depositBtn ? 'ghost' : ''}" name="kind" value="balance">Pay ${inv.amount_paid > 0 ? 'the balance' : 'in full'} — ${money(balance)}</button>
+      <button class="btn ${depositBtn ? 'ghost' : ''}" name="kind" value="balance">${pt(`Pay ${inv.amount_paid > 0 ? 'the balance' : 'in full'} — ${money(balance)}`,`Оплатить ${inv.amount_paid > 0 ? 'остаток' : 'полностью'} — ${money(balance)}`)}</button>
     </form>
     ${billedTo(inv, c)}
     ${itemsTable(inv)}
     ${invoiceTotals(inv, balance, s, c)}
-    <div class="qr-pay" style="text-align:center;margin-top:16px">${qrSvg(publicOrigin(req) + shareUrl('pay', id), { size: 112, label: 'Scan to pay on your phone' })}<div class="tag">Scan to pay on your phone</div></div>
-    <div class="terms">Secure payment through ${s.shop_name}'s ${providerName(s)} account. Your card details go directly to the payment provider.</div>
+    <div class="qr-pay" style="text-align:center;margin-top:16px">${qrSvg(publicOrigin(req) + shareUrl('pay', id), { size: 112, label: 'Scan to pay on your phone' })}<div class="tag">${pt("Scan to pay on your phone","Сканируйте для оплаты с телефона")}</div></div>
+    <div class="terms">${pt(`Secure payment through ${s.shop_name}'s ${providerName(s)} account. Your card details go directly to the payment provider.`,`Безопасная оплата через ${s.shop_name} / ${providerName(s)}. Данные карты передаются напрямую платёжному сервису.`)}</div>
     <div class="foot">${shopFoot()}</div></div>${portal.allOrdersLink(inv.contact_id)}</div>`))
 }))
 
 app.post('/p/pay/:id/checkout', express.urlencoded({ extended: false }), pPage(async (req, res) => {
   const id = +req.params.id
-  if (!checkToken('pay', id, req.query.k)) return res.status(403).send('Forbidden')
+  if (!checkToken('pay', id, req.query.k)) return res.status(403).send(pt("Forbidden","Доступ запрещён"))
   const inv = get('SELECT * FROM invoices WHERE id = ?', id)
-  if (!inv) return res.status(404).send('Not found')
+  if (!inv) return res.status(404).send(pt("Not found","Не найдено"))
   // Never open a Stripe session for a cancelled invoice — see the note on GET /p/pay/:id.
   if (inv.status === 'void') return res.redirect(`/p/pay/${id}?k=${req.query.k}${sQ(req)}`)
-  if(inv.payment_review) return res.status(409).send(page('Payment under review','<div class="wrap"><div class="card"><h1>Payment under review</h1><p>The shop is reviewing a refund or payment change. Do not pay again; contact the shop for the updated invoice.</p></div></div>'))
-  if(!validPaymentChoice(req.body?.choice,inv,getSettings())) return res.status(409).send(page('Payment changed','<div class="wrap"><div class="card"><h1>Refresh this invoice</h1><p>The amount or checkout details changed. Reopen the invoice and confirm its current amount before paying.</p></div></div>'))
+  if(inv.payment_review) return res.status(409).send(page(pt("Payment under review","Платёж проверяется"),pt("<div class=\"wrap\"><div class=\"card\"><h1>Payment under review</h1><p>The shop is reviewing a refund or payment change. Do not pay again; contact the shop for the updated invoice.</p></div></div>","<div class=\"wrap\"><div class=\"card\"><h1>Платёж проверяется</h1><p>Организация проверяет возврат или изменение платежа. Не платите повторно; свяжитесь с организацией для уточнения счёта.</p></div></div>")))
+  if(!validPaymentChoice(req.body?.choice,inv,getSettings())) return res.status(409).send(page(pt("Payment changed","Сумма платежа изменилась"),pt("<div class=\"wrap\"><div class=\"card\"><h1>Refresh this invoice</h1><p>The amount or checkout details changed. Reopen the invoice and confirm its current amount before paying.</p></div></div>","<div class=\"wrap\"><div class=\"card\"><h1>Обновите счёт</h1><p>Сумма или детали оплаты изменились. Откройте счёт повторно и проверьте актуальную сумму перед оплатой.</p></div></div>")))
   const s = getSettings()
   const balance = roundMoney(inv.amount_due - inv.amount_paid)
   if (balance <= 0) return res.redirect(`/p/pay/${id}?k=${req.query.k}${sQ(req)}`)
@@ -10642,10 +10654,10 @@ app.post('/p/pay/:id/checkout', express.urlencoded({ extended: false }), pPage(a
       logActivity('note', `A customer could not start card checkout on ${inv.invoice_number} — ${String(e.message).slice(0, 140)}`, { contact_id: inv.contact_id })
     } catch { /* the customer's page must not depend on the note landing */ }
     const reach = [s.shop_phone, s.shop_email].filter(Boolean).join(' · ')
-    res.status(e.collectionSafe?e.status:502).send(page('Payment error', `<div class="wrap"><div class="card"><h1>Couldn't start checkout</h1>
-      <p>We could not confirm that checkout opened. If you already submitted a payment, do not pay again until its status is verified.</p>
-      <p>Contact ${esc(s.shop_name || 'the shop')} to check the payment${reach ? ` — ${esc(reach)}` : ''}.</p>
-      <p><a href="${back}">Go back</a></p></div></div>`))
+    res.status(e.collectionSafe?e.status:502).send(page(pt("Payment error","Ошибка оплаты"), `<div class="wrap"><div class="card"><h1>${pt("Couldn't start checkout","Не удалось открыть форму оплаты")}</h1>
+      <p>${pt("We could not confirm that checkout opened. If you already submitted a payment, do not pay again until its status is verified.","Не удалось подтвердить открытие формы оплаты. Если вы уже оплатили, не платите повторно, пока статус не будет проверен.")}</p>
+      <p>${pt("Contact","Свяжитесь с")} ${esc(s.shop_name || pt("the shop","организацией"))} ${pt("to check the payment","для проверки платежа")}${reach ? ` — ${esc(reach)}` : ''}.</p>
+      <p><a href="${back}">${pt("Go back","Назад")}</a></p></div></div>`))
   }
 }))
 
@@ -10658,11 +10670,11 @@ app.get('/p/ticket/:id', pPage((req, res) => {
   // The work ticket carries costs, staff notes, phone, and the ink/screen recipe — internal only.
   // It lives on the public /p/ namespace for one-click staff printing, so it MUST be token-gated
   // exactly like the other /p/ pages; the HMAC binds to the shop, closing the cross-tenant hole too.
-  if (!checkToken('ticket', id, req.query.k)) return res.status(403).send('Forbidden')
+  if (!checkToken('ticket', id, req.query.k)) return res.status(403).send(pt("Forbidden","Доступ запрещён"))
   const j = get(`SELECT j.*, c.name AS contact_name, c.company, c.phone, i.invoice_number, e.estimate_number, e.items AS est_items
     FROM jobs j LEFT JOIN contacts c ON c.id=j.contact_id LEFT JOIN invoices i ON i.id=j.invoice_id
     LEFT JOIN estimates e ON e.id=j.estimate_id WHERE j.id=?`, +req.params.id)
-  if (!j) return res.status(404).send('Not found')
+  if (!j) return res.status(404).send(pt("Not found","Не найдено"))
   const s = getSettings()
   const grid = parse(j.sizes, {})
   // The imprint the press actually runs, pulled from the quote. A formal separation exists on
@@ -10699,78 +10711,78 @@ app.get('/p/ticket/:id', pPage((req, res) => {
   // the one /p/ route that builds its own document instead of going through pPage's renderer,
   // which appends the offer for every other one, so it never got it. Same miss as /docs-api.html,
   // and invisible for the same reason: no __SOURCE_LINK__ placeholder for the gate to find.
-  res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(j.job_number)} — Work Ticket</title>
+  res.send(`<!doctype html><html lang="${customerLanguage()}"><head><meta charset="utf-8"><title>${esc(j.job_number)} — ${pt("Work Ticket","Техническое задание")}</title>
     <link rel="stylesheet" href="/css/ticket.css"><style>${SOURCE_FOOT_CSS}</style></head><body>
-    <button class="printbtn" onclick="window.print()">🖨 Print this ticket</button>
+    <button class="printbtn" onclick="window.print()">🖨 ${pt("Print this ticket","Распечатать техзадание")}</button>
     <div class="tk">
       <div class="tk-h">
         <div><div class="jn">${esc(j.job_number)}</div><h1>${esc(j.title)}</h1>
           <div class="cust">${esc(j.contact_name || '')}${j.company ? ` · ${esc(j.company)}` : ''}${j.phone ? ` · ${esc(j.phone)}` : ''}</div></div>
-        <div class="tk-r">${j.rush ? '<div class="rush">RUSH</div>' : ''}
-          <div class="due"><span>DUE</span><strong>${esc(j.due_date || '—')}</strong></div>
-          <div class="tk-bc">${code128Svg(j.job_number, { height: 44, module: 1.6 })}<div class="tk-bc-num">${esc(j.job_number)} — scan to advance</div></div>
-          <div class="tk-qr">${qrSvg(`${publicOrigin(req)}/#/jobs/${j.id}`, { size: 84, label: 'Open this job' })}<div class="tk-bc-num">Scan to open the job (staff sign-in)</div></div></div>
+        <div class="tk-r">${j.rush ? pt("<div class=\"rush\">RUSH</div>","<div class=\"rush\">СРОЧНО</div>") : ''}
+          <div class="due"><span>${pt("DUE","СРОК")}</span><strong>${esc(j.due_date || '—')}</strong></div>
+          <div class="tk-bc">${code128Svg(j.job_number, { height: 44, module: 1.6 })}<div class="tk-bc-num">${esc(j.job_number)} — ${pt("scan to advance","сканируйте для перехода к следующему этапу")}</div></div>
+          <div class="tk-qr">${qrSvg(`${publicOrigin(req)}/#/jobs/${j.id}`, { size: 84, label: pt("Open this job","Открыть заказ") })}<div class="tk-bc-num">${pt("Scan to open the job (staff sign-in)","Сканируйте, чтобы открыть заказ (вход сотрудника)")}</div></div></div>
       </div>
       <div class="tk-meta">
-        ${[['Decoration', j.decoration], ['Garment', sizeTables.map((b) => b.garment.split('—')[0].trim()).filter(Boolean).join(' + ') || j.garment], ['Stage', String(j.stage || '').replace('_', ' ')],
-           ['Assigned', j.assigned_to || '—'], ['Invoice', j.invoice_number || '—'], ['Estimate', j.estimate_number || '—']]
+        ${[[pt("Decoration","Нанесение"), j.decoration], [pt("Garment","Изделие"), sizeTables.map((b) => b.garment.split('—')[0].trim()).filter(Boolean).join(' + ') || j.garment], [pt("Stage","Этап"), customerStage(j.stage,String(j.stage || '').replace('_', ' '))],
+           [pt("Assigned","Ответственный"), j.assigned_to || '—'], [pt("Invoice","Счёт"), j.invoice_number || '—'], [pt("Estimate","Предложение"), j.estimate_number || '—']]
           .map(([k, v]) => `<div><span>${esc(k)}</span><strong>${esc(v || '—')}</strong></div>`).join('')}
       </div>
-      <h2>Size Breakdown</h2>
+      <h2>${pt("Size Breakdown","Распределение по размерам")}</h2>
       ${sizeTables.length
         ? sizeTables.map((b) => `${sizeTables.length > 1 ? `<div class="tk-gname">${esc(b.garment || '—')}</div>` : ''}
-        <table class="tk-sz"><tr>${b.cells.map(([sz]) => `<th>${esc(sz)}</th>`).join('')}<th class="t">TOTAL</th></tr>
+        <table class="tk-sz"><tr>${b.cells.map(([sz]) => `<th>${esc(sz)}</th>`).join('')}<th class="t">${pt("TOTAL","ИТОГО")}</th></tr>
           <tr>${b.cells.map(([, n]) => `<td>${esc(n)}</td>`).join('')}<td class="t">${b.cells.reduce((s, [, n]) => s + Number(n), 0)}</td></tr></table>`).join('')
-          + (sizeTables.length > 1 ? `<div class="tk-gtotal">All garments — ${grandTotal} pieces</div>` : '')
-        : `<table class="tk-sz"><tr>${sizes.map(([sz]) => `<th>${esc(sz)}</th>`).join('')}<th class="t">TOTAL</th></tr>
+          + (sizeTables.length > 1 ? `<div class="tk-gtotal">${pt("All garments","Все изделия")} — ${grandTotal} ${pt("pieces","шт.")}</div>` : '')
+        : `<table class="tk-sz"><tr>${sizes.map(([sz]) => `<th>${esc(sz)}</th>`).join('')}<th class="t">${pt("TOTAL","ИТОГО")}</th></tr>
         <tr>${sizes.map(([, n]) => `<td>${esc(n)}</td>`).join('')}<td class="t">${total}</td></tr></table>`}
       ${(() => {
         const sep = parse(j.separation, null)
         if (sep) {
-          const chips = [...(sep.inks || []).map((i) => ({ name: i.name, hex: i.hex })), ...(sep.dark ? [{ name: 'Underbase', hex: '#f5f5f5' }] : [])]
-          return `<h2>Screens — ${sep.screens} · ${sep.mode === 'process' ? 'sim process' : 'spot color'}</h2>
+          const chips = [...(sep.inks || []).map((i) => ({ name: i.name, hex: i.hex })), ...(sep.dark ? [{ name: pt("Underbase","Подложка"), hex: '#f5f5f5' }] : [])]
+          return `<h2>${pt("Screens","Печатные формы")} — ${sep.screens} · ${sep.mode === 'process' ? pt("sim process","Имитация полноцветной печати") : pt("spot color","Смесевые краски")}</h2>
             <div class="tk-screens">${chips.map((c, i) => `<div class="tk-scr"><span class="dot" style="background:${esc(c.hex)}"></span>${i + 1}. ${esc(c.name)}</div>`).join('')}</div>`
         }
         // No formal separation: show the imprint from the quote so the operator knows what prints
         // where, and give labelled BLANKS for the specs the system doesn't capture — the operator
         // fills them at the press rather than the ticket pretending they don't matter.
         if (!imprintLines.length) return ''
-        return `<h2>Imprint</h2>
+        return `<h2>${pt("Imprint","Нанесение")}</h2>
           <table class="tk-imp">
             ${imprintLines.map((l) => `<tr><td class="g">${esc(l.garment)}</td><td>${l.placements.map((p) => `<span class="tk-pl">${esc(p)}</span>`).join('')}</td></tr>`).join('')}
           </table>
           <div class="tk-specs">
-            ${['Ink colors / PMS', 'Ink type', 'Mesh', 'Squeegee', 'Flash / cure', 'Platen'].map((k) => `<div><span>${esc(k)}</span><div class="ln"></div></div>`).join('')}
+            ${[pt("Ink colors / PMS","Краски / Pantone"), pt("Ink type","Тип краски"), pt("Mesh","Сетка"), pt("Squeegee","Ракель"), pt("Flash / cure","Промежуточная сушка / закрепление"), pt("Platen","Печатный стол")].map((k) => `<div><span>${esc(k)}</span><div class="ln"></div></div>`).join('')}
           </div>`
       })()}
       <div class="tk-cols">
-        <div><h2>Notes</h2><div class="tk-notes">${esc(j.notes || 'None.')}</div></div>
-        <div><h2>Current appearance proof</h2>
+        <div><h2>${pt("Notes","Примечания")}</h2><div class="tk-notes">${esc(j.notes || pt("None.","Нет."))}</div></div>
+        <div><h2>${pt("Current appearance proof","Актуальный согласованный макет")}</h2>
           ${approved ? `<div class="tk-art"><img src="${esc(proofSrc(approved))}" alt="v${esc(approved.version)}">
-            <div class="cap">v${esc(approved.version)} — approved ${esc((approved.decided_at || '').slice(0, 10))} by ${esc(approved.decided_by || '')}</div></div>`
-            : '<div class="warnbox">No current approved proof. Do not use an older version.</div>'}
-          <p class="cap">${technical.technical_ready ? `Technical release recorded by ${esc(technical.release.reviewed_by)} on ${esc(String(technical.release.reviewed_at || '').slice(0,10))}. Open the job while signed in to download the reviewed production files.` : technical.required ? 'Technical production release required before production.' : 'Technical review not recorded. A customer proof is not a prepared production file.'}</p>
+            <div class="cap">v${esc(approved.version)} — ${pt("approved","согласовано")} ${esc((approved.decided_at || '').slice(0, 10))} ${pt("by","сотрудником")} ${esc(approved.decided_by || '')}</div></div>`
+            : pt("<div class=\"warnbox\">No current approved proof. Do not use an older version.</div>","<div class=\"warnbox\">Нет актуального согласованного макета. Не используйте старые версии.</div>")}
+          <p class="cap">${technical.technical_ready ? pt(`Technical release recorded by ${esc(technical.release.reviewed_by)} on ${esc(String(technical.release.reviewed_at || '').slice(0,10))}. Open the job while signed in to download the reviewed production files.`,`Техническое согласование: ${esc(technical.release.reviewed_by)}, ${esc(String(technical.release.reviewed_at || '').slice(0,10))}. Войдите в систему и откройте заказ для загрузки проверенных производственных файлов.`) : technical.required ? pt("Technical production release required before production.","Перед производством требуется техническое согласование.") : pt("Technical review not recorded. A customer proof is not a prepared production file.","Техническая проверка не зафиксирована. Согласованный внешний вид не является подготовленным производственным файлом.")}</p>
         </div>
       </div>
       <div class="tk-sign">
-        <div><span>Printed by</span><div class="ln"></div></div>
-        <div><span>Count checked</span><div class="ln"></div></div>
-        <div><span>QC pass</span><div class="ln"></div></div>
-        <div><span>Date</span><div class="ln"></div></div>
+        <div><span>${pt("Printed by","Печатник")}</span><div class="ln"></div></div>
+        <div><span>${pt("Count checked","Количество проверено")}</span><div class="ln"></div></div>
+        <div><span>${pt("QC pass","Контроль качества")}</span><div class="ln"></div></div>
+        <div><span>${pt("Date","Дата")}</span><div class="ln"></div></div>
       </div>
-      <div class="tk-f">${esc(s.shop_name)} · ${esc(j.job_number)} · printed ${todayIso()}</div>
+      <div class="tk-f">${esc(s.shop_name)} · ${esc(j.job_number)} · ${pt("printed","распечатано")} ${todayIso()}</div>
     </div>${sourceFooterHtml()}</body></html>`)
 }))
 
 app.get('/p/art/:id', pPage((req, res) => {
   const id = +req.params.id
-  if (!checkToken('art', id, req.query.k)) return res.status(403).send(page('Not found', '<div class="card"><h1>Link expired</h1></div>'))
+  if (!checkToken('art', id, req.query.k)) return res.status(403).send(page(pt("Not found","Не найдено"), pt("<div class=\"card\"><h1>Link expired</h1></div>","<div class=\"card\"><h1>Срок действия ссылки истёк</h1></div>")))
   const a = get('SELECT * FROM art_versions WHERE id = ?', id)
-  if (!a) return res.status(404).send(page('Not found', '<div class="card"><h1>Not found</h1></div>'))
+  if (!a) return res.status(404).send(page(pt("Not found","Не найдено"), pt("<div class=\"card\"><h1>Not found</h1></div>","<div class=\"card\"><h1>Не найдено</h1></div>")))
   const j = a.job_id ? get('SELECT * FROM jobs WHERE id = ?', a.job_id) : null
   // Estimate-attached mockups (lite) have no job, so the subject line comes from the quote instead.
   const e = !j && a.estimate_id ? get('SELECT * FROM estimates WHERE id = ?', a.estimate_id) : null
-  if (!j && !e) return res.status(404).send(page('Not found', '<div class="card"><h1>Not found</h1></div>'))
+  if (!j && !e) return res.status(404).send(page(pt("Not found","Не найдено"), pt("<div class=\"card\"><h1>Not found</h1></div>","<div class=\"card\"><h1>Не найдено</h1></div>")))
   const ec = e ? get('SELECT name, company FROM contacts WHERE id = ?', e.contact_id) : null
   const s = getSettings()
   const isImg = (a.mime || '').startsWith('image/')
@@ -10778,33 +10790,33 @@ app.get('/p/art/:id', pPage((req, res) => {
   const decided = a.status === 'approved' || a.status === 'rejected'
   const subject = j
     ? `<strong>${esc(j.title)}</strong> · ${esc(j.job_number)} · ${esc(j.decoration || '')}`
-    : `<strong>${esc(ec?.name || 'Your order')}</strong>${ec?.company ? ` · ${esc(ec.company)}` : ''} · ${esc(e.estimate_number)}`
-  res.send(page(`Proof v${esc(a.version)}`, `<div class="wrap"><div class="card">
-    <div class="head"><div>${logoImg(s)}<div class="shop">${esc(s.shop_name)}</div><div class="tag">Artwork for approval</div></div>
-      <div class="right"><div class="doc">PROOF</div><div class="num2">v${esc(a.version)}</div></div></div>
+    : `<strong>${esc(ec?.name || pt("Your order","Ваш заказ"))}</strong>${ec?.company ? ` · ${esc(ec.company)}` : ''} · ${esc(e.estimate_number)}`
+  res.send(page(`${pt("Proof v","Макет v")}${esc(a.version)}`, `<div class="wrap"><div class="card">
+    <div class="head"><div>${logoImg(s)}<div class="shop">${esc(s.shop_name)}</div><div class="tag">${pt("Artwork for approval","Макет на согласование")}</div></div>
+      <div class="right"><div class="doc">${pt("PROOF","МАКЕТ")}</div><div class="num2">v${esc(a.version)}</div></div></div>
     <div class="to">${subject}</div>
-    ${superseded ? '<div class="warn">This proof has been replaced by a newer version. It is shown for reference only. Ask the shop for the current proof link.</div>' : ''}
-    <div class="proof">${isImg ? `<img src="${esc(proofSrc(a))}" alt="Proof v${esc(a.version)}">`
-      : `<a class="btn ghost" href="${esc(proofSrc(a))}" target="_blank">Open ${esc(a.original_name)}</a>`}</div>
-    ${superseded ? '' : '<div class="check"><strong>Check before approving:</strong> spelling, placement, size, colors, and garment. Once approved, this is exactly what we print.</div>'}
+    ${superseded ? pt("<div class=\"warn\">This proof has been replaced by a newer version. It is shown for reference only. Ask the shop for the current proof link.</div>","<div class=\"warn\">Этот макет заменён новой версией. Он доступен только для справки. Попросите организацию прислать актуальную ссылку.</div>") : ''}
+    <div class="proof">${isImg ? `<img src="${esc(proofSrc(a))}" alt="${pt("Proof v","Макет v")}${esc(a.version)}">`
+      : `<a class="btn ghost" href="${esc(proofSrc(a))}" target="_blank">${pt("Open","Открыть")} ${esc(a.original_name)}</a>`}</div>
+    ${superseded ? '' : pt("<div class=\"check\"><strong>Check before approving:</strong> spelling, placement, size, colors, and garment. Once approved, this is exactly what we print.</div>","<div class=\"check\"><strong>Перед согласованием проверьте:</strong> текст, расположение, размер, цвета и изделие. После согласования мы напечатаем именно этот макет.</div>")}
     ${superseded ? '' : decided ? `<div class="${a.status === 'approved' ? 'ok' : 'warn'}">${a.status === 'approved'
         // "Moving this to production" is only true when a job exists. On an estimate-attached mockup
         // there is no production floor yet, so promising one would be a lie to the customer.
-        ? (j ? '✓ Approved — thank you! We are moving this to production.' : '✓ Approved — thank you! The shop has your sign-off and will take it from here.')
+        ? (j ? pt("✓ Approved — thank you! We are moving this to production.","✓ Макет согласован. Спасибо! Передаём заказ в производство.") : pt("✓ Approved — thank you! The shop has your sign-off and will take it from here.","✓ Макет согласован. Спасибо! Организация получила подтверждение."))
         : '↺ Changes requested. The shop is on it — a new proof is coming.'}</div>`
       : `<form method="POST" action="/p/art/${id}/decide?k=${req.query.k}${sQ(req)}">
-          <textarea name="notes" placeholder="Changes needed? Tell us here (optional if approving)"></textarea>
-          <div class="row"><button class="btn" name="decision" value="approved">Approve proof</button>
-          <button class="btn ghost" name="decision" value="rejected">Request changes</button></div></form>`}
+          <textarea name="notes" placeholder="${pt("Changes needed? Tell us here (optional if approving)","Укажите необходимые изменения (необязательно при согласовании)")}"></textarea>
+          <div class="row"><button class="btn" name="decision" value="approved">${pt("Approve proof","Согласовать макет")}</button>
+          <button class="btn ghost" name="decision" value="rejected">${pt("Request changes","Запросить изменения")}</button></div></form>`}
   </div><div class="foot">${joinDot(esc(s.shop_name), esc(s.shop_phone))}</div>${portal.allOrdersLink(j ? j.contact_id : e.contact_id)}</div>`))
 }))
 
 app.post('/p/art/:id/decide', express.urlencoded({ extended: false }), pPage((req, res) => {
   const id = +req.params.id
-  if (!checkToken('art', id, req.query.k)) return res.status(403).send('Forbidden')
+  if (!checkToken('art', id, req.query.k)) return res.status(403).send(pt("Forbidden","Доступ запрещён"))
   const a = get('SELECT * FROM art_versions WHERE id = ?', id)
-  if (!a) return res.status(404).send('Not found')
-  if(!proofIsCurrent(a))return res.status(409).send('This proof has been replaced. Ask the shop for the current proof link.')
+  if (!a) return res.status(404).send(pt("Not found","Не найдено"))
+  if(!proofIsCurrent(a))return res.status(409).send(pt("This proof has been replaced. Ask the shop for the current proof link.","Этот макет заменён. Попросите организацию отправить актуальную ссылку."))
   // A proof link gets forwarded around a purchasing department and re-opened weeks later. Decide
   // once: a second POST would otherwise drag a job that is already printing back to prepress,
   // push its due date out by a full turnaround, and re-send the customer the automation email.
@@ -10941,16 +10953,18 @@ app.get(['/index.html', '/auth.html'], (req, res) => {
  * behind, so nothing saw it. It gets the same footer the public /p/ pages get, appended
  * unconditionally — the offer is a licence obligation, not a style choice.
  */
-let DOCS_API_HTML = null
-const docsApiHtml = () => {
-  if (DOCS_API_HTML) return DOCS_API_HTML
-  const raw = readFileSync(join(PUBLIC, 'docs-api.html'), 'utf8')
-  const foot = `<style>${SOURCE_FOOT_CSS}</style>${sourceFooterHtml()}`
-  DOCS_API_HTML = raw.includes('</body>') ? raw.replace('</body>', `${foot}</body>`) : raw + foot
-  return DOCS_API_HTML
+const DOCS_API_HTML = new Map()
+const docsApiHtml = (language) => {
+  if (DOCS_API_HTML.has(language)) return DOCS_API_HTML.get(language)
+  const raw = readFileSync(language === 'ru' ? new URL('./lib/docs-api.ru.html', import.meta.url) : join(PUBLIC, 'docs-api.html'), 'utf8')
+  const foot = `<style>${SOURCE_FOOT_CSS}</style>${sourceFooterHtml()}${language === 'en' ? '<p style="text-align:center"><a href="/docs-api.html?lang=ru">Русский</a></p>' : ''}`
+  const html = raw.includes('</body>') ? raw.replace('</body>', `${foot}</body>`) : raw + foot
+  DOCS_API_HTML.set(language,html)
+  return html
 }
-app.get('/docs-api.html', (_req, res) => {
-  res.set('Cache-Control', 'no-cache').type('html').send(docsApiHtml())
+app.get('/docs-api.html', (req, res) => {
+  const language = ['ru','en'].includes(req.query.lang) ? req.query.lang : customerLanguage()
+  res.set('Cache-Control', 'no-cache').type('html').send(docsApiHtml(language))
 })
 
 /**

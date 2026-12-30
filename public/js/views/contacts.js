@@ -1,3 +1,4 @@
+import { t as salesT, th as salesH } from '../i18n.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
 import { api, $, $$, esc, money, money0, fmtDate, relTime, pill, setPage, empty, modal, closeModal, confirmModal, formData, toast, go, initials, on , onOnce, onceClick, copyText, moreMenu } from '../core.js'
 import { billingFields, bindBillingFields } from '../shared/billing-recipients.js'
@@ -159,7 +160,7 @@ export function importContacts(after) {
       <label class="csv-drop" id="csv-drop"><input type="file" id="csv-file" accept=".csv,text/csv,text/plain" hidden>
         <div id="csv-drop-txt">${htr("contacts.import.choose-csv", "Choose a CSV file — or paste rows below")}</div></label>
       <div class="field" style="margin-top:10px"><label>${htr("contacts.import.paste", "…or paste CSV rows")}</label>
-        <textarea class="input" id="csv-text" style="min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:12px" placeholder="name,email,phone,company&#10;Jamie Rivera,jamie@example.edu,(714) 555-0142,Lakeside High School"></textarea></div>
+        <textarea class="input" id="csv-text" style="min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:12px" placeholder="${salesH("sales-extra.contacts.name-email-phone-company-10-jamie-rivera-jamie-example-edu-714-555-0142-lakeside-high-school","name,email,phone,company&#10;Jamie Rivera,jamie@example.edu,(714) 555-0142,Lakeside High School")}"></textarea></div>
       <div id="csv-out" style="margin-top:12px"></div>`,
     footer: `<button class="btn ghost" data-close>${htr("contacts.cancel", "Cancel")}</button><button class="btn ghost" id="csv-preview">${htr("contacts.preview", "Preview")}</button><button class="btn" id="csv-go" disabled>${htr("contacts.import.action", "Import")}</button>`,
     onMount: (bg) => {
@@ -223,7 +224,7 @@ export function importOrders(after) {
       <label class="csv-drop" id="ocsv-drop"><input type="file" id="ocsv-file" accept=".csv,text/csv,text/plain" hidden>
         <div id="ocsv-drop-txt">${htr("contacts.import.choose-orders", "Choose the orders CSV — or paste rows below")}</div></label>
       <div class="field" style="margin-top:10px"><label>${htr("contacts.import.paste", "…or paste CSV rows")}</label>
-        <textarea class="input" id="ocsv-text" style="min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:12px" placeholder="customer,email,invoice #,date,status,total&#10;Lakeside High School,jamie@example.edu,INV-2041,2025-09-14,paid,1284.00"></textarea></div>
+        <textarea class="input" id="ocsv-text" style="min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:12px" placeholder="${salesH("sales-extra.contacts.customer-email-invoice-date-status-total-10-lakeside-high-school-jamie-example-edu-inv-2041-2025-09","customer,email,invoice #,date,status,total&#10;Lakeside High School,jamie@example.edu,INV-2041,2025-09-14,paid,1284.00")}"></textarea></div>
       <div id="ocsv-out" style="margin-top:12px"></div>`,
     footer: `<button class="btn ghost" data-close>${htr("contacts.cancel", "Cancel")}</button><button class="btn ghost" id="ocsv-preview">${htr("contacts.preview", "Preview")}</button><button class="btn" id="ocsv-go" disabled>${htr("contacts.import.history-action", "Import history")}</button>`,
     onMount: (bg) => {
@@ -289,11 +290,11 @@ export function contactForm(c, after) {
   modal({
     title: c ? tr("contacts.form.edit-title", "Edit customer") : tr("contacts.form.new-title", "New customer"),
     body: `<div class="grid2">
-        <div class="field"><label>${htr("contacts.form.name", "Name *")}</label><input class="input" name="name" value="${esc(c?.name || '')}" placeholder="Jamie Rivera"></div>
-        <div class="field"><label>${htr("contacts.form.company", "Company")}</label><input class="input" name="company" value="${esc(c?.company || '')}" placeholder="Lakeside High School"></div>
+        <div class="field"><label>${htr("contacts.form.name", "Name *")}</label><input class="input" name="name" value="${esc(c?.name || '')}" placeholder="${salesH("sales-extra.contacts.jamie-rivera","Jamie Rivera")}"></div>
+        <div class="field"><label>${htr("contacts.form.company", "Company")}</label><input class="input" name="company" value="${esc(c?.company || '')}" placeholder="${salesH("sales-extra.contacts.lakeside-high-school","Lakeside High School")}"></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>${htr("contacts.form.email", "Email")}</label><input class="input" name="email" type="email" value="${esc(c?.email || '')}" placeholder="jamie@example.com"></div>
+        <div class="field"><label>${htr("contacts.form.email", "Email")}</label><input class="input" name="email" type="email" value="${esc(c?.email || '')}" placeholder="${salesH("sales-extra.contacts.jamie-example-com","jamie@example.com")}"></div>
         <div class="field"><label>${htr("contacts.form.phone", "Phone")}</label><input class="input" name="phone" value="${esc(c?.phone || '')}" placeholder="(714) 555-0142"></div>
       </div>
       <details id="customer-more"${c ? ' open' : ''} style="margin:4px 0 12px"><summary class="fold-sum fold-plain">${htr("contacts.form.more", "More details")} <span class="dim" style="font-weight:400">${htr("contacts.form.more-summary", "· tags, payment terms, addresses, tax, billing contact")}</span></summary>

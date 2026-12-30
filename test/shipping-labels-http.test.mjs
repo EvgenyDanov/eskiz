@@ -140,6 +140,15 @@ test('shipping labels over HTTP: one purchase per label, private files, shop and
     assert.match((await call(`/api/shipping/labels/${tl.id}/print`)).text, /TEST LABEL<br>NOT VALID POSTAGE/)
     assert.match((await raw(`/api/shipping/labels/${tl.id}/file`)).headers.get('content-disposition'), /TEST-label/)
     assert.equal((await call(`/api/shipping/labels/${tl.id}/notify`, { body: {} })).status, 409)
+    const englishImage=Buffer.from(await (await raw(`/api/shipping/labels/${tl.id}/file`)).arrayBuffer())
+    const beforeLanguagePurchases=purchases()
+    await server.stop();env.PSC_CUSTOMER_LANGUAGE='ru'
+    await server.start({ cwd: dest, env, args: ['--no-warnings', '--import', './bin/demo-network-guard.mjs', '--import', FAKE, 'server.mjs'] })
+    const russianPrint=await call(`/api/shipping/labels/${tl.id}/print`);assert.equal(russianPrint.status,200)
+    assert.match(russianPrint.text,/<html lang="ru"/);assert.match(russianPrint.text,/ТЕСТОВАЯ ЭТИКЕТКА<br>НЕ ДЛЯ ОТПРАВКИ/)
+    assert.deepEqual(Buffer.from(await (await raw(`/api/shipping/labels/${tl.id}/file`)).arrayBuffer()),englishImage)
+    assert.equal(purchases(),beforeLanguagePurchases,'language changes no shipment or purchase')
+
 
     // A carrier outage and a rejected key are sentences, not stack traces.
     writeFileSync(ctl, JSON.stringify({ all: 'timeout' }))

@@ -8,7 +8,7 @@ const due = (r) => {
   if (r.days_left < 0) return ['late', i18nText("release210.run-next.late","{days}d late",{days:-r.days_left})]
   return [r.days_left <= 2 ? 'soon' : '', r.days_left === 0 ? i18nText("release210.run-next.today","Due today") : r.days_left === 1 ? i18nText("release210.run-next.tomorrow","Due tomorrow") : i18nText("release210.run-next.due-date","Due {date}",{date:fmtDate(r.due_date)})]
 }
-const meta = (r) => [r.customer, i18nText("release210.run-next.pieces","{count} pcs",{count:r.pieces}), r.garment, r.decoration, r.minutes ? i18nText("release210.run-next.press-time","about {time} on press",{time:time(r.minutes)}) : ''].filter(Boolean).map(esc).join(' · ')
+const meta = (r) => [r.customer, i18nText("release210.run-next.pieces","{count} pcs",{count:r.pieces}), r.garment, r.decoration ? i18nText("board."+({"Screen Print":"press","DTF Transfer":"dtf","DTF":"dtf","Embroidery":"embroidery","UV DTF":"uvdtf","Vinyl":"vinyl","Patch":"patch","Laser":"laser","Promo":"promo"}[r.decoration]||"unknown"),r.decoration):"", r.minutes ? i18nText("release210.run-next.press-time","about {time} on press",{time:time(r.minutes)}) : ''].filter(Boolean).map(esc).join(' · ')
 const gateMessages = Object.freeze({"Art approved": ["release210.run-next.gate0","Art approved"],
 "Approved, but no proof is on file": ["release210.run-next.gate1","Approved, but no proof is on file"],
 "No art yet": ["release210.run-next.gate2","No art yet"],
@@ -36,7 +36,7 @@ const gateMessages = Object.freeze({"Art approved": ["release210.run-next.gate0"
 "Ask for a deposit": ["release210.run-next.gate24","Ask for a deposit"],
 "Deposit paid": ["release210.run-next.gate25","Deposit paid"],
 "Paid": ["release210.run-next.gate26","Paid"]})
-function gateText(value) { const raw=String(value??''); const hit=Object.hasOwn(gateMessages, raw) ? gateMessages[raw] : null; if(hit) return i18nText(...hit); let m; if((m=/^(\d+) blanks in for (\d+) pieces$/.exec(raw)))return i18nText("release210.run-next.gate-count","{received} blanks in for {pieces} pieces",{received:m[1],pieces:m[2]}); if((m=/^(\d+) blanks? short$/.exec(raw)))return i18nText("release210.run-next.gate-short","{count} blanks short",{count:m[1]}); if((m=/^(\d+) blanks on order$/.exec(raw)))return i18nText("release210.run-next.gate-ordered","{count} blanks on order",{count:m[1]}); return raw }
+export function gateText(value) { const raw=String(value??''); const hit=Object.hasOwn(gateMessages, raw) ? gateMessages[raw] : null; if(hit) return i18nText(...hit); let m; if((m=/^(\d+) blanks in for (\d+) pieces$/.exec(raw)))return i18nText("release210.run-next.gate-count","{received} blanks in for {pieces} pieces",{received:m[1],pieces:m[2]}); if((m=/^(\d+) blanks? short$/.exec(raw)))return i18nText("release210.run-next.gate-short","{count} blanks short",{count:m[1]}); if((m=/^(\d+) blanks on order$/.exec(raw)))return i18nText("release210.run-next.gate-ordered","{count} blanks on order",{count:m[1]}); return raw }
 const why = (g, cls) => `<div class="rn-why ${cls}"><b>${esc(gateText(g.label))}</b><a href="${esc(g.href)}">${esc(gateText(g.fix))}</a></div>`
 
 export async function runNextView() {

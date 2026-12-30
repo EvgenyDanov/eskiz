@@ -10,7 +10,7 @@ import express from 'express'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
 import { readDemoEmail } from './helpers/demo-credentials.mjs'
 import {
-  UPDATE_PATHS, updateConfiguration, fetchUpdateHead, isUpdateOperator, createUpdateService,
+  UPDATE_PATHS, updateConfiguration, fetchUpdateHead, fetchFastForward, isUpdateOperator, createUpdateService,
   installedUpdates, updateMaintenanceMiddleware, updateErrorResponse,
 } from '../lib/updates.mjs'
 
@@ -21,18 +21,18 @@ const NOW='2026-12-30T12:00:00.000Z'
 const config=updateConfiguration({})
 const root=new URL('..',import.meta.url)
 
-function fixture(latest=async()=>B) {
+function fixture(latest=async()=>B,options={}) {
   const temp=mkdtempSync(join(tmpdir(),'eskiz-update-fixture-'))
   const requests=join(temp,'requests'); mkdirSync(requests)
   const paths={requests,pending:join(requests,'pending.json'),status:join(temp,'status.json'),maintenance:join(temp,'maintenance')}
-  const service=createUpdateService({paths,config,currentSha:A,latest,clock:()=>new Date(NOW),uuid:()=>ID})
+  const service=createUpdateService({paths,config,currentSha:A,latest,clock:()=>new Date(NOW),uuid:()=>ID,...options})
   return {paths,service,temp}
 }
 const write=(file,value)=>writeFileSync(file,JSON.stringify(value)+'\n')
 const rejectsCode=(promise,code,status)=>assert.rejects(promise,e=>e.code===code&&e.status===status)
 
 test('repository and branch are strict fixed HTTPS GitHub configuration', ()=>{
-  assert.deepEqual(config,{repository:'https://github.com/EvgenyDanov/eskiz.git',owner:'EvgenyDanov',repo:'eskiz',branch:'main'})
+  assert.deepEqual(config,{repository:'https://github.com/EvgenyDanov/eskiz.git',owner:'EvgenyDanov',repo:'eskiz',branch:'main',branches:['main']})
   assert.equal(updateConfiguration({ESKIZ_UPDATE_REPOSITORY:'https://github.com/owner/repo',ESKIZ_UPDATE_BRANCH:'release/2026.1'}).branch,'release/2026.1')
   for(const repository of ['http://github.com/a/b','https://user:password@github.com/a/b','https://github.com/a/b?secret=yes','https://github.com/a/b#x','https://github.com.evil.test/a/b','https://github.com/a/b/','https://github.com/a/../b','https://github.com/a/%2e%2e','https://github.com/a/.git','https://github.com/a/b;touch','https://github.com/a/b\n','https://github.com:443/a/b'])
     assert.throws(()=>updateConfiguration({ESKIZ_UPDATE_REPOSITORY:repository}),{code:'configuration_invalid'})
@@ -230,4 +230,64 @@ test('server installs maintenance only after strict routing, and guards startup 
   assert.match(source,/function retryDueWebhooks[^\n]*\n\s*if \(!backgroundAllowed\(\)/)
   // Initial tenant migration and strict health must remain independent of pause guard.
   assert.match(source,/for \(const slug of activeTenantSlugs\(\)\) \{\s*try \{ openTenantDb\(slug\)/)
+})
+
+test('branch selection uses root configured allowlist, exact checked target, v2 queue and no unsafe downgrade',async()=>{
+  const config=updateConfiguration({ESKIZ_UPDATE_ALLOWED_BRANCHES:'main,feature/test,release/2'})
+  assert.deepEqual(config.branches,['main','feature/test','release/2'])
+  for(const value of ['*','feature/../bad','feature//bad','refs/heads/../x','x,','x\nattack','x,'.repeat(12)+'main'])assert.throws(()=>updateConfiguration({ESKIZ_UPDATE_ALLOWED_BRANCHES:value}),{code:'configuration_invalid'})
+  const f=fixture(async branch=>branch==='main'?A:B,{config,branchSwitch:true,fastForward:async()=>true})
+  assert.deepEqual(f.service.status().branches,['main','feature/test','release/2'])
+  assert.equal(f.service.status().branch,'main')
+  const checked=await f.service.check('feature/test')
+  assert.equal(checked.checked_branch,'feature/test');assert.equal(checked.fast_forward,true);assert.equal(checked.available,true)
+  await rejectsCode(f.service.check('feature/not-allowed'),'branch_not_allowed',400)
+  await rejectsCode(f.service.check(['feature/test']),'branch_not_allowed',400)
+  await rejectsCode(f.service.start({target_sha:C,branch:'feature/test'}),'target_changed',409)
+  await rejectsCode(f.service.start({target_sha:B,branch:'feature/test',repo:'https://evil.test'}),'invalid_target',400)
+  const r=await f.service.start({target_sha:B,branch:'feature/test'})
+  assert.equal(r.target_branch,'feature/test')
+  assert.deepEqual(JSON.parse(readFileSync(f.paths.pending,'utf8')),{version:2,request_id:ID,target_sha:B,requested_at:NOW,branch:'feature/test'})
+  assert.equal(f.service.status().target_branch,'feature/test')
+  const old=fixture(async()=>B,{config,branchSwitch:false})
+  assert.equal(old.service.status().branch_selection,false)
+  await rejectsCode(old.service.start({target_sha:B,branch:'feature/test'}),'helper_upgrade_required',409)
+  assert.equal(existsSync(old.paths.pending),false)
+  const diverged=fixture(async()=>B,{config,currentBranch:'feature/test',branchSwitch:true,fastForward:async()=>false})
+  assert.equal(diverged.service.status().branch,'feature/test')
+  const diff=await diverged.service.check('main');assert.equal(diff.available,false);assert.equal(diff.fast_forward,false)
+  await rejectsCode(diverged.service.start({target_sha:B,branch:'main'}),'not_fast_forward',409)
+  assert.equal(existsSync(diverged.paths.pending),false)
+})
+test('GitHub ancestry uses exact SHA comparison and rejects malformed or unrelated history',async()=>{
+  const good=await fetchFastForward(config,A,B,async(url,opts)=>{
+    assert.equal(url,'https://api.github.com/repos/EvgenyDanov/eskiz/compare/'+A+'...'+B+'?per_page=1&page=2')
+    assert.equal(opts.redirect,'error')
+    return Response.json({base_commit:{sha:A},merge_base_commit:{sha:A},status:'ahead'})
+  })
+  assert.equal(good,true)
+  for(const status of ['behind','diverged'])assert.equal(await fetchFastForward(config,A,B,()=>Response.json({base_commit:{sha:A},merge_base_commit:{sha:C},status})),false)
+  await rejectsCode(fetchFastForward(config,A,B,()=>Response.json({base_commit:{sha:B},merge_base_commit:{sha:A},status:'ahead'})),'remote_unavailable',502)
+})
+
+test('managed private self-host refuses public signup page and API, operator login remains available', {timeout:120000},async()=>{
+  const temp=mkdtempSync(join(tmpdir(),'eskiz-private-signup-')),dest=join(temp,'demo')
+  const server=await createHttpTestServer();let control
+  try{
+    const built=spawnSync(process.execPath,['bin/demo.mjs',dest,String(server.port)],{cwd:root,encoding:'utf8',timeout:90000});assert.equal(built.status,0,built.stderr)
+    const env=JSON.parse(readFileSync(join(dest,'demo-env.json'),'utf8')), operatorEmail=readDemoEmail(dest)
+    env.PSC_ADMIN_EMAIL=operatorEmail;env.ESKIZ_UPDATE_ENABLED='1';env.PSC_TICK_MS='3600000';env.PSC_DEMO='0';delete env.PSC_PUBLIC_SIGNUP
+    // Keep all external effects blocked while exercising non-demo managed config.
+    writeFileSync(join(dest,'managed-network-guard.mjs'),"import './bin/demo-network-guard.mjs';import './http-test-listener.mjs';process.env.PSC_DEMO='0'\n")
+    await server.start({cwd:dest,env,args:['--no-warnings','--import','./managed-network-guard.mjs','server.mjs']})
+    const password=readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]
+    control=new DatabaseSync(join(dest,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
+    const before=control.prepare('SELECT COUNT(*) AS n FROM tenants').get().n
+    const get=path=>fetch(server.base+path,{redirect:'manual',signal:AbortSignal.timeout(10000)})
+    const post=(path,body)=>fetch(server.base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'manual',signal:AbortSignal.timeout(10000)})
+    const page=await get('/signup');assert.equal(page.status,302);assert.equal(page.headers.get('location'),'/login')
+    const deny=await post('/api/auth/signup',{shop_name:'Synthetic blocked signup',owner_name:'Blocked',owner_email:'blocked-organization@example.test',password:'synthetic-fixture-password'})
+    assert.equal(deny.status,403);assert.equal((await deny.json()).code,'public_signup_disabled');assert.equal(control.prepare('SELECT COUNT(*) AS n FROM tenants').get().n,before)
+    const login=await post('/api/auth/login',{email:operatorEmail,password});assert.equal(login.status,200)
+  }finally{control?.close();await server.close()}
 })

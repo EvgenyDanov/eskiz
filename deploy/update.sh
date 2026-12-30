@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ESKIZ_UPDATE_REQUEST_VERSION=2
 # Управляемое обновление ЭСКИЗ. Устанавливается root из доверенной версии.
 # HTTP-процесс может запросить только SHA; URL репозитория и ветка — из конфигурации оператора.
 set -euo pipefail
@@ -25,12 +26,13 @@ raw=$(timeout 5 runuser -u eskiz-app -- head -c 8193 "$request") || { rm -f -- "
 mapfile -t req < <(printf '%s' "$raw" | "$runtime" --input-type=module -e '
 import fs from "node:fs";
 const x=JSON.parse(fs.readFileSync(0,"utf8"));
-if(x.version!==1||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x.request_id)||!(/^[a-f0-9]{40}$/).test(x.target_sha))process.exit(1);
-console.log(x.request_id);console.log(x.target_sha);
+if(!x||typeof x!=="object"||Array.isArray(x)||!((x.version===1&&Object.keys(x).length===4)||(x.version===2&&Object.keys(x).length===5&&typeof x.branch==="string"&&x.branch.length<=100&&/^[a-zA-Z0-9][a-zA-Z0-9._\/-]*$/.test(x.branch)))||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x.request_id)||typeof x.target_sha!=="string"||!(/^[a-f0-9]{40}$/).test(x.target_sha)||typeof x.request_id!=="string"||typeof x.requested_at!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(x.requested_at)||!Number.isFinite(Date.parse(x.requested_at))||!Object.keys(x).every(k=>["version","request_id","target_sha","requested_at",...(x.version===2?["branch"]:[])].includes(k)))process.exit(1);
+console.log(x.request_id);console.log(x.target_sha);console.log(x.version===2?x.branch:"");
 ')
-if [[ ${#req[@]} -ne 2 ]]; then rm -f -- "$request"; exit 1; fi
+if [[ ${#req[@]} -ne 3 ]]; then rm -f -- "$request"; exit 1; fi
 request_id=${req[0]}
 target=${req[1]}
+requested_branch=${req[2]}
 # parseEnv читает dotenv как данные, не выполняя shell и не загружая NODE_OPTIONS из него.
 mapfile -t settings < <("$runtime" --input-type=module -e '
 import fs from "node:fs";import {parseEnv} from "node:util";import path from "node:path";
@@ -38,15 +40,21 @@ const v=parseEnv(fs.readFileSync(process.argv[1],"utf8"));
 const db=v.PSC_DB||"/var/lib/eskiz/eskiz.db";
 const control=v.PSC_CONTROL_DB||"/var/lib/eskiz/control.db";
 const host=v.PSC_HOST;
+const validBranch=b=>typeof b==="string"&&b.length<=100&&/^[a-zA-Z0-9][a-zA-Z0-9._\/-]*$/.test(b)&&!b.includes("..")&&!b.endsWith(".")&&b.split("/").every(s=>s&&!s.startsWith(".")&&!s.endsWith(".lock"));
+const pinned=v.ESKIZ_UPDATE_BRANCH||"main";
+const extras=v.ESKIZ_UPDATE_ALLOWED_BRANCHES?v.ESKIZ_UPDATE_ALLOWED_BRANCHES.split(",").map(s=>s.trim()):[];
+if(!validBranch(pinned)||extras.length>=12||extras.some(b=>!validBranch(b)))process.exit(1);
+const allowed=[...new Set([pinned,...extras])];
 if(host!=="127.0.0.1"&&host!=="0.0.0.0")process.exit(1);
 const safeDb=p=>path.isAbsolute(p)&&path.resolve(p).startsWith("/var/lib/eskiz/");
 if(v.ESKIZ_UPDATE_ENABLED!=="1"||v.PSC_AUTH!=="1"||!safeDb(db)||!safeDb(control))process.exit(1);
 console.log(v.ESKIZ_UPDATE_REPOSITORY||"https://github.com/EvgenyDanov/eskiz.git");
-console.log(v.ESKIZ_UPDATE_BRANCH||"main");
+console.log(pinned);
 console.log(v.PORT||"3333");
 console.log(path.resolve(db));
 console.log(path.resolve(control));
 console.log(host);
+console.log(allowed.join(","));
 ' "$config")
 repo=${settings[0]:-}
 branch=${settings[1]:-}
@@ -54,6 +62,8 @@ port=${settings[2]:-}
 configured_db=${settings[3]:-}
 configured_control=${settings[4]:-}
 host=${settings[5]:-}
+allowed_branches=${settings[6]:-}
+failure_code=update_failed
 old=$(readlink -f "$root/current" || true)
 stopped=0
 activated=0
@@ -108,7 +118,7 @@ finish() {
   set +e
   if ((code)); then
     systemctl stop eskiz-update-build.service >/dev/null 2>&1 || true
-    status failed failed update_failed
+    status failed failed "$failure_code"
     if ((stopped)); then
       status running rollback
       if ! systemctl stop "$service" || systemctl is-active --quiet "$service"; then
@@ -153,7 +163,11 @@ finish() {
 trap finish EXIT
 trap 'exit 1' TERM INT
 status running checking
-[[ ${#settings[@]} -eq 6 && ( $host == 127.0.0.1 || $host == 0.0.0.0 ) ]]
+[[ ${#settings[@]} -eq 7 && ( $host == 127.0.0.1 || $host == 0.0.0.0 ) ]]
+if [[ -n $requested_branch ]]; then
+  [[ ",$allowed_branches," == *",$requested_branch,"* ]] || { failure_code=branch_not_allowed; exit 1; }
+  branch=$requested_branch
+fi
 [[ $repo =~ ^https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]+(\.git)?$ && $repo != *..* ]]
 [[ $branch =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ && $branch != *..* ]]
 git check-ref-format "refs/heads/$branch" >/dev/null
@@ -166,6 +180,7 @@ release=$(mktemp -d "$root/releases/build-XXXXXXXX")
 chown eskiz-build:eskiz-build "$release"
 status running building
 # Код GitHub и npm никогда не выполняются с root-правами.
+build_rc=0
 systemd-run --unit=eskiz-update-build.service --wait --pipe --collect --quiet \
   --property=Type=exec --property=User=eskiz-build --property=Group=eskiz-build \
   --property=KillMode=control-group --property=SendSIGKILL=yes --property=TimeoutStopSec=15s \
@@ -173,14 +188,14 @@ systemd-run --unit=eskiz-update-build.service --wait --pipe --collect --quiet \
   --property=ReadWritePaths="$release" --property=PrivateTmp=yes --property=ProtectHome=yes \
   --property=RestrictSUIDSGID=yes --setenv=HOME="$release/.build" --setenv=PATH="$root/node/bin:/usr/bin:/bin" \
   --setenv=GIT_TERMINAL_PROMPT=0 --setenv=GIT_CONFIG_NOSYSTEM=1 --setenv=GIT_CONFIG_GLOBAL=/dev/null \
-  /bin/bash -eu -o pipefail -s -- "$release" "$repo" "$branch" "$target" "$oldrev" <<'BUILD'
+  /bin/bash -eu -o pipefail -s -- "$release" "$repo" "$branch" "$target" "$oldrev" <<'BUILD' || build_rc=$?
 cd "$1"
 mkdir -m 700 "$HOME"
 git -c http.followRedirects=false clone --quiet --no-checkout --single-branch --branch "$3" -- "$2" "$HOME/source"
 [[ $(git -C "$HOME/source" symbolic-ref HEAD) == "refs/heads/$3" ]]
 [[ $(git -C "$HOME/source" rev-parse HEAD) == "$4" ]]
 # Не допускаем откат или смену истории без отдельной операции оператора.
-git -C "$HOME/source" merge-base --is-ancestor "$5" "$4"
+git -C "$HOME/source" merge-base --is-ancestor "$5" "$4" || exit 42
 # Не используем GNU tar внутри RestrictSUIDSGID: Ubuntu 26.04 блокирует openat2.
 # Индекс получаем только из проверенного HEAD; .git и незарегистрированные файлы не копируются.
 git -C "$HOME/source" read-tree HEAD
@@ -189,6 +204,10 @@ git -C "$HOME/source" -c core.hooksPath=/dev/null checkout-index --all --prefix=
 npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 node --test --test-concurrency=1 test/demo.test.mjs
 BUILD
+if ((build_rc != 0)); then
+  if ((build_rc == 42)); then failure_code=not_fast_forward; fi
+  exit 1
+fi
 [[ -d $release && ! -L $release && -d $release/public && ! -L $release/public && -d $release/.build && ! -L $release/.build ]]
 # После завершения build cgroup запрещаем hardlinks и нестандартные элементы перед root handoff.
 [[ -z $(find "$release" -type f -links +1 -print -quit) ]]
@@ -199,8 +218,9 @@ find "$release" -type f -exec chmod go-w {} +
 [[ ! -L "$release" && ! -L "$release/public" && ! -L "$release/.build" && $(stat -c %u "$release") == 0 && $(stat -c %u "$release/public") == 0 && $(stat -c %u "$release/.build") == 0 ]]
 chmod 755 "$release"
 rm -rf -- "$release/.build"
-rm -f -- "$release/revision"
+rm -f -- "$release/revision" "$release/branch"
 printf '%s\n' "$target" > "$release/revision"
+printf '%s\n' "$branch" > "$release/branch"
 # Цель архива — только новый релиз, а постоянные загрузки не переносятся между релизами.
 [[ "$release" == "$root/releases/build-"* ]]
 rm -rf -- "$release/public/uploads"

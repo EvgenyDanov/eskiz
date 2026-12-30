@@ -68,7 +68,11 @@ test('signed callbacks reconcile both gateways atomically without the customer r
     }
     const paid=id=>d.prepare('SELECT amount_paid FROM invoices WHERE id=?').get(id).amount_paid
     const hookSecret='whsec_fixture',anetKey='AF'.repeat(64)
-    await config({payment_provider:'stripe',stripe_secret:'sk_live_fixture',currency:'CAD'})
+    // A currency label change is now explicit, even in a synthetic gateway fixture.
+    const deniedCurrency=await req('/api/settings',{payment_provider:'stripe',stripe_secret:'sk_live_fixture',currency:'CAD'},'PUT')
+    assert.equal(deniedCurrency.status,409)
+    assert.equal((await deniedCurrency.json()).code,'currency_change_confirmation_required')
+    await config({payment_provider:'stripe',stripe_secret:'sk_live_fixture',currency:'CAD',confirm_currency_change:true})
     assert.equal((await json('/api/payments/setup',undefined,'GET')).ready,false)
     await config({stripe_webhook_secret:hookSecret})
     const setup=await json('/api/payments/setup',undefined,'GET'),stripePath=new URL(setup.stripe_webhook_url).pathname,anetPath=new URL(setup.authorize_webhook_url).pathname

@@ -1,3 +1,4 @@
+import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, esc, money, money0, moneyShort, setPage, empty, skeleton, shopLocale } from '../core.js'
 
 /**
@@ -16,10 +17,10 @@ export function presets(today) {
   const [y, m] = today.split('-').map(Number)
   const q = Math.floor((m - 1) / 3) * 3
   return [
-    ['month', 'This month', `${today.slice(0, 8)}01`, today],
-    ['last_month', 'Last month', iso(utc(y, m - 2, 1)), iso(utc(y, m - 1, 0))],
-    ['quarter', 'This quarter', iso(utc(y, q, 1)), today],
-    ['year', 'This year', `${y}-01-01`, today],
+    ['month', settingT("settings-extra.reports.kfd787ef3d46c","This month"), `${today.slice(0, 8)}01`, today],
+    ['last_month', settingT("settings-extra.reports.kb27e31d9ef70","Last month"), iso(utc(y, m - 2, 1)), iso(utc(y, m - 1, 0))],
+    ['quarter', settingT("settings-extra.reports.kbfc63bd4a1a9","This quarter"), iso(utc(y, q, 1)), today],
+    ['year', settingT("settings-extra.reports.k98597183c8c6","This year"), `${y}-01-01`, today],
   ]
 }
 
@@ -31,12 +32,12 @@ export async function reportsView() {
   const params = new URLSearchParams(route.split('?')[1] || '')
   const query = new URLSearchParams()
   for (const k of ['from', 'to']) if (params.get(k)) query.set(k, params.get(k))
-  setPage('Reports')
+  setPage(settingT("settings-extra.reports.kdacca3cba3f3","Reports"))
   $('#view').innerHTML = skeleton('cards')
   let d
   try { d = await api.get('/api/reports' + (query.toString() ? '?' + query : '')) } catch (e) {
     if (request !== visit || route !== location.hash) return
-    $('#view').innerHTML = empty('alert', 'Reports did not load', e.message, '<a class="btn ghost" href="#/reports">Back to this month</a>')
+    $('#view').innerHTML = empty('alert', settingT("settings-extra.reports.k88e6b093ca5f","Reports did not load"), e.message, ("<a class=\"btn ghost\" href=\"#/reports\">"+settingH("settings-extra.reports.k1683b7384455","Back to this month")+"</a>"))
     return
   }
   if (request !== visit || route !== location.hash) return
@@ -45,73 +46,73 @@ export async function reportsView() {
 
 function render(d, customOpen) {
   const range = `from=${encodeURIComponent(d.from)}&to=${encodeURIComponent(d.to)}`
-  const csv = (kind, label = 'Download CSV') => `<a class="btn ghost sm" href="/api/reports/${kind}.csv?${range}" download>${label}</a>`
+  const csv = (kind, label = settingT("settings-extra.reports.ka4023b89022f","Download CSV")) => `<a class="btn ghost sm" href="/api/reports/${kind}.csv?${range}" download>${label}</a>`
   const list = presets(d.today)
   const active = customOpen ? null : list.find(([, , f, t]) => f === d.from && t === d.to)?.[0]
   const s = d.summary
-  setPage('Reports', `<a class="btn ghost" href="#/books">Books & A/R</a>`)
+  setPage(settingT("settings-extra.reports.kdacca3cba3f3","Reports"), `<a class="btn ghost" href="#/books">${settingH("settings-extra.reports.k9136fee537eb","Books & A/R")}</a>`)
 
   $('#view').innerHTML = `<div class="rpt" id="rpt-page">
     <div class="rpt-bar">
-      <div class="rpt-chips" role="group" aria-label="Date range">
+      <div class="rpt-chips" role="group" aria-label="${settingH("settings-extra.reports.k8061bfb29ce8","Date range")}">
         ${list.map(([key, label, f, t]) => `<a class="rpt-chip${active === key ? ' on' : ''}" href="#/reports?range=${key}&from=${f}&to=${t}"${active === key ? ' aria-current="true"' : ''}>${label}</a>`).join('')}
-        <a class="rpt-chip${active ? '' : ' on'}" href="#/reports?range=custom&from=${d.from}&to=${d.to}"${active ? '' : ' aria-current="true"'}>Custom</a>
+        <a class="rpt-chip${active ? '' : ' on'}" href="#/reports?range=custom&from=${d.from}&to=${d.to}"${active ? '' : ' aria-current="true"'}>${settingH("settings-extra.reports.k494ca78f7374","Custom")}</a>
       </div>
       <form class="rpt-custom" id="rpt-custom"${active ? ' hidden' : ''}>
-        <label for="rpt-from">From</label><input class="input" type="date" id="rpt-from" name="from" value="${esc(d.from)}" required>
-        <label for="rpt-to">To</label><input class="input" type="date" id="rpt-to" name="to" value="${esc(d.to)}" required>
-        <button class="btn primary sm">Apply</button>
+        <label for="rpt-from">${settingH("settings-extra.reports.k218197693424","From")}</label><input class="input" type="date" id="rpt-from" name="from" value="${esc(d.from)}" required>
+        <label for="rpt-to">${settingH("settings-extra.reports.kf4b06ef6d3c8","To")}</label><input class="input" type="date" id="rpt-to" name="to" value="${esc(d.to)}" required>
+        <button class="btn primary sm">${settingH("settings-extra.reports.k31e392d1c037","Apply")}</button>
       </form>
       <p class="rpt-range">${fmtDay(d.from)} – ${fmtDay(d.to)}</p>
     </div>
 
     <div class="kpis rpt-kpis">
-      ${kpi('Invoiced', money0(s.invoiced), `${s.invoices} invoice${s.invoices === 1 ? '' : 's'} · avg ${money0(s.avg_order_value)}`)}
-      ${kpi('Collected', money0(s.collected), 'Payments received, net of refunds', 'info')}
-      ${kpi('Open A/R', money0(s.open_ar), s.overdue_ar > 0 ? `${money0(s.overdue_ar)} past due today` : 'Nothing past due', s.overdue_ar > 0 ? 'warn' : '')}
-      ${kpi('Sales tax invoiced', money(s.sales_tax_invoiced), `${money(s.sales_tax_collected)} collected`)}
-      ${kpi('Estimates won', String(s.estimates_won), `${s.win_rate == null ? 'No decisions yet' : s.win_rate + '% win rate'} · ${s.estimates_sent} sent`)}
-      ${kpi('Jobs completed', String(s.jobs_completed), `${money0(s.estimates_won_value)} won before tax`)}
+      ${kpi(settingT("settings-extra.reports.kafd8524a992d","Invoiced"), money0(s.invoiced), settingH('settings-extra.reports.invoicesavg','Invoices: {count} · avg {average}',{count:s.invoices,average:money0(s.avg_order_value)}))}
+      ${kpi(settingT("settings-extra.reports.k1533d367e933","Collected"), money0(s.collected), settingT("settings-extra.reports.kc34b391c9dde","Payments received, net of refunds"), 'info')}
+      ${kpi(settingT("settings-extra.reports.ka38f08c6e6b5","Open A/R"), money0(s.open_ar), s.overdue_ar > 0 ? settingH('settings-extra.reports.overdue','{amount} past due today',{amount:money0(s.overdue_ar)}) : settingT("settings-extra.reports.k4f6f2632c903","Nothing past due"), s.overdue_ar > 0 ? 'warn' : '')}
+      ${kpi(settingT("settings-extra.reports.k0a2bb7e9c5e0","Sales tax invoiced"), money(s.sales_tax_invoiced), settingH('settings-extra.reports.taxcollected','{amount} collected',{amount:money(s.sales_tax_collected)}))}
+      ${kpi(settingT("settings-extra.reports.keac4aa0b9d80","Estimates won"), String(s.estimates_won), `${s.win_rate == null ? settingT("settings-extra.reports.ka30edf5923b9","No decisions yet") : settingH('settings-extra.reports.win','{percent}% win rate',{percent:s.win_rate})} · ${settingH("settings-extra.reports.sent","{count} sent",{count:s.estimates_sent})}`)}
+      ${kpi(settingT("settings-extra.reports.kf281513a97cf","Jobs completed"), String(s.jobs_completed), settingH('settings-extra.reports.wonbefore','{amount} won before tax',{amount:money0(s.estimates_won_value)}))}
     </div>
 
     <section class="card rpt-card">
-      <div class="card-h"><h3>Sales by month</h3><div class="spacer"></div>
-        <span class="rpt-key"><i class="rpt-inv"></i>Invoiced</span><span class="rpt-key"><i class="rpt-col"></i>Collected</span>${csv('sales-by-month')}</div>
+      <div class="card-h"><h3>${settingH("settings-extra.reports.kfdc5aeab5807","Sales by month")}</h3><div class="spacer"></div>
+        <span class="rpt-key"><i class="rpt-inv"></i>${settingH("settings-extra.reports.kafd8524a992d","Invoiced")}</span><span class="rpt-key"><i class="rpt-col"></i>${settingH("settings-extra.reports.k1533d367e933","Collected")}</span>${csv('sales-by-month')}</div>
       <div class="card-b">${chart(d.sales_by_month)}</div>
     </section>
 
     <div class="rpt-cols">
       <section class="card rpt-card">
-        <div class="card-h"><h3>Top customers</h3><div class="spacer"></div>${csv('sales-by-customer', d.customers_total > d.sales_by_customer.length ? `All ${d.customers_total} as CSV` : 'Download CSV')}</div>
-        ${d.sales_by_customer.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Customer</th><th scope="col" class="num">Invoices</th><th scope="col" class="num">Invoiced</th><th scope="col" class="num">Collected</th></tr></thead><tbody>
+        <div class="card-h"><h3>${settingH("settings-extra.reports.ka3c1484308f3","Top customers")}</h3><div class="spacer"></div>${csv('sales-by-customer', d.customers_total > d.sales_by_customer.length ? settingH('settings-extra.reports.allcsv','All {count} as CSV',{count:d.customers_total}) : settingT("settings-extra.reports.ka4023b89022f","Download CSV"))}</div>
+        ${d.sales_by_customer.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${settingH("settings-extra.reports.kbf3763383aaf","Customer")}</th><th scope="col" class="num">${settingH("settings-extra.reports.kb80355750958","Invoices")}</th><th scope="col" class="num">${settingH("settings-extra.reports.kafd8524a992d","Invoiced")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k1533d367e933","Collected")}</th></tr></thead><tbody>
           ${d.sales_by_customer.map((c) => `<tr><td>${c.contact_id ? `<a href="#/contacts/${c.contact_id}">${esc(c.name)}</a>` : esc(c.name)}${c.company ? `<div class="rpt-sub">${esc(c.company)}</div>` : ''}</td><td class="num">${c.invoices}</td><td class="num">${money(c.invoiced)}</td><td class="num">${money(c.collected)}</td></tr>`).join('')}
-        </tbody></table></div>` : none('No invoices or payments in this range.')}
+        </tbody></table></div>` : none(settingT("settings-extra.reports.k9b3a63783039","No invoices or payments in this range."))}
       </section>
       <section class="card rpt-card">
-        <div class="card-h"><h3>Sales by decoration</h3><div class="spacer"></div>${csv('sales-by-decoration')}</div>
+        <div class="card-h"><h3>${settingH("settings-extra.reports.k67eaa5427811","Sales by decoration")}</h3><div class="spacer"></div>${csv('sales-by-decoration')}</div>
         ${d.sales_by_decoration.length ? `<div class="card-b rpt-deco">${d.sales_by_decoration.map((x) => `<div class="rpt-deco-row">
             <div class="rpt-deco-t"><span>${esc(x.decoration)}</span><span class="num">${money(x.sales)}</span></div>
             <div class="rpt-meter" role="img" aria-label="${esc(x.decoration)}: ${x.share}% of sales"><i style="width:${Math.max(0, Math.min(100, x.share))}%"></i></div>
-            <div class="rpt-sub">${x.share}% of sales before tax</div></div>`).join('')}</div>` : none('Nothing invoiced in this range.')}
+            <div class="rpt-sub">${settingH("settings-extra.reports.share","{percent}% of sales before tax",{percent:x.share})}</div></div>`).join('')}</div>` : none(settingT("settings-extra.reports.k10fcf77e48be","Nothing invoiced in this range."))}
       </section>
     </div>
 
     <section class="card rpt-card">
-      <div class="card-h"><h3>A/R aging</h3><span class="rpt-sub rpt-asof">as of ${fmtDay(d.ar_aging.as_of)}</span><div class="spacer"></div>${csv('ar-aging')}</div>
+      <div class="card-h"><h3>${settingH("settings-extra.reports.k602c7e9c8768","A/R aging")}</h3><span class="rpt-sub rpt-asof">as of ${fmtDay(d.ar_aging.as_of)}</span><div class="spacer"></div>${csv('ar-aging')}</div>
       <div class="rpt-aging">${d.ar_aging.buckets.map((b, i) => `<div class="rpt-bucket${b.total > 0 && i >= 3 ? ' bad' : b.total > 0 && i >= 1 ? ' warn' : ''}"><div class="rpt-bucket-l">${esc(b.label)}</div><div class="rpt-bucket-v">${money0(b.total)}</div><div class="rpt-sub">${b.count} invoice${b.count === 1 ? '' : 's'}</div></div>`).join('')}</div>
       ${d.ar_aging.total > 0 ? `<div class="rpt-aging-lists">${d.ar_aging.buckets.filter((b) => b.count).map((b) => `<details class="rpt-details"${b.key === 'd90p' || b.key === 'd90' ? ' open' : ''}>
         <summary><span>${esc(b.label)}</span><span class="num">${money(b.total)} · ${b.count}</span></summary>
-        <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Invoice</th><th scope="col">Customer</th><th scope="col">Due</th><th scope="col" class="num">Days late</th><th scope="col" class="num">Balance</th></tr></thead><tbody>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${settingH("settings-extra.reports.kb832002da297","Invoice")}</th><th scope="col">${settingH("settings-extra.reports.kbf3763383aaf","Customer")}</th><th scope="col">${settingH("settings-extra.reports.k9071738f1459","Due")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k3a0f67d010ff","Days late")}</th><th scope="col" class="num">${settingH("settings-extra.reports.kd05e07b7c14e","Balance")}</th></tr></thead><tbody>
         ${b.invoices.map((i) => `<tr><td><a href="#/invoices/${i.id}">${esc(i.number || '#' + i.id)}</a></td><td>${i.contact_id ? `<a href="#/contacts/${i.contact_id}">${esc(i.customer)}</a>` : esc(i.customer)}</td><td>${fmtDay(i.due_date)}</td><td class="num">${i.days_past || '—'}</td><td class="num">${money(i.balance)}</td></tr>`).join('')}
-        </tbody></table></div></details>`).join('')}</div>` : none('Every invoice is paid. Nobody owes you anything right now.')}
+        </tbody></table></div></details>`).join('')}</div>` : none(settingT("settings-extra.reports.k93c62281b4a0","Every invoice is paid. Nobody owes you anything right now."))}
     </section>
 
     <section class="card rpt-card">
-      <div class="card-h"><h3>Sales tax</h3><div class="spacer"></div>${csv('sales-tax')}</div>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Month</th><th scope="col" class="num">Sales before tax</th><th scope="col" class="num">Taxable</th><th scope="col" class="num">Exempt</th><th scope="col" class="num">Tax invoiced</th><th scope="col" class="num">Tax collected</th></tr></thead><tbody>
+      <div class="card-h"><h3>${settingH("settings-extra.reports.k3d445bfadec7","Sales tax")}</h3><div class="spacer"></div>${csv('sales-tax')}</div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">${settingH("settings-extra.reports.k310ca503ef36","Month")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k420a024cf1db","Sales before tax")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k7d9cc5783f61","Taxable")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k28b75de89786","Exempt")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k39e1d487e00f","Tax invoiced")}</th><th scope="col" class="num">${settingH("settings-extra.reports.k5819930e0306","Tax collected")}</th></tr></thead><tbody>
         ${d.sales_tax.map((m) => `<tr><td>${esc(fmtMonth(m.month, 'long'))}</td><td class="num">${money(m.sales)}</td><td class="num">${money(m.taxable_sales)}</td><td class="num">${money(m.exempt_sales)}</td><td class="num">${money(m.tax)}</td><td class="num">${money(m.tax_collected)}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="rpt-note">Tax comes from each invoice's estimate. Imported invoices without a tax breakdown count as untaxed. Tax collected is each payment's share of its invoice's tax.</p>
+      <p class="rpt-note">${settingH("settings-extra.reports.kc242cc661384","Tax comes from each invoice's estimate. Imported invoices without a tax breakdown count as untaxed. Tax collected is each payment's share of its invoice's tax.")}</p>
     </section>
   </div>`
 

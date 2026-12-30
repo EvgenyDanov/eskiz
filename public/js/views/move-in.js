@@ -1,3 +1,4 @@
+import { t as settingT, th as settingH } from '../i18n.js'
 import { t as i18nText, th as i18nHtml } from '../i18n.js'
 import { api, $, esc, money0, setPage, toast, go } from '../core.js'
 import { importContacts, importOrders } from './contacts.js'
@@ -36,10 +37,10 @@ export async function moveInView() {
     <div class="mi-files" id="mi-files" aria-live="polite"></div>
     <div class="st-row" id="mi-go-row" style="margin-top:var(--sp-7)" hidden><button class="btn primary big" id="mi-go">${i18nHtml("release210.move-in.label1",i18nText("release210.move-in.import","Bring it all in"))}</button><span class="dim" id="mi-sum"></span></div>
     <section class="mi-how"><h2>${i18nHtml("release210.move-in.label2","Getting your files out of Printavo")}</h2><ol>
-      <li>In Printavo, open <b>My Account</b>, then <b>Import/Export Data</b>.</li>
-      <li>Export <b>${i18nHtml("release210.move-in.customers",i18nText("release210.move-in.customers","Customers"))}</b>, then export <b>Quotes/Invoices</b> for as far back as you want.</li>
+      <li>${settingH("tools-extra.move-in.k53e71ae16caa","In Printavo, open")} <b>My Account</b>${settingH("tools-extra.move-in.kaae687415b64",", then")} <b>Import/Export Data</b>.</li>
+      <li>${settingH("tools-extra.move-in.k3664895579f0","Export")} <b>${i18nHtml("release210.move-in.customers",i18nText("release210.move-in.customers","Customers"))}</b>${settingH("tools-extra.move-in.k49fd9a72f123",", then export")} <b>Quotes/Invoices</b> ${settingH("tools-extra.move-in.k2162e0c14b09","for as far back as you want.")}</li>
       <li>${i18nHtml("release210.move-in.drop-both","Drop both files above. Paid, part-paid and unpaid invoices keep their real balances.")}</li></ol>
-      <p class="st-note">Artwork, PDFs and message history are not in those files, so download any you want to keep. YoPrint, InkSoft, DecoNetwork, Square and plain spreadsheets work too. If a column is named something unusual, match it by hand: <button class="btn ghost sm" id="mi-c">${i18nHtml("release210.move-in.customers",i18nText("release210.move-in.customers","Customers"))}</button> <button class="btn ghost sm" id="mi-o">${i18nHtml("release210.move-in.orders","Orders")}</button></p></section></div>`
+      <p class="st-note">${settingH("tools-extra.move-in.kfafcbc75aaf1","Artwork, PDFs and message history are not in those files, so download any you want to keep. YoPrint, InkSoft, DecoNetwork, Square and plain spreadsheets work too. If a column is named something unusual, match it by hand:")} <button class="btn ghost sm" id="mi-c">${i18nHtml("release210.move-in.customers",i18nText("release210.move-in.customers","Customers"))}</button> <button class="btn ghost sm" id="mi-o">${i18nHtml("release210.move-in.orders","Orders")}</button></p></section></div>`
   $('#mi-c').onclick = () => importContacts(); $('#mi-o').onclick = () => importOrders()
   const drop = $('#mi-drop'), input = $('#mi-in')
   for (const e of ['dragover', 'dragenter']) drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over') })

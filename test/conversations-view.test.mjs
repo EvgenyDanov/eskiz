@@ -2,13 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+const loadDictionary = language => parseLanguageIni(readFileSync(new URL('../public/lang/'+language+'/sales-extra.ini', import.meta.url), 'utf8'))
+const english = loadDictionary('en'), russian = loadDictionary('ru')
 
 const source = readFileSync(new URL('../public/js/views/conversations.js', import.meta.url), 'utf8')
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
 // Execute the actual view with a small connected/detached DOM fixture and no network.
-function fixture() {
+function fixture(language) {
+  const translator = createTranslator({ language, messages: language === "ru" ? russian : english, english })
   const nodes = new Map(), posts = [], notices = []
   class Node {
     constructor(id, parent = null) { this.id = id; this.parent = parent; this.connected = true; this.children = []; this.listeners = new Map(); this.value = ''; this.dataset = {}; this.disabled = false; this.html = ''; this.scrollHeight = 0 }
@@ -45,10 +49,10 @@ function fixture() {
     get: async path => api.getOverride?.(path) ?? (path === '/api/conversations' ? { threads: [1, 2].map(id => ({ id, name: `Customer ${id}` })) } : data(Number(path.split('/').at(-1)))),
     post: async (path, body) => { posts.push({ path, body }); return api.postOverride ? api.postOverride(path, body) : {} },
   }
-  const ctx = vm.createContext({ api, $, $$, setPage() {}, empty: () => 'Empty', esc: value => String(value ?? '').replaceAll('<', '&lt;'), initials: () => 'C', relTime: () => 'Today', toast: (...args) => notices.push(args), announce() {},
+  const ctx = vm.createContext({ salesT: translator.t, salesH: translator.th, api, $, $$, setPage() {}, empty: () => 'Empty', esc: value => String(value ?? '').replaceAll('<', '&lt;'), initials: () => 'C', relTime: () => 'Today', toast: (...args) => notices.push(args), announce() {},
     on: (root, selector, fn) => { root.delegate = fn }, onOnce: (root, selector, fn) => { root.delegate ||= fn }, go() {},
     location: { hash: '#/conversations/1' }, window: { __me: { single_tenant: false } }, console })
-  vm.runInContext(source.replace(/^import[^\n]+\n/, '').replace('export async function conversationsView', 'async function conversationsView') + '\nglobalThis.renderView = conversationsView', ctx)
+  vm.runInContext(source.replace(/^import[^\n]+\n/gm, '').replace('export async function conversationsView', 'async function conversationsView') + '\nglobalThis.renderView = conversationsView', ctx)
   return { node, api, data, posts, notices, view, ctx,
     render: id => { ctx.location.hash = '#/conversations/' + id; return ctx.renderView(id) },
     type: text => { node('ct-text').value = text; node('ct-text').fire('input') },
@@ -58,8 +62,9 @@ function fixture() {
   }
 }
 
-test('draft text and channel stay with their customer across switches and realtime refreshes', async () => {
-  const f = fixture(); await f.render(1); f.type('Private pricing for customer one'); f.channel('sms')
+for (const language of ['en','ru']) {
+test('draft text and channel stay with their customer across switches and realtime refreshes ('+language+')', async () => {
+  const f = fixture(language); await f.render(1); f.type('Private pricing for customer one'); f.channel('sms')
   await f.render(2)
   assert.equal(f.node('ct-text').value, ''); assert.equal(f.selected(), 'email')
   f.type('Reply only for customer two'); await f.node('ct-send').onclick()
@@ -69,8 +74,8 @@ test('draft text and channel stay with their customer across switches and realti
   await f.render(1); assert.equal(f.node('ct-text').value, 'Private pricing for customer one'); assert.equal(f.selected(), 'sms')
 })
 
-test('typing during a refresh survives; superseded and detached reads cannot replace the current thread', async () => {
-  const f = fixture(); await f.render(1)
+test('typing during a refresh survives; superseded and detached reads cannot replace the current thread ('+language+')', async () => {
+  const f = fixture(language); await f.render(1)
   const old = deferred(); f.api.getOverride = path => path === '/api/conversations/1' ? old.promise : undefined
   const refresh = f.render(1); await tick(); f.type('Typed after GET began'); f.channel('sms')
   old.resolve(f.data(1)); await refresh
@@ -84,15 +89,15 @@ test('typing during a refresh survives; superseded and detached reads cannot rep
   assert.equal(f.view.innerHTML, '<p>Different screen</p>')
 })
 
-test('overlapping conversation-list reads cannot select or paint a stale destination', async () => {
-  const f = fixture(), first = deferred(); let calls = 0
+test('overlapping conversation-list reads cannot select or paint a stale destination ('+language+')', async () => {
+  const f = fixture(language), first = deferred(); let calls = 0
   f.api.getOverride = path => path === '/api/conversations' && calls++ === 0 ? first.promise : undefined
   const older = f.render(1); await f.render(2); first.resolve({ threads: [{ id: 1, name: 'STALE LIST' }] }); await older
   assert.match(f.node('convo-thread').innerHTML, /Customer 2/); assert.doesNotMatch(f.node('convo-list').innerHTML, /STALE LIST/)
 })
 
-test('an in-flight send stays singular across repaint, switch and navigation; its completion never clears another draft', async () => {
-  const f = fixture(); await f.render(1); f.type('Send one'); const waiting = deferred(); f.api.postOverride = () => waiting.promise
+test('an in-flight send stays singular across repaint, switch and navigation; its completion never clears another draft ('+language+')', async () => {
+  const f = fixture(language); await f.render(1); f.type('Send one'); const waiting = deferred(); f.api.postOverride = () => waiting.promise
   const oldButton = f.node('ct-send'), first = oldButton.onclick(); await oldButton.onclick()
   await f.render(1); assert.equal(f.node('ct-send').disabled, true); await f.node('ct-send').onclick()
   f.leave(); await f.render(1); assert.equal(f.node('ct-send').disabled, true); await f.node('ct-send').onclick()
@@ -102,8 +107,8 @@ test('an in-flight send stays singular across repaint, switch and navigation; it
   await f.render(1); assert.equal(f.node('ct-text').value, ''); assert.equal(f.node('ct-send').disabled, false)
 })
 
-test('send success keeps newer work; failed sends retain the draft and expose an actionable error', async () => {
-  const f = fixture(); await f.render(1); f.type('First reply'); let waiting = deferred(); f.api.postOverride = () => waiting.promise
+test('send success keeps newer work; failed sends retain the draft and expose an actionable error ('+language+')', async () => {
+  const f = fixture(language); await f.render(1); f.type('First reply'); let waiting = deferred(); f.api.postOverride = () => waiting.promise
   const send = f.node('ct-send').onclick(); f.type('New reply while sending'); waiting.resolve({}); await send
   assert.equal(f.node('ct-text').value, 'New reply while sending')
   waiting = deferred(); const failed = f.node('ct-send').onclick(); await f.render(2); waiting.reject(new Error('Reconnect email and try again')); await failed
@@ -111,8 +116,8 @@ test('send success keeps newer work; failed sends retain the draft and expose an
   assert.match(f.node('convo-thread').innerHTML, /Reconnect email and try again/)
 })
 
-test('delayed AI results belong to the original customer, cannot overwrite edits, and do not dispatch twice', async () => {
-  const f = fixture(); await f.render(1); let waiting = deferred(); f.api.postOverride = () => waiting.promise
+test('delayed AI results belong to the original customer, cannot overwrite edits, and do not dispatch twice ('+language+')', async () => {
+  const f = fixture(language); await f.render(1); let waiting = deferred(); f.api.postOverride = () => waiting.promise
   const ai = f.node('ct-ai').onclick(); await f.render(1); assert.equal(f.node('ct-ai').disabled, true); await f.node('ct-ai').onclick()
   await f.render(2); f.type('Customer two manual response'); waiting.resolve({ text: 'Draft for customer one' }); await ai
   assert.equal(f.posts.length, 1); assert.equal(f.node('ct-text').value, 'Customer two manual response')
@@ -121,7 +126,9 @@ test('delayed AI results belong to the original customer, cannot overwrite edits
   assert.equal(f.node('ct-text').value, 'Manual edit wins')
 })
 
-test('a different signed-in identity starts with no prior drafts or pending state', async () => {
-  const f = fixture(); await f.render(1); f.type('Private account draft'); f.leave(); f.ctx.window.__me = { single_tenant: false, member: { email: 'another@example.test' } }
+test('a different signed-in identity starts with no prior drafts or pending state ('+language+')', async () => {
+  const f = fixture(language); await f.render(1); f.type('Private account draft'); f.leave(); f.ctx.window.__me = { single_tenant: false, member: { email: 'another@example.test' } }
   await f.render(1); assert.equal(f.node('ct-text').value, '')
 })
+
+}

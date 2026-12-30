@@ -86,7 +86,7 @@ export async function createHttpTestServer() {
       const child = spawn(process.execPath, [...args.slice(0, -1), '--import', pathToFileURL(preload).href, args.at(-1)], {
         // The server computes shop-local dates in its own zone, and tests compare against theirs:
         // hand the child the caller's TZ, or an evening run with TZ set disagrees by a day.
-        cwd, env: { ...(process.env.TZ ? { TZ: process.env.TZ } : {}), ...env, PORT: '0', PSC_HOST: '127.0.0.1', PSC_PUBLIC_URL: base, PSC_TEST_LISTENER_TOKEN: token },
+        cwd, env: { ...(process.env.TZ ? { TZ: process.env.TZ } : {}), PSC_CUSTOMER_LANGUAGE: 'en', ...env, PORT: '0', PSC_HOST: '127.0.0.1', PSC_PUBLIC_URL: base, PSC_TEST_LISTENER_TOKEN: token },
         stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       })
       const running = { child, state: 'starting', didExit: false, didClose: false, result: null, address: null, boot: '' }

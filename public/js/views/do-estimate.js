@@ -1,3 +1,4 @@
+import { t as salesT, th as salesH } from '../i18n.js'
 import { api, $, esc, money, setPage, toast, go, on, copyText, guardLeave, confirmModal } from '../core.js'
 import { customerPicker } from '../shared/customer-picker.js'
 import { plainPrintSpec } from '../shared/plain-words.js'
@@ -20,6 +21,8 @@ const SPOTS = ['Front', 'Back', 'Left Chest', 'Right Chest', 'Left Sleeve', 'Rig
 // What a decoration method is called on the button, when the shop's price book uses trade names.
 const FRIENDLY = { 'Screen Print': 'Screen print', 'DTF Transfer': 'DTF transfer', 'UV DTF': 'UV DTF' }
 
+const spotText = value => ({"Front":salesT("sales-extra.do-estimate.front","Front"),"Back":salesT("sales-extra.do-estimate.back","Back"),"Left Chest":salesT("sales-extra.do-estimate.left-chest","Left Chest"),"Right Chest":salesT("sales-extra.do-estimate.right-chest","Right Chest"),"Left Sleeve":salesT("sales-extra.do-estimate.left-sleeve","Left Sleeve"),"Right Sleeve":salesT("sales-extra.do-estimate.right-sleeve","Right Sleeve"),"Hood":salesT("sales-extra.do-estimate.hood","Hood"),"Yoke":salesT("sales-extra.do-estimate.yoke","Yoke")})[value] || value
+const methodText = value => ({"Screen Print":salesT("sales-extra.do-estimate.screen-print","Screen Print"),"DTF Transfer":salesT("sales-extra.do-estimate.dtf-transfer","DTF Transfer"),"Embroidery":salesT("sales-extra.do-estimate.embroidery","Embroidery"),"UV DTF":salesT("sales-extra.do-estimate.uv-dtf","UV DTF"),"Vinyl":salesT("sales-extra.do-estimate.vinyl","Vinyl"),"Patch":salesT("sales-extra.do-estimate.patch","Patch"),"Laser":salesT("sales-extra.do-estimate.laser","Laser"),"Promo":salesT("sales-extra.do-estimate.promo","Promo")})[value] || value
 let state = null
 let priceTimer = null
 let priceSeq = 0
@@ -32,12 +35,12 @@ const blankOrder = () => ({
 export async function doEstimateView() {
   clearTimeout(priceTimer)
   state = { step: 1, contact: null, order: blankOrder(), services: [], priced: null, created: null, moreSizes: false }
-  setPage('Make an estimate', '', '<a href="#/">Home</a> /')
+  setPage(salesT("sales-extra.do-estimate.make-an-estimate","Make an estimate"), '', `<a href="#/">${salesH("sales-extra.do-estimate.home","Home")}</a> /`)
   // Leaving with a half-built order loses it, and nothing was saved yet — ask once.
   guardLeave((to) => {
     const typed = state && state.step === 2 && !state.created && (state.order.garment || piecesOf(state.order))
     if (!typed) return true
-    confirmModal('Leave this estimate?', 'Nothing has been saved yet. Leaving now throws away what you picked.', () => { state.step = 0; go(to) }, 'Leave')
+    confirmModal(salesT("sales-extra.do-estimate.leave-this-estimate","Leave this estimate?"), salesT("sales-extra.do-estimate.nothing-has-been-saved-yet-leaving-now-throws-away-what-you-picked","Nothing has been saved yet. Leaving now throws away what you picked."), () => { state.step = 0; go(to) }, salesT("sales-extra.do-estimate.leave","Leave"))
     return false
   })
   const pb = await api.get('/api/pricebook').catch(() => null)
@@ -59,13 +62,13 @@ const flatQuantity = (it) => {
   if (!it.sizes) return it
   const { sizes, ...rest } = it
   const qty = Object.values(sizes).reduce((a, n) => a + (Number(n) || 0), 0)
-  return { ...rest, qty, detail: [rest.detail, 'Sizes to come'].filter(Boolean).join(' · ') }
+  return { ...rest, qty, detail: [rest.detail, salesT("sales-extra.do-estimate.sizes-to-come","Sizes to come")].filter(Boolean).join(' · ') }
 }
 const axisOf = (name) => state.services.find((s) => s.name === name)?.axis || 'colors'
 
 function stepper() {
-  const steps = ['Who is it for?', 'What do they want?', 'Send it']
-  return `<ol class="guide-steps" aria-label="Steps">${steps.map((s, i) => {
+  const steps = [salesT("sales-extra.do-estimate.who-is-it-for","Who is it for?"), salesT("sales-extra.do-estimate.what-do-they-want","What do they want?"), salesT("sales-extra.do-estimate.send-it","Send it")]
+  return `<ol class="guide-steps" aria-label="${salesH("sales-extra.do-estimate.steps","Steps")}">${steps.map((s, i) => {
     const n = i + 1, cls = n < state.step ? 'done' : n === state.step ? 'on' : ''
     return `<li class="${cls}"${n === state.step ? ' aria-current="step"' : ''}><span class="gs-n">${n < state.step ? '✓' : n}</span>${s}</li>`
   }).join('')}</ol>`
@@ -73,7 +76,7 @@ function stepper() {
 
 function draw() {
   // The editor escape hatch belongs to the questions, not to the estimate that already exists.
-  setPage('Make an estimate', state.step === 3 ? '' : '<a class="btn ghost" href="#/estimates/new">Use the full editor</a>', '<a href="#/">Home</a> /')
+  setPage(salesT("sales-extra.do-estimate.make-an-estimate","Make an estimate"), state.step === 3 ? '' : `<a class="btn ghost" href="#/estimates/new">${salesH("sales-extra.do-estimate.use-the-full-editor","Use the full editor")}</a>`, `<a href="#/">${salesH("sales-extra.do-estimate.home","Home")}</a> /`)
   $('#view').innerHTML = `<div class="guide">${stepper()}<div id="g-body"></div></div>`
   if (state.step === 1) return drawWho()
   if (state.step === 2) return drawWhat()
@@ -83,8 +86,8 @@ function draw() {
 /* ---------- 1. who ---------- */
 function drawWho() {
   $('#g-body').innerHTML = `<section class="guide-card">
-    <h2 class="guide-q">Who is this estimate for?</h2>
-    <p class="guide-hint">Start typing their name. New customer? Add them right here.</p>
+    <h2 class="guide-q">${salesH("sales-extra.do-estimate.who-is-this-estimate-for","Who is this estimate for?")}</h2>
+    <p class="guide-hint">${salesH("sales-extra.do-estimate.start-typing-their-name-new-customer-add-them-right-here","Start typing their name. New customer? Add them right here.")}</p>
     <div id="g-picker"></div>
   </section>`
   customerPicker($('#g-picker'), (c) => { state.contact = c; state.step = 2; draw() })
@@ -99,58 +102,58 @@ function drawWhat() {
   const colorAxis = axis === 'colors'
   $('#g-body').innerHTML = `<div class="guide-split">
     <section class="guide-card">
-      <div class="guide-who">For <strong>${esc(c.name)}</strong>${c.company ? ` · ${esc(c.company)}` : ''} <button type="button" class="linkbtn" id="g-change">Change</button></div>
+      <div class="guide-who">${salesH("sales-extra.do-estimate.for","For")} <strong>${esc(c.name)}</strong>${c.company ? ` · ${esc(c.company)}` : ''} <button type="button" class="linkbtn" id="g-change">${salesH("sales-extra.do-estimate.change","Change")}</button></div>
 
       <details class="guide-paste" id="g-paste">
-        <summary>Got an email or text from them? Paste it and we’ll fill this in.</summary>
-        <label class="sr-only" for="g-paste-text">Their message</label>
-        <textarea class="input" id="g-paste-text" rows="5" placeholder="e.g. Need 48 navy Gildan 18500 hoodies, 6 S 14 M 16 L 8 XL 4 2XL, 2 color front and 1 color back"></textarea>
-        <button type="button" class="btn secondary" id="g-paste-go">Fill it in for me</button>
+        <summary>${salesH("sales-extra.do-estimate.got-an-email-or-text-from-them-paste-it-and-we-ll-fill-this-in","Got an email or text from them? Paste it and we’ll fill this in.")}</summary>
+        <label class="sr-only" for="g-paste-text">${salesH("sales-extra.do-estimate.their-message","Their message")}</label>
+        <textarea class="input" id="g-paste-text" rows="5" placeholder="${salesH("sales-extra.do-estimate.e-g-need-48-navy-gildan-18500-hoodies-6-s-14-m-16-l-8-xl-4-2xl-2-color-front-and-1-color-back","e.g. Need 48 navy Gildan 18500 hoodies, 6 S 14 M 16 L 8 XL 4 2XL, 2 color front and 1 color back")}"></textarea>
+        <button type="button" class="btn secondary" id="g-paste-go">${salesH("sales-extra.do-estimate.fill-it-in-for-me","Fill it in for me")}</button>
       </details>
 
-      <h2 class="guide-q">What are they getting?</h2>
+      <h2 class="guide-q">${salesH("sales-extra.do-estimate.what-are-they-getting","What are they getting?")}</h2>
       <div class="grid2">
-        <div class="field"><label for="g-garment">Item</label><input class="input" id="g-garment" value="${esc(o.garment)}" placeholder="Gildan 5000 T-shirt" autocomplete="off"></div>
-        <div class="field"><label for="g-color">Color</label><input class="input" id="g-color" value="${esc(o.garment_color)}" placeholder="Black" autocomplete="off"></div>
+        <div class="field"><label for="g-garment">${salesH("sales-extra.do-estimate.item","Item")}</label><input class="input" id="g-garment" value="${esc(o.garment)}" placeholder="${salesH("sales-extra.do-estimate.gildan-5000-t-shirt","Gildan 5000 T-shirt")}" autocomplete="off"></div>
+        <div class="field"><label for="g-color">${salesH("sales-extra.do-estimate.color","Color")}</label><input class="input" id="g-color" value="${esc(o.garment_color)}" placeholder="${salesH("sales-extra.do-estimate.black","Black")}" autocomplete="off"></div>
       </div>
 
-      <h2 class="guide-q">How many of each size?</h2>
+      <h2 class="guide-q">${salesH("sales-extra.do-estimate.how-many-of-each-size","How many of each size?")}</h2>
       <div class="size-grid" id="g-sizes">${[...SIZE_ROW, ...(state.moreSizes ? MORE_SIZES : [])].map((s) => `<label class="size-box"><span>${s}</span>
-        <input class="input" type="number" min="0" inputmode="numeric" data-size="${s}" value="${o.sizes[s] || ''}" placeholder="0" aria-label="${s} quantity"><i class="sz-stock" data-st="${s}"></i></label>`).join('')}</div>
+        <input class="input" type="number" min="0" inputmode="numeric" data-size="${s}" value="${o.sizes[s] || ''}" placeholder="0" aria-label="${salesH("sales-extra.do-estimate.size-quantity","{size} quantity",{size:s})}"><i class="sz-stock" data-st="${s}"></i></label>`).join('')}</div>
       <div class="stock-line" id="g-stock" data-stockline hidden></div>
       <div class="guide-row">
-        ${state.moreSizes ? '' : '<button type="button" class="linkbtn" id="g-more-sizes">＋ More sizes (4XL, youth…)</button>'}
+        ${state.moreSizes ? '' : `<button type="button" class="linkbtn" id="g-more-sizes">${salesH("sales-extra.do-estimate.more-sizes-4xl-youth","＋ More sizes (4XL, youth…)")}</button>`}
         <span class="spacer"></span>
-        <label class="guide-total" for="g-total">Don’t know sizes yet? Total pieces <input class="input" id="g-total" type="number" min="0" inputmode="numeric" value="${o.total_pieces || ''}" placeholder="0"></label>
+        <label class="guide-total" for="g-total">${salesH("sales-extra.do-estimate.don-t-know-sizes-yet-total-pieces","Don’t know sizes yet? Total pieces")} <input class="input" id="g-total" type="number" min="0" inputmode="numeric" value="${o.total_pieces || ''}" placeholder="0"></label>
       </div>
 
-      <h2 class="guide-q">How is it decorated?</h2>
-      <div class="choice-row" id="g-deco" role="radiogroup" aria-label="Decoration">${state.services.map((s) => `<button type="button" class="choice${s.name === deco ? ' on' : ''}" role="radio" aria-checked="${s.name === deco}" data-deco="${esc(s.name)}">${esc(FRIENDLY[s.name] || s.name)}</button>`).join('')}</div>
+      <h2 class="guide-q">${salesH("sales-extra.do-estimate.how-is-it-decorated","How is it decorated?")}</h2>
+      <div class="choice-row" id="g-deco" role="radiogroup" aria-label="${salesH("sales-extra.do-estimate.decoration","Decoration")}">${state.services.map((s) => `<button type="button" class="choice${s.name === deco ? ' on' : ''}" role="radio" aria-checked="${s.name === deco}" data-deco="${esc(s.name)}">${esc(methodText(s.name))}</button>`).join('')}</div>
 
-      <h2 class="guide-q">Where does it go?</h2>
+      <h2 class="guide-q">${salesH("sales-extra.do-estimate.where-does-it-go","Where does it go?")}</h2>
       <div class="spots" id="g-spots">${o.locations.map((l, i) => `<div class="spot">
-        <label class="sr-only" for="g-spot-${i}">Print location ${i + 1}</label>
-        <select class="input" id="g-spot-${i}" data-spot="${i}">${SPOTS.map((s) => `<option${s === l.name ? ' selected' : ''}>${s}</option>`).join('')}</select>
-        ${colorAxis ? `<label class="spot-colors">Ink colors
-          <select class="input" data-colors="${i}" aria-label="Ink colors for location ${i + 1}">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option${n === l.colors ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
-        ${o.locations.length > 1 ? `<button type="button" class="del" data-rm-spot="${i}" aria-label="Remove location ${i + 1}">&times;</button>` : ''}
+        <label class="sr-only" for="g-spot-${i}">${salesH("sales-extra.do-estimate.print-location-number","Print location {number}",{number:i+1})}</label>
+        <select class="input" id="g-spot-${i}" data-spot="${i}">${SPOTS.map((s) => `<option value="${esc(s)}"${s === l.name ? ' selected' : ''}>${esc(spotText(s))}</option>`).join('')}</select>
+        ${colorAxis ? `<label class="spot-colors">${salesH("sales-extra.do-estimate.ink-colors","Ink colors")}
+          <select class="input" data-colors="${i}" aria-label="${salesH("sales-extra.do-estimate.ink-colors-for-location-number","Ink colors for location {number}",{number:i+1})}">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option${n === l.colors ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+        ${o.locations.length > 1 ? `<button type="button" class="del" data-rm-spot="${i}" aria-label="${salesH("sales-extra.do-estimate.remove-location-number","Remove location {number}",{number:i+1})}">&times;</button>` : ''}
       </div>`).join('')}</div>
-      <button type="button" class="btn ghost sm" id="g-add-spot">＋ Add another spot</button>
-      ${axis === 'stitches' ? `<div class="field narrow guide-extra"><label for="g-stitches">Stitch count <span class="dim" style="font-weight:400">optional</span></label>
+      <button type="button" class="btn ghost sm" id="g-add-spot">${salesH("sales-extra.do-estimate.add-another-spot","＋ Add another spot")}</button>
+      ${axis === 'stitches' ? `<div class="field narrow guide-extra"><label for="g-stitches">${salesH("sales-extra.do-estimate.stitch-count","Stitch count")} <span class="dim" style="font-weight:400">${salesH("sales-extra.do-estimate.optional","optional")}</span></label>
         <input class="input" id="g-stitches" type="number" min="0" step="500" inputmode="numeric" placeholder="8000" value="${o.stitches || ''}">
-        <p class="guide-hint">Embroidery is priced by stitches. A left-chest logo is usually 5,000–8,000; a full back can be 20,000 or more. Leave it blank to price a typical logo.</p></div>` : ''}
-      ${axis === 'area' ? `<div class="field narrow guide-extra"><label for="g-area">Print size in square inches <span class="dim" style="font-weight:400">optional</span></label>
+        <p class="guide-hint">${salesH("sales-extra.do-estimate.embroidery-is-priced-by-stitches-a-left-chest-logo-is-usually-5-000-8-000-a-full-back-can-be-20-000","Embroidery is priced by stitches. A left-chest logo is usually 5,000–8,000; a full back can be 20,000 or more. Leave it blank to price a typical logo.")}</p></div>` : ''}
+      ${axis === 'area' ? `<div class="field narrow guide-extra"><label for="g-area">${salesH("sales-extra.do-estimate.print-size-in-square-inches","Print size in square inches")} <span class="dim" style="font-weight:400">${salesH("sales-extra.do-estimate.optional","optional")}</span></label>
         <input class="input" id="g-area" type="number" min="0" step="1" inputmode="numeric" placeholder="50" value="${o.print_area || ''}">
-        <p class="guide-hint">Width × height of the print. A 4 × 4 left chest is 16; a 12 × 14 full front is 168. Leave it blank to price a mid-size print.</p></div>` : ''}
-      ${colorAxis ? `<label class="guide-check"><input type="checkbox" id="g-dark"${o.dark_garment ? ' checked' : ''}> Dark shirt (adds a white underbase)</label>` : ''}
+        <p class="guide-hint">${salesH("sales-extra.do-estimate.width-height-of-the-print-a-4-4-left-chest-is-16-a-12-14-full-front-is-168-leave-it-blank-to-price-a","Width × height of the print. A 4 × 4 left chest is 16; a 12 × 14 full front is 168. Leave it blank to price a mid-size print.")}</p></div>` : ''}
+      ${colorAxis ? `<label class="guide-check"><input type="checkbox" id="g-dark"${o.dark_garment ? ' checked' : ''}> ${salesH("sales-extra.do-estimate.dark-shirt-adds-a-white-underbase","Dark shirt (adds a white underbase)")}</label>` : ''}
     </section>
 
-    <div class="price-dock" id="g-dock" hidden><span class="price-dock-v" id="g-dock-v"></span><button type="button" class="btn primary" id="g-dock-go">Create →</button></div>
+    <div class="price-dock" id="g-dock" hidden><span class="price-dock-v" id="g-dock-v"></span><button type="button" class="btn primary" id="g-dock-go">${salesH("sales-extra.do-estimate.create","Create →")}</button></div>
     <aside class="guide-card price-card" aria-live="polite">
-      <h2 class="guide-q">Price</h2>
+      <h2 class="guide-q">${salesH("sales-extra.do-estimate.price","Price")}</h2>
       <div id="g-price"></div>
-      <button type="button" class="btn primary big" id="g-create" disabled>Create estimate →</button>
-      <p class="guide-hint center">You can change anything after.</p>
+      <button type="button" class="btn primary big" id="g-create" disabled>${salesH("sales-extra.do-estimate.create-estimate","Create estimate →")}</button>
+      <p class="guide-hint center">${salesH("sales-extra.do-estimate.you-can-change-anything-after","You can change anything after.")}</p>
     </aside>
   </div>`
 
@@ -195,8 +198,8 @@ function drawWhat() {
 
 /** Read a pasted message with the same parser Autopilot and the assistant use, then show it. */
 async function fillFromText(text) {
-  if (String(text || '').trim().length < 8) return toast('Paste their message first', true)
-  const btn = $('#g-paste-go'); btn.disabled = true; btn.textContent = 'Reading…'
+  if (String(text || '').trim().length < 8) return toast(salesT("sales-extra.do-estimate.paste-their-message-first","Paste their message first"), true)
+  const btn = $('#g-paste-go'); btn.disabled = true; btn.textContent = salesT("sales-extra.do-estimate.reading","Reading…")
   try {
     const r = await api.post('/api/ai/intake', { text })
     const o = state.order
@@ -210,9 +213,9 @@ async function fillFromText(text) {
     if (r.decoration && state.services.some((s) => s.name === r.decoration)) o.decoration = r.decoration
     if (Array.isArray(r.locations) && r.locations.length) o.locations = r.locations.slice(0, 8).map((l) => ({ name: SPOTS.includes(l.name) ? l.name : 'Front', colors: Math.max(1, Math.min(8, Number(l.colors) || 1)) }))
     o.dark_garment = !!r.dark_garment
-    toast('Filled in from their message. Check it over.')
+    toast(salesT("sales-extra.do-estimate.filled-in-from-their-message-check-it-over","Filled in from their message. Check it over."))
     drawWhat()
-  } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = 'Fill it in for me' }
+  } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = salesT("sales-extra.do-estimate.fill-it-in-for-me","Fill it in for me") }
 }
 
 function reprice(now = false) {
@@ -221,7 +224,7 @@ function reprice(now = false) {
   if (!box) return
   if (!piecesOf(state.order)) {
     state.priced = null
-    box.innerHTML = '<p class="price-empty">Enter how many they want and the price shows up here.</p>'
+    box.innerHTML = `<p class="price-empty">${salesH("sales-extra.do-estimate.enter-how-many-they-want-and-the-price-shows-up-here","Enter how many they want and the price shows up here.")}</p>`
     createBtn.disabled = true
     return
   }
@@ -237,7 +240,7 @@ function reprice(now = false) {
       if (seq !== priceSeq || !$('#g-price')) return
       state.priced = null
       $('#g-price').classList.remove('busy')
-      $('#g-price').innerHTML = `<p class="price-empty bad">Could not price this: ${esc(err.message)}</p>`
+      $('#g-price').innerHTML = `<p class="price-empty bad">${salesH("sales-extra.do-estimate.could-not-price-this-error","Could not price this: {error}",{error:err.message})}</p>`
       $('#g-create').disabled = true
     }
   }, now ? 0 : 350)
@@ -246,23 +249,23 @@ function reprice(now = false) {
 function paintPrice() {
   const p = state.priced, box = $('#g-price')
   box.classList.remove('busy')
-  if (!p) { box.innerHTML = '<p class="price-empty">Enter how many they want and the price shows up here.</p>'; $('#g-create').disabled = true; return }
+  if (!p) { box.innerHTML = `<p class="price-empty">${salesH("sales-extra.do-estimate.enter-how-many-they-want-and-the-price-shows-up-here","Enter how many they want and the price shows up here.")}</p>`; $('#g-create').disabled = true; return }
   box.innerHTML = `<div class="price-big">${money(p.totals.total)}</div>
-    <div class="price-sub">${p.pieces} piece${p.pieces === 1 ? '' : 's'} · ${money(p.per_piece)} each${p.totals.tax ? ` · incl. ${money(p.totals.tax)} tax` : ''}</div>
+    <div class="price-sub">${salesH("sales-extra.do-estimate.count-pcs-price-each","{count} pcs · {price} each",{count:p.pieces,price:money(p.per_piece)})}${p.totals.tax ? ' · '+salesH("sales-extra.do-estimate.incl-tax-tax","incl. {tax} tax",{tax:money(p.totals.tax)}) : ''}</div>
     <ul class="price-lines">${p.items.map((i) => {
       const qty = i.qty || Object.values(i.sizes || {}).reduce((a, n) => a + (Number(n) || 0), 0)
-      return `<li><span>${esc(plainPrintSpec(i.description))}${i.sizes && sizesUnknown(state.order) ? ' <span class="dim">· sizes to come</span>' : ''}</span><span>${qty} × ${money(i.unit_price)}</span></li>`
+      return `<li><span>${esc(plainPrintSpec(i.description))}${i.sizes && sizesUnknown(state.order) ? ` <span class="dim">${salesH("sales-extra.do-estimate.sizes-to-come-alt","· sizes to come")}</span>` : ''}</span><span>${qty} × ${money(i.unit_price)}</span></li>`
     }).join('')}</ul>
-    ${p.blank?.source === 'default' ? '<p class="guide-hint">Blank cost is your shop default. Connect a supplier in Setup for live prices.</p>' : ''}`
+    ${p.blank?.source === 'default' ? `<p class="guide-hint">${salesH("sales-extra.do-estimate.blank-cost-is-your-shop-default-connect-a-supplier-in-setup-for-live-prices","Blank cost is your shop default. Connect a supplier in Setup for live prices.")}</p>` : ''}`
   $('#g-create').disabled = false
   // On a phone the price card is below the whole form; the dock keeps the total in sight.
   $('#g-dock').hidden = false
-  $('#g-dock-v').textContent = `${money(p.totals.total)} · ${p.pieces} pcs`
+  $('#g-dock-v').textContent = salesT("sales-extra.do-estimate.total-count-pcs","{total} · {count} pcs",{total:money(p.totals.total),count:p.pieces})
 }
 
 async function create() {
   if (!state.priced) return
-  const btn = $('#g-create'); btn.disabled = true; btn.textContent = 'Creating…'
+  const btn = $('#g-create'); btn.disabled = true; btn.textContent = salesT("sales-extra.do-estimate.creating","Creating…")
   const o = state.order
   // The engine names the garment; the colour the shop typed belongs on the customer's line too, as
   // its own dash segment: that is where the purchase order looks for the color to buy.
@@ -280,7 +283,7 @@ async function create() {
     state.created = est
     state.step = 3
     draw()
-  } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = 'Create estimate →' }
+  } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = salesT("sales-extra.do-estimate.create-estimate","Create estimate →") }
 }
 
 /* ---------- 3. send ---------- */
@@ -290,14 +293,14 @@ function drawSend() {
   const first = esc(String(c.name || '').split(' ')[0] || 'them')
   $('#g-body').innerHTML = `<section class="guide-card guide-done">
     <div class="done-badge" aria-hidden="true">✓</div>
-    <h2 class="guide-q">${esc(e.estimate_number)} is ready · ${money(e.total)}</h2>
+    <h2 class="guide-q">${salesH("sales-extra.do-estimate.number-is-ready-amount","{number} is ready · {amount}",{number:e.estimate_number,amount:money(e.total)})}</h2>
     ${c.email
-      ? `<p class="guide-hint" id="g-send-hint">Send it to <strong>${esc(c.email)}</strong>. They get a link to look it over and approve it.</p>`
-      : `<p class="guide-hint" id="g-send-hint">${esc(c.name)} has no email on file yet. Add it and we send the estimate there.</p>
-         <div class="field narrow"><label for="g-email">Their email</label><input class="input" id="g-email" type="email" autocomplete="off" placeholder="name@example.com"></div>`}
+      ? `<p class="guide-hint" id="g-send-hint">${salesH("sales-extra.do-estimate.send-it-to-email-the-customer-receives-a-link-to-view-and-approve-it","Send it to {email}. The customer receives a link to view and approve it.",{email:c.email})}</p>`
+      : `<p class="guide-hint" id="g-send-hint">${salesH("sales-extra.do-estimate.name-has-no-email-on-file-add-an-address-to-send-the-estimate","{name} has no email on file. Add an address to send the estimate.",{name:c.name})}</p>
+         <div class="field narrow"><label for="g-email">${salesH("sales-extra.do-estimate.their-email","Their email")}</label><input class="input" id="g-email" type="email" autocomplete="off" placeholder="name@example.com"></div>`}
     <div class="guide-actions" id="g-send-row">
-      <button type="button" class="btn primary big" id="g-send">Send it to ${first} →</button>
-      <a class="btn ghost big" href="#/estimates/${e.id}">Look it over first</a>
+      <button type="button" class="btn primary big" id="g-send">${salesH("sales-extra.do-estimate.send-it-to-name","Send it to {name} →",{name:String(c.name||"").split(" ")[0]||salesT("sales-extra.do-estimate.them","them")})}</button>
+      <a class="btn ghost big" href="#/estimates/${e.id}">${salesH("sales-extra.do-estimate.look-it-over-first","Look it over first")}</a>
     </div>
     <div id="g-sent"></div>
   </section>`
@@ -307,17 +310,17 @@ function drawSend() {
     const btn = $('#g-send')
     if (!btn || btn.disabled || n?.shop_email) return
     emailOff = true
-    btn.textContent = 'Mark sent & copy link →'
+    btn.textContent = salesT("sales-extra.do-estimate.mark-sent-copy-link","Mark sent & copy link →")
     const hint = $('#g-send-hint')
-    if (hint) hint.innerHTML = 'Your shop email is not connected yet, so this gives you a link to text or email them yourself. <a href="#/setup">Connect email</a>'
+    if (hint) hint.innerHTML = `${salesH("sales-extra.do-estimate.your-shop-email-is-not-connected-yet-copy-the-link-and-send-it-yourself","Your shop email is not connected yet. Copy the link and send it yourself.")} <a href="#/setup">${salesH("sales-extra.do-estimate.connect-email","Connect email")}</a>`
     $('#g-email')?.closest('.field')?.remove()
   }).catch(() => {})
   let emailOff = false
   $('#g-send').onclick = async () => {
     const btn = $('#g-send'), label = btn.textContent
     const emailBox = $('#g-email')
-    if (emailBox && !emailBox.value.trim()) { toast('Type their email first', true); emailBox.focus(); return }
-    btn.disabled = true; btn.textContent = 'Sending…'
+    if (emailBox && !emailBox.value.trim()) { toast(salesT("sales-extra.do-estimate.type-their-email-first","Type their email first"), true); emailBox.focus(); return }
+    btn.disabled = true; btn.textContent = salesT("sales-extra.do-estimate.sending","Sending…")
     try {
       if (emailBox) state.contact = c = await api.put(`/api/contacts/${c.id}`, { email: emailBox.value.trim() })
       const fresh = await api.get(`/api/estimates/${e.id}`)
@@ -326,17 +329,17 @@ function drawSend() {
       // The server answers with a path; a link someone pastes into a text has to be whole.
       const link = r.share_url ? new URL(r.share_url, location.origin).href : ''
       $('#g-send-hint')?.remove()
-      $('#g-send-row').innerHTML = `<a class="btn ghost" href="#/estimates/${e.id}">Open ${esc(e.estimate_number)}</a>`
+      $('#g-send-row').innerHTML = `<a class="btn ghost" href="#/estimates/${e.id}">${salesH("sales-extra.do-estimate.open-number","Open {number}",{number:e.estimate_number})}</a>`
       emailBox?.closest('.field')?.remove()
       const canManage = window.__me?.can_manage !== false
       $('#g-sent').innerHTML = `<div class="sent-box">
-        <p><strong>${emailed ? `Emailed to ${esc(r.emailed_to)}.` : 'Marked as sent.'}</strong> ${emailed ? '' : 'Your shop email is not connected yet, so nothing went out. Copy this link and send it yourself, or <a href="#/setup">connect email</a>.'}</p>
-        ${emailed ? '' : `<div class="copy-row"><input class="input" readonly value="${esc(link)}" aria-label="Customer link"><button type="button" class="btn secondary" id="g-copy">Copy link</button></div>`}
-        ${canManage ? '<p class="guide-hint">Want us to nudge them if they go quiet? <a href="#/auto-follow-ups">Turn on automatic follow-ups →</a></p>' : ''}
-        <div class="guide-actions"><a class="btn primary" href="#/do/estimate">Make another estimate</a><a class="btn ghost" href="#/">Back to Home</a></div>
+        <p><strong>${emailed ? `${salesH("sales-extra.do-estimate.emailed-to-email","Emailed to {email}.",{email:r.emailed_to})}` : salesT("sales-extra.do-estimate.marked-as-sent","Marked as sent.")}</strong> ${emailed ? '' : `${salesH("sales-extra.do-estimate.your-shop-email-is-not-connected-so-nothing-was-sent-copy-the-link-and-send-it-yourself","Your shop email is not connected, so nothing was sent. Copy the link and send it yourself.")} <a href="#/setup">${salesH("sales-extra.do-estimate.connect-email","Connect email")}</a>`}</p>
+        ${emailed ? '' : `<div class="copy-row"><input class="input" readonly value="${esc(link)}" aria-label="${salesH("sales-extra.do-estimate.customer-link","Customer link")}"><button type="button" class="btn secondary" id="g-copy">${salesH("sales-extra.do-estimate.copy-link","Copy link")}</button></div>`}
+        ${canManage ? `<p class="guide-hint">${salesH("sales-extra.do-estimate.want-us-to-nudge-them-if-they-go-quiet","Want us to nudge them if they go quiet?")} <a href="#/auto-follow-ups">${salesH("sales-extra.do-estimate.turn-on-automatic-follow-ups","Turn on automatic follow-ups →")}</a></p>` : ''}
+        <div class="guide-actions"><a class="btn primary" href="#/do/estimate">${salesH("sales-extra.do-estimate.make-another-estimate","Make another estimate")}</a><a class="btn ghost" href="#/">${salesH("sales-extra.do-estimate.back-to-home","Back to Home")}</a></div>
       </div>`
-      $('#g-copy')?.addEventListener('click', () => copyText(link, 'Link copied'))
-      if (emailOff && link) copyText(link, 'Marked sent. Link copied')
+      $('#g-copy')?.addEventListener('click', () => copyText(link, salesT("sales-extra.do-estimate.link-copied","Link copied")))
+      if (emailOff && link) copyText(link, salesT("sales-extra.do-estimate.marked-sent-link-copied","Marked sent. Link copied"))
     } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = label }
   }
 }

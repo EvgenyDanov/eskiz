@@ -1,3 +1,4 @@
+import { createTranslator, parseLanguageIni, localizeErrorMessage } from '../public/js/i18n.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -21,10 +22,13 @@ class Root {
   querySelector(selector){return this.querySelectorAll(selector)[0]}
   action(name){return this.nodes.find(n=>n.dataset.collectionAction===name)}
 }
-function fixture(){
+const english=parseLanguageIni(readFileSync(new URL('../public/lang/en/shared-extra.ini',import.meta.url),'utf8'))
+const russian=parseLanguageIni(readFileSync(new URL('../public/lang/ru/shared-extra.ini',import.meta.url),'utf8'))
+function fixture(language='en'){
+  const translator=createTranslator({language,english,messages:language==='ru'?russian:english})
   let get=async()=>data(),post=async()=>({ok:true}),closed=0,dialog
   const calls=[],location={origin:'http://127.0.0.1:4588',hash:'#/payments'},window={__me:{id:1}}
-  const context=vm.createContext({URL,location,window,esc:escape,api:{get:(...args)=>get(...args),post:(...args)=>{calls.push(args);return post(...args)}},modal:options=>{dialog=new Root();dialog.innerHTML=options.footer;options.onMount(dialog)},closeModal:()=>{closed++;dialog.isConnected=false}})
+  const context=vm.createContext({...translator,localizeErrorMessage:(message)=>message,URL,location,window,esc:escape,api:{get:(...args)=>get(...args),post:(...args)=>{calls.push(args);return post(...args)}},modal:options=>{dialog=new Root();dialog.innerHTML=options.footer;options.onMount(dialog)},closeModal:()=>{closed++;dialog.isConnected=false}})
   vm.runInContext(source+'\nglobalThis.mount=mountCollections;globalThis.rows=collectionRows;globalThis.safe=safeCollectionUrl;',context)
   return{context,location,window,calls,setGet:fn=>get=fn,setPost:fn=>post=fn,dialog:()=>dialog,closed:()=>closed,mount:(r,o)=>context.mount(r,o)}
 }

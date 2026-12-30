@@ -59,6 +59,8 @@
     .language-row select { color:var(--txt); background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:4px 8px; font:inherit; }
     #auth-language-status { text-align:center; color:var(--dim); margin:0 0 8px; font-size:12px; }
     #auth-language-status:empty { display:none; }
+
+    #tab-signup[hidden],#auth-tabs[hidden]{display:none!important}
   </style>
   <style id="edition-skin">__AUTH_SKIN__</style>
 </head>
@@ -77,9 +79,9 @@
     </div>
     <div id="auth-language-status" role="status" aria-live="polite"></div>
     <div class="card">
-      <div class="tabs" id="auth-tabs" role="tablist" aria-label="Sign in or create a shop">
+      <div class="tabs" id="auth-tabs" hidden role="tablist" aria-label="Sign in">
         <button id="tab-login" class="on" type="button" role="tab" aria-selected="true" aria-controls="form" onclick="mode('login')">Sign in</button>
-        <button id="tab-signup" type="button" role="tab" aria-selected="false" aria-controls="form" onclick="mode('signup')">Create your shop</button>
+        <button id="tab-signup" hidden type="button" role="tab" aria-selected="false" aria-controls="form" onclick="mode('signup')">Create your shop</button>
       </div>
 
       <form id="form" role="tabpanel" onsubmit="return submitForm(event)">
@@ -114,7 +116,7 @@
         <button class="btn" id="submit" type="submit">Sign in</button>
       </form>
       <div class="foot" id="forgot-foot"><a id="auth-forgot-link" href="#" onclick="mode('forgot');return false">Forgot your password?</a></div>
-      <div class="foot" id="foot"><span id="foot-q">New here?</span> <a href="#" onclick="mode('signup');return false" id="foot-a">Create your shop →</a></div>
+      <div class="foot hide" id="foot"><span id="foot-q">New here?</span> <a href="#" onclick="mode('signup');return false" id="foot-a">Create your shop →</a></div>
     </div>
     <!-- AGPL §13: users interacting over a network must be offered the Corresponding Source. -->
     <div class="foot" style="opacity:.7">__SOURCE_LINK__</div>
@@ -151,7 +153,7 @@
         ['auth-email-label','email','Email'],['auth-forgot-link','forgot_password','Forgot your password?']
       ]
       for(const [id,key,fallback] of text) $(id).textContent = tr(key,fallback)
-      $('auth-tabs').setAttribute('aria-label',tr('tabs_label','Sign in or create a shop'))
+      $('auth-tabs').setAttribute('aria-label',tr('sign_in','Sign in'))
       for(const [id,key,fallback] of [['f-shop','shop_placeholder','Rebel Ink Press'],['f-owner','owner_placeholder','Alex Rivera'],['f-email','email_placeholder','you@example.test']])
         $(id).setAttribute('placeholder',tr(key,fallback))
       const source = document.querySelector('.source-link')
@@ -199,6 +201,7 @@
       const isSignup = m === 'signup', isForgot = m === 'forgot', isReset = m === 'reset'
       // Both, in the same statement. This is the only screen a locked-out owner can reach, and it
       // is hand-written HTML outside public/js/, which is why the original sweep missed it.
+      $('auth-tabs').hidden = m === 'login'
       $('tab-login').classList.toggle('on', m === 'login')
       $('tab-login').setAttribute('aria-selected', String(m === 'login'))
       $('tab-signup').classList.toggle('on', isSignup)
@@ -213,7 +216,7 @@
       document.querySelector('[name=password]').required = !isForgot
       renderModeText(m,true)
       $('forgot-foot').classList.toggle('hide', m !== 'login')
-      $('foot').classList.toggle('hide', isForgot || isReset)
+      $('foot').classList.toggle('hide', !isSignup)
       $('foot-a').setAttribute('onclick', `mode('${isSignup ? 'login' : 'signup'}');return false`)
       // mode() owns the visibility of every control on this card. The expired-reset-link handler
       // below hides the submit button, and it used to be the only code that ever touched it — so

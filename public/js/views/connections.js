@@ -14,7 +14,11 @@ const HELP = [
   [/ETIMEDOUT|timeout|ECONNREFUSED/i, 'The server did not answer. Check the port number, or try again in a minute.'],
   [/401|invalid api key|invalid x-api-key|unauthor/i, 'The key was refused. Copy it again from your account and save it once more.'],
 ]
-export const plainError = (m) => (HELP.find(([re]) => re.test(String(m || ''))) || [, String(m || 'The check did not pass. Open the settings and try again.')])[1]
+export const plainError = (m) => {
+  const index = HELP.findIndex(([re]) => re.test(String(m || '')))
+  if (index >= 0) return i18nText('settings-extra.connections.error'+index,HELP[index][1])
+  return String(m || i18nText('settings-extra.connections.error4','The check did not pass. Open the settings and try again.'))
+}
 
 export async function connectionRows() {
   const [ob, set, pay, drive] = await Promise.all([api.get('/api/onboarding'), api.get('/api/settings'), api.get('/api/payments/setup').catch(() => null), api.get('/api/gdrive/status').catch(() => null)])

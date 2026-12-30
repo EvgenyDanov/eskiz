@@ -7,11 +7,12 @@ import { moneyFormatter } from '/js/shared/format.js'
  * see the price, and check out through the shop's own Stripe. Deliberately dead-simple.
  */
 
+const tr=(en,ru)=>document.documentElement.lang==='ru'?ru:en
 // The shop's currency, once /api/embed/config has said what it is; dollars until then.
 let money = moneyFormatter({}).money
 const PPI = 22 // canvas pixels per inch for the preview
 
-let cfg = { shop: 'Print Shop', dtf: { sheetWidth: 22, pricePerInch: 0.95, minCharge: 10 }, checkout: 'quote' }
+let cfg = { shop: tr("Print Shop","Печатное производство"), dtf: { sheetWidth: 22, pricePerInch: 0.95, minCharge: 10 }, checkout: 'quote' }
 const designs = [] // { url, img, wIn, qty, name }
 // Which shop this widget belongs to (its embed key), read from the iframe URL.
 const SHOP = new URLSearchParams(location.search).get('shop') || ''
@@ -24,10 +25,10 @@ const shopQ = SHOP ? `?shop=${encodeURIComponent(SHOP)}` : ''
  * customer saw nothing at all. See gsError() below.
  */
 function httpMsg(status) {
-  if (status === 502 || status === 503 || status === 504) return 'The shop\u2019s server is restarting \u2014 try that again in a moment.'
-  if (status === 429) return 'Too many requests just now \u2014 wait a moment and try again.'
-  if (!status) return 'No connection to the shop\u2019s server.'
-  return `Something went wrong (${status}).`
+  if (status === 502 || status === 503 || status === 504) return tr("The shop’s server is restarting — try that again in a moment.","Сервер перезапускается — повторите попытку через некоторое время.")
+  if (status === 429) return tr("Too many requests just now — wait a moment and try again.","Слишком много запросов. Подождите и повторите попытку.")
+  if (!status) return tr("No connection to the shop’s server.","Нет соединения с сервером.")
+  return tr(`Something went wrong (${status}).`,`Ошибка (${status}).`)
 }
 async function readJson(r) {
   const text = await r.text()
@@ -50,7 +51,7 @@ async function boot() {
     cfg = d
     money = moneyFormatter(d).money
   } catch (e) {
-    document.getElementById('gs-root').innerHTML = `<div class="gs"><div class="gs-done"><h2>Builder unavailable</h2><p>${esc(e.message)}</p></div></div>`
+    document.getElementById('gs-root').innerHTML = `<div class="gs"><div class="gs-done"><h2>${tr("Builder unavailable","Конструктор недоступен")}</h2><p>${esc(e.message)}</p></div></div>`
     return
   }
   render()
@@ -61,14 +62,14 @@ function render() {
   root.innerHTML = `
     <div class="gs">
       <div class="gs-head">
-        <div><div class="gs-title">DTF Gang Sheet Builder</div><div class="gs-sub">${esc(cfg.shop)} · ${cfg.dtf.sheetWidth}" roll</div></div>
+        <div><div class="gs-title">${tr("DTF Gang Sheet Builder","Раскладка принтов DTF")}</div><div class="gs-sub">${esc(cfg.shop)} · ${cfg.dtf.sheetWidth}" ${tr("roll","ширина рулона")}</div></div>
         <div class="gs-price" id="gs-price"></div>
       </div>
       <div class="gs-body">
         <div class="gs-left">
-          <div class="gs-drop" id="gs-drop" role="button" tabindex="0" aria-label="Add designs — choose image files">
+          <div class="gs-drop" id="gs-drop" role="button" tabindex="0" aria-label="${tr("Add designs — choose image files","Добавьте принты — выберите файлы")}">
             <div class="gs-drop-ic" aria-hidden="true">⬆</div>
-            <div><strong>Drop your designs here</strong><span>or click to upload — PNG with transparency works best</span></div>
+            <div><strong>${tr("Drop your designs here","Перетащите принты сюда")}</strong><span>${tr("or click to upload — PNG with transparency works best","или нажмите для загрузки — лучше использовать PNG с прозрачным фоном")}</span></div>
           </div>
           <input type="file" id="gs-file" accept="image/*" multiple hidden>
           <div class="gs-list" id="gs-list"></div>
@@ -110,11 +111,11 @@ function list() {
     <div class="gs-item">
       <div class="gs-thumb"><img src="${d.url}" alt=""></div>
       <div class="gs-item-b">
-        <div class="gs-item-n">${esc(d.name || 'design')}</div>
+        <div class="gs-item-n">${esc(d.name || tr("design","принт"))}</div>
         <div class="gs-item-ctl">
-          <label>Width <input type="number" min="1" max="${cfg.dtf.sheetWidth}" step="0.5" value="${d.wIn}" data-w="${i}">in</label>
-          <label>Qty <input type="number" min="1" max="200" value="${d.qty}" data-q="${i}"></label>
-          <button class="gs-del" data-del="${i}" aria-label="Remove ${esc(d.name || 'design')}">✕</button>
+          <label>${tr("Width ","Ширина ")}<input type="number" min="1" max="${cfg.dtf.sheetWidth}" step="0.5" value="${d.wIn}" data-w="${i}">${tr("in","дюйм")}</label>
+          <label>${tr("Qty ","Количество ")}<input type="number" min="1" max="200" value="${d.qty}" data-q="${i}"></label>
+          <button class="gs-del" data-del="${i}" aria-label="${tr("Remove","Удалить")} ${esc(d.name || tr("design","принт"))}">✕</button>
         </div>
       </div>
     </div>`).join('')
@@ -144,29 +145,29 @@ function draw() {
     const d = designs[p.i]
     if (d) ctx.drawImage(d.img, p.x * PPI, p.y * PPI, p.w * PPI, p.h * PPI)
   }
-  document.getElementById('gs-sheet-lbl').textContent = n.count ? `${n.count} on sheet · ${Math.ceil(n.usedHeight)}" used` : 'Your sheet preview'
+  document.getElementById('gs-sheet-lbl').textContent = n.count ? tr(`${n.count} on sheet · ${Math.ceil(n.usedHeight)}" used`,`${n.count} на листе · ${Math.ceil(n.usedHeight)}" использовано`) : tr("Your sheet preview","Предпросмотр раскладки")
   document.getElementById('gs-price').innerHTML = designs.length
-    ? `<span class="gs-price-n">${money(price.subtotal)}</span><span class="gs-price-s">${price.inches}" · ${cfg.dtf.sheetWidth}" roll</span>` : ''
+    ? `<span class="gs-price-n">${money(price.subtotal)}</span><span class="gs-price-s">${price.inches}" · ${cfg.dtf.sheetWidth}" ${tr("roll","ширина рулона")}</span>` : ''
   foot(price)
 }
 
 function foot(price) {
   const foot = document.getElementById('gs-foot')
-  if (!designs.length) { foot.innerHTML = '<div class="gs-hint">Add designs to build your sheet.</div>'; return }
+  if (!designs.length) { foot.innerHTML = tr("<div class=\"gs-hint\">Add designs to build your sheet.</div>","<div class=\"gs-hint\">Добавьте принты для создания раскладки.</div>"); return }
   foot.innerHTML = `
     <div class="gs-fields">
-      <input class="gs-in" id="gs-name" placeholder="Your name" aria-label="Your name">
-      <input class="gs-in" id="gs-email" type="email" placeholder="Email for your proof &amp; receipt" aria-label="Email for your proof and receipt">
+      <input class="gs-in" id="gs-name" placeholder="${tr("Your name","Ваше имя")}" aria-label="${tr("Your name","Ваше имя")}">
+      <input class="gs-in" id="gs-email" type="email" placeholder="${tr("Email for your proof &amp; receipt","Почта для макета и квитанции")}" aria-label="${tr("Email for your proof and receipt","Почта для макета и квитанции")}">
     </div>
-    <button class="gs-cta" id="gs-checkout">${cfg.checkout === 'stripe' ? `Check out — ${money(price.subtotal)}` : `Request this sheet — ${money(price.subtotal)}`}</button>
-    <div class="gs-secure">${cfg.checkout === 'stripe' ? '🔒 Secure checkout by Stripe' : 'The shop will confirm and send a payment link'}</div>`
+    <button class="gs-cta" id="gs-checkout">${cfg.checkout === 'stripe' ? tr(`Check out — ${money(price.subtotal)}`,`Оплатить — ${money(price.subtotal)}`) : tr(`Request this sheet — ${money(price.subtotal)}`,`Заказать раскладку — ${money(price.subtotal)}`)}</button>
+    <div class="gs-secure">${cfg.checkout === 'stripe' ? tr("🔒 Secure checkout by Stripe","🔒 Безопасная оплата через Stripe") : tr("The shop will confirm and send a payment link","Организация подтвердит заказ и пришлёт ссылку для оплаты")}</div>`
   document.getElementById('gs-checkout').onclick = checkout
 }
 
 async function checkout() {
   const { items, price } = computed()
   document.getElementById('gs-err')?.remove()   // a stale refusal must not sit under a new attempt
-  const btn = document.getElementById('gs-checkout'); btn.disabled = true; btn.textContent = 'Working…'
+  const btn = document.getElementById('gs-checkout'); btn.disabled = true; btn.textContent = tr("Working…","Обработка…")
   try {
     const r = await fetch(`/api/embed/gangsheet/order${shopQ}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ shop: SHOP, name: document.getElementById('gs-name').value, email: document.getElementById('gs-email').value,
@@ -175,7 +176,7 @@ async function checkout() {
     if (!r.ok) throw new Error(d?.error || httpMsg(r.status))
     if (d.mode === 'stripe' && d.checkout_url) { location.href = d.checkout_url; return }
     done('quote', d)
-  } catch (e) { btn.disabled = false; btn.textContent = 'Try again'; gsError(e.message) }
+  } catch (e) { btn.disabled = false; btn.textContent = tr("Try again","Повторить"); gsError(e.message) }
 }
 
 /**
@@ -201,16 +202,16 @@ function gsError(msg) {
     box.setAttribute('role', 'alert')
     foot.appendChild(box)
   }
-  box.textContent = msg
+  box.textContent = tr(msg, ({"Add at least one design":"Добавьте хотя бы один принт","Name and email are required":"Укажите имя и электронную почту","Please enter your name and email":"Укажите имя и электронную почту"})[msg] || msg)
 }
 
 function done(kind, d) {
   document.getElementById('gs-root').innerHTML = `<div class="gs"><div class="gs-done">
     <div class="gs-done-ic">✓</div>
-    <h2>${kind === 'paid' ? 'Payment received!' : 'Sheet submitted!'}</h2>
-    <p>${kind === 'paid' ? 'Your gang sheet is paid and in production. You’ll get a proof by email.'
-      : `Thanks! ${esc(cfg.shop)} has your sheet${d?.estimate ? ` (${esc(d.estimate)})` : ''} and will confirm and send a payment link shortly.`}</p>
-    <button class="gs-cta" onclick="location.href=location.pathname">Build another sheet</button>
+    <h2>${kind === 'paid' ? tr("Payment received!","Платёж получен!") : tr("Sheet submitted!","Раскладка отправлена!")}</h2>
+    <p>${kind === 'paid' ? tr("Your gang sheet is paid and in production. You’ll get a proof by email.","Раскладка оплачена и передана в производство. Мы отправим макет на электронную почту.")
+      : tr(`Thanks! ${esc(cfg.shop)} has your sheet${d?.estimate ? ` (${esc(d.estimate)})` : ''} and will confirm and send a payment link shortly.`,`Спасибо! ${esc(cfg.shop)} получила раскладку${d?.estimate ? ` (${esc(d.estimate)})` : ''} и скоро пришлёт подтверждение и ссылку для оплаты.`)}</p>
+    <button class="gs-cta" onclick="location.href=location.pathname">${tr("Build another sheet","Создать ещё одну раскладку")}</button>
   </div></div>`
 }
 

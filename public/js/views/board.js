@@ -1,3 +1,4 @@
+import { gateText } from './run-next.js'
 import { t as tr, th as trh, tp as trp, tph as trph } from '../i18n.js'
 import { api, store, $, $$, el, esc, icon, money, fmtDate, relTime, pill, setPage, empty, toast, undoable, go, on, modal, closeModal, confirmModal, formData, dueClass, dueLabel, daysOut, initials, onceClick, routeToken, routeIsCurrent } from '../core.js'
 import { SIZES, sizeSummary, sizeKeys } from '../shared/pricing.js'
@@ -447,8 +448,8 @@ export async function jobDetailView(id) {
   setPage(j.title, `<a class="btn ghost" href="#/production/jobs/${id}">${trh("board.productionTasks","Production tasks")}</a>${window.__me?.can_manage===false?'':`<a class="btn ghost" href="#/costing/jobs/${id}">${trh("board.jobMargin","Job margin")}</a>`}<button class="btn ghost" id="edit">${trh("board.edit","Edit")}</button><button class="btn" id="upload-btn">${trh("board.uploadArt","+ Upload art")}</button>`,
     `<a href="#/board">${trh("board.board","Board")}</a> /`)
 
-  $('#view').innerHTML = `${next ? `<div class="next-step ${next.state}"><span>Next</span><strong>${esc(next.label)}</strong>
-      ${next.fix ? `<a class="btn" id="next-do" href="${esc(next.href)}">${esc(next.fix)}</a>` : ''}</div>` : ''}<div class="cols">
+  $('#view').innerHTML = `${next ? `<div class="next-step ${next.state}"><span>${trh("prod-extra.board.next","Next")}</span><strong>${esc(gateText(next.label))}</strong>
+      ${next.fix ? `<a class="btn" id="next-do" href="${esc(next.href)}">${esc(gateText(next.fix))}</a>` : ''}</div>` : ''}<div class="cols">
     <div class="stack">
       <div class="card"><div class="card-b">
         <div class="row" style="margin-bottom:14px">

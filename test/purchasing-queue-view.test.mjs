@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+const english = parseLanguageIni(readFileSync(new URL('../public/lang/en/prod-extra.ini', import.meta.url), 'utf8'))
+const translator = createTranslator({ language:'en', messages:english, english })
+const translations = { px:translator.t, pxh:translator.th }
 import vm from 'node:vm'
 
 const source = readFileSync(new URL('../public/js/views/purchasing.js', import.meta.url), 'utf8')
@@ -22,7 +26,7 @@ function fixture() {
   const view=new Node('view'), actions=new Node('actions');nodes.set('view',view)
   const location={hash:'#/purchasing?q=fixture'},window={__me:{id:1,shop:'Fixture shop'}}
   const api={async get(path){calls.push(path); return api.read ? api.read() : data()}}
-  const ctx=vm.createContext({api,$: selector=>nodes.get(selector.slice(1)),esc,fmtDate: value=>value,daysOut: ()=>-1,location,window,URLSearchParams,FormData: class {constructor(){return [['state','short_closed'],['supplier','Fixture & Supply'],['q','needle']] }},setPage(title,html){actions.innerHTML=html}})
+  const ctx=vm.createContext({...translations,api,$: selector=>nodes.get(selector.slice(1)),esc,fmtDate: value=>value,daysOut: ()=>-1,location,window,URLSearchParams,FormData: class {constructor(){return [['state','short_closed'],['supplier','Fixture & Supply'],['q','needle']] }},setPage(title,html){actions.innerHTML=html}})
   vm.runInContext(source.replace(/^import[^\n]+\n/gm,'').replace('export async function purchasingView','async function purchasingView')+'\nglobalThis.show=purchasingView',ctx)
   return {api,calls,view,location,window,node:id=>nodes.get(id),show:()=>ctx.show(),leave(){view.innerHTML='<p>Elsewhere</p>'}}
 }

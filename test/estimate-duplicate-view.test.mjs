@@ -1,3 +1,4 @@
+import { createTranslator, parseLanguageIni, localizeErrorMessage } from '../public/js/i18n.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -6,10 +7,13 @@ import vm from 'node:vm'
 const source=readFileSync(new URL('../public/js/shared/estimate-duplicate.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replace('export function ','function ')
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return{promise,resolve,reject}}
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
-function fixture() {
+const english=parseLanguageIni(readFileSync(new URL('../public/lang/en/shared-extra.ini',import.meta.url),'utf8'))
+const russian=parseLanguageIni(readFileSync(new URL('../public/lang/ru/shared-extra.ini',import.meta.url),'utf8'))
+function fixture(language='en'){
+  const translator=createTranslator({language,english,messages:language==='ru'?russian:english})
   let root,opener={isConnected:true},load=deferred(),write=deferred(),seq=0,closed=0
   const requests=[],notices=[],navigations=[],loads=[]
-  const context=vm.createContext({window:{__me:{member_id:1}},location:{hash:'#/estimates/7'},Uint8Array,
+  const context=vm.createContext({...translator,localizeErrorMessage:(message)=>message,window:{__me:{member_id:1}},location:{hash:'#/estimates/7'},Uint8Array,
     crypto:{randomUUID:()=>`quote-test-reference-${++seq}`},esc:s=>String(s??'').replaceAll('<','&lt;').replaceAll('"','&quot;'),
     api:{get:async(...args)=>{loads.push(args);return load.promise},post:async(...args)=>{requests.push(args);return write.promise}},
     $:(selector,container)=>(container||{elements:{'#dup':opener}}).elements[selector],

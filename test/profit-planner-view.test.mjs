@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+
+const { t: settingT, th: settingH } = createTranslator({language:'en',messages:Object.assign({},...['settings-extra','tools-extra'].map(module=>parseLanguageIni(readFileSync(new URL('../public/lang/en/'+module+'.ini',import.meta.url),'utf8'))))})
 import { moneyFormatter } from '../public/js/shared/format.js'
 import { calculateProfitQuote, calculateBreakEven, quantityPriceBreaks } from '../public/js/shared/profit-planning.js'
 
@@ -28,7 +31,7 @@ function fixture({ currency } = {}) {
   }
   const view = new Node('view'); nodes.set('view', view)
   const api = { async get(path) { calls.push(path); return api.read ? api.read() : config() } }
-  const ctx = vm.createContext({ api, $: selector => nodes.get(selector.slice(1)), esc: value => String(value ?? '').replaceAll('<', '&lt;').replaceAll('"', '&quot;'), money: currency ? moneyFormatter({ currency, locale: 'en-US' }).money : value => value.toFixed(2), moneyModel: currency ? moneyFormatter({ currency, locale: 'en-US' }).moneyModel : value => value.toFixed(2), setPage() {}, calculateProfitQuote, calculateBreakEven, quantityPriceBreaks, Blob, URL, setTimeout: fn => fn(), document: { createElement: () => new Node('download'), body: { append() {} } } })
+  const ctx = vm.createContext({ settingT, settingH, api, $: selector => nodes.get(selector.slice(1)), esc: value => String(value ?? '').replaceAll('<', '&lt;').replaceAll('"', '&quot;'), money: currency ? moneyFormatter({ currency, locale: 'en-US' }).money : value => value.toFixed(2), moneyModel: currency ? moneyFormatter({ currency, locale: 'en-US' }).moneyModel : value => value.toFixed(2), setPage() {}, calculateProfitQuote, calculateBreakEven, quantityPriceBreaks, Blob, URL, setTimeout: fn => fn(), document: { createElement: () => new Node('download'), body: { append() {} } } })
   vm.runInContext(source.replace(/^import[^\n]+\n/gm, '').replace('export async function profitPlannerView', 'async function profitPlannerView') + '\nglobalThis.renderView = profitPlannerView', ctx)
   return { api, calls, view, downloads, node: id => nodes.get(id), render: () => ctx.renderView(), input(id, value) { const n = nodes.get(id); n.value = value; nodes.get('profit-quote-form').oninput() }, leave() { view.innerHTML = '<p>Other view</p>' } }
 }

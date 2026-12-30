@@ -1,6 +1,6 @@
 /* Общие механизмы: обёртка fetch, DOM-помощники, диалоги, уведомления и hash-маршрутизатор. */
 
-import { t, th } from './i18n.js'
+import { t, th, localizeErrorMessage } from './i18n.js'
 import { createNavGuard } from './shared/navguard.js'
 
 /**
@@ -80,7 +80,7 @@ export const api = {
 
 /* ---------- Форматирование ---------- */
 
-import { moneyFormatter } from './shared/format.js'
+import { moneyFormatter, regionalDate, regionalTime, regionalDay, validDisplayZone } from './shared/format.js'
 import { setMoneyDigits, currencyDigits } from './shared/pricing.js'
 
 // Валюта и локаль мастерской. app.js получает их из /api/settings до первого
@@ -88,11 +88,15 @@ import { setMoneyDigits, currencyDigits } from './shared/pricing.js'
 // без изменения уже видимых значений. Все экраны используют эти три
 // функции и не прописывают символ валюты самостоятельно.
 let fmt = moneyFormatter({})
+let shopZone
 // Итоги редактора округляются до тех же младших денежных единиц, что хранит сервер (pricing.js roundMoney). Поэтому
 // предложение в иенах показывает одинаковые целые суммы в редакторе и счёте, без скрытых дробей.
-export const setShopFormat = ({ currency, locale } = {}) => { fmt = moneyFormatter({ currency, locale }); setMoneyDigits(currencyDigits(fmt.currency)) }
+export const setShopFormat = ({ currency, locale, timezone } = {}) => { fmt = moneyFormatter({ currency, locale }); shopZone = validDisplayZone(timezone); setMoneyDigits(currencyDigits(fmt.currency)) }
 export const shopLocale = () => fmt.locale
 export const shopSymbol = () => fmt.symbol
+export const shopTimezone = () => shopZone
+export const shopNumber = (n) => fmt.number(n)
+export const fmtTime = (d = new Date()) => regionalTime(d, { locale:fmt.locale, timezone:shopZone })
 
 // Отрицательные значения отображаются как -$40.00, не $-40.00; скидка является отрицательной суммой.
 export const money = (n) => fmt.money(n)
@@ -113,31 +117,13 @@ export const initials = (s) => String(s || '?').split(/\s+/).filter(Boolean).sli
  */
 export const localDay = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-export const today = () => localDay()
+export const today = () => shopZone ? regionalDay(shopZone) : localDay()
 
 export function fmtDate(d) {
-  if (!d) return '—'
-  // lib/db.mjs хранит UTC в формате YYYY-MM-DD HH:MM:SS без T/Z, а new Date()
-  // воспринимает его как местное время. Счёт, созданный в 21:05 тихоокеанского времени
-  // (04:05 UTC следующего дня), отображал следующий день, хотя relTime() показывал
-  // «только что»: он добавлял Z, а этот форматтер нет. Даты смещались на сутки
-  // к западу от UTC вечером и к востоку — поздней ночью.
-  const s = String(d)
-  const dt = /\d\d:\d\d/.test(s)
-    ? new Date(s.replace(' ', 'T') + (/[Zz]$|[+-]\d\d:?\d\d$/.test(s) ? '' : 'Z'))
-    // Дата без времени обозначает календарный день, не момент; фиксируем местный
-    // полдень, чтобы смещение пояса не перенесло её на соседний день.
-    : new Date(`${s}T12:00:00`)
-  // Неразбираемое значение не дата. Раньше оно без обработки попадало в
-  // множество innerHTML, доверяющих fmtDate() (contacts.js:241,
-  // followups.js:56/72, dashboard.js:49/50, capacity.js:135/136,
-  // board.js:323/327). Свободный jobs.due_date в POST/PUT /api/jobs, в
-  // отличие от проверяемого поля счёта (server.mjs:2600), давал хранимую
-  // XSS, которую мог создать сотрудник низшей роли и активировать
-  // руководитель открытием клиента. Форматтер не должен выдавать
-  // разметку; relTime() также защищён этим переходом.
-  if (isNaN(dt)) return esc(String(d))
-  return dt.toLocaleDateString(fmt.locale, { month: 'short', day: 'numeric', year: dt.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+  if (!d) return '-'
+  // Храним ISO/UTC, форматируем только представление; не переносим
+  // гражданскую дату между часовыми поясами, экранируем неверный ввод.
+  return regionalDate(d, { locale:fmt.locale, timezone:shopZone }) ?? esc(String(d))
 }
 
 export function relTime(ts) {
@@ -294,6 +280,7 @@ export function announce(msg, assertive = false) {
 
 let toastTimer
 export function toast(msg, isErr = false) {
+  if (isErr) msg = localizeErrorMessage(msg)
   $('.toast')?.remove()
   const t = el(`<div class="toast ${isErr ? 'err' : ''}" role="${isErr ? 'alert' : 'status'}">${esc(msg)}</div>`)
   document.body.appendChild(t)
@@ -696,7 +683,8 @@ export async function runRouter() {
         // текущий маршрут не вызывает hashchange, и без этой кнопки
         // временный 500 загонял бы пользователя в тупик.
         setPage(t('error.view_failed','Something broke'))
-        $('#view').innerHTML = empty('alert', t('error.view_failed','Something broke'), e.message,
+        const displayMessage = localizeErrorMessage(e.message)
+        $('#view').innerHTML = empty('alert', t('error.view_failed','Something broke'), displayMessage,
           `<button class="btn" type="button" id="route-retry">${th('common.retry','Try again')}</button>`)
         // Также озвучиваем сбой: #view — обычный main, не живая область,
         // поэтому ошибка загрузки раньше появлялась молча.
@@ -704,7 +692,7 @@ export async function runRouter() {
         // role=alert панели, объявление и клавиатурный доступ к
         // единственному элементу для выхода из ошибки.
         $('#view').setAttribute('role', 'alert')
-        announce(t('error.view_announcement','That screen did not load. {message}',{message:e.message}), true)
+        announce(t('error.view_announcement','That screen did not load. {message}',{message:displayMessage}), true)
         const again = $('#route-retry')
         if (again) { again.onclick = () => { again.disabled = true; again.textContent = t('common.retrying','Trying…'); runRouter() }; again.focus?.() }
       }

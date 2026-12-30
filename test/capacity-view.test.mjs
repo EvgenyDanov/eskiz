@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
+import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+const english = parseLanguageIni(readFileSync(new URL('../public/lang/en/prod-extra.ini', import.meta.url), 'utf8'))
+const translator = createTranslator({ language:'en', messages:english, english })
+const translations = { px:translator.t, pxh:translator.th }
 
 const source = readFileSync(new URL('../public/js/views/capacity.js', import.meta.url), 'utf8')
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
@@ -36,10 +40,10 @@ function fixture() {
     post: async (path, body) => { posts.push({ path, body }); return api.postOverride ? api.postOverride(path, body) : answer() },
     put: async (path, body) => { puts.push({ path, body }); return api.putOverride ? api.putOverride(path, body) : report() },
   }
-  const ctx = vm.createContext({ api, $: selector => node(selector.slice(1)), $$: () => [], setPage() {}, empty: () => 'No active jobs', esc: value => String(value ?? '').replaceAll('<', '&lt;'),
+  const ctx = vm.createContext({...translations, api, $: selector => node(selector.slice(1)), $$: () => [], setPage() {}, empty: () => 'No active jobs', esc: value => String(value ?? '').replaceAll('<', '&lt;'),
     on: (root, _selector, callback, type) => root.listeners.set(type, callback), onOnce() {}, go() {}, fmtDate: value => String(value), today: () => '2026-09-04', localDay: date => date.toISOString().slice(0, 10), shopLocale: () => 'en-US',
     announce: value => notices.push(value), toast: value => notices.push(value), setTimeout: fn => { timers.set(++timerId, fn); return timerId }, clearTimeout: id => timers.delete(id), console })
-  vm.runInContext(source.replace(/^import[^\n]+\n/, '').replace('export async function capacityView', 'async function capacityView') + '\nglobalThis.renderView = capacityView', ctx)
+  vm.runInContext(source.replace(/^import[^\n]+\n/gm, '').replace('export async function capacityView', 'async function capacityView') + '\nglobalThis.renderView = capacityView', ctx)
   return { api, node, posts, puts, notices, view, render: () => ctx.renderView(),
     input(id, value) { const n = node(id); n.value = value; n.listeners.get('input')?.() },
     flush() { const pending = [...timers.values()]; timers.clear(); pending.forEach(fn => fn()) },

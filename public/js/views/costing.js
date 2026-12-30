@@ -1,3 +1,4 @@
+import { t as px, th as pxh } from '../i18n.js'
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R5 V4 */
 import { api, $, $$, esc, money, setPage, toast, modal, closeModal, go } from '../core.js'
 let seq = 0
@@ -11,19 +12,19 @@ export async function costingSettingsView() {
   const d = await api.get('/api/costing/config'),
     s = d.settings
   setPage(
-    'Shop costs & machines',
-    '<a class="btn ghost" href="#/costing">Cost comparison</a>',
-    '<a href="#/roi">Profitability</a> /'
+    px("prod-extra.costing.shop-costs-machines","Shop costs & machines"),
+    ("<a class=\"btn ghost\" href=\"#/costing\">" + pxh("prod-extra.costing.cost-comparison","Cost comparison") + "</a>"),
+    ("<a href=\"#/roi\">" + pxh("prod-extra.costing.profitability","Profitability") + "</a> /")
   )
   $('#view').innerHTML =
-    `<div class="stack production-page"><p>Set the costs and output your shop actually runs. Machine cost excludes employee pay and shared shop overhead. Saved operations keep their rate snapshot when these settings change.</p><section class="card card-b"><h2>Shop capacity & overhead</h2><form id="cost-settings"><div class="prod-fields">${field('hours_day', 'Shop hours per day', s.hours_day)}${field('days_week', 'Working days per week', s.days_week)}${field('overhead_month', 'Shared overhead per month', s.overhead_month)}${field('productive_pct', 'Productive machine time (%)', s.productive_pct)}</div><p class="dim">Overhead is spread over active machines’ scheduled productive hours. Current allocation: ${d.overhead_rate === null ? 'Add a machine first' : money(d.overhead_rate) + ' per productive machine hour'}. Avoid counting the same cost in machine costs and overhead.</p><h3>Employee loaded hourly costs</h3><p class="dim">Include wage and employer costs. These settings require manager access.</p><div class="prod-fields">${d.members
+    `<div class="stack production-page"><p>${pxh("prod-extra.costing.set-the-costs-and-output-your-shop-actually-runs-machine-cost-exclud","Set the costs and output your shop actually runs. Machine cost excludes employee pay and shared shop overhead. Saved operations keep their rate snapshot when these settings change.")}</p><section class="card card-b"><h2>${pxh("prod-extra.costing.shop-capacity-overhead","Shop capacity & overhead")}</h2><form id="cost-settings"><div class="prod-fields">${field('hours_day', px("prod-extra.costing.shop-hours-per-day","Shop hours per day"), s.hours_day)}${field('days_week', px("prod-extra.costing.working-days-per-week","Working days per week"), s.days_week)}${field('overhead_month', px("prod-extra.costing.shared-overhead-per-month","Shared overhead per month"), s.overhead_month)}${field('productive_pct', px("prod-extra.costing.productive-machine-time","Productive machine time (%)"), s.productive_pct)}</div><p class="dim">${pxh("prod-extra.costing.overhead-explanation","Overhead is spread over active machines’ scheduled productive hours. Current allocation: {allocation}. Avoid counting the same cost in machine costs and overhead.",{allocation:d.overhead_rate===null?px("prod-extra.costing.add-a-machine-first","Add a machine first"):px("prod-extra.costing.overhead-rate","{rate} per productive machine hour",{rate:money(d.overhead_rate)})})}</p><h3>${pxh("prod-extra.costing.employee-loaded-hourly-costs","Employee loaded hourly costs")}</h3><p class="dim">${pxh("prod-extra.costing.include-wage-and-employer-costs-these-settings-require-manager-acces","Include wage and employer costs. These settings require manager access.")}</p><div class="prod-fields">${d.members
       .filter((m) => m.status === 'active')
       .map((m) =>
         field('member_' + m.id, m.name, d.employees.find((r) => r.member_id === m.id)?.hourly_cost ?? '')
       )
       .join(
         ''
-      )}</div><button class="btn">Save shop costs</button></form></section><section class="card card-b"><div class="row"><h2>Machines / workstations</h2><button class="btn" id="cost-add-machine">Add machine</button></div>${d.machines.map((m) => `<div class="prod-task"><div><strong>${esc(m.name)}</strong> · ${esc(m.method)}${!m.active ? ' · archived' : ''}<p class="dim">${m.output_hour} units/hour · ${m.setup_minutes} min setup · ${m.hours_week} hours/week · ${money(m.hourly_cost)}/hour</p></div><button class="btn ghost" data-machine="${m.id}">Edit</button></div>`).join('') || '<p>Add each press, embroidery machine, DTF station or finishing workstation.</p>'}</section></div>`
+      )}</div><button class="btn">${pxh("prod-extra.costing.save-shop-costs","Save shop costs")}</button></form></section><section class="card card-b"><div class="row"><h2>${pxh("prod-extra.costing.machines-workstations","Machines / workstations")}</h2><button class="btn" id="cost-add-machine">${pxh("prod-extra.costing.add-machine","Add machine")}</button></div>${d.machines.map((m) => `<div class="prod-task"><div><strong>${esc(m.name)}</strong> · ${esc(m.method)}${!m.active ? ' · archived' : ''}<p class="dim">${m.output_hour} units/hour · ${m.setup_minutes} min setup · ${m.hours_week} hours/week · ${money(m.hourly_cost)}/hour</p></div><button class="btn ghost" data-machine="${m.id}">${pxh("prod-extra.costing.edit","Edit")}</button></div>`).join('') || ("<p>" + pxh("prod-extra.costing.add-each-press-embroidery-machine-dtf-station-or-finishing-workstati","Add each press, embroidery machine, DTF station or finishing workstation.") + "</p>")}</section></div>`
   $('#cost-settings').onsubmit = async (e) => {
     e.preventDefault()
     const f = data(e.target)
@@ -36,7 +37,7 @@ export async function costingSettingsView() {
           .filter((m) => m.status === 'active' && f['member_' + m.id]?.trim())
           .map((m) => ({ member_id: m.id, hourly_cost: num(f['member_' + m.id]) }))
       })
-      toast('Shop costs saved')
+      toast(px("prod-extra.costing.shop-costs-saved","Shop costs saved"))
       costingSettingsView()
     } catch (err) {
       toast(err.message, true)
@@ -55,8 +56,8 @@ export async function costingSettingsView() {
 function machineForm(m, s) {
   modal({
     title: m ? 'Edit machine' : 'Add machine',
-    body: `<form id="cost-machine"><div class="prod-fields">${field('name', 'Machine / workstation name', m?.name || '', 'text')}${field('method', 'Decoration method', m?.method || 'Screen printing', 'text')}${field('hourly_cost', 'Machine operating cost / hour', m?.hourly_cost ?? 0)}${field('output_hour', 'Expected finished units / hour', m?.output_hour ?? '')}${field('setup_minutes', 'Setup minutes per run', m?.setup_minutes ?? 0)}${field('hours_week', 'Scheduled hours / week', m?.hours_week ?? s.hours_day * s.days_week)}</div><label><input type="checkbox" name="active" ${m?.active === 0 ? '' : 'checked'}> Active machine</label></form>`,
-    footer: '<button class="btn" id="cost-save-machine">Save machine</button>',
+    body: `<form id="cost-machine"><div class="prod-fields">${field('name', 'Machine / workstation name', m?.name || '', 'text')}${field('method', 'Decoration method', m?.method || 'Screen printing', 'text')}${field('hourly_cost', 'Machine operating cost / hour', m?.hourly_cost ?? 0)}${field('output_hour', 'Expected finished units / hour', m?.output_hour ?? '')}${field('setup_minutes', 'Setup minutes per run', m?.setup_minutes ?? 0)}${field('hours_week', 'Scheduled hours / week', m?.hours_week ?? s.hours_day * s.days_week)}</div><label><input type="checkbox" name="active" ${m?.active === 0 ? '' : 'checked'}> ${pxh("prod-extra.costing.active-machine","Active machine")}</label></form>`,
+    footer: ("<button class=\"btn\" id=\"cost-save-machine\">" + pxh("prod-extra.costing.save-machine","Save machine") + "</button>"),
     onMount: (bg) =>
       ($('#cost-save-machine', bg).onclick = async () => {
         const f = data($('#cost-machine', bg))
@@ -81,11 +82,11 @@ export async function jobCostingView(id) {
   const [d, c] = await Promise.all([api.get(`/api/costing/jobs/${id}`), api.get('/api/costing/config')])
   setPage(
     `${d.job.job_number} · Job margin`,
-    '<a class="btn ghost" href="#/costing/settings">Cost settings</a>',
-    `<a href="#/jobs/${id}">Job</a> /`
+    ("<a class=\"btn ghost\" href=\"#/costing/settings\">" + pxh("prod-extra.costing.cost-settings","Cost settings") + "</a>"),
+    `<a href="#/jobs/${id}">${pxh("prod-extra.costing.job","Job")}</a> /`
   )
   $('#view').innerHTML =
-    `<div class="stack production-page"><h2>${esc(d.job.title)}</h2><div class="card card-b"><div class="prod-toolbar"><div>Net sales before tax<h2>${money(d.revenue)}</h2></div><div>Modeled total cost<h2>${money(d.cost)}</h2></div><div>Job profit<h2>${money(d.profit)}</h2></div><div>Margin<h2>${d.margin === null ? '—' : d.margin + '%'}</h2></div></div><p class="dim">${esc(d.basis)} · ${esc(d.material_basis)}. Profit is sales less modeled costs, not cash received. Shared overhead is included in saved operation rates.</p></div><section class="card card-b"><h3>Materials & other costs</h3><form id="cost-job"><label><input name="customer_supplied" type="checkbox" ${d.customer_supplied ? 'checked' : ''}> Customer supplies garments (blank cost = 0)</label><div class="prod-fields">${field('material_cost', 'Total garment cost (blank = quote/catalog estimate)', d.material_cost)}${field('consumable_cost', 'Decoration supplies / outside decoration (blank = estimate)', d.consumable_cost)}${field('other_cost', 'Other job costs: freight, fees, outside work', d.other_cost)}</div><p>Materials ${money(d.breakdown.materials)} · Operations ${money(d.breakdown.operations)} · Decoration ${money(d.breakdown.consumables)} · Other ${money(d.breakdown.other)}</p><p class="dim">${esc(d.consumable_basis)} Do not include outside labor again as an in-house operation.</p><button class="btn">Save job costs</button></form></section><section class="card card-b"><div class="row"><h3>Runs by machine & employee</h3><button class="btn" id="cost-add-operation">Add operation</button></div><p class="dim">Record each run once. Minutes include setup and work time. Rate snapshots keep historical costs stable. Until all runs and costs are entered, this is a partial model.</p>${d.operations.map((o) => `<div class="prod-task"><div><strong>${esc(o.machine_name)}</strong> · ${esc(o.employee_name)} · ${esc(o.method)}<p>${o.units} units planned · ${o.planned_minutes.toFixed(1)} min planned · ${o.actual_minutes === null ? 'No time recorded' : o.actual_minutes + ' min recorded · ' + o.good_units + ' good units'}</p><p>${money(o.cost)} · ${esc(o.basis)}${o.output_hour !== null ? ' · ' + o.output_hour + ' good units/hour' : ''}</p></div><div class="prod-actions"><button class="btn ghost" data-operation="${o.id}">Record / correct</button><button class="btn ghost" data-void-operation="${o.id}">Void</button></div></div>`).join('') || '<p>No machine runs yet. The legacy labor estimate is used until you add operations.</p>'}</section><details class="card card-b"><summary>Cost history</summary>${d.events.map((e) => `<p>${esc(e.created_at)} · ${esc(e.actor)}<br><small>${esc(e.detail)}</small></p>`).join('')}</details></div>`
+    `<div class="stack production-page"><h2>${esc(d.job.title)}</h2><div class="card card-b"><div class="prod-toolbar"><div>${pxh("prod-extra.costing.net-sales-before-tax","Net sales before tax")}<h2>${money(d.revenue)}</h2></div><div>${pxh("prod-extra.costing.modeled-total-cost","Modeled total cost")}<h2>${money(d.cost)}</h2></div><div>${pxh("prod-extra.costing.job-profit","Job profit")}<h2>${money(d.profit)}</h2></div><div>${pxh("prod-extra.costing.margin","Margin")}<h2>${d.margin === null ? '—' : d.margin + '%'}</h2></div></div><p class="dim">${esc(d.basis)} · ${esc(d.material_basis)}. Profit is sales less modeled costs, not cash received. Shared overhead is included in saved operation rates.</p></div><section class="card card-b"><h3>${pxh("prod-extra.costing.materials-other-costs","Materials & other costs")}</h3><form id="cost-job"><label><input name="customer_supplied" type="checkbox" ${d.customer_supplied ? 'checked' : ''}> ${pxh("prod-extra.costing.customer-supplies-garments-blank-cost-0","Customer supplies garments (blank cost = 0)")}</label><div class="prod-fields">${field('material_cost', 'Total garment cost (blank = quote/catalog estimate)', d.material_cost)}${field('consumable_cost', 'Decoration supplies / outside decoration (blank = estimate)', d.consumable_cost)}${field('other_cost', 'Other job costs: freight, fees, outside work', d.other_cost)}</div><p>Materials ${money(d.breakdown.materials)} · Operations ${money(d.breakdown.operations)} · Decoration ${money(d.breakdown.consumables)} · Other ${money(d.breakdown.other)}</p><p class="dim">${esc(d.consumable_basis)} Do not include outside labor again as an in-house operation.</p><button class="btn">${pxh("prod-extra.costing.save-job-costs","Save job costs")}</button></form></section><section class="card card-b"><div class="row"><h3>${pxh("prod-extra.costing.runs-by-machine-employee","Runs by machine & employee")}</h3><button class="btn" id="cost-add-operation">${pxh("prod-extra.costing.add-operation","Add operation")}</button></div><p class="dim">${pxh("prod-extra.costing.record-each-run-once-minutes-include-setup-and-work-time-rate-snapsh","Record each run once. Minutes include setup and work time. Rate snapshots keep historical costs stable. Until all runs and costs are entered, this is a partial model.")}</p>${d.operations.map((o) => `<div class="prod-task"><div><strong>${esc(o.machine_name)}</strong> · ${esc(o.employee_name)} · ${esc(o.method)}<p>${o.units} units planned · ${o.planned_minutes.toFixed(1)} min planned · ${o.actual_minutes === null ? 'No time recorded' : o.actual_minutes + ' min recorded · ' + o.good_units + ' good units'}</p><p>${money(o.cost)} · ${esc(o.basis)}${o.output_hour !== null ? ' · ' + o.output_hour + ' good units/hour' : ''}</p></div><div class="prod-actions"><button class="btn ghost" data-operation="${o.id}">${pxh("prod-extra.costing.record-correct","Record / correct")}</button><button class="btn ghost" data-void-operation="${o.id}">${pxh("prod-extra.costing.void","Void")}</button></div></div>`).join('') || ("<p>" + pxh("prod-extra.costing.no-machine-runs-yet-the-legacy-labor-estimate-is-used-until-you-add","No machine runs yet. The legacy labor estimate is used until you add operations.") + "</p>")}</section><details class="card card-b"><summary>${pxh("prod-extra.costing.cost-history","Cost history")}</summary>${d.events.map((e) => `<p>${esc(e.created_at)} · ${esc(e.actor)}<br><small>${esc(e.detail)}</small></p>`).join('')}</details></div>`
   $('#cost-job').onsubmit = async (e) => {
     e.preventDefault()
     const f = data(e.target)
@@ -97,7 +98,7 @@ export async function jobCostingView(id) {
         consumable_cost: num(f.consumable_cost),
         other_cost: num(f.other_cost)
       })
-      toast('Job cost basis saved')
+      toast(px("prod-extra.costing.job-cost-basis-saved","Job cost basis saved"))
       jobCostingView(id)
     } catch (err) {
       toast(err.message, true)
@@ -108,9 +109,9 @@ export async function jobCostingView(id) {
     (b) =>
       (b.onclick = () =>
         modal({
-          title: 'Void incorrect operation',
-          body: '<label class="field">Reason<input id="cost-void-reason" class="input" maxlength="120"></label><p>The original record stays in cost history.</p>',
-          footer: '<button class="btn" id="cost-void-confirm">Void operation</button>',
+          title: px("prod-extra.costing.void-incorrect-operation","Void incorrect operation"),
+          body: ("<label class=\"field\">" + pxh("prod-extra.costing.reason","Reason") + "<input id=\"cost-void-reason\" class=\"input\" maxlength=\"120\"></label><p>" + pxh("prod-extra.costing.the-original-record-stays-in-cost-history","The original record stays in cost history.") + "</p>"),
+          footer: ("<button class=\"btn\" id=\"cost-void-confirm\">" + pxh("prod-extra.costing.void-operation","Void operation") + "</button>"),
           onMount: (bg) =>
             ($('#cost-void-confirm', bg).onclick = async () => {
               try {
@@ -139,29 +140,29 @@ export async function jobCostingView(id) {
 }
 function operationForm(id, d, c, o) {
   if (!c.machines.some((m) => m.active)) {
-    toast('Add a machine and employee hourly costs first.')
+    toast(px("prod-extra.costing.add-a-machine-and-employee-hourly-costs-first","Add a machine and employee hourly costs first."))
     go('/costing/settings')
     return
   }
   modal({
     title: o ? 'Record or correct operation' : 'Plan an operation',
     wide: true,
-    body: `<form id="cost-op"><div class="prod-fields"><label class="field">Machine<select name="machine_id" class="input">${c.machines
+    body: `<form id="cost-op"><div class="prod-fields"><label class="field">${pxh("prod-extra.costing.machine","Machine")}<select name="machine_id" class="input">${c.machines
       .filter((m) => m.active)
       .map(
         (m) => `<option value="${m.id}" ${m.id === o?.machine_id ? 'selected' : ''}>${esc(m.name)}</option>`
       )
       .join(
         ''
-      )}</select></label><label class="field">Employee<select name="member_id" class="input">${c.members
+      )}</select></label><label class="field">${pxh("prod-extra.costing.employee","Employee")}<select name="member_id" class="input">${c.members
       .filter((m) => m.status === 'active')
       .map(
         (m) => `<option value="${m.id}" ${m.id === o?.member_id ? 'selected' : ''}>${esc(m.name)}</option>`
       )
       .join(
         ''
-      )}</select></label>${field('units', 'Units in this run', o?.units ?? '')}${field('planned_minutes', 'Planned minutes (blank = machine output + setup)', o?.planned_minutes)}${field('actual_minutes', 'Actual minutes including setup (blank = not recorded)', o?.actual_minutes)}${field('good_units', 'Good units completed (blank = not recorded)', o?.good_units)}</div><label class="field">${o ? 'Correction reason' : 'Notes'}<textarea class="input" name="note" maxlength="1000"></textarea></label></form>`,
-    footer: '<button class="btn" id="cost-save-op">Save operation</button>',
+      )}</select></label>${field('units', 'Units in this run', o?.units ?? '')}${field('planned_minutes', 'Planned minutes (blank = machine output + setup)', o?.planned_minutes)}${field('actual_minutes', 'Actual minutes including setup (blank = not recorded)', o?.actual_minutes)}${field('good_units', 'Good units completed (blank = not recorded)', o?.good_units)}</div><label class="field">${o ? pxh("prod-extra.costing.correction-reason","Correction reason") : pxh("prod-extra.costing.notes","Notes")}<textarea class="input" name="note" maxlength="1000"></textarea></label></form>`,
+    footer: ("<button class=\"btn\" id=\"cost-save-op\">" + pxh("prod-extra.costing.save-operation","Save operation") + "</button>"),
     onMount: (bg) =>
       ($('#cost-save-op', bg).onclick = async () => {
         const f = data($('#cost-op', bg))
@@ -187,23 +188,23 @@ export async function costingView() {
   const query = new URLSearchParams(location.hash.split('?')[1] || '')
   const d = await api.get('/api/costing/comparison?' + query.toString())
   setPage(
-    'Production cost comparison',
-    '<a class="btn" href="#/costing/settings">Shop costs & machines</a>',
-    '<a href="#/roi">Profitability</a> /'
+    px("prod-extra.costing.production-cost-comparison","Production cost comparison"),
+    ("<a class=\"btn\" href=\"#/costing/settings\">" + pxh("prod-extra.costing.shop-costs-machines","Shop costs & machines") + "</a>"),
+    ("<a href=\"#/roi\">" + pxh("prod-extra.costing.profitability","Profitability") + "</a> /")
   )
   $('#view').innerHTML =
-    `<div class="stack production-page"><p>${esc(d.coverage)}</p><p class="dim">${esc(d.allocation)} Good units/hour measures output, not quality or difficulty; compare similar work.</p>${[
-      ['machines', 'Machines'],
-      ['employees', 'Employees'],
-      ['methods', 'Decoration methods']
+    `<div class="stack production-page"><p>${d.coverage==='Only jobs with saved costing records. Output uses recorded good units and recorded time; planned operations are counted separately.'?pxh("prod-extra.costing.comparison-scope","Only jobs with saved costing records. Output uses recorded good units and recorded time; planned operations are counted separately."):esc(d.coverage)}</p><p class="dim">${d.allocation==='Revenue and whole-job profit allocated by each operation’s share of job time. This is an allocation, not proof that an employee or machine caused the profit.'?pxh("prod-extra.costing.allocation-fixed","Revenue and whole-job profit allocated by each operation’s share of job time. This is an allocation, not proof that an employee or machine caused the profit."):esc(d.allocation)} ${pxh("prod-extra.costing.output-quality","Good units/hour measures output, not quality or difficulty; compare similar work.")}</p>${[
+      ['machines', px("prod-extra.costing.machines","Machines")],
+      ['employees', px("prod-extra.costing.employees","Employees")],
+      ['methods', px("prod-extra.costing.decoration-methods","Decoration methods")]
     ]
       .map(
         ([k, title]) =>
-          `<section class="card card-b"><h2>${title}</h2><div style="overflow:auto"><table class="tbl"><thead><tr><th>Name</th><th>Recorded hours</th><th>Good units/hour</th><th>Modeled operation cost</th><th>Allocated profit</th><th>Planned runs</th></tr></thead><tbody>${d[k].map((r) => `<tr><td>${esc(r.name)}</td><td>${(r.recorded_minutes / 60).toFixed(2)}</td><td>${r.output_hour ?? '—'}</td><td>${money(r.cost)}</td><td>${money(r.allocated_profit)}</td><td>${r.planned_operations}</td></tr>`).join('')}</tbody></table></div>${!d[k].length ? '<p>No operations recorded yet. Open a job’s margin calculator to add a run.</p>' : ''}</section>`
+          `<section class="card card-b"><h2>${title}</h2><div style="overflow:auto"><table class="tbl"><thead><tr><th>${pxh("prod-extra.costing.name","Name")}</th><th>${pxh("prod-extra.costing.recorded-hours","Recorded hours")}</th><th>${pxh("prod-extra.costing.good-units-hour","Good units/hour")}</th><th>${pxh("prod-extra.costing.modeled-operation-cost","Modeled operation cost")}</th><th>${pxh("prod-extra.costing.allocated-profit","Allocated profit")}</th><th>${pxh("prod-extra.costing.planned-runs","Planned runs")}</th></tr></thead><tbody>${d[k].map((r) => `<tr><td>${esc(r.name)}</td><td>${(r.recorded_minutes / 60).toFixed(2)}</td><td>${r.output_hour ?? '—'}</td><td>${money(r.cost)}</td><td>${money(r.allocated_profit)}</td><td>${r.planned_operations}</td></tr>`).join('')}</tbody></table></div>${!d[k].length ? ("<p>" + pxh("prod-extra.costing.no-operations-recorded-yet-open-a-job-s-margin-calculator-to-add-a-r","No operations recorded yet. Open a job’s margin calculator to add a run.") + "</p>") : ''}</section>`
       )
       .join(
         ''
-      )}<section class="card card-b"><h2>Jobs with cost records</h2><p class="dim">${d.pagination.total} jobs in comparison. All pages contribute to the totals above.</p>${d.jobs.map((j) => `<p><a href="#/costing/jobs/${j.job.id}">${esc(j.job.job_number)} · ${esc(j.job.title)}</a> — ${money(j.profit)} · ${j.margin ?? '—'}% margin</p>`).join('')}${costPages(d.pagination, query)}</section></div>`
+      )}<section class="card card-b"><h2>${pxh("prod-extra.costing.jobs-with-cost-records","Jobs with cost records")}</h2><p class="dim">${pxh("prod-extra.costing.comparison-total","{count} jobs in comparison. All pages contribute to the totals above.",{count:d.pagination.total})}</p>${d.jobs.map((j) => `<p><a href="#/costing/jobs/${j.job.id}">${esc(j.job.job_number)} · ${esc(j.job.title)}</a> — ${money(j.profit)} · ${j.margin ?? '—'}% margin</p>`).join('')}${costPages(d.pagination, query)}</section></div>`
 }
 
 function costPages(p, query) {
@@ -213,5 +214,5 @@ function costPages(p, query) {
     q.set('page', String(page))
     return `<a class="btn ghost" href="#/costing?${esc(q.toString())}">${label}</a>`
   }
-  return `<nav class="prod-toolbar" aria-label="Costed job pages">${p.page > 1 ? link(p.page - 1, 'Previous') : ''}<span>Page ${p.page} of ${p.pages}</span>${p.page < p.pages ? link(p.page + 1, 'Next') : ''}</nav>`
+  return `<nav class="prod-toolbar" aria-label="${pxh("prod-extra.costing.costed-job-pages","Costed job pages")}">${p.page > 1 ? link(p.page - 1, pxh("prod-extra.costing.previous","Previous")) : ''}<span>Page ${p.page} of ${p.pages}</span>${p.page < p.pages ? link(p.page + 1, pxh("prod-extra.costing.next","Next")) : ''}</nav>`
 }

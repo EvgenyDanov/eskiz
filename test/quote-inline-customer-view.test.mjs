@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
-const english = parseLanguageIni(readFileSync(new URL('../public/lang/en/estimates.ini', import.meta.url), 'utf8'))
-const russian = parseLanguageIni(readFileSync(new URL('../public/lang/ru/estimates.ini', import.meta.url), 'utf8'))
-const helpers = language => { const translator = createTranslator({ language, messages: language === 'ru' ? russian : english, english }); return { tr: translator.t, trh: translator.th, trp: translator.tp, trph: translator.tph } }
+const loadDictionary = language => Object.assign({}, ...['estimates','sales-extra'].map(module => parseLanguageIni(readFileSync(new URL('../public/lang/'+language+'/'+module+'.ini', import.meta.url), 'utf8'))))
+const english = loadDictionary('en'), russian = loadDictionary('ru')
+const helpers = language => { const translator = createTranslator({ language, messages: language === 'ru' ? russian : english, english }); return { tr: translator.t, trh: translator.th, trp: translator.tp, trph: translator.tph, salesT: translator.t, salesH: translator.th } }
 import { onceClick } from '../public/js/core.js'
 
 // Run the shipped quote editor's inline-customer handler against small DOM stand-ins.

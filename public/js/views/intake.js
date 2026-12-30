@@ -1,3 +1,4 @@
+import { t as salesT, th as salesH } from '../i18n.js'
 import { api, $, esc, money, modal, closeModal, toast, on } from '../core.js'
 import { sizeTotal, lineAmount, sizeKeys } from '../shared/pricing.js'
 
@@ -38,28 +39,28 @@ Thanks,
 Alexis`
 
   modal({
-    title: 'Read an order from an email',
+    title: salesT("sales-extra.intake.read-an-order-from-an-email","Read an order from an email"),
     wide: true,
     body: `<div class="quote">
       <div class="quote-in">
-        <div class="field"><label>Paste the customer's message</label>
-          <textarea class="input" id="in-text" style="min-height:230px;font-size:13px" placeholder="Paste an email, a text, a DM…"></textarea>
+        <div class="field"><label>${salesH("sales-extra.intake.paste-the-customer-s-message","Paste the customer's message")}</label>
+          <textarea class="input" id="in-text" style="min-height:230px;font-size:13px" placeholder="${salesH("sales-extra.intake.paste-an-email-a-text-a-dm","Paste an email, a text, a DM…")}"></textarea>
         </div>
         <div class="wrap-row">
-          <button class="btn" id="in-read">Read it</button>
-          <button class="btn ghost sm" id="in-sample">Use a sample</button>
+          <button class="btn" id="in-read">${salesH("sales-extra.intake.read-it","Read it")}</button>
+          <button class="btn ghost sm" id="in-sample">${salesH("sales-extra.intake.use-a-sample","Use a sample")}</button>
           <div class="sp"></div>
           <span class="dim" id="in-status" style="font-size:11px"></span>
         </div>
       </div>
       <div class="quote-out" id="in-out">
         <div class="dim" style="text-align:center;padding:40px 10px;font-size:12.5px">
-          Paste a message and hit <strong>Read it</strong>.<br><br>
-          It pulls out the size run, colors, garment and dates so you're not retyping an email into a form.
+          ${salesH("sales-extra.intake.paste-a-message-and-hit","Paste a message and hit")} <strong>${salesH("sales-extra.intake.read-it","Read it")}</strong>.<br><br>
+          ${salesH("sales-extra.intake.it-pulls-out-the-size-run-colors-garment-and-dates-so-you-re-not-retyping-an-email-into-a-form","It pulls out the size run, colors, garment and dates so you're not retyping an email into a form.")}
         </div>
       </div>
     </div>`,
-    footer: `<button class="btn ghost" data-close>Cancel</button><button class="btn" id="in-use" disabled>Add to estimate</button>`,
+    footer: `<button class="btn ghost" data-close>${salesH("sales-extra.intake.cancel","Cancel")}</button><button class="btn" id="in-use" disabled>${salesH("sales-extra.intake.add-to-estimate","Add to estimate")}</button>`,
     onMount: (bg) => {
       let parsed = null
 
@@ -73,9 +74,9 @@ Alexis`
 
       $('#in-read', bg).onclick = async () => {
         const text = $('#in-text', bg).value.trim()
-        if (text.length < 8) return toast('Paste the message first', true)
+        if (text.length < 8) return toast(salesT("sales-extra.intake.paste-the-message-first","Paste the message first"), true)
         $('#in-read', bg).disabled = true
-        $('#in-out', bg).innerHTML = '<div class="dim" style="text-align:center;padding:44px">Reading…</div>'
+        $('#in-out', bg).innerHTML = `<div class="dim" style="text-align:center;padding:44px">${salesH("sales-extra.intake.reading","Reading…")}</div>`
         try {
           parsed = await api.post('/api/ai/intake', { text })
           render(parsed)
@@ -95,17 +96,17 @@ Alexis`
 
         $('#in-out', bg).innerHTML = `
           <div class="row" style="justify-content:space-between;margin-bottom:10px">
-            <strong style="font-size:12.5px">What it read</strong>
+            <strong style="font-size:12.5px">${salesH("sales-extra.intake.what-it-read","What it read")}</strong>
             <span class="pill ${p.source === 'model' ? 'violet' : 'gray'}">${p.source === 'model' ? 'model' : 'parser'}</span>
           </div>
           ${p.ai_note ? `<div class="dim" style="font-size:10.5px;margin-bottom:9px;line-height:1.4">${esc(p.ai_note)}</div>` : ''}
           <div class="qbreak">
-            <div><span>Garment</span><span>${esc(p.garment)}</span></div>
-            <div><span>Decoration</span><span>${esc(p.decoration)}</span></div>
-            <div><span>Locations</span><span>${(p.locations || []).map((l) => `${l.colors}c ${esc(l.name)}`).join(', ')}</span></div>
-            ${p.dark_garment ? '<div><span>Dark garment</span><span style="color:var(--amber)">underbase added</span></div>' : ''}
-            ${p.rush ? '<div><span>Rush</span><span style="color:var(--red)">flagged</span></div>' : ''}
-            ${p.due_hint ? `<div><span>Wants it by</span><span>${esc(p.due_hint)}</span></div>` : ''}
+            <div><span>${salesH("sales-extra.intake.garment","Garment")}</span><span>${esc(p.garment)}</span></div>
+            <div><span>${salesH("sales-extra.intake.decoration","Decoration")}</span><span>${esc(p.decoration)}</span></div>
+            <div><span>${salesH("sales-extra.intake.locations","Locations")}</span><span>${(p.locations || []).map((l) => `${l.colors}c ${esc(l.name)}`).join(', ')}</span></div>
+            ${p.dark_garment ? `<div><span>${salesH("sales-extra.intake.dark-garment","Dark garment")}</span><span style="color:var(--amber)">${salesH("sales-extra.intake.underbase-added","underbase added")}</span></div>` : ''}
+            ${p.rush ? `<div><span>${salesH("sales-extra.intake.rush","Rush")}</span><span style="color:var(--red)">${salesH("sales-extra.intake.flagged","flagged")}</span></div>` : ''}
+            ${p.due_hint ? `<div><span>${salesH("sales-extra.intake.wants-it-by","Wants it by")}</span><span>${esc(p.due_hint)}</span></div>` : ''}
           </div>
           <div style="margin-top:11px">
             <div class="dim" style="font-size:9.5px;text-transform:uppercase;letter-spacing:.7px;margin-bottom:5px">Size run — ${pieces} pcs</div>
@@ -123,7 +124,7 @@ Alexis`
         if (!parsed) return
         const pieces = sizeTotal(parsed.sizes) || parsed.total_pieces || parsed.assumed_pieces || 24
         const lines = parsed.priced?.items || []
-        if (!lines.length) return toast('That message could not be priced — open a blank estimate instead', true)
+        if (!lines.length) return toast(salesT("sales-extra.intake.that-message-could-not-be-priced-open-a-blank-estimate-instead","That message could not be priced — open a blank estimate instead"), true)
         // The server's lines, verbatim: the garment line (with its size grid, colour count, blank
         // source and the rush surcharge already in the per-piece) plus whatever setup line this
         // decoration actually bills — screens for screen print, digitizing for embroidery, none

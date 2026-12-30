@@ -16,6 +16,12 @@
 .nav a.on { background: #fff; color: #14161c; font-weight: 650; }
 .nav a .count { background: var(--side-2); color: var(--side-txt); font-variant-numeric: tabular-nums; }
 .nav a.on .count { background: #e6e9f0; color: #14161c; }
+/* Group labels use the permanently dark sidebar palette even when the workspace is light. */
+.sidebar .nav-group-trigger { color: var(--side-txt); }
+.sidebar .nav-group-trigger:hover, .sidebar .nav-group.current > .nav-group-trigger { background: var(--side-2); color: #fff; }
+.sidebar .nav-group-trigger .count { background: var(--side-line); color: var(--side-txt); }
+.sidebar .nav-chevron { color: var(--side-dim); }
+.sidebar .nav-group-items { border-left-color: var(--side-line); }
 .nav-label { color: var(--side-dim); text-transform: none; letter-spacing: 0; font-size: var(--fs-2xs); }
 .nav .nav-more { color: var(--side-txt); border-top-color: var(--side-line); }
 .nav .nav-more:hover { color: #fff; }
