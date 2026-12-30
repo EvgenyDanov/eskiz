@@ -55,10 +55,12 @@
 import { DatabaseSync } from 'node:sqlite'
 import {
   statSync, readdirSync, mkdirSync, copyFileSync, renameSync, rmSync, existsSync,
-  chownSync, chmodSync, lstatSync, realpathSync, mkdtempSync,
+  chownSync, chmodSync, lstatSync, realpathSync, mkdtempSync, readFileSync, createReadStream,
 } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { join, resolve, dirname, basename, sep } from 'node:path'
+import { join, resolve, dirname, basename, sep, relative } from 'node:path'
+import { backupRegistry, localAssetNames } from '../lib/backup-layout.mjs'
 import { NEW_DB_NAME, LEGACY_DB_NAME, resolveDatabasePath } from '../lib/db-paths.mjs'
 
 /* ------------------------------------------------------------------ args */
@@ -190,8 +192,8 @@ const quickCheck = (path) => {
   let db
   try {
     db = new DatabaseSync(path, { readOnly: true })
-    const r = db.prepare('PRAGMA quick_check').get()?.quick_check
-    return r === 'ok' ? { ok: true } : { ok: false, error: String(r) }
+    const rows = db.prepare('PRAGMA quick_check').all()
+    return rows.length===1 && rows[0].quick_check==='ok' ? { ok: true } : { ok: false, error: String(rows[0]?.quick_check) }
   } catch (e) {
     return { ok: false, error: String(e?.message || e) }
   } finally { try { db?.close() } catch { /* already closed */ } }
@@ -375,6 +377,41 @@ say('')
 if (bad) {
   die(`${bad} of ${pairs.length} file(s) in this backup did not pass PRAGMA quick_check.`,
     'Nothing was touched. Use an older archive — restoring a corrupt backup over a live database\n    would turn one bad day into two.')
+}
+// A directory restore is a complete standard registry/layout, not an implicit
+// single-shop repair. Explicit single-file restores keep their separate purpose.
+if(statSync(SRC).isDirectory()){
+  const entries=pairs.map(p=>({path:p.from,rel:relative(DATA_ROOT,p.to)}))
+  try{
+    backupRegistry(entries)
+    if(!flag('--skip-art')){
+      const refs=localAssetNames(entries),manifest=join(SRC,'uploads-manifest.txt')
+      if(existsSync(manifest)&&artSource?.kind!=='archive')throw Error('This backup has an artwork manifest but no original artwork archive.')
+      let expected=null
+      if(existsSync(manifest)){
+        if(!lstatSync(manifest).isFile()||statSync(manifest).size>64*1024*1024)throw Error('Artwork manifest is not a supported regular file.')
+        const raw=readFileSync(manifest,'utf8')
+        if(!raw.endsWith('\n'))throw Error('Artwork manifest is incomplete.')
+        const [header,...lines]=raw.slice(0,-1).split('\n')
+        if(!/^sha256:[a-f0-9]{64}$/.test(header)||lines.some(n=>!n.startsWith('uploads/')||n.endsWith('/')||n.split('/').includes('..')))throw Error('Artwork manifest is invalid.')
+        const sum=createHash('sha256')
+        for await(const chunk of createReadStream(artSource.path))sum.update(chunk)
+        if(sum.digest('hex')!==header.slice(7))throw Error('Artwork archive checksum differs from its manifest.')
+        expected=lines.sort()
+      }
+      if(artSource?.kind==='archive'){
+        const gnu=/GNU tar/.test(execFileSync('tar',['--version'],{encoding:'utf8'}))
+        const listing=execFileSync('tar',[...(gnu?['--quoting-style=literal']:[]),'-tzf',artSource.path],{encoding:'utf8',maxBuffer:64*1024*1024})
+        const paths=listing.split(/\r?\n/).filter(Boolean)
+        if(paths.some(n=>n!=='uploads'&&n!=='uploads/'&&(!n.startsWith('uploads/')||n.split('/').includes('..'))))throw Error('Artwork archive contains an unexpected path.')
+        if(expected&&JSON.stringify(paths.filter(n=>!n.endsWith('/')).sort())!==JSON.stringify(expected))throw Error('Artwork archive membership differs from its manifest.')
+        const names=new Set(paths)
+        if(refs.some(n=>!names.has('uploads/'+n)))throw Error('Artwork archive omits referenced local artwork.')
+      }else if(artSource?.kind==='directory'){
+        if(refs.some(n=>{try{return !lstatSync(join(artSource.path,n)).isFile()}catch{return true}}))throw Error('Artwork directory omits referenced local artwork.')
+      }else if(refs.length)throw Error('This backup has referenced local artwork but no artwork archive. Use a complete backup or explicitly choose --skip-art.')
+    }
+  }catch(e){die('Backup validation failed: '+e.message,'Nothing has been changed. Keep the existing data and use a complete verified archive.')}
 }
 if (!APPLY) {
   // Deliberately NOT the still-open probe. See the note on looksOpen(): asking the question

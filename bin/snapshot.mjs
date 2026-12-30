@@ -21,8 +21,9 @@
  * database you just restored. See deploy/DEPLOY.md.
  */
 import { DatabaseSync } from 'node:sqlite'
-import { readdirSync, mkdirSync, rmSync, statSync } from 'node:fs'
-import { join, resolve, basename, relative, isAbsolute, sep } from 'node:path'
+import { readdirSync, mkdirSync, rmSync, statSync, mkdtempSync, renameSync, existsSync, lstatSync } from 'node:fs'
+import { join, resolve, basename, relative, isAbsolute, sep, dirname } from 'node:path'
+import { backupRegistry } from '../lib/backup-layout.mjs'
 import { NEW_DB_NAME, LEGACY_DB_NAME } from '../lib/db-paths.mjs'
 
 const ROOT = resolve(process.argv[2] || process.env.DATA_ROOT || '/data')
@@ -47,10 +48,11 @@ if (!rootFromOut || (!isAbsolute(rootFromOut) && rootFromOut !== '..' && !rootFr
 // was mostly copies of itself. release.sh, restore.mjs and backup.sh all prune exactly these two
 // names already; this was the one walker that did not.
 const SKIP_DIRS = new Set(['backups', '_snapshot'])
+let stage=null,previous=null
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = join(dir, e.name)
-  if (p === OUT) return []
-  if (e.isDirectory()) return SKIP_DIRS.has(e.name) ? [] : walk(p)
+  if (p === OUT || p === stage || p === previous) return []
+  if (e.isDirectory()) return SKIP_DIRS.has(e.name)||/^\.eskiz-snapshot-(?:stage|previous)-/.test(e.name) ? [] : walk(p)
   return e.name.endsWith('.db') ? [p] : []
 })
 
@@ -92,37 +94,55 @@ for (const src of dbs) {
  * bin/restore.mjs was given exactly this treatment for exactly this call, and said so in its own
  * comment. The half the upgrade actually runs never got it.
  */
+const logical=paths=>paths.map(path=>({path,rel:relative(ROOT,path)}))
+let registry
+try { registry=backupRegistry(logical(dbs)) }
+catch(e){die(e.message+' — previous snapshots retained.')}
 try {
-  rmSync(OUT, { recursive: true, force: true })
-  mkdirSync(OUT, { recursive: true })
+  mkdirSync(dirname(OUT),{recursive:true})
+  stage=mkdtempSync(join(dirname(OUT),'.eskiz-snapshot-stage-'))
 } catch (e) {
-  die(`cannot write the snapshot into ${OUT} — ${e.code || e.message}.\n` +
-    `    Run this as the user that owns the data, or pick a directory it can write:\n` +
-    `      sudo -u <service-user> node ${process.argv[1]} ${process.argv.slice(2).join(' ')}\n` +
-    `    Nothing has been backed up. Do not upgrade until this works.`)
+  die(`cannot write the snapshot into ${OUT} — ${e.code || e.message}. Nothing has been backed up. Do not upgrade until this works.`)
+}
+let bytes=0
+try {
+ for(const src of dbs){
+  const name=snapshotName(src),dest=join(stage,name)
+  if(!lstatSync(src).isFile()||lstatSync(src).size<100)throw Error('Database file is empty or missing: '+snapshotName(src))
+  const db=new DatabaseSync(src,{readOnly:true})
+  try{db.exec('PRAGMA busy_timeout=5000');db.prepare('VACUUM INTO ?').run(dest)}finally{db.close()}
+  const check=new DatabaseSync(dest,{readOnly:true})
+  let ok
+  try{ok=check.prepare('PRAGMA quick_check').all()}finally{check.close()}
+  if(ok.length!==1||ok[0].quick_check!=='ok')throw Error(name+' did not verify after snapshotting')
+  const size=statSync(dest).size;bytes+=size
+  console.log(`  ✓ ${name}  ${(size/1048576).toFixed(1)} MB  quick_check ok`)
+ }
+ // Check the registry and file set both on the copy and on the live source.
+ // Individual databases are transactionally consistent, not one cross-DB snapshot.
+ const after=walk(ROOT).sort(),before=[...dbs].sort()
+ if(JSON.stringify(after)!==JSON.stringify(before))throw Error('Database file set changed during snapshot; retry.')
+ const copied=backupRegistry(dbs.map(path=>({path:join(stage,snapshotName(path)),rel:relative(ROOT,path)})))
+ if(JSON.stringify(registry)!==JSON.stringify(copied)||JSON.stringify(registry)!==JSON.stringify(backupRegistry(logical(after))))throw Error('Organization registry changed during snapshot; retry.')
+ if(existsSync(OUT)){
+   previous=mkdtempSync(join(dirname(OUT),'.eskiz-snapshot-previous-'))
+   // Reserve a private parent rather than renaming over an existing directory.
+   renameSync(OUT,join(previous,'snapshot'))
+ }
+ try{renameSync(stage,OUT);stage=null}catch(e){
+  if(previous&&!existsSync(OUT))renameSync(join(previous,'snapshot'),OUT)
+  throw e
+ }
+ if(previous){
+  try{rmSync(previous,{recursive:true,force:true})}catch{console.error('Verified snapshot published; older snapshot preserved at '+previous)}
+  previous=null
+ }
+}catch(e){
+ if(stage)rmSync(stage,{recursive:true,force:true})
+ // Preserve a previous snapshot if a competing operation blocked restoration.
+ if(previous&&existsSync(join(previous,'snapshot')))console.error('Previous snapshot preserved at '+previous)
+ else if(previous)rmSync(previous,{recursive:true,force:true})
+ die(e.message+' — no new usable snapshot published.')
 }
 
-let bytes = 0
-for (const src of dbs) {
-  // Flattened, so tenants/acme/printshop.db and tenants/bobs/printshop.db cannot collide, and the
-  // path each came from is still readable in the filename.
-  //
-  // Both separators, not just '/'. join() emits '\' on Windows, so replaceAll('/', '__') matched
-  // nothing there: the "flattened" name came back as `tenants\acme\printshop.db`, dest resolved to
-  // a subdirectory of the snapshot that had never been created, and VACUUM INTO died on the second
-  // shop with "unable to open database file" — AFTER printing "✓ printshop.db quick_check ok" for
-  // the first. So the run looked like it was working right up until it wasn't, and a shop backing
-  // up from a Windows box got the default handle and none of its tenants.
-  const name = snapshotName(src)
-  const dest = join(OUT, name)
-  const db = new DatabaseSync(src, { readOnly: true })
-  try { db.prepare('VACUUM INTO ?').run(dest) } finally { db.close() }
-  const check = new DatabaseSync(dest, { readOnly: true })
-  const ok = check.prepare('PRAGMA quick_check').get()?.quick_check
-  check.close()
-  if (ok !== 'ok') die(`${name} did not verify after snapshotting (${ok}) — this backup is not usable`)
-  const size = statSync(dest).size
-  bytes += size
-  console.log(`  ✓ ${name}  ${(size / 1048576).toFixed(1)} MB  quick_check ok`)
-}
 console.log(`\n  ${dbs.length} database(s) → ${OUT}  (${(bytes / 1048576).toFixed(1)} MB)\n`)

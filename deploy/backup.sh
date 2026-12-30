@@ -66,11 +66,70 @@ mkdir -m 700 -- "$DEST" || exit 1
 failed=0
 count=0
 
+# Detect incomplete or changing standard multi-organization registries. IDs and
+# slugs only (never credentials) stay inside the private staging directory.
+registry() {
+  local root=$1 present invalid
+  if [[ ! -e $root/control.db && ! -L $root/control.db ]]; then printf '%s\n' legacy; return; fi
+  [[ -f $root/control.db && -s $root/control.db && ! -L $root/control.db ]] || return 1
+  present=$(sqlite3 -readonly -batch -noheader "$root/control.db" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='tenants';") || return 1
+  if [[ $present == 0 ]]; then printf '%s\n' legacy; return; fi
+  [[ $present == 1 ]] || return 1
+  invalid=$(sqlite3 -readonly -batch -noheader "$root/control.db" "SELECT count(*) FROM tenants WHERE typeof(id)!='integer' OR id<=0 OR typeof(slug)!='text' OR length(slug) NOT BETWEEN 1 AND 128 OR slug GLOB '*[^a-z0-9-]*' OR substr(slug,1,1) GLOB '[^a-z0-9]';") || return 1
+  [[ $invalid == 0 ]] || return 1
+  printf '%s\n' managed
+  sqlite3 -readonly -batch -noheader -separator '|' "$root/control.db" 'SELECT id,slug FROM tenants ORDER BY id;'
+}
+
+business_schema() {
+  [[ -f $1 && -s $1 && ! -L $1 ]] || return 1
+  local n
+  n=$(sqlite3 -readonly -batch -noheader "$1" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('contacts','jobs','settings');") || return 1
+  [[ $n =~ ^[0-3]$ ]] || return 1
+  printf '%s\n' "$n"
+}
+
+check_registry() {
+  local root=$1 list=$2 reg=$3 mode id slug rel db schema
+  local -a actual=()
+  mode=$(head -n 1 "$reg") || return 1
+  while IFS= read -r -d '' db; do
+    rel="${db#"$root"/}"
+    if [[ $rel =~ ^tenants/([^/]+)/(eskiz|printshop)\.db$ ]]; then
+      actual+=("${BASH_REMATCH[1]}")
+      schema=$(business_schema "$db") || return 1
+      if [[ $mode == managed ]]; then
+        [[ $schema == 3 ]] || return 1
+      elif [[ $schema == 3 ]]; then
+        # A recognizable tenant database is not a single-shop backup.
+        return 1
+      fi
+    fi
+  done <"$list"
+  if [[ $mode == managed ]]; then
+    # Compare as multisets: missing, extra and duplicate legacy/modern names all fail.
+    local expected actual_sorted
+    expected=$(tail -n +2 "$reg" | cut -d '|' -f2 | LC_ALL=C sort) || return 1
+    actual_sorted=$( [ "${#actual[@]}" -eq 0 ] || printf '%s\n' "${actual[@]}" | LC_ALL=C sort ) || return 1
+    [[ $expected == "$actual_sorted" ]] || return 1
+  else
+    [[ $mode == legacy ]] || return 1
+  fi
+}
+if ! registry "$DATA_ROOT" >"$WORK/registry-before"; then
+  echo "FAILED: organization registry could not be read" >&2
+  failed=$((failed + 1))
+fi
+
 # Every .db under the data root: the control database and one per shop.
 # Capture the exit status of find as well as the paths; a partial traversal
 # cannot be counted as a complete backup.
-if ! find "$DATA_ROOT" -path "$DATA_ROOT/backups" -prune -o -name '*.db' -not -name '*-wal' -not -name '*-shm' -type f -print0 >"$WORK/databases"; then
+if ! find "$DATA_ROOT" \( -path "$DATA_ROOT/backups" -o -path "$DATA_ROOT/_snapshot" -o -name ".eskiz-snapshot-stage-*" -o -name ".eskiz-snapshot-previous-*" \) -prune -o -name '*.db' -not -name '*-wal' -not -name '*-shm' -type f -print0 >"$WORK/databases"; then
   echo "FAILED: could not enumerate all databases" >&2
+  failed=$((failed + 1))
+fi
+if ! check_registry "$DATA_ROOT" "$WORK/databases" "$WORK/registry-before"; then
+  echo "FAILED: organization registry does not match the database file set" >&2
   failed=$((failed + 1))
 fi
 while IFS= read -r -d '' db; do
@@ -85,7 +144,7 @@ while IFS= read -r -d '' db; do
   fi
   escaped=${out//\\/\\\\}
   escaped=${escaped//\"/\\\"}
-  if mkdir -p -- "$(dirname "$out")" && sqlite3 "$db" ".backup \"$escaped\"" 2>/dev/null; then
+  if [[ -f $db && -s $db && ! -L $db ]] && mkdir -p -- "$(dirname "$out")" && sqlite3 -readonly "$db" ".backup \"$escaped\"" 2>/dev/null; then
     count=$((count + 1))
   else
     echo "FAILED to back up $db" >&2
@@ -102,37 +161,38 @@ if [ "$count" -eq 0 ]; then
   failed=$((failed + 1))
 fi
 
-# Customer artwork. Without it, restored proofs come back as broken images.
-#
-# -h so that a SYMLINKED uploads directory is archived by CONTENT. INSTALL.md has the app's
-# public/uploads symlinked onto the data volume, and plain `tar cz` stores a symlink as one link
-# entry: the archive was created, tar exited 0, and not one piece of artwork was in it.
-if [ -e "$DATA_ROOT/uploads" ]; then
-  if tar czhf "$DEST/uploads.tar.gz" -C "$DATA_ROOT" uploads 2>/dev/null; then
-    if ! tar tzf "$DEST/uploads.tar.gz" >"$WORK/art-list"; then
-      echo "FAILED: uploads archive is unreadable" >&2
-      failed=$((failed + 1))
-    fi
-    if ! art_src="$(find -L "$DATA_ROOT/uploads" -type f 2>/dev/null | wc -l | tr -d ' ')"; then
-      echo "FAILED: could not enumerate artwork" >&2
-      failed=$((failed + 1))
-    fi
-    art_arc="$(grep -vc '/$' "$WORK/art-list" || true)"
-    if [ "${art_src:-0}" -gt 0 ] && [ "$art_arc" -eq 0 ]; then
-      echo "FAILED: $art_src artwork file(s) on disk but none in the archive" >&2
-      failed=$((failed + 1))
-    fi
+# Artwork archive membership must match the source, not merely be nonempty.
+# Reject newline-containing names outright rather than parse an ambiguous tar listing.
+art_manifest() {
+  local path rel
+  if ! find -L "$DATA_ROOT/uploads" -type f -print0 >"$WORK/art-paths"; then return 1; fi
+  while IFS= read -r -d '' path; do
+    rel="${path#"$DATA_ROOT"/}"
+    [[ $rel != *$'\n'* && $rel != *$'\r'* ]] || return 1
+    printf '%s\n' "$rel"
+  done <"$WORK/art-paths" | LC_ALL=C sort
+}
+if [[ -e "$DATA_ROOT/uploads" ]]; then
+  if [[ -d "$DATA_ROOT/uploads" ]] && art_manifest >"$WORK/art-before" &&
+     tar czhf "$DEST/uploads.tar.gz" -C "$DATA_ROOT" uploads 2>/dev/null &&
+     tar --quoting-style=literal -tzf "$DEST/uploads.tar.gz" >"$WORK/art-list" &&
+     art_manifest >"$WORK/art-after" &&
+     cmp -s "$WORK/art-before" "$WORK/art-after" &&
+     { grep -v '/$' "$WORK/art-list" || true; } | LC_ALL=C sort >"$WORK/art-archive-files" &&
+     cmp -s "$WORK/art-before" "$WORK/art-archive-files" &&
+     art_hash=$(sha256sum <"$DEST/uploads.tar.gz") &&
+     printf 'sha256:%s\n' "${art_hash%% *}" >"$DEST/uploads-manifest.txt" &&
+     cat "$WORK/art-before" >>"$DEST/uploads-manifest.txt"; then
+    :
   else
-    echo "FAILED to archive uploads" >&2
+    echo "FAILED: uploads archive is incomplete, unreadable or source files changed" >&2
     failed=$((failed + 1))
   fi
 elif [[ -L $DATA_ROOT/uploads ]]; then
   echo "FAILED: artwork directory is a broken link; check the mounted storage" >&2
   failed=$((failed + 1))
 else
-  # Not a failure on a brand-new install that has never had an upload — but never silent, because
-  # the alternative is discovering it during a restore.
-  echo "WARNING: no artwork directory at $DATA_ROOT/uploads — restored proofs will be broken images" >&2
+  echo "WARNING: no artwork directory at $DATA_ROOT/uploads — restored proofs may be broken images" >&2
 fi
 
 # Verify what we just wrote actually opens. A backup nobody has ever restored is a hope, not a plan.
@@ -158,6 +218,46 @@ if [ "$verified" -ne "$count" ]; then
   failed=$((failed + 1))
 fi
 
+# Re-enumerate after copying and compare the two registry views with the archived one.
+# This detects ordinary provisioning/deletion races. It does NOT turn separate live
+# SQLite snapshots into one cross-database atomic transaction.
+if ! find "$DATA_ROOT" \( -path "$DATA_ROOT/backups" -o -path "$DATA_ROOT/_snapshot" -o -name ".eskiz-snapshot-stage-*" -o -name ".eskiz-snapshot-previous-*" \) -prune -o -name '*.db' -not -name '*-wal' -not -name '*-shm' -type f -print0 >"$WORK/databases-after" ||
+   ! LC_ALL=C sort -z "$WORK/databases" >"$WORK/db-before-sorted" ||
+   ! LC_ALL=C sort -z "$WORK/databases-after" >"$WORK/db-after-sorted" ||
+   ! cmp -s "$WORK/db-before-sorted" "$WORK/db-after-sorted" ||
+   ! registry "$DATA_ROOT" >"$WORK/registry-after" ||
+   ! registry "$DEST" >"$WORK/registry-copy" ||
+   ! cmp -s "$WORK/registry-before" "$WORK/registry-after" ||
+   ! cmp -s "$WORK/registry-before" "$WORK/registry-copy" ||
+   ! check_registry "$DEST" "$WORK/snapshots" "$WORK/registry-copy"; then
+  echo "VERIFY FAILED: organization registry or database file set changed, or snapshot is incomplete" >&2
+  failed=$((failed + 1))
+fi
+
+# Immutable local artwork references in the recovered DB must be in the archive.
+# Old remote proof links and optional metadata are deliberately not inferred.
+while IFS= read -r -d '' bk; do
+  if ! art_table=$(sqlite3 -readonly -batch -noheader "$bk" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='art_assets';"); then
+    failed=$((failed + 1)); continue
+  fi
+  [[ $art_table == 1 ]] || continue
+  invalid_refs=$(sqlite3 -readonly -batch -noheader "$bk" "SELECT count(*) FROM art_assets WHERE typeof(filename)!='text' OR length(filename) NOT BETWEEN 1 AND 241 OR filename GLOB '*[^A-Za-z0-9._-]*' OR substr(filename,1,1) GLOB '[^A-Za-z0-9]' OR instr(filename,'..')>0;") || invalid_refs=error
+  if [[ $invalid_refs != 0 ]]; then
+    echo "VERIFY FAILED: invalid local artwork reference" >&2
+    failed=$((failed + 1)); continue
+  fi
+  if ! sqlite3 -readonly -batch -noheader "$bk" "SELECT DISTINCT filename FROM art_assets;" >"$WORK/art-references"; then
+    failed=$((failed + 1)); continue
+  fi
+  while IFS= read -r ref; do
+    if [[ ! $ref =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,240}$ || $ref == *..* ]] ||
+       ! grep -Fxq -- "uploads/$ref" "$WORK/art-archive-files" 2>/dev/null; then
+      echo "VERIFY FAILED: referenced local artwork is missing from the archive or has an invalid filename" >&2
+      failed=$((failed + 1)); break
+    fi
+  done <"$WORK/art-references"
+done <"$WORK/snapshots"
+
 # Publish atomically only after snapshot verification and a complete archive read.
 # ln -T creates the final name without overwriting an existing file or directory,
 # including one created by another backup process between our checks.
@@ -172,6 +272,7 @@ archive_members_ok() {
   done <"$WORK/snapshots"
   if [[ -f $DEST/uploads.tar.gz ]]; then
     grep -Fxq -- "$STAMP/uploads.tar.gz" "$WORK/archive-list" || return 1
+    grep -Fxq -- "$STAMP/uploads-manifest.txt" "$WORK/archive-list" || return 1
   fi
 }
 if [ "$failed" -eq 0 ]; then
