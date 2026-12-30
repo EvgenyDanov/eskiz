@@ -49,7 +49,12 @@ test('explicit reviewed route release and employee execution do not rewrite lega
     await expect(200,p,{action:'submit',expected_status:'draft',hash:r.hash,request_id:randomUUID()})
     return (await expect(200,p,{action:'approve',expected_status:'submitted',hash:r.hash,request_id:randomUUID(),source:'email',client_name:'Test client confidential',client_at:new Date().toISOString(),evidence:'PRIVATE APPROVAL'})).revision
   }
-  const op=(id,requires=[])=>({id,title:id,department_id:'sewing',quantity:'line',requires})
+  const op=(id,requires=[])=>({id,title:id,department_id:id==='pack'?'packing':'sewing',quantity:'line',requires})
+  await expect(201,'/production/departments',{code:'sewing-lab',name:'Швейный цех',route_department_id:'sewing',legacy_department:null})
+  await expect(201,'/production/departments',{code:'pack-lab',name:'Архивная упаковка',route_department_id:'packing',legacy_department:null})
+  // Archived identity remains immutable; a future historical route may still carry this code.
+  const archived=await fetch(server.base+'/api/production/departments/pack-lab',{method:'PUT',headers:{Cookie:manager.cookie,'Content-Type':'application/json'},body:JSON.stringify({revision:1,archived:true})})
+  assert.equal(archived.status,200)
   await expect(201,'/production/route-rules',{expected_revision:0,request_id:'exec-rule-v1',reason:'Pilot',operations:[op('cut'),op('sew',[{operation_id:'cut',mode:'quantity'}]),op('pack',[{operation_id:'sew',mode:'full'}])]})
   let rev=await capture(job)
   const inputs={ruleset_revision:1,facts:{},spec_revision_id:rev.id,position_index:0}
@@ -77,6 +82,11 @@ test('explicit reviewed route release and employee execution do not rewrite lega
   assert.equal(db.prepare('SELECT count(*) n FROM production_execution_tasks').get().n,3)
   await expect(409,'/production/jobs/'+job+'/tasks',{revision:0,title:'Duplicate legacy',department:'Sewing',stage:'production',gate:'',position:0})
   const e=await expect(200,base(demand),undefined,manager.cookie)
+  assert.deepEqual(e.tasks.map(t=>[t.department_id,t.department_name]),[['sewing','Швейный цех'],['sewing','Швейный цех'],['packing',null]])
+  const storedBefore=db.prepare('SELECT plan,plan_sha256 FROM production_execution_plans LIMIT 1').get()
+  const renamed=await fetch(server.base+'/api/production/departments/sewing-lab',{method:'PUT',headers:{Cookie:manager.cookie,'Content-Type':'application/json'},body:JSON.stringify({revision:1,name:'Швейный отдел'})})
+  assert.equal(renamed.status,200)
+  assert.deepEqual(db.prepare('SELECT plan,plan_sha256 FROM production_execution_plans LIMIT 1').get(),storedBefore)
   const task=op=>e.tasks.find(t=>t.operation_id===op).task_id
   const change=async(op,body,cookie,status=201)=>expect(status,base(demand)+'/tasks/'+task(op),{request_id:randomUUID(),...body},cookie)
   let a=await change('cut',{action:'assign',assigned_id:worker.id,revision:0},manager.cookie)
@@ -85,6 +95,7 @@ test('explicit reviewed route release and employee execution do not rewrite lega
   const mine=await expect(200,'/production/executions/mine',undefined,worker.cookie);assert.equal(mine.rows.length,1)
   assert.equal(mine.page,1);assert.deepEqual(mine.rows[0].tasks.map(t=>t.state),['candidate','blocked'])
   assert.deepEqual(mine.rows[0].tasks.map(t=>t.available_minor),[5,0])
+  assert(mine.rows[0].tasks.every(t=>t.department_id==='sewing'&&t.department_name==='Швейный отдел'))
   assert(mine.rows[0].tasks.every(t=>!Object.hasOwn(t,'events')&&!Object.hasOwn(t,'assigned_id')))
   assert(!JSON.stringify(mine).includes('PRIVATE APPROVAL'))
   assert.equal((await expect(200,'/production/executions/mine',undefined,manager.cookie)).rows.length,0)
@@ -95,7 +106,7 @@ test('explicit reviewed route release and employee execution do not rewrite lega
   await expect(404,base(demand),undefined,other.cookie)
   await expect(404,base(demand),undefined,foreign.cookie)
   const w=await expect(200,base(demand),undefined,worker.cookie)
-  assert.equal(w.tasks.length,2);assert(!JSON.stringify(w).includes('PRIVATE APPROVAL'));assert(!JSON.stringify(w).includes('release_note'));assert(!Object.hasOwn(w,'members'))
+  assert.equal(w.tasks.length,2);assert(w.tasks.every(t=>t.department_id==='sewing'&&t.department_name==='Швейный отдел'));assert(!JSON.stringify(w).includes('PRIVATE APPROVAL'));assert(!JSON.stringify(w).includes('release_note'));assert(!Object.hasOwn(w,'members'))
   const revision=(result,op)=>result.execution.tasks.find(t=>t.operation_id===op).revision
   let cutRev=revision(a,'cut'),sewRev=w.tasks.find(t=>t.operation_id==='sew').revision
   await change('cut',{action:'start',revision:cutRev},manager.cookie,403)

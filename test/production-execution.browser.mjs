@@ -43,6 +43,7 @@ try{
   return revision}
  await approveCurrent()
  const operation=(id,title,when=[],requires=[])=>({id,title,department_id:'sewing',quantity:'line',when,requires})
+ await write('production/departments',{code:'sew-lab',name:'Швейный цех',route_department_id:'sewing',legacy_department:null})
  await write('production/route-rules',{expected_revision:0,request_id:'execution-browser-rules',reason:'Тест',operations:[operation('cut','Раскрой'),operation('sew','Пошив',[{fact:'method',values:['sewing']}],[{operation_id:'cut',mode:'quantity'}])]})
  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
  async function context(token,mobile){
@@ -69,6 +70,7 @@ try{
  await page.locator('#ex-release button').click()
  await page.locator('.modal-bg #yes').click()
  await page.locator('[data-ex-assign]').first().waitFor()
+ assert.match(await page.locator('.ex-task .ex-department').first().innerText(),/Цех: Швейный цех \(sewing\)/)
  for(const n of [0,1]){
   const form=page.locator('[data-ex-assign]').nth(n)
   await form.locator('select').selectOption(String(staffId))
@@ -84,6 +86,7 @@ try{
  await p.locator('#page-actions a[href="#/production-execution/mine"]').click()
  await p.locator('.ex-queue-task').first().waitFor()
  assert.equal(await p.locator('.ex-queue-task').count(),2)
+ assert.equal(await p.locator('.ex-queue-task .ex-department').filter({hasText:'Цех: Швейный цех'}).count(),2)
  assert.equal(await p.locator('.ex-queue-task .ex-status-candidate').count(),1)
  assert.equal(await p.locator('.ex-queue-task .ex-status-blocked').count(),1)
  assert(await p.locator('.ex-queue').evaluate(e=>e.scrollWidth<=e.clientWidth+2))
@@ -93,6 +96,7 @@ try{
  await desktopStaff.p.goto(server.base+'/#/production-execution/mine')
  await desktopStaff.p.getByRole('heading',{name:'Your assignments'}).waitFor()
  assert.equal(await desktopStaff.p.locator('.ex-queue-task').count(),2)
+ assert.equal(await desktopStaff.p.locator('.ex-department').filter({hasText:'Department: Швейный цех'}).count(),2)
  assert.equal(await desktopStaff.p.locator('.ex-queue-cta').filter({hasText:'Open to start'}).count(),1)
  await shot(desktopStaff.p,'tasks-desktop')
  await desktopStaff.p.locator('[data-ex-filter=running]').click()
@@ -105,6 +109,7 @@ try{
  await p.locator('.ex-queue-task').click()
  await p.locator('.ex-task-selected').waitFor()
  assert.match(await p.locator('.ex-task-selected').innerText(),/Раскрой/)
+ assert.equal(await p.locator('.ex-task-selected .ex-department').innerText(),'Цех: Швейный цех')
  await p.locator('.ex-task').first().waitFor()
  assert.equal(await p.locator('[data-ex-assign]').count(),0)
  assert.equal(await p.locator('[data-ex-action=start]').count(),1)
