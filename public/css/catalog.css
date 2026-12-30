@@ -99,3 +99,30 @@
  .cat-table td{display:grid;padding:0;border:0;gap:3px;text-align:start;min-width:0}.cat-table td:not(.cat-name):before{content:attr(data-label);font-size:11px;color:var(--txt-2)}.cat-table .cat-name{grid-column:1/-1;width:100%}.cat-name a{font-size:15px}.cat-table .pill{justify-self:start}
  .cat-details-grid{grid-template-columns:minmax(0,1fr)}.cat-form-grid{grid-template-columns:minmax(0,1fr)}.cat-entry-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cat-entry-row .btn{grid-column:1/-1;justify-self:end}
 }
+
+.cat-write-review{display:grid;gap:12px;min-width:0}
+.cat-write-review [hidden]{display:none!important}
+.cat-write-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cat-write-toolbar>strong{margin-right:auto}
+.cat-write-scroll{max-height:min(35vh,360px);overflow:auto;display:grid;gap:6px;border:1px solid var(--line);border-radius:10px;padding:7px;overscroll-behavior:contain}
+.cat-write-scroll.compact{max-height:210px}
+.cat-write-row{display:flex;gap:10px;align-items:start;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px;font-size:13px;overflow-wrap:anywhere;cursor:pointer}
+.cat-write-row input,.cat-write-check input{flex:none;margin-top:3px;cursor:pointer}
+.cat-write-row[data-state=blocked],.cat-write-row[data-state=existing]{cursor:default}
+.cat-write-row-main{display:grid;gap:4px;flex:1;min-width:0}
+.cat-write-row-top,.cat-write-group{display:flex;justify-content:space-between;align-items:start;gap:8px;flex-wrap:wrap}
+.cat-write-group{font-size:12px;padding:6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.cat-write-row-top .pill{flex:none}
+.cat-write-caption,.cat-write-warning,.cat-write-error{display:block;font-size:12px;line-height:1.4;margin:0}
+.cat-write-caption{color:var(--txt-2)}.cat-write-warning{color:var(--amber)}.cat-write-error{color:var(--red)}
+.cat-write-check{display:flex;gap:9px;align-items:start;font-size:13px;line-height:1.5}
+.cat-write-review details summary,.cat-source summary{font-weight:650;cursor:pointer;line-height:1.5;margin:6px 0}
+.cat-source{padding:0 16px 12px}.cat-variant .cat-source{padding:0}
+.cat-source-body dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;overflow-wrap:anywhere}
+.cat-source-body dt{font-size:11px;color:var(--txt-2)}.cat-source-body dd{font-size:13px;margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:680px){.cat-write-toolbar .btn{font-size:12px}.cat-write-scroll{max-height:42vh}}
+/* A long review stays inside the modal; the confirmation buttons remain reachable. */
+.cat-write-modal{align-items:center;padding:clamp(10px,2vh,24px)}
+.cat-write-modal .modal{display:flex;flex-direction:column;max-height:calc(100dvh - 2 * clamp(10px,2vh,24px))}
+.cat-write-modal .modal-h,.cat-write-modal .modal-f{flex:none}
+.cat-write-modal .modal-b{min-height:0;overflow:auto;overscroll-behavior:contain}

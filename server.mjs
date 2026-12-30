@@ -119,6 +119,7 @@ import { registerProductionExecutionRoutes } from './lib/production-execution-ro
 import { registerProductionStatsRoutes } from './lib/production-stats-routes.mjs'
 import { registerCatalogImportPreviewRoutes } from './lib/catalog-import-preview-routes.mjs'
 import { registerConstructorManifestPreviewRoutes } from './lib/constructor-manifest-preview-routes.mjs'
+import { registerCatalogImportRoutes } from './lib/catalog-import-routes.mjs'
 import { registerProductionDemandRoutes } from './lib/production-demand-routes.mjs'
 import { registerStockRoutes } from './lib/stock-routes.mjs'
 import { isStockCatalogSku } from './lib/suppliers.mjs'
@@ -6427,6 +6428,7 @@ registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,uploads:U
 registerProductionStatsRoutes(app,{requireRole,uploads:UPLOADS})
 registerCatalogImportPreviewRoutes(app,{requireRole})
 registerConstructorManifestPreviewRoutes(app,{requireRole,enabled:AUTH_ENABLED})
+registerCatalogImportRoutes(app,{requireRole,reTenant})
 registerStockRoutes(app, { wrap, requireRole }) // live stock per size on a quote line; the shop's own blank catalog
 
 /**

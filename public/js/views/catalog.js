@@ -1,4 +1,5 @@
 import {stockLookupDialog} from './storage-locations.js'
+import {reviewCatalogDialog,sourceDetailsMarkup,wireSourceDetails} from './catalog-import-ui.js'
 import {api,$,esc,shopLocale,setPage,routeToken,routeIsCurrent,modal,closeModal,toast} from '../core.js'
 import {t} from '../i18n.js'
 import {parseMinor,minorText} from '../shared/inventory-quantity.js'
@@ -60,7 +61,7 @@ export async function catalogView(){
    else if(manage&&a==='add')itemDialog(null,groups,current,x=>{location.hash=itemUrl(x.id)},selected?.id??null)
    else if(manage&&a==='add-group')groupDialog(null,groups,current,refresh,selected?.id??null)
    else if(manage&&a==='rename-group'&&selected)groupDialog(selected,groups,current,refresh)
-   else if(manage&&a==='xlsx')previewDialog(current)
+   else if(manage&&a==='xlsx')reviewCatalogDialog(current,refresh)
    else if(manage&&a==='export')downloadCatalog(b,current)
   })
  }catch(e){if(current()){root.innerHTML='<section class="catalog"><div class="card cat-empty" role="alert">'+H(e.status===403?'errorAccess':'errorLoad')+btn('retry','retry')+'</div></section>';root.querySelector('[data-cat-action=retry]').onclick=catalogView}}
@@ -72,7 +73,7 @@ function metadataRead(x,manage,withAttrs=false){
  return '<div class="cat-details-grid"><dl>'+details+'</dl><div>'+(arr(x.barcodes).length?'<h4>'+H('barcodes')+'</h4><div class="cat-tags">'+barcodeText(x.barcodes)+'</div>':'')+(withAttrs&&Object.keys(x.attributes||{}).length?'<h4>'+H('attributes')+'</h4><div class="cat-tags">'+attrs(x.attributes)+'</div>':'')+'</div>'+(manage?'<div class="cat-price"><h4>'+H('prices')+'</h4><dl>'+pair('sale',price(x.prices,'sale_minor'))+pair('purchase',price(x.prices,'purchase_minor'))+pair('minimum',price(x.prices,'minimum_minor'))+'</dl><small>'+H('priceHint')+'</small></div>':'')+'</div>'+(!details&&!arr(x.barcodes).length&&!Object.keys(x.attributes||{}).length&&!manage?'<p class="cat-muted">'+H('noOptional')+'</p>':'')
 }
 function variantRow(v,manage,archived){
- return '<article class="cat-variant"><div class="cat-variant-head"><div><h4 class="cat-code">'+E(v.sku)+'</h4><div class="cat-tags">'+attrs(v.parameters)+'</div></div><div class="cat-actions">'+badge(v)+(!v.archived&&!archived?'<button type="button" class="btn ghost" data-cat-action="stock-lookup" data-id="'+id(v.id)+'">'+esc(t('storage.lookupChoose','Show locations'))+'</button>':'')+(manage?btn('edit','edit-variant','data-id="'+id(v.id)+'"'):'')+'</div></div><details><summary>'+H('more')+'</summary>'+metadataRead(v,manage)+'</details></article>'
+ return '<article class="cat-variant"><div class="cat-variant-head"><div><h4 class="cat-code">'+E(v.sku)+'</h4><div class="cat-tags">'+attrs(v.parameters)+'</div></div><div class="cat-actions">'+badge(v)+(!v.archived&&!archived?'<button type="button" class="btn ghost" data-cat-action="stock-lookup" data-id="'+id(v.id)+'">'+esc(t('storage.lookupChoose','Show locations'))+'</button>':'')+(manage?btn('edit','edit-variant','data-id="'+id(v.id)+'"'):'')+'</div></div><details><summary>'+H('more')+'</summary>'+metadataRead(v,manage)+'</details>'+(manage&&v.has_import_source?sourceDetailsMarkup('variant',v.id):'')+'</article>'
 }
 export async function catalogItemView(raw){
  styles();const tok=routeToken(),visit=++seq,current=()=>routeIsCurrent(tok)&&visit===seq,root=$('#view'),key=id(raw)
@@ -85,9 +86,10 @@ export async function catalogItemView(raw){
   if(!x)throw Error('Missing item')
   setPage(x.name,'<a class="btn ghost" href="'+C+'">'+H('back')+'</a>')
   root.innerHTML='<section class="catalog catalog-card"><div class="cat-header"><div><p class="cat-eyebrow"><a href="'+C+'">'+H('title')+'</a>'+(x.group_path?' / '+E(x.group_path):'')+'</p><h2>'+E(x.name)+'</h2><div class="cat-actions"><span class="cat-code">'+E(x.article)+'</span>'+badge(x)+'</div></div><div class="cat-actions">'+(manage?btn('edit','edit-item','',true):'')+'</div></div>'+
-  '<section class="card cat-list"><div class="cat-panel-head"><h3>'+H('details')+'</h3></div><dl class="cat-info">'+pair('kind',kindLabel(x))+pair('group',x.group_path||T('ungrouped'))+(x.product_type==='service'?'':pair('unit',unitLabel(x.unit))+pair('supply',sourceLabel(x.supply_mode))+pair('precision',x.precision))+pair('article',x.catalog_article)+'</dl><details class="cat-card-details"><summary>'+H('more')+'</summary>'+metadataRead(x,manage,true)+'</details></section>'+
+  '<section class="card cat-list"><div class="cat-panel-head"><h3>'+H('details')+'</h3></div><dl class="cat-info">'+pair('kind',kindLabel(x))+pair('group',x.group_path||T('ungrouped'))+(x.product_type==='service'?'':pair('unit',unitLabel(x.unit))+pair('supply',sourceLabel(x.supply_mode))+pair('precision',x.precision))+pair('article',x.catalog_article)+'</dl><details class="cat-card-details"><summary>'+H('more')+'</summary>'+metadataRead(x,manage,true)+'</details>'+(manage&&x.has_import_source?sourceDetailsMarkup('item',x.id):'')+'</section>'+
   (x.product_type==='service'?'<div class="cat-note">'+H('serviceHelp')+'</div>':'<section class="card cat-list"><div class="cat-panel-head"><div><h3>'+H('variants')+'</h3><span class="cat-muted">'+H('variantHelp')+'</span></div>'+(manage&&!x.archived?btn('addVariant','add-variant','',true):'')+'</div><div class="cat-variants">'+(variants.length?variants.map(v=>variantRow(v,manage,x.archived)).join(''):'<div class="cat-empty"><h3>'+H('noVariants')+'</h3><p>'+H('noVariantsHelp')+'</p>'+(manage&&!x.archived?btn('addVariant','add-variant','',true):'')+'</div>')+'</div>'+(d.variant_pages?pager(d.variant_page??detailPage,d.variant_pages):'')+'</section>')+'</section>'
   const page=root.querySelector('.catalog-card'),refresh=()=>catalogItemView(key)
+  if(manage)wireSourceDetails(page,current)
   page.addEventListener('click',async e=>{const b=e.target.closest('[data-cat-action]');if(!b||!current())return;const a=b.dataset.catAction
    if(a==='page'){detailPage=n(b.dataset.page);refresh();return}if(a==='stock-lookup'){stockLookupDialog(current,id(b.dataset.id));return}if(!manage)return
    if(a==='add-variant')variantDialog(null,x,current,refresh)
@@ -210,19 +212,6 @@ function variantDialog(v,x,current,done){
 function groupDialog(g,groups,current,done,parent=null){
  const editing=!!g,body=field('groupName',input('name',g?.name,'required maxlength="120"'))+(editing?'':field('parent',select('parent_id',option(0,T('root'),parent||0)+arr(groups).map(x=>option(id(x.id),groupText(x),parent)).join(''))))
  formDialog(editing?'renameGroup':'addGroup',body,current,async f=>editing?api.put(P+'/groups/'+id(g.id),{name:val(f,'name'),revision:g.revision}):api.post(P+'/groups',{name:val(f,'name'),parent_id:id(f.elements.parent_id.value)||null}),done)
-}
-function previewDialog(current){
- modal({title:T('xlsxTitle'),wide:true,body:'<form class="cat-form" id="cat-xlsx-form"><p class="cat-note">'+H('xlsxHelp')+'</p>'+field('xlsxFile','<input class="input" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>')+'<p class="cat-error" role="alert" hidden></p><div class="cat-preview-results" aria-live="polite"></div></form>',footer:'<button type="button" class="btn ghost" data-close>'+H('cancel')+'</button><button class="btn" form="cat-xlsx-form" type="submit">'+H('xlsxCheck')+'</button>',onMount:bg=>{
-  const f=bg.querySelector('form'),save=bg.querySelector('[type=submit]'),err=f.querySelector('.cat-error'),out=f.querySelector('.cat-preview-results')
-  f.onsubmit=async e=>{e.preventDefault();if(!current()||save.disabled)return;err.hidden=true;out.innerHTML='';const file=f.elements.file.files[0];if(!file||file.size>8*1024*1024){err.hidden=false;err.textContent=T(file?'xlsxInvalid':'xlsxUpload');return}
-   save.disabled=true
-   try{const r=await api.post(P+'/import-preview',new FormData(f));if(!f.isConnected||!current())return;const s=r.summary||{},issues=arr(r.issues),sample=arr(r.sample)
-    const counts=[['xlsxRows','rows'],['xlsxProducts','products'],['xlsxServices','services'],['xlsxVariants','variants'],['xlsxGroups','groups'],['xlsxWarnings','warnings'],['xlsxBlockers','blockers']]
-    out.innerHTML='<p class="cat-note">'+H('xlsxReadOnly')+'</p><dl class="cat-preview-counts">'+counts.map(([k,a])=>pair(k,s[a]??0)).join('')+'</dl><h4>'+H('xlsxIssues')+'</h4>'+
-     (issues.length?'<div class="cat-issue-list">'+issues.map(i=>'<div class="cat-issue"><span class="pill '+(i.severity==='error'?'red':'amber')+'">'+H(i.severity==='error'?'xlsxError':'xlsxWarning')+'</span><div><strong>'+H('issue_'+i.code)+'</strong><p class="cat-muted">'+E(i.field||'')+(i.row?' · '+H('xlsxRow',{row:i.row}):'')+(i.count?' · '+E(i.count):'')+(arr(i.sample_rows).length?' · '+E(i.sample_rows.join(', ')):'')+'</p></div></div>').join('')+'</div>':'<p class="cat-muted">'+H('xlsxNoIssues')+'</p>')+
-     '<h4>'+H('xlsxSample')+'</h4><div class="cat-issue-list">'+sample.map(i=>'<div class="cat-issue"><b>'+E(i.code||'—')+'</b><div>'+E(i.name||i.parent_code||'')+'<p class="cat-muted">'+E(i.group_path||'')+' · '+H('type_'+i.type)+'</p></div></div>').join('')+'</div>'
-   }catch{if(f.isConnected){err.textContent=T('xlsxInvalid');err.hidden=false}}finally{if(f.isConnected)save.disabled=false}}
- }})
 }
 
 async function downloadCatalog(button,current){
