@@ -28,6 +28,7 @@ const en = {
 }
 Object.assign(en,{"sourceGuide":"Automatic condition values from SKU and specification","sourceGuideHelp":"Use the explicit spec.* keys below for the matching recorded position at route review. For a SKU characteristic, generate a fact key from its exact stored name and insert the result in a condition. Values must match saved rules exactly, including their type; SKU characteristics are text. The standalone demand preview is manual and is not an approved specification. Unknown values always need review.","sourceCharacteristic":"Exact SKU characteristic name","sourceCharacteristicKey":"Generated fact key (insert into condition)","sourceCharacteristicHelp":"Copy this key to the condition field. It works for Latin and non-Latin names if the generated identifier fits 80 characters.","sourceCharacteristicInvalid":"This name cannot be represented within the fact key limit. Use a shorter exact characteristic name when defining a new SKU, or enter this condition manually."})
 Object.assign(en,{"departmentRegistry": "Departments and work centers", "departmentRegistryHelp": "Give each work center a display name and stable code. Link exact source identifiers explicitly. This changes labels only; order tasks and route operations remain separate.", "departmentCode": "Stable code (Latin characters)", "departmentName": "Display name", "departmentLegacy": "Existing order-task department (optional)", "departmentRoute": "Exact route department ID (optional)", "departmentNone": "Not linked", "departmentCreate": "Add work center", "departmentRename": "Save name", "departmentArchive": "Archive", "departmentArchived": "Archived", "departmentAvailable": "Available", "departmentInUse": "Active source — cannot archive", "departmentCreateHelp": "Use an existing route ID or plan a new one. Code and source links are permanent; only the name can be changed.", "departmentEmpty": "No work centers yet.", "departmentError": "Could not save work center. Verify the values, uniqueness and current state.", "departmentLoadError": "Could not load work centers. Reload before editing.", "departmentSaved": "Work center saved. No route or task was changed.", "departmentArchiveConfirm": "Archive this work center? Its permanent code and exact source links will not be reused."})
+Object.assign(en,{"paymentPolicyTitle": "Payment condition for new customer routes", "paymentPolicyHelp": "Only applies to new customer-order routes. Stock replenishment and already released routes are unchanged. Approval and explicit manager release are always required.", "paymentPolicyMode": "Release condition", "paymentPolicyManual": "Manager verifies payment terms manually", "paymentPolicyFull": "Require recorded full payment on one direct invoice", "paymentPolicyFullHelp": "Strict mode requires an unambiguous linked invoice matching the approved commercial specification, a reconciled ledger in one currency, and no outstanding payment review. Manual/bank entries require a separate currency attestation. Shared, credited, missing, or ambiguous invoices are blocked. No bank verification or automatic release.", "paymentPolicyRevision": "Current policy: version {n}", "paymentPolicyReason": "Reason for changing the condition", "paymentPolicySave": "Save payment condition", "paymentPolicySaved": "Payment condition saved. Existing routes remain unchanged.", "paymentPolicyError": "Could not save. Check the reason and reload the current policy if it changed.", "paymentPolicyLoad": "Could not load the payment condition. Reload before editing."})
 const T=(k,vars)=>t('production-rules.'+k,en[k]??k,vars), H=(k,vars)=>esc(T(k,vars)), E=v=>esc(v??'')
 const A=x=>Array.isArray(x)?x:[]
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)
@@ -157,11 +158,21 @@ function registryPanel(state){
  <label class="rr-field"><span>${H('departmentRoute')}</span><input class="input" data-dept-field="route_department_id" maxlength="80" list="rr-route-departments" value="${E(f.route_department_id)}"></label></div>
  ${describe('departmentCreateHelp')}${action('dept-create','','departmentCreate')}</details>`
 }
+function paymentPolicyPanel(state){
+ const p=state.paymentPolicy
+ if(!p)return `<details class="rr-card"><summary>${H('paymentPolicyTitle')}</summary>${describe('paymentPolicyLoad')}</details>`
+ return `<details class="rr-card rr-payment-policy" ${state.paymentPolicyOpen?'open':''}><summary>${H('paymentPolicyTitle')}</summary>${describe('paymentPolicyHelp')}<p><strong>${H('paymentPolicyRevision',{n:p.revision})}</strong> · ${H(p.mode==='full_payment'?'paymentPolicyFull':'paymentPolicyManual')}</p>
+ <label class="rr-field"><span>${H('paymentPolicyMode')}</span><select class="input" data-payment-policy-field="mode">${[['manual',T('paymentPolicyManual')],['full_payment',T('paymentPolicyFull')]].map(([v,label])=>option(v,label,state.paymentPolicyMode)).join('')}</select></label>
+ ${describe('paymentPolicyFullHelp')}
+ <div class="rr-row"><label class="rr-field"><span>${H('paymentPolicyReason')}</span><input class="input" maxlength="500" data-payment-policy-field="reason" value="${E(state.paymentPolicyReason)}"></label>${action('payment-policy-save','','paymentPolicySave')}</div>
+ ${state.paymentPolicyMessage?`<p role="status">${E(state.paymentPolicyMessage)}</p>`:''}</details>`
+}
 export function renderProductionRules(data,state){
  const cur=data?.current, saved=state.selectedRules??cur,previewFields=requiredPreviewFacts(saved?.ruleset),sys=previewFields.filter(k=>own(reserved,k)),manual=previewFields.filter(k=>!own(reserved,k))
  return `<section class="rr-page"><div class="rr-intro">${describe('intro')}<p class="rr-notice">${H('warning')}</p></div>
  ${state.message?`<p class="rr-message ${state.error?'rr-error':''}" role="${state.error?'alert':'status'}">${E(state.message)}</p>`:''}
  <section class="rr-card"><div class="rr-top">${title('edit')}<strong>${cur?H('revision',{n:cur.revision}):H('noRules')}</strong></div><div class="rr-row"><button type="button" class="btn ${state.mode==='guided'?'primary':'ghost'}" data-rr-action="to-guided">${H('guided')}</button><button type="button" class="btn ${state.mode==='advanced'?'primary':'ghost'}" data-rr-action="to-advanced">${H('advanced')}</button>${action('reload','','refresh')}</div>
+ ${paymentPolicyPanel(state)}
  ${registryPanel(state)}
  ${renderDepartmentCalendar(state.registry,state.calendar)}
  ${state.mode==='advanced'?describe('advancedHelp')+`<label class="rr-field"><span>${H('advanced')}</span><textarea rows="15" class="input rr-json" id="rr-json">${E(state.json)}</textarea></label>${action('to-guided','','applyJson')}`:guided(state.draft,state.characteristic)}
@@ -190,12 +201,13 @@ export async function productionRulesView(){
  if(window.__me?.can_manage!==true){view.innerHTML=`<section class="rr-card"><p role="alert">${H('noAccess')}</p></section>`;return}
  view.innerHTML=`<p class="rr-muted" role="status">${H('loading')}</p>`
  const demand=new URLSearchParams(location.hash.split('?')[1]||'').get('demand')||''
- const state={draft:{operations:[],choice_groups:[]},mode:'guided',json:'',reason:'',facts:[],factKeys:[],demand,characteristic:'',selectedRules:null,inspected:null,preview:null,message:'',error:false,busy:false,previewBusy:false,registry:null,registryOpen:false,departmentForm:{},registryMessage:'',calendar:calendarState()}
+ const state={draft:{operations:[],choice_groups:[]},mode:'guided',json:'',reason:'',facts:[],factKeys:[],demand,characteristic:'',selectedRules:null,inspected:null,preview:null,message:'',error:false,busy:false,previewBusy:false,registry:null,registryOpen:false,departmentForm:{},registryMessage:'',calendar:calendarState(),paymentPolicy:null,paymentPolicyMode:'manual',paymentPolicyReason:'',paymentPolicyOpen:false,paymentPolicyMessage:''}
  let data=null,lastRequest=null
  const resetFacts=()=>{state.factKeys=requiredPreviewFacts((state.selectedRules??data.current)?.ruleset).filter(k=>!own(reserved,k));state.facts=state.factKeys.map(()=>({kind:'',value:''}));state.preview=null}
  const message=(k,error=false,vars)=>{state.message=T(k,vars);state.error=error}
  const display=()=>{if(current()){
   const focused=document.activeElement?.dataset?.rrPath
+  const policyDetails=view.querySelector('.rr-payment-policy');if(policyDetails)state.paymentPolicyOpen=policyDetails.open
   const calendarDetails=view.querySelector('.rr-calendar');if(calendarDetails)state.calendar.open=calendarDetails.open
   view.innerHTML=renderProductionRules(data,state)
   if(state.busy)view.querySelectorAll('button,input,select,textarea').forEach(el=>{el.disabled=true})
@@ -206,7 +218,7 @@ export async function productionRulesView(){
  async function reload(){
   if(!current())return
   state.busy=true;state.preview=null
-  try {const response=await api.get('/api/production/route-rules');if(!current())return;data=response;try{state.registry=await api.get('/api/production/departments')}catch{state.registry=null}if(!current())return;setDraft(pickRules(data.current?.ruleset));state.selectedRules=data.current;state.inspected=null;state.message='';resetFacts();state.busy=false;display();return true}
+  try {const response=await api.get('/api/production/route-rules');if(!current())return;data=response;try{state.registry=await api.get('/api/production/departments')}catch{state.registry=null}try{state.paymentPolicy=await api.get('/api/production/release-payment-policy');state.paymentPolicyMode=state.paymentPolicy.mode}catch{state.paymentPolicy=null}if(!current())return;setDraft(pickRules(data.current?.ruleset));state.selectedRules=data.current;state.inspected=null;state.message='';resetFacts();state.busy=false;display();return true}
   catch(e){if(!current())return false;state.busy=false;view.innerHTML=`<section class="rr-card" role="alert"><p>${H(e.status===403?'noAccess':'loadError')}</p><button class="btn ghost" type="button" data-rr-action="reload">${H('retry')}</button></section>`}
  }
  async function save(){
@@ -253,10 +265,20 @@ export async function productionRulesView(){
   }catch{state.registryMessage=T('departmentError')}
   finally{if(current()){state.busy=false;display()}}
  }
+ async function savePaymentPolicy(){
+  if(!state.paymentPolicy||state.busy)return
+  const reason=state.paymentPolicyReason.trim()
+  if(!reason){state.paymentPolicyMessage=T('paymentPolicyError');display();return}
+  state.busy=true;state.paymentPolicyMessage='';display()
+  try{const p=await api.post('/api/production/release-payment-policy',{expected_revision:state.paymentPolicy.revision,mode:state.paymentPolicyMode,reason});if(current()){state.paymentPolicy=p;state.paymentPolicyMode=p.mode;state.paymentPolicyReason='';state.paymentPolicyMessage=T('paymentPolicySaved')}}
+  catch{state.paymentPolicyMessage=T('paymentPolicyError')}
+  finally{if(current()){state.busy=false;display()}}
+ }
  function getRoot(path){return path.startsWith('facts.')?state:state.draft}
  view.oninput=e=>{
   if(!current())return
   const el=e.target,path=el.dataset.rrPath
+  if(el.dataset.paymentPolicyField){if(el.dataset.paymentPolicyField==='mode')state.paymentPolicyMode=el.value;else state.paymentPolicyReason=el.value;return}
   if(calendarInput(state.calendar,el,display))return
   if(el.dataset.deptField)state.departmentForm[el.dataset.deptField]=el.value
   else if(el.id==='rr-json')state.json=el.value
@@ -287,6 +309,7 @@ export async function productionRulesView(){
  view.onchange=e=>{
   if(!current()||state.busy)return
   const el=e.target,path=el.dataset.rrPath
+  if(el.dataset.paymentPolicyField){if(el.dataset.paymentPolicyField==='mode')state.paymentPolicyMode=el.value;else state.paymentPolicyReason=el.value;return}
   if(calendarInput(state.calendar,el,display))return
   if(el.dataset.deptField){state.departmentForm[el.dataset.deptField]=el.value;return}
   if(el.id==='rr-version'){inspect(Number(el.value),true);return}
@@ -304,6 +327,7 @@ export async function productionRulesView(){
   const el=e.target.closest?.('[data-rr-action]');if(!el)return
   const a=el.dataset.rrAction,p=el.dataset.rrTarget??''
   state.registryOpen=view.querySelector('.rr-departments')?.open??false
+  if(a==='payment-policy-save'){savePaymentPolicy();return}
   if(a==='dept-create'||a==='dept-rename'){saveDepartment(a,p);return}
   if(a==='dept-archive'){confirmModal(T('departmentArchive'),T('departmentArchiveConfirm'),()=>{if(current())return saveDepartment(a,p)},T('departmentArchive'));return}
   if(a==='save'){save();return}
