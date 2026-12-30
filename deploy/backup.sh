@@ -16,41 +16,82 @@
 # See the note at the bottom for getting a copy off the box — that part is not optional.
 
 set -uo pipefail
+# Database snapshots, archives and temporary lists contain production/customer data.
+umask 077
 
 DATA_ROOT="${DATA_ROOT:-/var/lib/eskiz}"
 BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/eskiz}"
 KEEP_DAYS="${KEEP_DAYS:-30}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-DEST="$BACKUP_ROOT/$STAMP"
+[[ $STAMP =~ ^[0-9]{8}-[0-9]{6}$ ]] || { echo "cannot determine backup timestamp" >&2; exit 1; }
 
 command -v sqlite3 >/dev/null 2>&1 || { echo "sqlite3 is not installed — apt-get install -y sqlite3" >&2; exit 1; }
 [ -d "$DATA_ROOT" ] || { echo "no data directory at $DATA_ROOT (set DATA_ROOT)" >&2; exit 1; }
+[[ $KEEP_DAYS =~ ^(0|[1-9][0-9]{0,4})$ ]] || { echo "KEEP_DAYS must be a nonnegative integer (for example 30)" >&2; exit 1; }
+DATA_ROOT="$(realpath -e -- "$DATA_ROOT")" || exit 1
+BACKUP_ROOT="$(realpath -m -- "$BACKUP_ROOT")" || exit 1
+# The historic data/backups directory is an explicitly pruned subtree. Any other
+# nested destination would let the database walk pick up its own partial backups.
+if [[ $BACKUP_ROOT == "$DATA_ROOT" || ( $BACKUP_ROOT == "$DATA_ROOT/"* && $BACKUP_ROOT != "$DATA_ROOT/backups" && $BACKUP_ROOT != "$DATA_ROOT/backups/"* ) ]]; then
+  echo "BACKUP_ROOT must be outside DATA_ROOT (or under its dedicated backups directory)" >&2
+  exit 1
+fi
+mkdir -p -- "$BACKUP_ROOT" || { echo "cannot create backup directory $BACKUP_ROOT" >&2; exit 1; }
+ARCHIVE="$BACKUP_ROOT/$STAMP.tar.gz"
+if [[ -e $ARCHIVE || -L $ARCHIVE ]]; then
+  echo "FAILED: backup name already exists: $ARCHIVE — it will not be overwritten; retry later" >&2
+  exit 1
+fi
 
 # Refuse up front rather than half-succeeding. Roughly 2x the data size covers the uncompressed
 # snapshot plus its archive; failing here is a loud, actionable exit rather than a partial run.
-AVAIL="$(df -Pk "$(dirname "$BACKUP_ROOT")" 2>/dev/null | awk 'NR==2{print $4}')"
+AVAIL="$(df -Pk "$BACKUP_ROOT" 2>/dev/null | awk 'NR==2{print $4}')"
 NEED="$(du -sk "$DATA_ROOT" 2>/dev/null | cut -f1)"
 if [ -n "$AVAIL" ] && [ -n "$NEED" ] && [ "$AVAIL" -le $((NEED * 2)) ]; then
   echo "not enough free space for a backup: ${AVAIL}K available, about $((NEED * 2))K needed" >&2
   exit 1
 fi
 
-mkdir -p "$DEST"
+# Stage privately under the same filesystem. Only a verified archive may ever
+# become visible with the usual date filename; interrupted or concurrent runs
+# cannot overwrite a previously published backup.
+WORK="$(mktemp -d "$BACKUP_ROOT/.backup-$STAMP-XXXXXXXX")" || { echo "cannot create private backup staging directory" >&2; exit 1; }
+cleanup() { rm -rf -- "$WORK" || echo "WARNING: could not clean private staging directory $WORK" >&2; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+DEST="$WORK/$STAMP"
+PARTIAL="$WORK/archive.tar.gz"
+mkdir -m 700 -- "$DEST" || exit 1
 failed=0
 count=0
 
 # Every .db under the data root: the control database and one per shop.
-while IFS= read -r db; do
+# Capture the exit status of find as well as the paths; a partial traversal
+# cannot be counted as a complete backup.
+if ! find "$DATA_ROOT" -path "$DATA_ROOT/backups" -prune -o -name '*.db' -not -name '*-wal' -not -name '*-shm' -type f -print0 >"$WORK/databases"; then
+  echo "FAILED: could not enumerate all databases" >&2
+  failed=$((failed + 1))
+fi
+while IFS= read -r -d '' db; do
   rel="${db#"$DATA_ROOT"/}"
   out="$DEST/$rel"
-  mkdir -p "$(dirname "$out")"
-  if sqlite3 "$db" ".backup '$out'" 2>/dev/null; then
+  # SQLite's dot-command parser uses quoted arguments. Keep unusual filenames
+  # literal; an embedded line break is unsupported rather than parsed as SQL.
+  if [[ $out == *$'\n'* || $out == *$'\r'* ]]; then
+    echo "FAILED: unsupported line break in a database path" >&2
+    failed=$((failed + 1))
+    continue
+  fi
+  escaped=${out//\\/\\\\}
+  escaped=${escaped//\"/\\\"}
+  if mkdir -p -- "$(dirname "$out")" && sqlite3 "$db" ".backup \"$escaped\"" 2>/dev/null; then
     count=$((count + 1))
   else
     echo "FAILED to back up $db" >&2
     failed=$((failed + 1))
   fi
-done < <(find "$DATA_ROOT" -path "$DATA_ROOT/backups" -prune -o -name '*.db' -not -name '*-wal' -not -name '*-shm' -type f -print)
+done < "$WORK/databases"
 
 # A backup of nothing is not a backup. With count=0 and failed=0 this script printed
 # "backup ok - 0 database(s)" and exited 0, so a typo'd DATA_ROOT, a moved PSC_DB or an unmounted
@@ -68,9 +109,16 @@ fi
 # entry: the archive was created, tar exited 0, and not one piece of artwork was in it.
 if [ -e "$DATA_ROOT/uploads" ]; then
   if tar czhf "$DEST/uploads.tar.gz" -C "$DATA_ROOT" uploads 2>/dev/null; then
-    art_src="$(find -L "$DATA_ROOT/uploads" -type f 2>/dev/null | wc -l | tr -d ' ')"
-    art_arc="$(tar tzf "$DEST/uploads.tar.gz" 2>/dev/null | grep -vc '/$' || true)"
-    if [ "$art_src" -gt 0 ] && [ "$art_arc" -eq 0 ]; then
+    if ! tar tzf "$DEST/uploads.tar.gz" >"$WORK/art-list"; then
+      echo "FAILED: uploads archive is unreadable" >&2
+      failed=$((failed + 1))
+    fi
+    if ! art_src="$(find -L "$DATA_ROOT/uploads" -type f 2>/dev/null | wc -l | tr -d ' ')"; then
+      echo "FAILED: could not enumerate artwork" >&2
+      failed=$((failed + 1))
+    fi
+    art_arc="$(grep -vc '/$' "$WORK/art-list" || true)"
+    if [ "${art_src:-0}" -gt 0 ] && [ "$art_arc" -eq 0 ]; then
       echo "FAILED: $art_src artwork file(s) on disk but none in the archive" >&2
       failed=$((failed + 1))
     fi
@@ -78,6 +126,9 @@ if [ -e "$DATA_ROOT/uploads" ]; then
     echo "FAILED to archive uploads" >&2
     failed=$((failed + 1))
   fi
+elif [[ -L $DATA_ROOT/uploads ]]; then
+  echo "FAILED: artwork directory is a broken link; check the mounted storage" >&2
+  failed=$((failed + 1))
 else
   # Not a failure on a brand-new install that has never had an upload — but never silent, because
   # the alternative is discovering it during a restore.
@@ -85,7 +136,12 @@ else
 fi
 
 # Verify what we just wrote actually opens. A backup nobody has ever restored is a hope, not a plan.
-while IFS= read -r bk; do
+verified=0
+if ! find "$DEST" -type f -name '*.db' -print0 >"$WORK/snapshots"; then
+  echo "VERIFY FAILED: could not enumerate all snapshots" >&2
+  failed=$((failed + 1))
+fi
+while IFS= read -r -d '' bk; do
   # SQLite may exit 0 while quick_check reports corruption as result rows. A successful
   # invocation is not enough: the entire result must be exactly "ok".
   check="$(sqlite3 "$bk" 'PRAGMA quick_check;' 2>/dev/null)"
@@ -93,43 +149,59 @@ while IFS= read -r bk; do
   if [ "$check_status" -ne 0 ] || [ "$check" != 'ok' ]; then
     echo "VERIFY FAILED: $bk did not pass PRAGMA quick_check" >&2
     failed=$((failed + 1))
+  else
+    verified=$((verified + 1))
   fi
-done < <(find "$DEST" -name '*.db')
-
-# Test the tar. This used to be `tar ... 2>/dev/null && rm -rf "$DEST"`, with the exit status
-# never checked and the reason thrown away — so a failed archive (a full disk being the realistic
-# cause) still reached the "backup ok" line at the bottom and exited 0. Cron logged a clean run
-# every night while the newest archive was a truncated gzip, and you find out on the day you need
-# it. The `&&` also skipped the cleanup, leaving the uncompressed snapshot behind to consume more
-# of the disk that caused the failure, which retention never swept because it only matched *.tar.gz.
-if tar czf "$DEST.tar.gz" -C "$BACKUP_ROOT" "$STAMP"; then
-  rm -rf "$DEST"
-else
-  echo "FAILED to create $DEST.tar.gz — check free space on $BACKUP_ROOT" >&2
+done < "$WORK/snapshots"
+if [ "$verified" -ne "$count" ]; then
+  echo "VERIFY FAILED: expected $count database snapshot(s), verified $verified" >&2
   failed=$((failed + 1))
-  rm -rf "$DEST" "$DEST.tar.gz"
 fi
 
-# Retention — but ONLY after a run that worked, and this is the whole point of the guard.
-#
-# It used to run unconditionally, 44 lines above the check that exits 1. So a volume that failed to
-# mount — still present as an empty mountpoint, so both the -d guard and the free-space guard pass —
-# printed "FAILED: no databases found", exited 1, and pruned everything older than KEEP_DAYS on the
-# way out. INSTALL.md's cron line sends stdout and stderr to a log file, and cron mails on OUTPUT
-# rather than on exit status, so nobody was told. Thirty of those nights and the one archive that
-# actually held the shop has aged out; what is left is thirty 363-byte tarballs, and you find out on
-# the day the disk dies.
-#
-# Sweeps stray snapshot DIRECTORIES too, not just archives — a night that failed before the tar
-# leaves one behind, and without this they accumulate forever.
+# Publish atomically only after snapshot verification and a complete archive read.
+# ln -T creates the final name without overwriting an existing file or directory,
+# including one created by another backup process between our checks.
+archive_members_ok() {
+  local snapshot relative
+  # A structurally valid but incomplete tar is not a backup. Check that each
+  # independently verified database and the artwork archive actually appear.
+  tar --quoting-style=literal -tzf "$PARTIAL" >"$WORK/archive-list" || return 1
+  while IFS= read -r -d '' snapshot; do
+    relative="${snapshot#"$DEST"/}"
+    grep -Fxq -- "$STAMP/$relative" "$WORK/archive-list" || return 1
+  done <"$WORK/snapshots"
+  if [[ -f $DEST/uploads.tar.gz ]]; then
+    grep -Fxq -- "$STAMP/uploads.tar.gz" "$WORK/archive-list" || return 1
+  fi
+}
 if [ "$failed" -eq 0 ]; then
-  find "$BACKUP_ROOT" -maxdepth 1 -name '*.tar.gz' -mtime "+$KEEP_DAYS" -delete 2>/dev/null
-  find "$BACKUP_ROOT" -maxdepth 1 -mindepth 1 -type d -mtime "+$KEEP_DAYS" -exec rm -rf {} + 2>/dev/null
+  if tar czf "$PARTIAL" -C "$WORK" "$STAMP" &&
+     archive_members_ok &&
+     gzip -t -- "$PARTIAL" &&
+     chmod 600 -- "$PARTIAL" &&
+     ln -T -- "$PARTIAL" "$ARCHIVE"; then
+    :
+  else
+    echo "FAILED to verify or publish $ARCHIVE — check free space, archive integrity and destination permissions; no existing backup was overwritten" >&2
+    failed=$((failed + 1))
+  fi
+fi
+
+# Retention owns only this script's dated regular archive files. The managed
+# updater keeps its independently verified update-* rollback directories and
+# the administrator may store config copies, rehearsal folders or other archives
+# here; never delete those as a side effect of nightly backup.
+if [ "$failed" -eq 0 ]; then
+  if ! find "$BACKUP_ROOT" -maxdepth 1 -regextype posix-extended -type f \
+      -regex '.*/[0-9]{8}-[0-9]{6}\.tar\.gz' -mtime "+$KEEP_DAYS" -delete; then
+    echo "WARNING: could not rotate old nightly archives" >&2
+    failed=$((failed + 1))
+  fi
 else
   echo "not pruning old backups: this run failed, and what is already on disk may be the only good copy left" >&2
 fi
 
-SIZE="$(du -h "$DEST.tar.gz" 2>/dev/null | cut -f1)"
+SIZE="$(du -h "$ARCHIVE" 2>/dev/null | cut -f1)"
 
 # ---------------------------------------------------------------------------
 # Off-site copy. A backup on the disk that just failed is not a backup.
@@ -184,8 +256,8 @@ fi
 if [ "$failed" -gt 0 ] && [ -n "${PSC_BACKUP_GDRIVE_REFRESH_TOKEN:-}" ]; then
   echo "WARNING: off-site upload skipped because this backup failed verification" >&2
 fi
-if [ "$failed" -eq 0 ] && [ -f "$DEST.tar.gz" ] && [ -n "${PSC_BACKUP_GDRIVE_REFRESH_TOKEN:-}" ] && [ -f "$APP_DIR/bin/backup-drive.mjs" ]; then
-  if node --no-warnings "$APP_DIR/bin/backup-drive.mjs" upload "$DEST.tar.gz"; then
+if [ "$failed" -eq 0 ] && [ -f "$ARCHIVE" ] && [ -n "${PSC_BACKUP_GDRIVE_REFRESH_TOKEN:-}" ] && [ -f "$APP_DIR/bin/backup-drive.mjs" ]; then
+  if node --no-warnings "$APP_DIR/bin/backup-drive.mjs" upload "$ARCHIVE"; then
     offsite=" · copied off-site"
   else
     echo "WARNING: off-site upload failed — this backup exists only on this machine" >&2
@@ -197,10 +269,14 @@ else
 fi
 
 if [ "$failed" -gt 0 ]; then
-  echo "$(date +%Y-%m-%dT%H:%M:%S%z) backup FINISHED WITH $failed FAILURE(S) — $count db(s), $DEST.tar.gz ($SIZE)$offsite"
+  if [[ -f $ARCHIVE && -n ${SIZE:-} && $PARTIAL -ef $ARCHIVE ]]; then
+    echo "$(date +%Y-%m-%dT%H:%M:%S%z) backup FINISHED WITH $failed FAILURE(S) — local archive verified: $ARCHIVE ($SIZE)$offsite"
+  else
+    echo "$(date +%Y-%m-%dT%H:%M:%S%z) backup FINISHED WITH $failed FAILURE(S) — no new verified archive published; previous backups retained"
+  fi
   exit 1
 fi
-echo "$(date +%Y-%m-%dT%H:%M:%S%z) backup ok — $count database(s), $DEST.tar.gz ($SIZE), keeping ${KEEP_DAYS}d$offsite"
+echo "$(date +%Y-%m-%dT%H:%M:%S%z) backup ok — $count database(s), $ARCHIVE ($SIZE), keeping ${KEEP_DAYS}d$offsite"
 
 # ---------------------------------------------------------------------------
 # OFF-SITE OPTIONS
@@ -210,9 +286,9 @@ echo "$(date +%Y-%m-%dT%H:%M:%S%z) backup ok — $count database(s), $DEST.tar.g
 # then set PSC_BACKUP_GDRIVE_* in the environment this script runs under.
 #
 # Or use anything else you already have:
-#   rclone copy "$DEST.tar.gz" remote:eskiz-backups/
-#   aws s3 cp   "$DEST.tar.gz" s3://your-bucket/eskiz/
-#   scp         "$DEST.tar.gz" you@another-host:/backups/
+#   rclone copy "$ARCHIVE" remote:eskiz-backups/
+#   aws s3 cp   "$ARCHIVE" s3://your-bucket/eskiz/
+#   scp         "$ARCHIVE" you@another-host:/backups/
 #
 # Then actually restore one somewhere else, once, so you know it works. PSC_AUTH=1 matters: the
 # printshop.db in the root of the archive is the single-shop DEFAULT HANDLE and holds no shop's
