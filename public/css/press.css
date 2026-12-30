@@ -157,3 +157,24 @@ table.tbl th { text-transform: none; letter-spacing: 0; font-size: var(--fs-2xs)
 
 @media (max-width: 1100px) { .st, .rn, .hm { grid-template-columns: minmax(0, 1fr); } .st-stage { min-height: 380px; } }
 @media (max-width: 900px) { .rn-why a, .rn-t { display: inline-flex; align-items: center; min-height: 44px; } .hm h2 a { min-height: 44px; display: inline-flex; align-items: center; } .sidebar { padding-top: 6px; } .st-tabs { width: 100%; } .st-tabs button { flex: 1; min-height: 44px; padding: 0 var(--sp-3); } .st-sw { width: 44px; height: 44px; } .st-item .f input { min-height: 44px; } .rn-top { gap: var(--sp-5); } .tdy-head h1, .rn-top h1 { font-size: 26px; } }
+
+/* Constructor manifests are explicitly read-only, separate from the legacy CSV import. */
+.constructor-preview{display:grid;gap:14px;margin:0 0 var(--sp-7);min-width:0;overflow-wrap:anywhere}
+.cmp-heading,.cmp-item-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cmp-heading h2,.cmp-heading h3,.cmp-item-heading h4{margin:0;color:var(--txt);line-height:1.35}
+.cmp-heading h2{font-size:20px}.cmp-heading h3{font-size:17px}
+.cmp-pill{display:inline-flex;align-items:center;padding:5px 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--panel-2);color:var(--txt-2);font-size:12px;font-weight:650}
+.cmp-desc,.cmp-muted,.cmp-steps,.cmp-message,.cmp-warning{font-size:13px;line-height:1.55;margin:0;color:var(--txt-2)}
+.cmp-steps{padding-left:20px;display:grid;gap:4px}.cmp-message:empty{display:none}.cmp-message:not(:empty){margin-top:10px}
+.cmp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.cmp-fields .field,.cmp-fields .input{min-width:0;width:100%}.cmp-fields .input[type=file]{font:inherit;max-width:100%;padding:8px}
+.cmp-notice,.cmp-warning{padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;background:var(--panel-2);line-height:1.55;font-size:12px;color:var(--txt-2)}
+.cmp-result{display:grid;gap:12px;min-width:0}.cmp-result[hidden]{display:none}
+.cmp-summary,.cmp-item{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;display:grid;gap:11px;background:var(--panel)}
+.cmp-summary .mi-facts{margin:4px 0;gap:14px 20px}.cmp-summary .mi-facts b{font-size:19px}
+.cmp-items{display:grid;gap:10px}.cmp-item-heading strong{font-size:15px}.cmp-item-heading h4{font-size:16px}
+.cmp-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 14px;margin:0}.cmp-meta div{min-width:0}.cmp-meta dt{font-size:11.5px;color:var(--txt-2);margin-bottom:4px}.cmp-meta dd{margin:0;font-size:13px;overflow-wrap:anywhere}
+.cmp-color{display:inline-flex;gap:7px;align-items:center;flex-wrap:wrap}.cmp-color i{width:18px;height:18px;border:1px solid var(--line-2);border-radius:4px}
+.cmp-item h5{font-size:12px;color:var(--txt-2);margin:0}.cmp-size-list{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}.cmp-size-list li{display:flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--panel-2);border-radius:7px;padding:6px 9px;font-size:12px}
+.cmp-price{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px;font-size:13px}.cmp-price strong{display:block;color:var(--txt)}
+.cmp-details{border:1px solid var(--line);padding:9px 11px;border-radius:8px;font-size:12px;color:var(--txt-2);min-width:0}.cmp-details summary{cursor:pointer;font-weight:600}.cmp-details[open]>*:not(summary){margin-top:10px}
+@media(max-width:600px){.constructor-preview{padding:14px}.cmp-fields,.cmp-meta{grid-template-columns:minmax(0,1fr)}.cmp-summary,.cmp-item{padding:12px}.cmp-summary .mi-facts{gap:12px}.cmp-summary .mi-facts b{font-size:16px}}
