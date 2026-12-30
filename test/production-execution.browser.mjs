@@ -81,7 +81,7 @@ try{
  await manager.end()
  const staff=await context(staffToken,true),p=staff.p
  await p.goto(server.base+'/#/production')
- await p.locator('a[href="#/production-execution/mine"]').click()
+ await p.locator('#page-actions a[href="#/production-execution/mine"]').click()
  await p.locator('.ex-queue-task').first().waitFor()
  assert.equal(await p.locator('.ex-queue-task').count(),2)
  assert.equal(await p.locator('.ex-queue-task .ex-status-candidate').count(),1)

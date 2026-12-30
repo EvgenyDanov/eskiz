@@ -190,7 +190,7 @@ let badges = {}
 function tabbarItems() {
  const me=window.__me||{},allowed=destinationsFor(me,isUpdateOperator(me))
  const home=allowed.find(n=>n.href==='/')
- return [home,...workspaceLinks(me,isUpdateOperator(me)).slice(0,3)].filter(Boolean).concat({more:true,ico:'menu',name:'More',labelKey:'nav.more'})
+ return [home,...workspaceLinks(me,isUpdateOperator(me),window.__EDITION).slice(0,3)].filter(Boolean).concat({more:true,ico:'menu',name:'More',labelKey:'nav.more'})
 }
 
 /**
@@ -225,7 +225,7 @@ let lastNavPath = null, openGroup = null
 function drawNav() {
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
   const me=window.__me||{}
-  const {home,pinned,groups,secondary}=navigationModel(me,isUpdateOperator(me))
+  const {home,pinned,groups,secondary}=navigationModel(me,isUpdateOperator(me),window.__EDITION)
   const workspace=workspaceFor(me)
   const extra={id:'extra',ico:'menu',labelKey:'nav.workspace.extra',name:'More tools',items:secondary.flatMap(g=>g.items)}
   const allGroups=[...groups,...(extra.items.length?[extra]:[])]

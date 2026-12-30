@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
+import { navigationModel, destinationsFor, GROUPS } from '../public/js/shared/workspace-navigation.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const read = (p) => readFileSync(join(ROOT, p), 'utf8')
@@ -18,11 +19,17 @@ test('the Reports screen is routed, in the Money tools, and styled', () => {
   const app = read('public/js/app.js')
   assert.match(app, /import \{ reportsView \} from '\.\/views\/reports\.js'/)
   assert.match(app, /route\(\/\^\\\/reports\(\?:\\\?\.\*\)\?\$\/, reportsView\)/)
-  const tools = app.slice(app.indexOf('const TOOLS = ['))
-  const moneyStart = tools.indexOf("{ label: 'Money', labelKey: 'nav.money', section: true },")
-  assert.ok(moneyStart >= 0, 'Money section has its stable language key')
-  const money = tools.slice(moneyStart)
-  assert.match(money.split('\n')[1], /href: '\/reports', ico: 'roi', name: ["']Reports["'], labelKey: 'nav.reports', manage: true/, 'Reports leads the Money section')
+  // The destination registry is now shared by the sidebar, mobile workspaces and search.
+  // Reports must remain discoverable for managers, in Finance, and absent for staff.
+  const finance = GROUPS.find(g => g.id === 'finance')
+  assert.equal(finance.labelKey, 'nav.group.finance')
+  assert.ok(finance.hrefs.includes('/reports'))
+  const manager = { role:'manager', can_manage:true }
+  const staff = { role:'staff', can_manage:false }
+  assert.ok(destinationsFor(manager).some(n => n.href === '/reports' && n.manage && n.labelKey === 'nav.reports'))
+  const model = navigationModel(manager)
+  assert.ok([...model.pinned,...model.groups.flatMap(g=>g.items),...model.secondary.flatMap(g=>g.items)].some(n=>n.href==='/reports'))
+  assert.ok(!destinationsFor(staff).some(n => n.href === '/reports'))
   assert.match(read('public/lang/en.ini'), /^nav\.reports=Reports\r?$/m)
   assert.match(read('public/lang/ru.ini'), /^nav\.reports=Отчёты\r?$/m)
   assert.match(read('public/index.html'), /\/css\/reports\.css\?v=__ASSET_V__/)

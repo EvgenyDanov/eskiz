@@ -124,13 +124,14 @@ export function setWorkspace(me,id){
  try{globalThis.localStorage?.setItem(key,id)}catch{}
  if(typeof window!=='undefined')window.dispatchEvent?.(new Event('psc:workspace'))
 }
-export function workspaceLinks(me,operator){
+export function workspaceLinks(me,operator,edition='pro'){
  const byHref=new Map(destinationsFor(me,operator).map(n=>[n.href,n]))
- return workspaceFor(me).hrefs.map(h=>byHref.get(h)).filter(Boolean)
+ const hrefs=edition==='lite'?['/orders','/estimates','/invoices','/contacts']:workspaceFor(me).hrefs
+ return hrefs.map(h=>byHref.get(h)).filter(Boolean)
 }
-export function navigationModel(me={},operator=false){
+export function navigationModel(me={},operator=false,edition='pro'){
  const allowed=destinationsFor(me,operator),byHref=new Map(allowed.map(n=>[n.href,n]))
- const pinned=workspaceLinks(me,operator),used=new Set(['/',...pinned.map(x=>x.href)])
+ const pinned=workspaceLinks(me,operator,edition),used=new Set(['/',...pinned.map(x=>x.href)])
  const resolveGroups=groups=>groups.map(g=>({...g,items:g.hrefs.map(h=>byHref.get(h)).filter(n=>n&&!used.has(n.href)).map(n=>{used.add(n.href);return n})})).filter(g=>g.items.length)
  const groups=resolveGroups(GROUPS),secondary=resolveGroups(SECONDARY)
  const remainder=allowed.filter(n=>!used.has(n.href))

@@ -50,6 +50,8 @@ export function taskTiles(me, edition, { compact = false, primaryKeys } = {}) {
 
 const DAILY_HINTS={
  '/board':['orderBoard','Track orders and open specifications'],
+ '/orders':['salesOrders','Track orders and sales stages'],
+ '/invoices':['invoices','Review invoices and payment status'],
  '/estimates':['estimates','Calculate a job and send an estimate'],
  '/contacts':['contacts','Find or add a customer'],
  '/conversations':['messages','Read and answer customer messages'],
@@ -64,9 +66,9 @@ const DAILY_HINTS={
  '/production-stats':['stats','Review actual production activity'],
  '/reports':['reports','Review business reports']
 }
-export function dailyTiles(me={}){
+export function dailyTiles(me={},edition='pro'){
  const workspace=workspaceFor(me)
- return `<div class="daily-workspace"><div class="daily-workspace-heading"><strong>${th('nav.workspace.label','Workspace')}: ${th(workspace.labelKey,workspace.label)}</strong><small>${th('nav.workspace.hint','Changes shortcuts only')}</small></div><div class="task-grid small">${workspaceLinks(me,me.update_access===true).map(n=>{
+ return `<div class="daily-workspace"><div class="daily-workspace-heading"><strong>${th('nav.workspace.label','Workspace')}: ${th(workspace.labelKey,workspace.label)}</strong><small>${th('nav.workspace.hint','Changes shortcuts only')}</small></div><div class="task-grid small">${workspaceLinks(me,me.update_access===true,edition).map(n=>{
  const [key,desc]=DAILY_HINTS[n.href]||['','']
  return `<a class="task-tile" href="#${n.href}" data-workspace-action="${n.href}"><span class="task-ic"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${n.ico}"></use></svg></span><span class="task-t">${th(n.labelKey,n.name)}</span><span class="task-s">${th('nav.workspace.action.'+key,desc)}</span></a>`
  }).join('')}</div></div>`
@@ -74,6 +76,6 @@ export function dailyTiles(me={}){
 export function actionMenuTiles(me,edition){
  const context=workspaceFor(me).id,primaryKeys=edition==='lite'?['estimate','invoice','customer']:['newjob','estimate','customer']
  const legacy=taskTiles(me,edition,{primaryKeys})
- if(context==='floor'||context==='warehouse')return dailyTiles(me)+`<details class="other-actions"><summary>${th('nav.workspace.createOther','Create and other actions')}</summary>${legacy}</details>`
+ if(context==='floor'||context==='warehouse')return dailyTiles(me,edition)+`<details class="other-actions"><summary>${th('nav.workspace.createOther','Create and other actions')}</summary>${legacy}</details>`
  return legacy
 }
