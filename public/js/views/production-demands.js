@@ -90,7 +90,7 @@ function newDemand(endpoint,scope,current,done){
   const loadVariants=async(page=1)=>{
    const n=++seq;selected=items.find(r=>r.id===num(item.value))||null;variants=[];variant.innerHTML=selectDefault();f.querySelector('#pd-variant-page').innerHTML='';loading=true;note.textContent=selected?T('loading'):T('chooseVariant');update()
    if(!selected){loading=false;update();return}
-   try{const data=await api.get('/api/inventory/items/'+selected.id+'/variants?'+query({page,page_size:25}));if(!alive()||n!==seq)return
+   try{const data=await api.get('/api/inventory/items/'+selected.id+'/variants?'+query({page,page_size:25,q:searchText}));if(!alive()||n!==seq)return
     variants=data.rows.filter(v=>!v.archived);variant.innerHTML=selectDefault()+variants.map(v=>option(v.id,v.sku+' · '+Object.entries(v.parameters||{}).map(([k,val])=>k+': '+val).join(', '))).join('')
     f.querySelector('#pd-variant-page').innerHTML=pagination('variant',data.page,data.pages);note.textContent=variants.length?'':T('noVariants')
    }catch(e){if(alive()&&n===seq)note.textContent=T('failed')}
