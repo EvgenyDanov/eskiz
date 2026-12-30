@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
 import { readDemoEmail } from './helpers/demo-credentials.mjs'
+import {buildProductionRoute} from '../lib/production-route-engine.mjs'
 import { initRouteRuleSchema } from '../lib/route-rule-schema.mjs'
 
 test('route rule schema additive and repeatable',()=>{
@@ -87,6 +88,26 @@ test('organization rules and genuine demand route previews through authorized HT
   assert.equal((await expect(200,archivedCalendar+'/preview?revision=1&from=2026-12-28&to=2027-01-03')).is_current,false)
   if(beforeZone===undefined)db.prepare("DELETE FROM settings WHERE key='timezone'").run();else db.prepare("UPDATE settings SET value=? WHERE key='timezone'").run(beforeZone)
   await expect(409,registry,{code:'reuse',name:'Reuse',route_department_id:'future'})
+  const example='/production/route-rule-example',departments={manufactured:'workshop',from_stock:'workshop',purchased:'workshop',final:'workshop'}
+  const starter={example:'supply',language:'ru',departments,finishing:null}
+  const snapshotExample=()=>JSON.stringify(['route_rule_versions','department_registry','jobs','production_tasks','inventory_documents','production_demands'].map(t=>db.prepare('SELECT * FROM '+t).all()))
+  const beforeExample=snapshotExample()
+  await expect(401,example,starter,null);await expect(403,example,starter,staff);await expect(400,example,starter,otherCookie)
+  await expect(400,example,{...starter,departments:{...departments,final:'future'}})
+  await expect(400,example,{...starter,departments:{...departments,final:'unknown'}})
+  await expect(400,example,{...starter,request_id:'not-a-command'})
+  const result=await req(example,starter);assert.equal(result.status,200);assert.equal(result.headers.get('cache-control'),'private, no-store');assert.equal(result.body.scenarios.length,3)
+  assert(result.body.scenarios.every(c=>c.operations.length===2&&c.operations.at(-1).ceiling_minor===0))
+  const optional={...starter,example:'finishing',language:'en',departments:{...departments,finish:'workshop'},finishing:{with:'Coated',without:'Blank',mode:'quantity'}}
+  const partial=await expect(200,example,optional);assert.equal(partial.scenarios.length,6);assert.equal(partial.mode,'synthetic_preview_only')
+  assert(partial.scenarios.filter(c=>c.finish).every(c=>c.operations.length===3&&c.operations[1].ceiling_minor===6&&c.operations[2].ceiling_minor===0))
+  const all=await expect(200,example,{...optional,finishing:{...optional.finishing,mode:'full'}})
+  assert(all.scenarios.filter(c=>c.finish).every(c=>c.operations[1].ceiling_minor===0))
+  await expect(400,example,{...optional,finishing:{...optional.finishing,without:'Coated'}})
+  await expect(400,example,{...optional,finishing:{...optional.finishing,without:1}})
+  assert.throws(()=>buildProductionRoute({demand_kind:'customer_order',demand_ref:'synthetic',spec_sha256:'a'.repeat(64),lines:[{id:'sample',facts:{supply_source:'manufactured','spec.decoration':'Unknown'},quantity:{unit:'piece',precision:0,quantity_minor:12}}],ruleset:{id:'example',revision:1,...partial.rules}}),e=>e.code==='route_choice_conflict')
+  assert.equal(snapshotExample(),beforeExample,'Starter simulation never writes records')
+
   const scopes=(await expect(200,'/tv/departments',undefined,staff)).departments
   assert.equal(scopes.find(d=>d.id===legacy.id).display_name,'New display')
   assert(!scopes.some(d=>d.id==='route:workshop'))
