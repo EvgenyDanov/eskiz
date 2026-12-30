@@ -1,0 +1,42 @@
+.cml-dispatch{display:grid;gap:18px;max-width:1450px;margin:0 auto}
+.cml-hero,.cml-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.cml-hero{padding:10px 0 4px;align-items:flex-end}
+.cml-hero h2{font-size:30px;line-height:1.15;letter-spacing:-.7px;margin:7px 0;font-weight:750}
+.cml-overline{font-size:11px!important;letter-spacing:1.3px!important;font-weight:800;color:var(--accent-text)!important}
+.cml-dispatch p{color:var(--txt-2);margin:4px 0;font-size:13px;line-height:1.55}
+.cml-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cml-kpi,.cml-box{border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:0 2px 6px rgba(0,0,0,.025)}
+.cml-kpi{padding:18px;display:grid;gap:7px}
+.cml-kpi>span{font-size:13px;color:var(--txt-2);font-weight:550}
+.cml-kpi>strong{font-size:32px;font-weight:750;line-height:1.1;letter-spacing:-1px}
+.cml-kpi>small,.cml-dispatch small{font-size:12px;color:var(--txt-3)}
+.cml-box{padding:20px;min-width:0}
+.cml-head{margin-bottom:16px;align-items:flex-start}
+.cml-head h3{margin:0;font-size:18px;font-weight:750;letter-spacing:-.25px}
+.cml-head label{font-size:12px;color:var(--txt-2);display:grid;gap:4px;min-width:160px}
+.cml-search{max-width:230px}
+.cml-jobs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cml-job{display:block;color:var(--txt);text-decoration:none;padding:15px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);transition:border-color .15s,background .15s;min-width:0}
+.cml-job:hover,.cml-task:hover{border-color:var(--accent);background:var(--accent-glow)}
+.cml-job-top,.cml-job-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.cml-order-number{font-variant-numeric:tabular-nums;color:var(--txt-3);font-size:12px;font-weight:650}
+.cml-status{border-radius:20px;background:var(--accent-glow);color:var(--accent-text);padding:4px 9px;font-size:11px;font-weight:700}
+.cml-job h4{font-size:15px;margin:12px 0 3px;overflow-wrap:anywhere;line-height:1.35}
+.cml-job-meta{font-size:12px;margin:12px 0 8px;padding-top:10px;border-top:1px solid var(--line)}
+.cml-job-meta>span{color:var(--txt-2)}
+.cml-demand-row,.cml-task{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px 10px;border-top:1px solid var(--line);min-width:0}
+.cml-demand-row strong,.cml-task strong{font-size:13px;overflow-wrap:anywhere}
+.cml-demand-row small,.cml-task small{display:block;margin-top:3px;overflow-wrap:anywhere}
+.cml-size-list{display:flex;flex-wrap:wrap;gap:5px}
+.cml-size-list span{font-size:12px;padding:4px 8px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;font-variant-numeric:tabular-nums}
+.cml-task{border:1px solid var(--line);border-radius:10px;margin-bottom:6px;color:var(--txt);text-decoration:none;background:var(--panel);font-size:12px;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) auto}
+.cml-task>span{overflow-wrap:anywhere}
+.cml-ready,.cml-wait{font-size:11px;padding:5px 8px;border-radius:20px;font-weight:650;text-align:center}
+.cml-ready{color:#047857;background:#d9f6e8}
+.cml-wait{color:var(--txt-2);background:var(--panel-2)}
+.cml-full{display:inline-block;margin-top:10px;font-size:13px;font-weight:650;color:var(--accent-text)}
+.cml-warning{color:var(--amber)!important}
+.cml-empty{padding:16px}
+@media(min-width:1450px){.cml-jobs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:850px){.cml-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cml-head,.cml-hero{align-items:flex-start;flex-wrap:wrap}.cml-jobs{grid-template-columns:1fr}.cml-head label{min-width:0;max-width:none;width:100%}}
+@media(max-width:480px){.cml-dispatch{gap:12px}.cml-box{padding:14px}.cml-kpi{padding:13px}.cml-hero h2{font-size:25px}.cml-demand-row,.cml-task{grid-template-columns:1fr auto}.cml-demand-row .cml-size-list{grid-row:2;grid-column:1/-1}.cml-task>span:nth-child(2){grid-row:2;grid-column:1/-1}.cml-task>span:last-child{grid-row:1;grid-column:2}}

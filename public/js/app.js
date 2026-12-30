@@ -1,3 +1,4 @@
+import { cmlDispatchView } from './views/cml-dispatch.js'
 import { mountDesktopNavigation } from './shared/desktop-navigation.js'
 import { agentKeysView } from './views/agent-keys.js'
 import { slackOperatorView } from './views/slack-operator.js'
@@ -63,6 +64,7 @@ import { taskTiles } from './shared/tasks.js'
 // away under "All tools". The verbs themselves ("Make a mockup") live on Home and behind the
 // top bar's New button — see shared/tasks.js.
 const NAV = [
+  { href: '/cml-dispatch', ico: 'board', name: 'Диспетчерская' },
   { href: '/', ico: 'today', name: 'Home' },
   { href: '/contacts', ico: 'customers', name: 'Customers' },
   { href: '/estimates', ico: 'estimates', name: 'Estimates' },
@@ -138,6 +140,7 @@ function visibleNav(list = NAV) {
 
 /* routes — order matters, first match wins */
 route(/^\/$/, todayView)
+route(/^\/cml-dispatch$/, cmlDispatchView)
 // The guided front doors: one question at a time, from Home's tiles and the top bar's New button.
 route(/^\/do\/estimate(?:\?.*)?$/, doEstimateView)
 route(/^\/do\/mockup$/, doMockupView)
