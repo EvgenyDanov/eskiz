@@ -47,6 +47,7 @@ const TOOLS = [
   { href: '/production-rules', ico: 'settings', name: 'Production rules', labelKey: 'production-rules.title', manage: true },
   { href: '/capacity', ico: 'capacity', name: "Capacity", labelKey: 'nav.capacity' },
   { href: '/scan', ico: 'scan', name: "Floor Mode", labelKey: 'nav.scan' },
+  { href: '/lookup', ico: 'scan', name:'Find by code', labelKey:'internal-lookup.title' },
   { href: '/dtf', ico: 'dtf', name: "DTF Resize", labelKey: 'nav.dtf' },
   { href: '/gangsheet', ico: 'gangsheet', name: "Gang Sheet Builder", labelKey: 'nav.gangsheet' },
   { href: '/job-statuses', ico: 'board', name: "Job statuses", labelKey: 'nav.job_statuses' },
@@ -87,13 +88,13 @@ export function destinationsFor(me={},operator=false){
 export const WORKSPACES=Object.freeze([
  {id:'orders',label:'Order management',labelKey:'nav.workspace.orders',hrefs:['/board','/estimates','/contacts','/conversations']},
  {id:'warehouse',label:'Warehouse',labelKey:'nav.workspace.warehouse',hrefs:['/warehouse-picks','/storage','/inventory','/catalog']},
- {id:'floor',label:'Production floor',labelKey:'nav.workspace.floor',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/scan']},
+ {id:'floor',label:'Production floor',labelKey:'nav.workspace.floor',hrefs:['/production-execution/mine','/lookup','/handling-transfers/mine','/production']},
  {id:'lead',label:'Management',labelKey:'nav.workspace.lead',hrefs:['/cml-dispatch','/board','/production-stats','/reports']}
 ])
 export const GROUPS=Object.freeze([
  {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/estimates','/calendar']},
  {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/conversations']},
- {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/cml-dispatch','/art','/production-stats','/tv','/scan']},
+ {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/cml-dispatch','/art','/production-stats','/tv','/lookup','/scan']},
  {id:'warehouse',ico:'products',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/warehouse-picks','/inventory','/storage','/catalog','/quarantine','/handling-units','/production-demands/stock','/procurement','/purchasing']},
  {id:'finance',ico:'invoices',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/reports']},
  {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/production-rules','/production/workflows','/setup','/admin','/admin/updates']}

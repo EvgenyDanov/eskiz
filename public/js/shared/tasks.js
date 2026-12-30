@@ -63,6 +63,7 @@ const DAILY_HINTS={
  '/production-execution/mine':['tasks','Open assigned work and report progress'],
  '/production':['queue','See work by department'],
  '/scan':['scan','Open a work ticket'],
+ '/lookup':['lookup','Find an order, container or label by code'],
  '/cml-dispatch':['dispatch','Review deadlines and production risks'],
  '/production-stats':['stats','Review actual production activity'],
  '/reports':['reports','Review business reports']

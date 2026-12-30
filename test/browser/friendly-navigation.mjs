@@ -71,7 +71,7 @@ try{
  await orders.end()
  const phone=await context(staff,true,'en','dark'),f=phone.p
  await f.goto(server.base+'/#/');await f.locator('.daily-workspace').waitFor();assert.equal(await navSelect(f).inputValue(),'floor');assert.equal(await f.locator('.home-overview').evaluate(x=>x.open),false)
- assert.deepEqual(await pinned(f),['#/production-execution/mine','#/handling-transfers/mine','#/production','#/scan'])
+ assert.deepEqual(await pinned(f),['#/production-execution/mine','#/lookup','#/handling-transfers/mine','#/production'])
  assert.equal(await f.locator('#tabbar a[href="#/production-execution/mine"]').count(),1)
  await assertNoOverflow(f);await screenshot(f,'floor-mobile')
  await f.locator('#tabbar a[href="#/production-execution/mine"]').click();await f.locator('.ex-page').waitFor();await active(f,'/production-execution/mine')
