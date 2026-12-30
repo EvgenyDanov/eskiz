@@ -92,6 +92,25 @@ test('exact manual procurement pilot: role/tenant, cap, duplicate retry, partial
   assert.equal(needs.available_minor,0)
   await denied(409,O+p.uid+'/receive',{...receipt,quantity_minor:500})
   const firstDoc=await ok('inventory/documents/'+rs[0].body.inventory_document_id);assert.equal(firstDoc.document.kind,'receipt');assert.equal(firstDoc.document.lines[0].delta_minor,1000)
+  // Supplier evidence is a reviewed declaration for one immutable physical receipt.
+  const event=rs[0].body.order.history.find(e=>e.inventory_document_id===rs[0].body.inventory_document_id)
+  const evidencePath=O+p.uid+'/receipts/'+event.id+'/evidence'
+  const exact={action:'record',expected_revision:0,request_id:'receipt-evidence-first',document_reference:'Invoice A / line 1',document_date:new Date().toISOString().slice(0,10),currency:'RUB',amount_minor:12345,reason:'Reviewed amount attributable to this receipt',verified:true}
+  const beforeEvidenceStock=JSON.stringify(db.prepare('SELECT * FROM inventory_positions').all()),beforeEvidenceLegacy=legacy()
+  await denied(401,evidencePath,undefined,'GET',null);await denied(403,evidencePath,undefined,'GET',staff)
+  await denied(403,evidencePath,exact,'POST',staff);await denied(404,evidencePath,exact,'POST',otherCookie)
+  await denied(404,O+draft2.uid+'/receipts/'+event.id+'/evidence')
+  await denied(400,evidencePath,{...exact,verified:false});await denied(400,evidencePath,{...exact,currency:'ZZZ'});await denied(400,evidencePath,{...exact,document_date:'2026-02-31'});await denied(400,evidencePath,{...exact,amount_minor:12.5})
+  const duplicate=await Promise.all([req(evidencePath,exact),req(evidencePath,exact)])
+  assert.deepEqual(duplicate.map(x=>x.status).sort(),[200,201]);assert.equal(duplicate[0].body.evidence.amount_minor,12345)
+  await denied(409,evidencePath,{...exact,request_id:'different-evidence-request'})
+  await denied(409,evidencePath,{...exact,amount_minor:12346})
+  const corrected=(await ok(evidencePath,{...exact,action:'correct',expected_revision:1,request_id:'receipt-evidence-correct',currency:'JPY',amount_minor:50,reason:'Correct document currency and amount'}))
+  assert.equal(corrected.evidence.precision,0);assert.equal(corrected.history.length,2);assert.equal(corrected.history[1].amount_minor,12345)
+  assert.equal((await ok(D+'/'+d.uid)).orders.find(o=>o.uid===p.uid).history.find(e=>e.id===event.id).evidence.currency,'JPY')
+  assert.throws(()=>db.prepare('UPDATE procurement_receipt_evidence SET amount_minor=1 WHERE receipt_event_id=?').run(event.id),/immutable/)
+  assert.throws(()=>db.prepare('DELETE FROM procurement_receipt_evidence WHERE receipt_event_id=?').run(event.id),/immutable/)
+  assert.equal(JSON.stringify(db.prepare('SELECT * FROM inventory_positions').all()),beforeEvidenceStock);assert.equal(legacy(),beforeEvidenceLegacy)
   // Fail after canonical inventory write, inside the outer transaction.
   db.exec("CREATE TRIGGER fixture_receipt_fault BEFORE INSERT ON procurement_events WHEN NEW.reference='fixture-fault' BEGIN SELECT RAISE(ABORT,'Synthetic receipt event rollback'); END;")
   const secondReceipt={...receipt,request_id:'fixture-order-receipt2',revision:3,quantity_minor:2000,position_revision:2,reference:'Delivery note 02'}
@@ -99,10 +118,25 @@ test('exact manual procurement pilot: role/tenant, cap, duplicate retry, partial
   assert.equal((await pos()).quantity_minor,2000);assert.equal(db.prepare('SELECT count(*) n FROM inventory_documents').get().n,2)
   db.exec('DROP TRIGGER fixture_receipt_fault')
   const complete=await ok(O+p.uid+'/receive',secondReceipt);assert.equal(complete.order.status,'received');assert.equal(complete.order.remaining_minor,0);assert.equal((await pos()).quantity_minor,4000)
+  const event2=complete.order.history.find(e=>e.inventory_document_id===complete.inventory_document_id)
+  const ep2=O+p.uid+'/receipts/'+event2.id+'/evidence'
+  const secondEvidence={...exact,request_id:'receipt-evidence-second',currency:'CHF',amount_minor:22200,document_reference:'Invoice B / exact receipt'}
+  assert.equal((await ok(ep2,secondEvidence)).evidence.amount_minor,22200)
   const reverse=await ok('inventory/documents/'+complete.inventory_document_id+'/reverse',{request_id:'fixture-order-reverse',reason:'Verified incorrect receipt',lines:[{warehouse_id:warehouse.id,variant_id:variant.id,revision:3}]})
   const detail=await ok(D+'/'+d.uid),updated=detail.orders.find(x=>x.uid===p.uid)
   assert.equal(updated.received_minor,1000);assert.equal(updated.remaining_minor,2000);assert.equal(updated.status,'partial')
   assert.equal(updated.history.find(e=>e.inventory_document_id===complete.inventory_document_id).reversed_by,reverse.document.id)
+  const reversedEvidence=await ok(ep2);assert.equal(reversedEvidence.receipt.reversed_by,reverse.document.id);assert.equal(reversedEvidence.can_record,false)
+  assert.equal(reversedEvidence.evidence.amount_minor,22200)
+  await denied(409,ep2,{...secondEvidence,request_id:'receipt-evidence-reversed',expected_revision:1,action:'correct'})
+  const voided=await ok(ep2,{action:'void',expected_revision:1,verified:true,reason:'Inventory receipt reversed',request_id:'receipt-evidence-void'})
+  assert.equal(voided.evidence.action,'void');assert.equal(voided.evidence.amount_minor,null);assert.equal(voided.history[1].amount_minor,22200)
+  assert.equal((await ok(evidencePath)).evidence.amount_minor,50)
+  await server.stop();await server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs']})
+  const retry=await ok(ep2,secondEvidence);assert.equal(retry.replayed,true);assert.equal(retry.evidence.action,'void')
+  assert.equal((await ok(evidencePath)).history.length,2)
+
+
   assert.equal(detail.demand.unplanned_minor,0)
   assert.equal((await pos()).quantity_minor,2000)
   const cancel={request_id:'fixture-proc-cancel',revision:4,received_minor:1000,reference:'Cancel unreceived balance only',confirmed:true}
