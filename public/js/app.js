@@ -44,6 +44,7 @@ import { purchasingView } from './views/purchasing.js'
 import { transfersView } from './views/handling-custody.js'
 import { handlingUnitsView } from './views/handling-units.js'
 import { storageLocationsView } from './views/storage-locations.js'
+import { quarantineView } from './views/quarantine.js'
 import { inventoryView } from './views/inventory.js'
 import { catalogView,catalogItemView } from './views/catalog.js'
 import { productionDemandsView } from './views/production-demands.js'
@@ -98,6 +99,8 @@ route(/^\/orders$/, ordersView)
 route(/^\/work-order\/(job|estimate)\/(\d+)$/, orderWorkspaceView)
 route(/^\/purchasing(?:\?.*)?$/, purchasingView)
 route(/^\/inventory$/, inventoryView)
+route(/^\/quarantine$/, quarantineView)
+route(/^\/quarantine\/([a-f0-9-]{36})$/, quarantineView)
 route(/^\/storage$/, storageLocationsView)
 route(/^\/storage\/([a-f0-9-]{36})$/, storageLocationsView)
 route(/^\/catalog$/, catalogView)
@@ -728,7 +731,7 @@ async function boot() {
   await languageReady
   try {
     const me = await api.get('/api/auth/me')
-    if (!me.authed) { location.href = '/login' + (/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36})(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
+    if (!me.authed) { location.href = '/login' + (/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|quarantine(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
     window.__me = me
     if(['ru','en'].includes(me.profile_preferences?.language)&&me.profile_preferences.language!==getLanguage()){
       await initLanguage({language:me.profile_preferences.language})
