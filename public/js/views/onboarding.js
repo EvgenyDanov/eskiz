@@ -151,6 +151,7 @@ function render() {
         <div class="ob-progress-t">${th("onboarding.progress","{done} of {total} done",{done:d.onboarding.done,total:d.onboarding.total})}</div>
       </div>
       <div class="ob-rail-list" aria-label="${th("onboarding.setup-steps","Setup steps")}">${rail}</div>
+      ${window.__me?.can_manage===true&&key!=='welcome'?`<a class="btn ghost" href="#/setup">${settingH("settings-extra.readiness.title","Prepare for production")}</a>`: ''}
       <button class="ob-skip-all" id="ob-later">${th("onboarding.later","Finish later — take me in →")}</button>
     </aside>
     <section class="ob-panel" id="ob-panel">${panel(key)}</section>
@@ -217,11 +218,11 @@ function panel(key) {
     </div></div>`
 
   if (key === 'welcome') return `<div class="ob-head"><h1>${th("onboarding.wizard-title","Let's set up your shop")}</h1>
-      <p>${th("onboarding.wizard-hint","Takes about five minutes — or skip any part and finish it later from your dashboard. Start by telling us about your shop in a sentence and we'll configure your pricing automatically, or step through it yourself.")}</p></div>
+      <p>${window.__me?.can_manage===true?settingH("settings-extra.readiness.welcome","Start with your organization, colleagues, catalog, stock and production rules. Integrations are optional. You can return to this guide later."):th("onboarding.wizard-hint","Takes about five minutes — or skip any part and finish it later from your dashboard. Start by telling us about your shop in a sentence and we'll configure your pricing automatically, or step through it yourself.")}</p>${window.__me?.can_manage===true?`<a class="btn" href="#/setup">${settingH("settings-extra.readiness.title","Prepare for production")}</a>`:''}</div>
     <div class="ob-describe">
       <textarea id="ob-desc" placeholder="${th("units.onboarding-example","e.g. A screen print and embroidery shop with an automatic and manual press; we also print DTF.")}"></textarea>
       <div class="row" style="gap:10px;margin-top:10px;align-items:center">
-        <button class="btn" id="ob-configure">${th("onboarding.config","Configure from this")}</button>
+        <button class="btn ghost" id="ob-configure">${th("onboarding.config","Configure from this")}</button>
         <button class="btn ghost" id="ob-step">${th("onboarding.step-by-step","Step through it instead →")}</button>
       </div>
       <div id="ob-desc-out" class="ob-describe-out" hidden></div>

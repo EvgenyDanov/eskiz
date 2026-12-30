@@ -1,25 +1,40 @@
 import { t as settingT, th as settingH } from '../i18n.js'
-import { api, $, esc, setPage, toast, copyText } from '../core.js'
+import { api, $, esc, setPage, toast, copyText, routeToken, routeIsCurrent } from '../core.js'
 import { importContacts, importOrders } from './contacts.js'
 import { mountConnections } from './connections.js'
+import { mountReadiness } from './setup-readiness.js'
 
 // A map of the existing working setup paths, not another copy of their forms.
 export async function setupView() {
   setPage(settingT("settings-extra.setup.kb856822f5fc1","Setup & connections"), ("<a class=\"btn ghost\" href=\"#/\">"+settingH("settings-extra.setup.kcc866d481c4a","Go to Today")+"</a>"))
-  if (window.__me?.can_manage === false) {
-    $('#view').innerHTML = ("<p class=\"dim\">"+settingH("settings-extra.setup.ke8afc01d8dd9","An owner or manager connects services. Your daily work is available from Today.")+"</p>")
-    return
-  }
+  const view=$('#view'),token=routeToken()
+  const denied=()=>{view.innerHTML=("<p class=\"dim\">"+settingH("settings-extra.setup.ke8afc01d8dd9","An owner or manager connects services. Your daily work is available from Today.")+"</p>")}
+  if(window.__me?.can_manage!==true){denied();return}
+  if(!document.getElementById('setup-readiness-css')){const link=document.createElement('link');link.rel='stylesheet';link.id='setup-readiness-css';link.href='/css/setup-readiness.css';document.head.append(link)}
+  view.innerHTML=`<div id="sr-root"></div><details class="sr-optional"><summary>${settingH('settings-extra.readiness.optional','Optional integrations and detailed setup')}</summary><p class="dim">${settingH('settings-extra.readiness.optionalHelp','Email, external payments, AI and integrations are optional. Open these settings only when you need them.')}</p><div id="sr-legacy"></div></details>`
+  const checklist=$('#sr-root',view),details=view.querySelector('.sr-optional'),legacy=$('#sr-legacy',view)
+  let started=false
+  details.addEventListener('toggle',async()=>{
+    if(!details.open||started||!routeIsCurrent(token))return
+    started=true;legacy.textContent=settingT('settings-extra.readiness.checking','Checking saved records…')
+    try{await legacySetup(legacy,()=>routeIsCurrent(token)&&legacy.isConnected)}
+    catch{if(legacy.isConnected&&routeIsCurrent(token)){legacy.textContent=settingT('settings-extra.readiness.unavailable','Could not check — open the section');started=false}}
+  })
+  await mountReadiness(checklist,{onForbidden:()=>{if(routeIsCurrent(token)&&checklist.isConnected)denied()}})
+}
+
+async function legacySetup(root,current){
   const [{ settings: s }, status, dev, sms] = await Promise.all([
     api.get('/api/settings'), api.get('/api/notify/status'), api.get('/api/developers').catch(e => { if(e.status===403) return null; throw e }), api.get('/api/sms-setup').catch(e => { if(e.status===403) return null; throw e }),
   ])
+  if(!current())return
   if (!dev || !sms) {
-    $('#view').innerHTML = ("<p class=\"dim\">"+settingH("settings-extra.setup.k7dd2b6f3431e","Your access changed. An owner or manager connects services. Reload after your role is updated.")+"</p>")
+    root.innerHTML = ("<p class=\"dim\">"+settingH("settings-extra.setup.k7dd2b6f3431e","Your access changed. An owner or manager connects services. Reload after your role is updated.")+"</p>")
     return
   }
   const row = (n, title, text, href, action, state='') => `<div class="setup-row"><span class="setup-number" aria-hidden="true">${n}</span><div><h3>${title}</h3><p>${text}</p>${state ? `<span class="setup-status">${esc(state)}</span>` : ''}</div><a class="btn ghost" href="${href}">${action}</a></div>`
   const aiOn = !!s.ai_provider
-  $('#view').innerHTML = `<div class="cx" id="cx"></div>
+  root.innerHTML = `<div class="cx" id="cx"></div>
   <details class="setup-all"><summary class="fold-sum">${settingH("settings-extra.setup.kc9e09b505ddc","Every setup option, step by step")}</summary><div class="setup-workspace">
     <header class="setup-intro"><h1>${settingH("settings-extra.setup.k2065fbe98d39","Your shop. Your way of working.")}</h1><a class="btn ghost" href="#/branding">${settingH("settings-extra.setup.kf33eeff2a8ed","Make it yours · logo & colors")}</a><p>${settingH("settings-extra.setup.k3b2bb4a6e519","Start with the essentials and connect services as you need them. Quotes, invoices, pricing, production, and customer records work without AI.")}</p></header>
     <section class="setup-section"><h2>${settingH("settings-extra.setup.k4aa0aab57ef4","1. Make it yours")}</h2>
