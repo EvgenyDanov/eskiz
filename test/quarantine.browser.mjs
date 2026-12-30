@@ -92,7 +92,7 @@ try{
  const balancePanel=page.locator('.sl-lookup-results .sl-warehouse-balance')
  await balancePanel.getByText('В карантине',{exact:true}).waitFor()
  assert.match(await balancePanel.innerText(),/В карантине\s+2 кг/)
- assert.match(await balancePanel.innerText(),/Без адреса\s+2 кг/)
+ assert.match(await balancePanel.innerText(),/Без адреса на складе\s+2 кг/)
  await page.locator('.modal-f [data-close]').click()
  await page.goto(reportURL)
  await page.locator('[data-q-action=start_repair]').click()
