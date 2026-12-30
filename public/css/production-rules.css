@@ -37,3 +37,8 @@
 .rr-error {border:1px solid #ea7777;background:rgba(234,119,119,.10);padding:12px;border-radius:8px;overflow-wrap:anywhere}
 @media (max-width:560px) {.rr-card{padding:12px}.rr-grid,.rr-result-grid{grid-template-columns:1fr}.rr-row .rr-field{flex-basis:100%}.rr-save button{width:100%}}
 .rr-sources{margin:.75rem 0;overflow-wrap:anywhere;min-width:0}.rr-sources summary{cursor:pointer;font-weight:650}.rr-sources code{white-space:normal;overflow-wrap:anywhere}.rr-sources input[readonly]{font-family:var(--mono,monospace)}
+
+.rr-calendar, .rr-calendar .rr-condition, .rr-calendar .rr-history, .rr-calendar .rr-history-row, .rr-calendar .rr-history-row > div, .rr-calendar .cp-published {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.rr-calendar .rr-condition {grid-template-columns:minmax(0,1fr)}
+.rr-calendar .btn {max-width:100%;white-space:normal;overflow-wrap:anywhere;min-width:0}
+.rr-calendar .rr-history-row > strong {max-width:100%;overflow-wrap:anywhere}

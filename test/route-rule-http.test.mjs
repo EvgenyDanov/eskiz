@@ -54,8 +54,38 @@ test('organization rules and genuine demand route previews through authorized HT
   assert.equal((await put(dept.code,{revision:1,name:'New display'})).status,200)
   assert.equal((await put(dept.code,{revision:1,name:'Stale'})).status,409)
   assert.equal((await put(dept.code,{revision:2,route_department_id:'changed'})).status,400)
+  const calendar=registry+'/'+dept.code+'/calendar'
+  const schedule={weekly:Array.from({length:7},(_,i)=>i<5?[{start:480,end:1020}]:[]),exceptions:[{date:'2027-01-01',reason:'Closed holiday',intervals:[]}]}
+  const scheduleBody={expected_revision:0,calendar:schedule,reason:'Weekly opening hours',timezone:'Europe/Moscow'}
+  await expect(403,calendar,undefined,staff);await expect(403,calendar,scheduleBody,staff)
+  await expect(404,calendar,undefined,otherCookie)
+  const beforeZone=db.prepare("SELECT value FROM settings WHERE key='timezone'").get()?.value
+  db.prepare("INSERT INTO settings(key,value) VALUES('timezone','Europe/Moscow') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run()
+  assert.equal((await expect(200,calendar)).selected,null)
+  await expect(409,calendar+'/preview?from=2026-12-28&to=2027-01-03')
+  await expect(409,calendar,{...scheduleBody,timezone:'Europe/Zurich'})
+  const saved=await expect(201,calendar,scheduleBody)
+  assert.equal(saved.current_revision,1);assert.equal(saved.selected.timezone,'Europe/Moscow')
+  await expect(409,calendar,scheduleBody)
+  let projection=await expect(200,calendar+'/preview?revision=1&from=2026-12-28&to=2027-01-03')
+  assert.equal(projection.kind,'opening_minutes_only');assert.equal(projection.total_minutes,2160);assert.equal(projection.is_current,true)
+  await expect(400,calendar+'/preview?revision=1&from=2026-12-28&to=2027-04-03')
+  await expect(400,calendar,{...scheduleBody,expected_revision:1,calendar:{...schedule,weekly:[[{start:1300,end:100}],...schedule.weekly.slice(1)]}})
+  db.prepare("UPDATE settings SET value='Europe/Zurich' WHERE key='timezone'").run()
+  assert.equal((await expect(200,calendar+'/preview?revision=1&from=2026-12-28&to=2027-01-03')).is_current,false)
+  await expect(201,calendar,{...scheduleBody,expected_revision:1,timezone:'Europe/Zurich',reason:'Timezone review'})
+  assert.equal((await expect(200,calendar+'?revision=1')).selected.timezone,'Europe/Moscow')
+  assert.equal((await expect(200,calendar)).history.length,2)
+  assert.throws(()=>db.prepare('UPDATE department_calendar_versions SET reason=? WHERE code=?').run('Tampered',dept.code),/immutable/)
+  if(beforeZone===undefined)db.prepare("DELETE FROM settings WHERE key='timezone'").run();else db.prepare("UPDATE settings SET value=? WHERE key='timezone'").run(beforeZone)
   const unused=(await expect(201,registry,{code:'unused',name:'Unused',route_department_id:'future'})).department
+  db.prepare("INSERT INTO settings(key,value) VALUES('timezone','Europe/Moscow') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run()
+  const archivedCalendar=registry+'/'+unused.code+'/calendar'
+  await expect(201,archivedCalendar,scheduleBody)
   assert.equal((await put(unused.code,{revision:1,archived:true})).status,200)
+  await expect(409,archivedCalendar,{...scheduleBody,expected_revision:1})
+  assert.equal((await expect(200,archivedCalendar+'/preview?revision=1&from=2026-12-28&to=2027-01-03')).is_current,false)
+  if(beforeZone===undefined)db.prepare("DELETE FROM settings WHERE key='timezone'").run();else db.prepare("UPDATE settings SET value=? WHERE key='timezone'").run(beforeZone)
   await expect(409,registry,{code:'reuse',name:'Reuse',route_department_id:'future'})
   const scopes=(await expect(200,'/tv/departments',undefined,staff)).departments
   assert.equal(scopes.find(d=>d.id===legacy.id).display_name,'New display')
