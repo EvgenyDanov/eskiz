@@ -42,3 +42,4 @@
 .rr-calendar .rr-condition {grid-template-columns:minmax(0,1fr)}
 .rr-calendar .btn {max-width:100%;white-space:normal;overflow-wrap:anywhere;min-width:0}
 .rr-calendar .rr-history-row > strong {max-width:100%;overflow-wrap:anywhere}
+.rr-roster-members{display:grid;gap:6px;max-height:300px;overflow:auto;grid-column:1/-1;border:1px solid var(--line);border-radius:8px;padding:8px}.rr-roster-member{display:flex;align-items:flex-start;gap:8px;padding:5px;overflow-wrap:anywhere}.rr-roster-member input{flex:none}#department-roster-root{display:grid;gap:10px;overflow-wrap:anywhere;min-width:0}#department-roster-root .rr-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
