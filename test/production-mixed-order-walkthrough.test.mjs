@@ -77,7 +77,12 @@ test('mixed order walkthrough: typed route branches per exact SKU, DTF pipeline,
   }
   const preview=async(i,body=inputs[i])=>ok(execution(i)+'/preview',body)
   await denied(400,execution(0)+'/preview',{...inputs[0],facts:{}})
-  for(const v of ['UNKNOWN',true,1,null,methods[1]])await denied(400,execution(0)+'/preview',{...inputs[0],facts:{'spec.decoration':v}})
+  for(const v of ['UNKNOWN',true,1,null,methods[1]]){
+   const wrong={...inputs[0],facts:{'spec.decoration':v}}
+   await denied(409,execution(0)+'/preview',wrong) // known source cannot be silently overridden
+   // Even explicit review cannot authorize a value not supported by the exact rule group.
+   await denied(400,execution(0)+'/preview',{...wrong,fact_overrides:{'spec.decoration':{source_value:methods[0],selected_value:v,reason:'Fictional invalid technique control'}}})
+  }
   await denied(400,execution(0)+'/preview',{...inputs[0],facts:{...inputs[0].facts,supply_source:'manufactured'}})
   await denied(409,execution(0)+'/preview',{...inputs[0],position_index:1})
   await denied(403,execution(0)+'/preview',inputs[0],'POST',printer.cookie)

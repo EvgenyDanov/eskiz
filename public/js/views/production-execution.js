@@ -33,6 +33,7 @@ const memberOptions=(members,node)=>{
  return (associated.length?`<optgroup label="${H('departmentMembers')}">${associated.map(m=>opt(m.id,m.name,m.id===node.assigned_id)).join('')}</optgroup>`:'')+
  (others.length?`<optgroup label="${H('otherMembers')}">${others.map(m=>opt(m.id,m.name,m.id===node.assigned_id)).join('')}</optgroup>`:'')
 }
+Object.assign(en,{sourceHelp:'Exact matching values from the recorded specification or SKU characteristic are suggested automatically for explicitly configured keys. Unknown conditions may be reviewed manually. If your selected typed value differs from a known recorded source, explain this field separately. Changing the position keeps your selection but requires fresh review of its override.',sourceOverrideMessage:'Recorded: {source}. Selected: {selected}. Explain why this field must differ.',sourceOverrideReason:'Reason for overriding this exact value',sourceProofTitle:'Recorded fact review',sourceProofMatched:'Matches recorded source',sourceProofManual:'Manual value — no verified source value',sourceProofOverride:'Explicit override',sourceProofSource:'Recorded value',sourceProofSelected:'Selected value',sourceProofReason:'Reason',sourceProofActor:'Reviewed by',execution_fact_override_required:'A value differs from its recorded source. Review it and give a separate reason for that field.',execution_fact_override_invalid:'Check each override reason and exact value. Overrides are permitted only for mismatched source fields.',execution_fact_override_stale:'A source or selected value changed. Refresh and review the field again.'})
 Object.assign(en,{departmentMembers:'Associated with this department',otherMembers:'Other active employees',departmentMembershipHint:'Department groups are suggestions only; you can assign any active employee.'})
 
 function paymentCard(p,{historical=false,attest=false}={}){
@@ -61,6 +62,10 @@ const factTitle=k=>variantFactName(k)!==null?T('sourceVariantField',{field:varia
 function typedFactLabel(x){
  const type=x===null?'null':typeof x==='string'?'text':typeof x==='number'?'number':'boolean'
  return factLabel(JSON.stringify(x))+' ('+t('production-rules.'+type,type)+')'
+}
+function renderFactProof(rows){
+ if(!Array.isArray(rows)||!rows.length)return ''
+ return `<details class="ex-auto-review ex-fact-proof" ${rows.some(r=>r.mode==='override')?'open':''}><summary>${H('sourceProofTitle')}</summary><dl>${rows.map(r=>`<dt>${E(factTitle(r.key))}</dt><dd><strong>${H(r.mode==='override'?'sourceProofOverride':r.mode==='matched'?'sourceProofMatched':'sourceProofManual')}</strong><br>${Object.hasOwn(r,'source_value')?H('sourceProofSource')+': '+E(typedFactLabel(r.source_value))+'<br>':''}${H('sourceProofSelected')}: ${E(typedFactLabel(r.selected_value))}${r.mode==='override'?`<br>${H('sourceProofReason')}: ${E(r.reason)}<br>${H('sourceProofActor')}: ${E(r.actor)}`:''}</dd>`).join('')}</dl></details>`
 }
 const prerequisites=(node,nodes)=>node.requires.length?`<ul>${node.requires.map(d=>`<li>${E(nodes.find(n=>n.id===d.node_id)?.title||node.prerequisite_titles?.[d.node_id]||d.node_id)} · ${H(d.mode)}</li>`).join('')}</ul>`:`<p class="dim">${H('noDeps')}</p>`
 function labelTask(t,e){
@@ -125,17 +130,28 @@ export async function productionExecutionView(key){
   const sourceText=d.source==='manufactured'?T('sourceMade'):d.source==='purchased'?T('sourceBought'):T('sourceStock')
   const system=`<div class="ex-auto-system"><strong>${H('sourceSystem')}</strong><span>${H('sourceSupply')}: ${E(sourceText)}</span><span>${H('sourceDemand')}: ${H(d.kind==='job'?'sourceOrder':'sourceReplenish')}</span><span>SKU: ${E(d.sku)} · ID ${E(d.variant_id)}</span></div>`
   root.innerHTML=`<section class="ex-page"><section class="card card-b">${heading(d)}<h3>${H('releaseTitle')}</h3><p>${H('releaseIntro')}</p><div class="ex-links">${s?`<a href="#/work-order/job/${d.job_id}">${H('specLink')}</a>`:''}<a href="#/production-rules">${H('rulesLink')}</a></div>
-  ${rules?`<form id="ex-preview" class="ex-form">${s?`<p>${H('specify',{n:s.number})}</p><label for="ex-position">${H('position')}</label><select class="input" id="ex-position" aria-describedby="ex-position-status" required>${opt('',T('choose'),selected===null)}${s.positions.map((p,i)=>`<option value="${i}" ${selected===i?'selected':''}>${E(labelPosition(p,i))}${matching&&!matching.includes(i)?' · '+H('sourceMismatch'):''}</option>`).join('')}</select><p class="dim" id="ex-position-status"></p><div id="ex-position-details"></div>`:''}<p>${H('rules',{n:saved.revision})}</p>${system}${paymentCard(payment,{attest:true})}${keys.length?`<h3>${H('facts')}</h3><p>${H('sourceHelp')}</p><p id="ex-auto-summary" role="status" class="ex-auto-summary"></p>`:''}${keys.map((k,i)=>`<div class="ex-auto-field"><label for="ex-fact-${i}">${E(factTitle(k))}</label>${factTitle(k)!==k?`<small class="dim">${E(k)}</small>`:''}<select class="input" data-ex-fact="${i}" id="ex-fact-${i}" aria-describedby="ex-source-${i}" required>${opt('',T('choose'))}${factOptions(rules,k).map(v=>opt(v,factLabel(v))).join('')}${opt('custom',T('custom'))}</select><div data-ex-custom="${i}" hidden><label for="ex-other-${i}">${H('typed')}</label><input id="ex-other-${i}" class="input" maxlength="160" disabled></div><p class="ex-auto-provenance" id="ex-source-${i}"></p></div>`).join('')}<button class="btn primary" type="submit" ${payment?.status==='blocked'?'disabled':''}>${H('preview')}</button></form>`:`<p>${H('noRules')}</p>`}
+  ${rules?`<form id="ex-preview" class="ex-form">${s?`<p>${H('specify',{n:s.number})}</p><label for="ex-position">${H('position')}</label><select class="input" id="ex-position" aria-describedby="ex-position-status" required>${opt('',T('choose'),selected===null)}${s.positions.map((p,i)=>`<option value="${i}" ${selected===i?'selected':''}>${E(labelPosition(p,i))}${matching&&!matching.includes(i)?' · '+H('sourceMismatch'):''}</option>`).join('')}</select><p class="dim" id="ex-position-status"></p><div id="ex-position-details"></div>`:''}<p>${H('rules',{n:saved.revision})}</p>${system}${paymentCard(payment,{attest:true})}${keys.length?`<h3>${H('facts')}</h3><p>${H('sourceHelp')}</p><p id="ex-auto-summary" role="status" class="ex-auto-summary"></p>`:''}${keys.map((k,i)=>`<div class="ex-auto-field"><label for="ex-fact-${i}">${E(factTitle(k))}</label>${factTitle(k)!==k?`<small class="dim">${E(k)}</small>`:''}<select class="input" data-ex-fact="${i}" id="ex-fact-${i}" aria-describedby="ex-source-${i}" required>${opt('',T('choose'))}${factOptions(rules,k).map(v=>opt(v,factLabel(v))).join('')}${opt('custom',T('custom'))}</select><div data-ex-custom="${i}" hidden><label for="ex-other-${i}">${H('typed')}</label><input id="ex-other-${i}" class="input" maxlength="160" disabled></div><p class="ex-auto-provenance" id="ex-source-${i}"></p><div class="ex-fact-override" data-ex-override="${i}" hidden><p id="ex-override-info-${i}"></p><label for="ex-override-${i}">${H('sourceOverrideReason')}</label><textarea class="input" id="ex-override-${i}" aria-describedby="ex-override-info-${i}" maxlength="500" rows="2" disabled></textarea></div></div>`).join('')}<button class="btn primary" type="submit" ${payment?.status==='blocked'?'disabled':''}>${H('preview')}</button></form>`:`<p>${H('noRules')}</p>`}
   </section><div id="ex-review"></div><p id="ex-message" role="alert" hidden></p></section>`
   const f=root.querySelector('#ex-preview')
   if(!f)return
-  const manual=new Map(),notes=[]
+  const manual=new Map(),notes=[],overrides=new Map(),invalidFact=Symbol('invalid')
   let positionChanged=false,positionVersion=0
   const invalidate=()=>{review=null;payload=null;pending=null;reviewSources=[];root.querySelector('#ex-review').innerHTML='';message('')}
   const positionIndex=()=>{const v=f.querySelector('#ex-position')?.value;return v?Number(v):null}
   const field=i=>f.querySelector('#ex-fact-'+i)
   const customState=i=>{const show=field(i).value==='custom',wrap=f.querySelector('[data-ex-custom="'+i+'"]'),input=wrap.querySelector('input');wrap.hidden=!show;input.disabled=!show;input.required=show}
   const sourceLabel=x=>x.source==='variant'?T('sourceVariant',{field:x.field}):T('sourceSpec',{version:s.number,field:specTitle(x.field)})
+  const readFact=i=>{try{const v=field(i).value,x=JSON.parse(v==='custom'?f.querySelector('#ex-other-'+i).value:v);if(x!==null&&!['boolean','string','number'].includes(typeof x)||typeof x==='number'&&!Number.isSafeInteger(x))return invalidFact;return x}catch{return invalidFact}}
+  function updateOverride(i,x){
+   const wrap=f.querySelector('[data-ex-override="'+i+'"]'),reason=wrap.querySelector('textarea'),selected=readFact(i),show=!!x&&selected!==invalidFact&&selected!==x.value
+   wrap.hidden=!show;reason.disabled=!show;reason.required=show
+   if(!show){reason.value='';overrides.delete(i);return}
+   const fingerprint=JSON.stringify([positionVersion,x.source,x.field,x.value,selected])
+   if(overrides.get(i)?.fingerprint!==fingerprint)reason.value=''
+   overrides.set(i,{fingerprint,source_value:x.value,selected_value:selected})
+   wrap.querySelector('p').textContent=T('sourceOverrideMessage',{source:typedFactLabel(x.value),selected:typedFactLabel(selected)})
+  }
+
   function refreshSuggestions(){
    const index=positionIndex(),position=index!==null?s?.positions[index]:null,eligible=matching?.includes(index)===true
    if(s){
@@ -156,6 +172,7 @@ export async function productionExecutionView(key){
        status.dataset.state='manual'
      }
      status.textContent=notes[i]
+     updateOverride(i,x)
    })
    const summary=f.querySelector('#ex-auto-summary')
    if(summary)summary.textContent=T('sourceSummary',{auto:keys.filter((_,i)=>f.querySelector('#ex-source-'+i).dataset.state==='auto').length,missing:keys.filter((_,i)=>!field(i).value||(field(i).value==='custom'&&!f.querySelector('#ex-other-'+i).value.trim())).length})
@@ -165,15 +182,16 @@ export async function productionExecutionView(key){
    if(e.target.id==='ex-position'){positionChanged=true;positionVersion++;refreshSuggestions()}
    if(e.target.dataset.exFact!==undefined){const i=Number(e.target.dataset.exFact);manual.set(i,positionVersion);customState(i);refreshSuggestions()}
   })
-  f.addEventListener('input',e=>{if(e.target.id==='ex-payment-note')invalidate();if(e.target.id.startsWith('ex-other-')){invalidate();manual.set(Number(e.target.id.slice(9)),positionVersion);refreshSuggestions()}})
+  f.addEventListener('input',e=>{if(e.target.id==='ex-payment-note'||e.target.id.startsWith('ex-override-'))invalidate();if(e.target.id.startsWith('ex-other-')){invalidate();manual.set(Number(e.target.id.slice(9)),positionVersion);refreshSuggestions()}})
   refreshSuggestions()
   f.onsubmit=async ev=>{
    ev.preventDefault();if(busy||!live(f))return
    let b,submittedSources
    try{
     if(s&&positionIndex()===null)throw Error()
-    const facts=Object.fromEntries(keys.map((k,i)=>{const v=field(i).value,x=JSON.parse(v==='custom'?f.querySelector('#ex-other-'+i).value:v);if(x!==null&&!['boolean','string','number'].includes(typeof x)||typeof x==='number'&&!Number.isSafeInteger(x))throw Error();return [k,x]}))
+    const facts=Object.fromEntries(keys.map((k,i)=>{const x=readFact(i);if(x===invalidFact)throw Error();return [k,x]}))
     b={ruleset_revision:saved.revision,facts,...(s?{spec_revision_id:s.id,position_index:positionIndex()}:{})}
+    if(overrides.size)b.fact_overrides=Object.fromEntries([...overrides].map(([i,v])=>{const reason=f.querySelector('#ex-override-'+i).value.trim();if(!reason)throw Error();return [keys[i],{source_value:v.source_value,selected_value:v.selected_value,reason}]}))
     if(payment?.status==='attestation_required')b.payment_attestation={verified:f.querySelector('#ex-payment-verify').checked,currency:payment.currency,evidence_sha256:payment.evidence_sha256,note:f.querySelector('#ex-payment-note').value.trim()}
     submittedSources=keys.map((k,i)=>({key:k,value:facts[k],note:notes[i]}))
    }catch{message(T('invalid'));return}
@@ -184,8 +202,8 @@ export async function productionExecutionView(key){
   }
  }
  function renderReview(){
-  const holder=root.querySelector('#ex-review'),p=review.plan
-  holder.innerHTML=`<section class="card card-b ex-form"><h3>${H('previewTitle')}</h3>${paymentCard(review.binding?.release_payment)}${review.position?`<p>${E(labelPosition(review.position,review.binding.position_index))}</p>`:''}${reviewSources.length?`<details class="ex-auto-review"><summary>${H('sourceReview')}</summary><dl>${reviewSources.map(x=>`<dt>${E(factTitle(x.key))}</dt><dd><strong>${E(typedFactLabel(x.value))}</strong> · ${E(x.note)}</dd>`).join('')}</dl></details>`:''}<p class="dim">${H('sourceGraph')}</p><div class="ex-tasks">${p.nodes.map(n=>`<article class="ex-task"><strong>${E(n.title)}</strong><p>${H('department')}: ${E(n.department_id)} · ${E(qty(n.quantity.quantity_minor,n.quantity))}</p>${prerequisites(n,p.nodes)}</article>`).join('')}</div><form id="ex-release" class="ex-form"><label for="ex-release-note">${H('releaseNote')}</label><textarea class="input" id="ex-release-note" required maxlength="500" rows="3"></textarea><label for="ex-verify" class="ex-check"><input type="checkbox" id="ex-verify" required> ${H('verified')}</label><button type="submit" class="btn primary">${H('release')}</button></form></section>`
+  const holder=root.querySelector('#ex-review'),p=review.plan,proof=review.binding?.fact_provenance,localSources=reviewSources.filter(x=>!proof?.some(r=>r.key===x.key))
+  holder.innerHTML=`<section class="card card-b ex-form"><h3>${H('previewTitle')}</h3>${paymentCard(review.binding?.release_payment)}${review.position?`<p>${E(labelPosition(review.position,review.binding.position_index))}</p>`:''}${renderFactProof(proof)}${localSources.length?`<details class="ex-auto-review"><summary>${H('sourceReview')}</summary><dl>${localSources.map(x=>`<dt>${E(factTitle(x.key))}</dt><dd><strong>${E(typedFactLabel(x.value))}</strong> · ${E(x.note)}</dd>`).join('')}</dl></details>`:''}<p class="dim">${H('sourceGraph')}</p><div class="ex-tasks">${p.nodes.map(n=>`<article class="ex-task"><strong>${E(n.title)}</strong><p>${H('department')}: ${E(n.department_id)} · ${E(qty(n.quantity.quantity_minor,n.quantity))}</p>${prerequisites(n,p.nodes)}</article>`).join('')}</div><form id="ex-release" class="ex-form"><label for="ex-release-note">${H('releaseNote')}</label><textarea class="input" id="ex-release-note" required maxlength="500" rows="3"></textarea><label for="ex-verify" class="ex-check"><input type="checkbox" id="ex-verify" required> ${H('verified')}</label><button type="submit" class="btn primary">${H('release')}</button></form></section>`
   const f=holder.querySelector('#ex-release')
   f.onsubmit=e=>{
    e.preventDefault();if(busy||!live(f)||!review)return
@@ -236,7 +254,7 @@ export async function productionExecutionView(key){
  }
  function renderExecution(){
   const e=execution,d=e.demand
-  root.innerHTML=`<section class="ex-page"><section class="card card-b">${heading(d)}${e.can_manage?`<p>${H('intro')}</p>`:''}${e.can_manage?`<p>${H('reason',{name:e.created_by})}: ${E(e.release_note)}</p>${paymentCard(e.binding?.release_payment,{historical:true})}`:''}${e.effective_spec_number!=null?`<p>${H('rebindCurrent',{version:e.effective_spec_number,position:e.effective_position_index+1})}</p>`:''}${e.held_reason?`<p role="alert" class="ex-hold">${H('hold')}</p>`:''}<div class="ex-links">${d.job_id?`<a href="#/work-order/job/${d.job_id}">${H('specLink')}</a>`:''}<a href="#/production-demands/${d.job_id?'job/'+d.job_id:'stock'}">${H('back')}</a></div>${e.can_manage&&e.held_reason&&d.kind==='job'&&d.job_id?e.held_reason==='demand_spec_material_inactive'?`<div class="ex-rebind"><p>${H('rebindMaterialHint')}</p><a class="btn" href="#/work-order/job/${d.job_id}?tab=revisions">${H('rebindMaterialLink')}</a></div>`:`<div class="ex-rebind"><p>${H('rebindIntro')}</p><button class="btn" type="button" id="ex-rebind-check">${H('rebindCheck')}</button><div id="ex-rebind-review"></div></div>`:''}${renderRebindHistory(e)}</section><div class="ex-tasks">${e.tasks.map(n=>{
+  root.innerHTML=`<section class="ex-page"><section class="card card-b">${heading(d)}${e.can_manage?`<p>${H('intro')}</p>`:''}${e.can_manage?`<p>${H('reason',{name:e.created_by})}: ${E(e.release_note)}</p>${paymentCard(e.binding?.release_payment,{historical:true})}${renderFactProof(e.binding?.fact_provenance)}`:''}${e.effective_spec_number!=null?`<p>${H('rebindCurrent',{version:e.effective_spec_number,position:e.effective_position_index+1})}</p>`:''}${e.held_reason?`<p role="alert" class="ex-hold">${H('hold')}</p>`:''}<div class="ex-links">${d.job_id?`<a href="#/work-order/job/${d.job_id}">${H('specLink')}</a>`:''}<a href="#/production-demands/${d.job_id?'job/'+d.job_id:'stock'}">${H('back')}</a></div>${e.can_manage&&e.held_reason&&d.kind==='job'&&d.job_id?e.held_reason==='demand_spec_material_inactive'?`<div class="ex-rebind"><p>${H('rebindMaterialHint')}</p><a class="btn" href="#/work-order/job/${d.job_id}?tab=revisions">${H('rebindMaterialLink')}</a></div>`:`<div class="ex-rebind"><p>${H('rebindIntro')}</p><button class="btn" type="button" id="ex-rebind-check">${H('rebindCheck')}</button><div id="ex-rebind-review"></div></div>`:''}${renderRebindHistory(e)}</section><div class="ex-tasks">${e.tasks.map(n=>{
    const r=n.readiness,mine=n.assigned_id===e.actor_id,total=n.quantity.quantity_minor
    return `<article class="card card-b ex-task" tabindex="-1" data-ex-task-id="${n.task_id}"><div class="ex-row"><h3>${E(n.title)}</h3><span class="ex-badge">${H(labelTask(n,e))}</span></div><p>${H('department')}: ${E(n.department_id)}</p><progress value="${r.completed_minor}" max="${total}" aria-label="${H('done')}"></progress><p>${H('done')}: <strong>${E(qty(r.completed_minor,n.quantity))} / ${E(qty(total,n.quantity))}</strong></p><p>${H('ready')}: ${E(qty(e.held_reason?0:r.dependency_ceiling_minor,n.quantity))} · ${H('remaining')}: ${E(qty(r.remaining_minor,n.quantity))}</p>${prerequisites(n,e.tasks)}
    ${e.can_manage&&!n.running&&r.remaining_minor&&!e.held_reason?`<form class="ex-form ex-inline" data-ex-assign="${n.task_id}"><label for="ex-assignee-${n.task_id}">${H('assigned')}</label><select id="ex-assignee-${n.task_id}" class="input">${opt('',T('unassigned'),n.assigned_id==null)}${memberOptions(e.members,n)}${n.assigned_id&&!e.members.some(m=>m.id===n.assigned_id)?opt(n.assigned_id,'#'+n.assigned_id,true):''}</select><button class="btn ghost" type="submit">${H('assign')}</button><small class="dim">${H('departmentMembershipHint')}</small></form>`:''}
