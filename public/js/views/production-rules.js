@@ -26,6 +26,7 @@ const en = {
  errorDetail:'Details: {message}', previewEmpty:'The route contains no operations.', cancelReload:'Discard unsaved editor changes and reload?', cancelCopy:'Replace the current draft with this saved version?', discardTitle:'Discard draft changes', discardAction:'Discard changes', replaceTitle:'Replace draft', replaceAction:'Replace draft', previewFor:'Demand: {uid}', departmentShort:'Department: {id}',
 }
 Object.assign(en,{"sourceGuide":"Automatic condition values from SKU and specification","sourceGuideHelp":"Use the explicit spec.* keys below for the matching recorded position at route review. For a SKU characteristic, generate a fact key from its exact stored name and insert the result in a condition. Values must match saved rules exactly, including their type; SKU characteristics are text. The standalone demand preview is manual and is not an approved specification. Unknown values always need review.","sourceCharacteristic":"Exact SKU characteristic name","sourceCharacteristicKey":"Generated fact key (insert into condition)","sourceCharacteristicHelp":"Copy this key to the condition field. It works for Latin and non-Latin names if the generated identifier fits 80 characters.","sourceCharacteristicInvalid":"This name cannot be represented within the fact key limit. Use a shorter exact characteristic name when defining a new SKU, or enter this condition manually."})
+Object.assign(en,{"departmentRegistry": "Departments and work centers", "departmentRegistryHelp": "Give each work center a display name and stable code. Link exact source identifiers explicitly. This changes labels only; order tasks and route operations remain separate.", "departmentCode": "Stable code (Latin characters)", "departmentName": "Display name", "departmentLegacy": "Existing order-task department (optional)", "departmentRoute": "Exact route department ID (optional)", "departmentNone": "Not linked", "departmentCreate": "Add work center", "departmentRename": "Save name", "departmentArchive": "Archive", "departmentArchived": "Archived", "departmentAvailable": "Available", "departmentInUse": "Active source — cannot archive", "departmentCreateHelp": "Use an existing route ID or plan a new one. Code and source links are permanent; only the name can be changed.", "departmentEmpty": "No work centers yet.", "departmentError": "Could not save work center. Verify the values, uniqueness and current state.", "departmentLoadError": "Could not load work centers. Reload before editing.", "departmentSaved": "Work center saved. No route or task was changed.", "departmentArchiveConfirm": "Archive this work center? Its permanent code and exact source links will not be reused."})
 const T=(k,vars)=>t('production-rules.'+k,en[k]??k,vars), H=(k,vars)=>esc(T(k,vars)), E=v=>esc(v??'')
 const A=x=>Array.isArray(x)?x:[]
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)
@@ -114,7 +115,7 @@ const listedOptions=(items,value,none)=>{const a=[['',none],...items.filter(x=>x
 function operationCard(o,i,draft){
  const p='operations.'+i
  const prereqs=listedOptions(draft.operations.filter((_,k)=>i!==k).map(x=>[x.id,x.title?x.title+' ('+x.id+')':x.id]),'',T('selectOperation'))
- return `<section class="rr-card rr-operation"><div class="rr-top">${title('operation',{n:i+1})}${action('remove',p,'remove')}</div><div class="rr-grid">${field('name',input(p+'.title',o.title,'maxlength="160"'))}${field('department',input(p+'.department_id',o.department_id,'maxlength="80"'))}${field('identifier',input(p+'.id',o.id,'maxlength="80"'))}${field('memberOf',select(p+'.choice_group',o.choice_group,listedOptions(draft.choice_groups.map(g=>[g.id,g.id]),o.choice_group,T('noGroup'))))}</div>
+ return `<section class="rr-card rr-operation"><div class="rr-top">${title('operation',{n:i+1})}${action('remove',p,'remove')}</div><div class="rr-grid">${field('name',input(p+'.title',o.title,'maxlength="160"'))}${field('department',input(p+'.department_id',o.department_id,'maxlength="80" list="rr-route-departments"'))}${field('identifier',input(p+'.id',o.id,'maxlength="80"'))}${field('memberOf',select(p+'.choice_group',o.choice_group,listedOptions(draft.choice_groups.map(g=>[g.id,g.id]),o.choice_group,T('noGroup'))))}</div>
  <div class="rr-grid">${field('quantity',select(p+'.quantity.mode',o.quantity.mode,[['line',T('lineQuantity')],['fixed',T('fixedQuantity')]]))}${o.quantity.mode==='fixed'?field('unit',input(p+'.quantity.unit',o.quantity.unit,'maxlength="80"'))+field('precision',select(p+'.quantity.precision',o.quantity.precision,[0,1,2,3].map(n=>[n,n])))+field('amount',input(p+'.quantity.amount',o.quantity.amount,'inputmode="decimal"')):''}</div>
  <details ${o.when.length?'open':''}><summary>${H('conditions')}</summary>${conditions(p+'.when',o.when)}</details>
  <details ${o.requires.length?'open':''}><summary>${H('dependencies')}</summary>${describe('dependencyHelp')}${o.requires.map((d,j)=>{
@@ -136,11 +137,31 @@ export function renderRoutePreview(data){
   return `<article class="rr-node"><div class="rr-top"><strong>${E(node.title)}</strong>${status?`<span class="rr-badge ${r.status==='blocked'||r.status==='held'?'rr-blocked':''}">${H(status)}</span>`:''}</div><p>${H('departmentShort',{id:node.department_id})} · ${E(quantityLabel(node.quantity))}</p>${A(node.requires).length?`<ul>${node.requires.map(dep=>`<li>${E(map.get(dep.node_id)?.title??dep.node_id)} — ${H(dep.mode==='quantity'?'partial':'full')}</li>`).join('')}</ul>`:describe('noDependencies')}${r?`<p class="rr-muted">${H('ceiling')}: ${E(quantityLabel({...node.quantity,quantity_minor:r.dependency_ceiling_minor}))}</p>`:''}</article>`
  }).join('')}</div></section>`
 }
+function registryPanel(state){
+ const registry=state.registry
+ if(!registry)return '<details class="rr-card"><summary>'+H('departmentRegistry')+'</summary>'+describe('departmentLoadError')+'</details>'
+ const rows=A(registry.departments),sources=A(registry.identities),f=state.departmentForm||{}
+ const routeOptions=new Map(sources.filter(x=>x.source==='route').map(x=>[x.label,x.label]))
+ for(const row of rows)if(!row.archived&&row.route_department_id)routeOptions.set(row.route_department_id,row.name+' ('+row.route_department_id+')')
+ return `<datalist id="rr-route-departments">${[...routeOptions].map(([id,label])=>`<option value="${E(id)}" label="${E(label)}"></option>`).join('')}</datalist>
+ <details class="rr-card rr-departments" ${state.registryOpen?'open':''}><summary>${H('departmentRegistry')}</summary>${describe('departmentRegistryHelp')}
+ ${state.registryMessage?`<p role="status">${E(state.registryMessage)}</p>`:''}
+ <div class="rr-history">${rows.length?rows.map(d=>`<section class="rr-condition"><strong>${E(d.code)}</strong> · ${H(d.archived?'departmentArchived':d.can_archive?'departmentAvailable':'departmentInUse')}
+ <label class="rr-field"><span>${H('departmentName')}</span><input class="input" data-dept-name="${E(d.code)}" maxlength="120" value="${E(d.name)}" ${d.archived?'readonly':''}></label>
+ <p class="rr-muted">${H('departmentLegacy')}: ${E(d.legacy_department??T('departmentNone'))}<br>${H('departmentRoute')}: ${E(d.route_department_id??T('departmentNone'))}</p>
+ ${!d.archived?action('dept-rename',d.code,'departmentRename')+(d.can_archive?action('dept-archive',d.code,'departmentArchive'):''):''}</section>`).join(''):describe('departmentEmpty')}</div>
+ <div class="rr-grid"><label class="rr-field"><span>${H('departmentCode')}</span><input class="input" data-dept-field="code" maxlength="80" value="${E(f.code)}"></label>
+ <label class="rr-field"><span>${H('departmentName')}</span><input class="input" data-dept-field="name" maxlength="120" value="${E(f.name)}"></label>
+ <label class="rr-field"><span>${H('departmentLegacy')}</span><select class="input" data-dept-field="legacy_department">${[['',T('departmentNone')],...sources.filter(x=>x.source==='legacy'&&!rows.some(d=>d.legacy_department===x.label)).map(x=>[x.label,x.label])].map(([id,label])=>option(id,label,f.legacy_department||'')).join('')}</select></label>
+ <label class="rr-field"><span>${H('departmentRoute')}</span><input class="input" data-dept-field="route_department_id" maxlength="80" list="rr-route-departments" value="${E(f.route_department_id)}"></label></div>
+ ${describe('departmentCreateHelp')}${action('dept-create','','departmentCreate')}</details>`
+}
 export function renderProductionRules(data,state){
  const cur=data?.current, saved=state.selectedRules??cur,previewFields=requiredPreviewFacts(saved?.ruleset),sys=previewFields.filter(k=>own(reserved,k)),manual=previewFields.filter(k=>!own(reserved,k))
  return `<section class="rr-page"><div class="rr-intro">${describe('intro')}<p class="rr-notice">${H('warning')}</p></div>
  ${state.message?`<p class="rr-message ${state.error?'rr-error':''}" role="${state.error?'alert':'status'}">${E(state.message)}</p>`:''}
  <section class="rr-card"><div class="rr-top">${title('edit')}<strong>${cur?H('revision',{n:cur.revision}):H('noRules')}</strong></div><div class="rr-row"><button type="button" class="btn ${state.mode==='guided'?'primary':'ghost'}" data-rr-action="to-guided">${H('guided')}</button><button type="button" class="btn ${state.mode==='advanced'?'primary':'ghost'}" data-rr-action="to-advanced">${H('advanced')}</button>${action('reload','','refresh')}</div>
+ ${registryPanel(state)}
  ${state.mode==='advanced'?describe('advancedHelp')+`<label class="rr-field"><span>${H('advanced')}</span><textarea rows="15" class="input rr-json" id="rr-json">${E(state.json)}</textarea></label>${action('to-guided','','applyJson')}`:guided(state.draft,state.characteristic)}
  <div class="rr-row rr-save">${field('reason',{id:'rr-reason',html:`<input class="input" id="rr-reason" maxlength="500" value="${E(state.reason)}">`})}<button class="btn primary" type="button" data-rr-action="save" ${state.busy?'disabled':''}>${H('save')}</button></div></section>
  <section class="rr-card">${title('history')}${A(data?.history).length?`<div class="rr-history">${data.history.map(h=>`<div class="rr-history-row"><div><strong>${H('revision',{n:h.revision})}</strong><p>${E(h.reason)} · ${E(h.actor)} · ${E(fmtDate(h.created_at))}</p></div>${action('inspect',String(h.revision),'historical')}</div>`).join('')}</div>`:describe('historyEmpty')}${data.truncated?describe('historyMore'):''}
@@ -167,7 +188,7 @@ export async function productionRulesView(){
  if(window.__me?.can_manage!==true){view.innerHTML=`<section class="rr-card"><p role="alert">${H('noAccess')}</p></section>`;return}
  view.innerHTML=`<p class="rr-muted" role="status">${H('loading')}</p>`
  const demand=new URLSearchParams(location.hash.split('?')[1]||'').get('demand')||''
- const state={draft:{operations:[],choice_groups:[]},mode:'guided',json:'',reason:'',facts:[],factKeys:[],demand,characteristic:'',selectedRules:null,inspected:null,preview:null,message:'',error:false,busy:false,previewBusy:false}
+ const state={draft:{operations:[],choice_groups:[]},mode:'guided',json:'',reason:'',facts:[],factKeys:[],demand,characteristic:'',selectedRules:null,inspected:null,preview:null,message:'',error:false,busy:false,previewBusy:false,registry:null,registryOpen:false,departmentForm:{},registryMessage:''}
  let data=null,lastRequest=null
  const resetFacts=()=>{state.factKeys=requiredPreviewFacts((state.selectedRules??data.current)?.ruleset).filter(k=>!own(reserved,k));state.facts=state.factKeys.map(()=>({kind:'',value:''}));state.preview=null}
  const message=(k,error=false,vars)=>{state.message=T(k,vars);state.error=error}
@@ -182,7 +203,7 @@ export async function productionRulesView(){
  async function reload(){
   if(!current())return
   state.busy=true;state.preview=null
-  try {const response=await api.get('/api/production/route-rules');if(!current())return;data=response;setDraft(pickRules(data.current?.ruleset));state.selectedRules=data.current;state.inspected=null;state.message='';resetFacts();state.busy=false;display();return true}
+  try {const response=await api.get('/api/production/route-rules');if(!current())return;data=response;try{state.registry=await api.get('/api/production/departments')}catch{state.registry=null}if(!current())return;setDraft(pickRules(data.current?.ruleset));state.selectedRules=data.current;state.inspected=null;state.message='';resetFacts();state.busy=false;display();return true}
   catch(e){if(!current())return false;state.busy=false;view.innerHTML=`<section class="rr-card" role="alert"><p>${H(e.status===403?'noAccess':'loadError')}</p><button class="btn ghost" type="button" data-rr-action="reload">${H('retry')}</button></section>`}
  }
  async function save(){
@@ -214,11 +235,27 @@ export async function productionRulesView(){
   catch(e){if(!current())return;message(e.status===409?'conflict':'previewFailed',true);if(e.status===400&&e.message)state.message+=' '+T('errorDetail',{message:e.message})}
   finally{if(current()){state.busy=false;state.previewBusy=false;display();if(state.preview)view.querySelector('.rr-result')?.scrollIntoView?.({block:'nearest'})}}
  }
+ async function saveDepartment(actionName,code){
+  state.registryOpen=true
+  const d=A(state.registry?.departments).find(row=>row.code===code),f=state.departmentForm
+  const updatedName=Array.from(view.querySelectorAll('[data-dept-name]')).find(el=>el.dataset.deptName===code)?.value
+  if(actionName!=='dept-create'&&!d)return
+  state.busy=true;state.registryMessage='';display()
+  try{
+   if(actionName==='dept-create'){
+    await api.post('/api/production/departments',{code:f.code??'',name:f.name??'',legacy_department:f.legacy_department||null,route_department_id:f.route_department_id||null})
+    state.departmentForm={}
+   }else await api.put('/api/production/departments/'+encodeURIComponent(code),{revision:d.revision,...(actionName==='dept-archive'?{archived:true}:{name:updatedName})})
+   state.registry=await api.get('/api/production/departments');state.registryMessage=T('departmentSaved')
+  }catch{state.registryMessage=T('departmentError')}
+  finally{if(current()){state.busy=false;display()}}
+ }
  function getRoot(path){return path.startsWith('facts.')?state:state.draft}
  view.oninput=e=>{
   if(!current())return
   const el=e.target,path=el.dataset.rrPath
-  if(el.id==='rr-json')state.json=el.value
+  if(el.dataset.deptField)state.departmentForm[el.dataset.deptField]=el.value
+  else if(el.id==='rr-json')state.json=el.value
   else if(el.id==='rr-reason')state.reason=el.value
   else if(el.id==='rr-characteristic'){
     state.characteristic=el.value
@@ -246,6 +283,7 @@ export async function productionRulesView(){
  view.onchange=e=>{
   if(!current()||state.busy)return
   const el=e.target,path=el.dataset.rrPath
+  if(el.dataset.deptField){state.departmentForm[el.dataset.deptField]=el.value;return}
   if(el.id==='rr-version'){inspect(Number(el.value),true);return}
   if(path&&el.tagName==='SELECT'){
    setPath(getRoot(path),path,el.value)
@@ -258,6 +296,9 @@ export async function productionRulesView(){
   if(!current())return
   const el=e.target.closest?.('[data-rr-action]');if(!el||state.busy)return
   const a=el.dataset.rrAction,p=el.dataset.rrTarget??''
+  state.registryOpen=view.querySelector('.rr-departments')?.open??false
+  if(a==='dept-create'||a==='dept-rename'){saveDepartment(a,p);return}
+  if(a==='dept-archive'){confirmModal(T('departmentArchive'),T('departmentArchiveConfirm'),()=>{if(current())return saveDepartment(a,p)},T('departmentArchive'));return}
   if(a==='save'){save();return}
   if(a==='preview'){preview();return}
   if(a==='inspect'){inspect(Number(p));return}
