@@ -133,3 +133,4 @@
 .ow-next-detail{grid-column:1;min-width:0}
 .ow-next-detail .ow-next-facts{margin-top:0}
 @media(max-width:520px){.ow-next-card{grid-template-columns:minmax(0,1fr)}.ow-next-card .ow-next{grid-column:1;grid-row:auto}.ow-next-detail{grid-row:auto}.ow-next-copy{min-width:0}}
+.ow-tracking-work-choice{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-weight:600;line-height:1.45}.ow-tracking-work-choice input{flex:none;margin-top:3px}.ow-tracking-work-choice+small{display:block;margin:4px 0 10px;color:var(--txt-2,#687481);line-height:1.45}

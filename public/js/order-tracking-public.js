@@ -4,13 +4,13 @@
 ;(()=>{
   let language=document.documentElement.lang==='en'?'en':'ru',data=null,messageKey='loading',busy=false
   const copy={
-    en:{eyebrow:'Production status',title:'Order status',language:'Language',loading:'Loading status…',unavailable:'Order status unavailable. Ask the shop for a new link.',current:'Current stage',phases:'Production phases',phaseNote:'Only the current stage is highlighted. Other phases are not marked as completed.',history:'Status history',historyNote:'Recorded changes for this link, most recent first. Times are shown in your device’s local time.',empty:'No status history has been recorded for this link yet. Only the current status is shown, when confirmed.',truncated:'Showing the 50 most recent records.',refresh:'Refresh status',disclaimer:'This link shows production status only. It is not proof of collection or delivery.',order:'Order ',received:'Received',preparation:'Preparation',production:'In production',quality:'Quality control',logistics:'Preparing handover',completed:'Production complete',unknown:'Status not confirmed',unknownNote:'The current stage has not been confirmed. Contact the shop.',knownNote:'Recorded production stage, not a delivery or completion forecast.',observed:'Status observed when the link was issued',changed:'Recorded status change'},
-    ru:{eyebrow:'Ход производства',title:'Статус заказа',language:'Язык',loading:'Загружаем статус…',unavailable:'Статус недоступен. Запросите новую ссылку у организации.',current:'Текущий этап',phases:'Этапы производства',phaseNote:'Выделен только текущий этап. Остальные этапы не отмечаются как выполненные.',history:'История статуса',historyNote:'Зафиксированные изменения по этой ссылке, сначала последние. Время указано по вашему устройству.',empty:'По этой ссылке история пока не записана. Отображается текущий статус, если он подтверждён.',truncated:'Показаны 50 последних записей.',refresh:'Обновить статус',disclaimer:'Ссылка показывает только ход производства. Она не подтверждает право на получение заказа или факт доставки.',order:'Заказ ',received:'Принят',preparation:'Подготовка',production:'В производстве',quality:'Контроль качества',logistics:'Подготовка к передаче',completed:'Производство завершено',unknown:'Статус уточняется',unknownNote:'Текущий этап не подтверждён. Уточните статус в организации.',knownNote:'Зафиксированный этап производства, а не прогноз доставки или завершения.',observed:'Статус зафиксирован при выдаче ссылки',changed:'Зафиксировано изменение статуса'}
+    en:{eyebrow:'Production status',title:'Order status',language:'Language',loading:'Loading status…',unavailable:'Order status unavailable. Ask the shop for a new link.',current:'Current stage',phases:'Production phases',phaseNote:'Only the current stage is highlighted. Other phases are not marked as completed.',history:'Status history',historyNote:'Recorded changes for this link, most recent first. Times are shown in your device’s local time.',empty:'No status history has been recorded for this link yet. Only the current status is shown, when confirmed.',truncated:'Showing the 50 most recent records.',refresh:'Refresh status',disclaimer:'This link shows production status only. It is not proof of collection or delivery.',order:'Order ',received:'Received',preparation:'Preparation',production:'In production',quality:'Quality control',logistics:'Preparing handover',completed:'Production complete',unknown:'Status not confirmed',unknownNote:'The current stage has not been confirmed. Contact the shop.',knownNote:'Recorded production stage, not a delivery or completion forecast.',observed:'Status observed when the link was issued',changed:'Recorded status change',workTitle:'Recorded work events',workNote:'First recorded work events since this link was issued. They may refer only to part of the order and do not establish readiness of the whole order. Dates are as recorded (UTC).',workEmpty:'No new work event has been recorded for this link yet. This does not mean work has not started.',work_started:'Work start recorded',work_reported:'Work output recorded'},
+    ru:{eyebrow:'Ход производства',title:'Статус заказа',language:'Язык',loading:'Загружаем статус…',unavailable:'Статус недоступен. Запросите новую ссылку у организации.',current:'Текущий этап',phases:'Этапы производства',phaseNote:'Выделен только текущий этап. Остальные этапы не отмечаются как выполненные.',history:'История статуса',historyNote:'Зафиксированные изменения по этой ссылке, сначала последние. Время указано по вашему устройству.',empty:'По этой ссылке история пока не записана. Отображается текущий статус, если он подтверждён.',truncated:'Показаны 50 последних записей.',refresh:'Обновить статус',disclaimer:'Ссылка показывает только ход производства. Она не подтверждает право на получение заказа или факт доставки.',order:'Заказ ',received:'Принят',preparation:'Подготовка',production:'В производстве',quality:'Контроль качества',logistics:'Подготовка к передаче',completed:'Производство завершено',unknown:'Статус уточняется',unknownNote:'Текущий этап не подтверждён. Уточните статус в организации.',knownNote:'Зафиксированный этап производства, а не прогноз доставки или завершения.',observed:'Статус зафиксирован при выдаче ссылки',changed:'Зафиксировано изменение статуса',workTitle:'Записи о ходе работ',workNote:'Первые записанные события работы после выдачи этой ссылки. Они могут относиться только к части заказа и не подтверждают готовность заказа целиком. Даты приведены по времени записи (UTC).',workEmpty:'По этой ссылке пока нет новых записей о ходе работ. Это не означает, что работа не началась.',work_started:'Зафиксировано начало работы',work_reported:'Зафиксирован результат работы'}
   }
   const stages=['received','preparation','production','quality','logistics','completed'],validStages=new Set([...stages,'unknown'])
   const $=id=>document.getElementById(id),T=k=>copy[language][k]
   const message=$('tracking-message'),detail=$('tracking-detail'),refresh=$('tracking-refresh')
-  const historyList=$('tracking-history-list'),historyEmpty=$('tracking-history-empty'),historyTruncated=$('tracking-history-truncated')
+  const historyList=$('tracking-history-list'),historyEmpty=$('tracking-history-empty'),historyTruncated=$('tracking-history-truncated'),work=$('tracking-work'),workList=$('tracking-work-list'),workEmpty=$('tracking-work-empty')
   // Only an exact canonical route and one explicit tenant parameter are allowed.
   // Never resend an extra query parameter (e.g. a mistakenly pasted bearer).
   const fragment=/^#k=([A-Za-z0-9_-]{43})$/.exec(location.hash)
@@ -32,6 +32,18 @@
     const value=new Date(at.replace(' ','T')+'Z')
     if(!Number.isFinite(value.getTime()))return null
     return {iso:value.toISOString(),label:new Intl.DateTimeFormat(language==='ru'?'ru-RU':'en-GB',{dateStyle:'medium',timeStyle:'short'}).format(value)}
+  }
+  function displayDay(day){
+    if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return null
+    const date=new Date(day+'T00:00:00Z')
+    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==day)return null
+    return new Intl.DateTimeFormat(language==='ru'?'ru-RU':'en-GB',{dateStyle:'medium',timeZone:'UTC'}).format(date)
+  }
+  function renderWork(){
+    work.hidden=data.work_activity===null;workList.replaceChildren();workEmpty.hidden=true
+    if(!data.work_activity)return
+    for(const row of data.work_activity.events){const item=document.createElement('li'),label=document.createElement('strong'),when=document.createElement('time');item.className='tracking-record';label.textContent=T(row.kind);when.textContent=displayDay(row.day);when.dateTime=row.day;item.append(label,when);workList.append(item)}
+    workEmpty.hidden=data.work_activity.events.length>0;workEmpty.textContent=T('workEmpty')
   }
   function render(){
     $('tracking-number').textContent=T('order')+data.number
@@ -55,7 +67,7 @@
     }
     historyEmpty.hidden=data.history.length>0;historyEmpty.textContent=T('empty')
     historyTruncated.hidden=!data.history_truncated;historyTruncated.textContent=T('truncated')
-    detail.hidden=false;message.hidden=true
+    renderWork();detail.hidden=false;message.hidden=true
   }
   function parse(result){
     if(!result||typeof result.number!=='string'||!result.number.trim()||result.number.length>200||!validStages.has(result.stage))return null
@@ -63,12 +75,14 @@
     // pre-link milestones or dates when the field is missing.
     const history=Array.isArray(result.history)?result.history:[]
     if(history.length>50||history.some(row=>!row||!['observed','changed'].includes(row.kind)||!validStages.has(row.stage)||typeof row.at!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(row.at)||!displayDate(row.at)))return null
-    return {number:result.number,stage:result.stage,history,history_truncated:result.history_truncated===true}
+    let work_activity=null
+    if(Object.hasOwn(result,'work_activity')){const rows=result.work_activity?.events;if(!Array.isArray(rows)||rows.length>2||rows.some(row=>!row||!['work_started','work_reported'].includes(row.kind)||!displayDay(row.day))||new Set(rows.map(r=>r.kind)).size!==rows.length)return null;work_activity={events:rows.map(r=>({kind:r.kind,day:r.day}))}}
+    return {number:result.number,stage:result.stage,history,history_truncated:result.history_truncated===true,work_activity}
   }
   function clear(){
     data=null;detail.hidden=true;message.hidden=false
     $('tracking-number').textContent='';$('tracking-state').textContent='';$('tracking-state-note').textContent=''
-    $('tracking-stages').replaceChildren();historyList.replaceChildren();historyEmpty.hidden=true;historyTruncated.hidden=true
+    $('tracking-stages').replaceChildren();historyList.replaceChildren();historyEmpty.hidden=true;historyTruncated.hidden=true;work.hidden=true;workList.replaceChildren();workEmpty.hidden=true
   }
   function fail(){clear();messageKey='unavailable';message.textContent=T(messageKey)}
   async function load(){
