@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "draftId": "a0000000-0000-4000-8000-000000000002",
+  "orderId": 124,
+  "totals": {
+    "quantity": 6,
+    "knownTotal": 5000,
+    "knownPrintTotal": 420,
+    "knownGarmentTotal": 4580,
+    "total": 5000,
+    "unpricedItems": 0
+  },
+  "techcard": "techcard.pdf",
+  "items": [
+    {
+      "position": 1,
+      "id": "f0000000-0000-4000-8000-000000000001",
+      "folder": "01_Футболка",
+      "productId": "apparel",
+      "productVersion": 1,
+      "productName": "Футболка",
+      "projectId": "d0000000-0000-4000-8000-000000000001",
+      "quantity": 2,
+      "size": "M",
+      "sizeQuantities": {
+        "M": 2
+      },
+      "color": "#ffffff",
+      "supplierColor": {
+        "paletteId": "e0000000-0000-4000-8000-000000000001",
+        "colorId": "e0000000-0000-4000-8000-000000000002",
+        "supplier": "Тестовый поставщик",
+        "paletteName": "Тестовая палитра",
+        "code": "TEST-ART-55",
+        "name": "Белый",
+        "hex": "#ffffff"
+      },
+      "optionId": "priced",
+      "technique": "ДТФ-печать",
+      "price": {
+        "price": {
+          "qty": 2,
+          "total": 2360,
+          "perItem": 1180,
+          "printTotal": 420,
+          "garmentTotal": 1940,
+          "lines": [
+            {
+              "label": "M · Перед",
+              "format": "A6",
+              "widthMm": 28,
+              "heightMm": 30,
+              "members": [
+                {
+                  "label": "Принт 1",
+                  "widthMm": 28,
+                  "heightMm": 30
+                }
+              ],
+              "areaMm2": 840,
+              "colors": 0,
+              "setupRub": 0,
+              "perItemRub": 210,
+              "count": 2
+            }
+          ],
+          "notes": []
+        },
+        "problems": [],
+        "warnings": [
+          "M · Принт на детали «Перед» частично выходит за контур детали (29%)."
+        ],
+        "dtfGroups": [
+          {
+            "size": "M",
+            "pieceId": "front",
+            "layerIds": [
+              "same"
+            ],
+            "layerIndices": [
+              0
+            ],
+            "label": "Перед",
+            "format": "A6",
+            "x0": 5,
+            "y0": 45,
+            "x1": 33,
+            "y1": 75
+          }
+        ]
+      },
+      "techcard": "01_Футболка/techcard.pdf",
+      "pages": {
+        "from": 2,
+        "to": 5
+      }
+    },
+    {
+      "position": 2,
+      "id": "f0000000-0000-4000-8000-000000000002",
+      "folder": "02_Кружка",
+      "productId": "mug",
+      "productVersion": 1,
+      "productName": "Кружка",
+      "projectId": "d0000000-0000-4000-8000-000000000002",
+      "quantity": 4,
+      "size": "Единый",
+      "sizeQuantities": {
+        "Единый": 4
+      },
+      "color": "#ffffff",
+      "optionId": "color-mug",
+      "technique": "Сублимация",
+      "colorwayId": "blue-handle",
+      "colorwayName": "Голубая",
+      "menuColor": {
+        "hex": "#00aadd",
+        "name": "Голубая"
+      },
+      "optionLabel": "Цветная кружка · Голубая",
+      "optionVisual": {
+        "fixedColor": "#ffffff",
+        "meshColors": [
+          {
+            "meshKey": "mug_handle",
+            "color": "#00aadd"
+          }
+        ],
+        "menuColorMeshKey": "mug_handle"
+      },
+      "price": {
+        "price": {
+          "qty": 4,
+          "perItem": 660,
+          "total": 2640,
+          "garmentTotal": 2640,
+          "printTotal": 0,
+          "lines": [],
+          "notes": [
+            "Нанесение включено в стоимость изделия."
+          ],
+          "includesPrint": true
+        },
+        "problems": [],
+        "warnings": [],
+        "dtfGroups": [
+          {
+            "size": "Единый",
+            "pieceId": "wrap",
+            "layerIds": [
+              "m"
+            ],
+            "layerIndices": [
+              0
+            ],
+            "label": "Развёртка",
+            "x0": 5,
+            "y0": 16.999999999999996,
+            "x1": 35,
+            "y1": 67
+          }
+        ]
+      },
+      "techcard": "02_Кружка/techcard.pdf",
+      "pages": {
+        "from": 6,
+        "to": 9
+      }
+    }
+  ]
+}

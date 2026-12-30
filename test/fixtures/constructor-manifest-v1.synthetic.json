@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "draftId": "a0000000-0000-4000-8000-000000000001",
+  "orderId": 123,
+  "totals": {
+    "quantity": 9,
+    "knownTotal": 2990,
+    "knownPrintTotal": 1050,
+    "knownGarmentTotal": 1940,
+    "total": null,
+    "unpricedItems": 2
+  },
+  "techcard": "techcard.pdf",
+  "items": [
+    {
+      "position": 1,
+      "id": "b0000000-0000-4000-8000-000000000001",
+      "folder": "01_Футболка",
+      "productId": "apparel",
+      "productVersion": 1,
+      "productName": "Футболка",
+      "projectId": "c0000000-0000-4000-8000-000000000001",
+      "quantity": 2,
+      "size": "M",
+      "color": "#ffffff",
+      "optionId": "priced",
+      "technique": "ДТФ-печать",
+      "price": {
+        "price": {
+          "qty": 2,
+          "perItem": 1180,
+          "total": 2360,
+          "printTotal": 420,
+          "garmentTotal": 1940,
+          "lines": [
+            {
+              "label": "Перед",
+              "format": "A6",
+              "widthMm": 28,
+              "heightMm": 30,
+              "members": [
+                {
+                  "label": "Принт 1",
+                  "widthMm": 28,
+                  "heightMm": 30
+                }
+              ],
+              "areaMm2": 840,
+              "colors": 0,
+              "setupRub": 0,
+              "perItemRub": 210
+            }
+          ],
+          "notes": []
+        },
+        "problems": [],
+        "warnings": [
+          "Принт на детали «Перед» частично выходит за контур детали (29%)."
+        ],
+        "dtfGroups": [
+          {
+            "size": "M",
+            "pieceId": "front",
+            "layerIds": [
+              "same"
+            ],
+            "layerIndices": [
+              0
+            ],
+            "label": "Перед",
+            "format": "A6",
+            "x0": 5,
+            "y0": 45,
+            "x1": 33,
+            "y1": 75
+          }
+        ]
+      },
+      "techcard": "01_Футболка/techcard.pdf",
+      "pages": {
+        "from": 2,
+        "to": 4
+      }
+    },
+    {
+      "position": 2,
+      "id": "b0000000-0000-4000-8000-000000000002",
+      "folder": "02_Футболка",
+      "productId": "apparel",
+      "productVersion": 1,
+      "productName": "Футболка",
+      "projectId": "c0000000-0000-4000-8000-000000000002",
+      "quantity": 3,
+      "size": "M",
+      "color": "#ffffff",
+      "optionId": "unpriced",
+      "technique": "ДТФ-печать",
+      "price": {
+        "price": {
+          "qty": 3,
+          "perItem": 210,
+          "total": 630,
+          "printTotal": 630,
+          "garmentTotal": null,
+          "lines": [
+            {
+              "label": "Перед",
+              "format": "A6",
+              "widthMm": 30,
+              "heightMm": 50,
+              "members": [
+                {
+                  "label": "Принт 1",
+                  "widthMm": 30,
+                  "heightMm": 50
+                }
+              ],
+              "areaMm2": 1500,
+              "colors": 0,
+              "setupRub": 0,
+              "perItemRub": 210
+            }
+          ],
+          "notes": []
+        },
+        "problems": [],
+        "warnings": [],
+        "dtfGroups": [
+          {
+            "size": "M",
+            "pieceId": "front",
+            "layerIds": [
+              "same"
+            ],
+            "layerIndices": [
+              0
+            ],
+            "label": "Перед",
+            "format": "A6",
+            "x0": 105,
+            "y0": 125,
+            "x1": 135,
+            "y1": 175
+          }
+        ]
+      },
+      "techcard": "02_Футболка/techcard.pdf",
+      "pages": {
+        "from": 5,
+        "to": 7
+      }
+    },
+    {
+      "position": 3,
+      "id": "b0000000-0000-4000-8000-000000000003",
+      "folder": "03_Кружка",
+      "productId": "mug",
+      "productVersion": 1,
+      "productName": "Кружка",
+      "projectId": "c0000000-0000-4000-8000-000000000003",
+      "quantity": 4,
+      "size": "Единый",
+      "color": "#ffffff",
+      "technique": "Сублимация",
+      "price": {
+        "price": null,
+        "problems": [],
+        "warnings": [
+          "Стоимость нанесения уточнит менеджер."
+        ],
+        "dtfGroups": [
+          {
+            "size": "Единый",
+            "pieceId": "wrap",
+            "layerIds": [
+              "m"
+            ],
+            "layerIndices": [
+              0
+            ],
+            "label": "Развёртка",
+            "x0": 5,
+            "y0": 16.999999999999996,
+            "x1": 35,
+            "y1": 67
+          }
+        ]
+      },
+      "techcard": "03_Кружка/techcard.pdf",
+      "pages": {
+        "from": 8,
+        "to": 10
+      }
+    }
+  ]
+}
