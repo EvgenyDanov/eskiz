@@ -1,52 +1,52 @@
 import { locationPricing } from './location-pricing.js'
 /**
- * Shared pricing/size logic — imported by BOTH the browser (as a module URL) and
- * server.mjs (as a file path). One source of truth: the total a customer sees in the
- * editor is computed by the same code that writes the invoice.
+ * Общая логика расчёта цен и размеров. Импортируется и браузером (как URL
+ * модуля), и server.mjs (как путь к файлу). Единый источник истины: сумму в
+ * редакторе и записываемый счёт рассчитывает один код.
  */
 
-// 6XL and the tall run are not exotic — workwear and corporate accounts order them every day, and
-// until they were listed here the app had no way to hold them: the estimate deleted them, the v1
-// API refused them, and the pick ticket printed a total that counted sizes it had not printed a row
-// for. COMMON_SIZES still decides what the editor shows by default, so the long tail stays out of
-// the way; these only become reachable through "Add size", an import, or the API.
-// YXL sits with the youth sizes and not at the end. It was missing, and sizeKeys puts anything it
-// does not recognise after everything it does — so a youth run of YS/YM/YL/YXL printed its biggest
-// youth size LAST, beneath adult 4XL, on the pick ticket, the packing slip and the estimate. A
-// picker reading top to bottom pulls it out of the adult rack.
+// 6XL и удлинённые размеры не экзотика: спецодежда и корпоративные клиенты
+// заказывают их ежедневно. Пока их не было в списке, предложение удаляло их, API
+// v1 отклонял, а в листе комплектации итог учитывал размеры без соответствующих
+// строк. COMMON_SIZES определяет размеры по умолчанию, остальные доступны
+// через добавление размера, импорт или API. YXL расположен среди детских
+// размеров, а не в конце. Раньше sizeKeys помещал неизвестный YXL после
+// всех известных, и детский ряд YS/YM/YL/YXL печатался с YXL после
+// взрослого 4XL в листе комплектации, накладной и предложении.
+// Комплектовщик мог принять его за взрослый размер.
 export const SIZES = ['YXS', 'YS', 'YM', 'YL', 'YXL', 'XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL', 'LT', 'XLT', '2XLT', '3XLT', '4XLT', 'OSFA']
 
 /**
- * What a size grid key may look like. Digits then letters, nothing else — '6XL', 'LT', '2XLT',
- * 'OSFA' pass; anything carrying a quote, a bracket or an event handler does not.
- *
- * The rule this replaces was `SIZES.includes(k)`, and it was load-bearing for more than tidiness:
- * these keys are rendered through innerHTML on the estimate editor, the PDF, the public estimate
- * page and the pay page, so an unconstrained key is staff -> owner stored XSS. Widening the
- * vocabulary must not widen the character set, and this does not.
+ * Допустимый ключ размерной сетки: цифры, затем буквы, без других символов.
+ * 6XL, LT, 2XLT и OSFA допустимы; кавычки, скобки и обработчики событий — нет.
+ * Прежняя проверка SIZES.includes(k) была важна для безопасности: ключи
+ * выводятся через innerHTML в редакторе, PDF, публичном предложении и на
+ * странице оплаты. Неограниченный ключ позволил бы сотруднику внедрить
+ * хранимую XSS, срабатывающую у владельца. Расширение набора
+ * размеров не расширяет допустимый набор символов.
  */
 export const SIZE_KEY = /^[0-9]{0,2}[A-Z]{1,4}$/
 
 /**
- * Every size present on a grid: the ones we know, in canonical order, then anything else the shop
- * has legitimately stored.
- *
- * Callers used to write `SIZES.filter((s) => sizes[s] > 0)`, which ORDERS by SIZES and SILENTLY
- * DROPS anything outside it — while the totals printed beside those rows kept counting the dropped
- * pieces. One pick ticket listed rows summing to 70 under its own "SUBTOTAL 80", against a job of
- * 105. Order by SIZES; never filter by it.
-
-/** Sizes a shop shows by default — the long tail stays available but out of the way. */
+ * Все размеры, присутствующие в сетке: сначала известные в каноническом
+ * порядке, затем остальные допустимые сохранённые размеры. Раньше
+ * SIZES.filter((s) => sizes[s] > 0) одновременно упорядочивал и незаметно
+ * отбрасывал неизвестные, хотя итог продолжал учитывать их. Лист
+ * комплектации мог содержать строки на 70 изделий при собственном
+ * промежуточном итоге 80 и заказе на 105. Сортируем по SIZES, не
+ * фильтруем по нему. COMMON_SIZES — размеры, показываемые по
+ * умолчанию; редкие размеры остаются доступны.
+ */
 export const COMMON_SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL']
 
-/** Standard extended-size upcharges. Shops charge more for big garments; this is per-piece. */
+/** Стандартные доплаты за большие размеры одежды, рассчитываемые за штуку. */
 export const DEFAULT_UPCHARGES = { '2XL': 2, '3XL': 3, '4XL': 4, '5XL': 5 }
 
-// The fallback existed because the `n + 'e2'` string trick returns NaN for very large or very
-// small magnitudes — but `Math.round(Infinity * 100) / 100` is Infinity, so this money helper
-// happily handed Infinity back to its callers. One opportunity created with value "1e400" put Inf
-// in the column, and SUM() over it then blanked the WHOLE shop's Open Pipeline and Weighted KPIs —
-// not just that card. A money helper must only ever return a finite number.
+// Резервный расчёт был нужен потому, что строковый приём n + 'e2' возвращает NaN для очень
+// больших или малых чисел. Но Math.round(Infinity * 100) / 100 возвращает Infinity.
+// Возможность с суммой 1e400 записала Inf в столбец, а SUM() оставил без значения
+// показатели открытой воронки и взвешенные KPI всей мастерской, не только
+// карточки. Денежная функция должна возвращать только конечное число.
 export const round2 = (n) => {
   n = Number(n) || 0
   const v = Number(Math.round(n + 'e2') + 'e-2')
@@ -56,17 +56,17 @@ export const round2 = (n) => {
 }
 
 /**
- * Decimal places money is kept to in a currency: 2 for USD, EUR, GBP; 0 for JPY, KRW, ISK.
- *
- * Every total used to be rounded to hundredths whatever the shop's currency. A yen shop's 7.75%
- * tax on 13 × ¥1,150 came to ¥16,108.63 — printed ¥16,109 everywhere, stored with its sen — so the
- * customer could never settle it: recording ¥16,109 was "more than the balance", ¥16,108 left it
- * partial with ¥0.63 nobody can pay, and the card checkout refused a fractional yen outright.
- * Money is now kept to the currency's own minor unit, the one Intl prints.
- *
- * Never MORE than 2, deliberately. Three-decimal currencies (KWD, BHD) have always been kept to
- * hundredths here and the card gateways are fed whole hundredths; that stays exactly as it was.
- * An unrecognised code answers 2, the same way format.js falls back to dollars.
+ * Число десятичных знаков валюты: 2 для USD, EUR, GBP; 0 для JPY,
+ * KRW, ISK. Раньше итоги округлялись до сотых для любых валют:
+ * налог 7,75% на 13 × ¥1150 давал ¥16108,63, отображаемые как
+ * ¥16109, но хранимые с дробью. Оплатить было невозможно: ¥16109
+ * превышали остаток, ¥16108 оставляли ¥0,63, а эквайринг
+ * отклонял дробные иены. Теперь расчёт использует младшую
+ * единицу валюты по Intl. Преднамеренно не больше двух
+ * знаков: KWD и BHD прежде хранились до сотых, платёжные
+ * шлюзы получают целые сотые, сохраняем совместимость.
+ * Неизвестный код возвращает 2, как резервное
+ * форматирование долларов в format.js.
  */
 const DIGITS = new Map()
 export function currencyDigits(currency) {
@@ -80,10 +80,10 @@ export function currencyDigits(currency) {
 }
 
 /**
- * Where the current shop's money precision comes from. The browser sets it from the shop's
- * currency (core.js setShopFormat); the server points it at the current tenant's settings
- * (lib/db.mjs), so one process serving many shops answers per request. Unset, it is 2 — the
- * historical behaviour, byte for byte.
+ * Источник денежной точности текущей мастерской. Браузер задаёт её из валюты через
+ * setShopFormat() в core.js, сервер использует настройки текущей мастерской в
+ * lib/db.mjs: общий процесс отвечает отдельно для каждого запроса. Без
+ * настройки — прежние два знака, без изменения поведения.
  */
 let digitsSource = () => 2
 export function setMoneyDigits(source) {
@@ -96,8 +96,8 @@ export function moneyDigits() {
 }
 
 /**
- * Round an amount to the shop currency's minor unit. At 2 digits this IS round2 — same function,
- * same answers — so a dollar shop's arithmetic is untouched.
+ * Округляем до младшей единицы валюты мастерской. При двух знаках используем
+ * round2 с прежними результатами: расчёты в долларах не изменяются.
  */
 export const roundMoney = (n, digits = moneyDigits()) => {
   if (digits !== 0 && digits !== 1) return round2(n)
@@ -110,19 +110,19 @@ export const roundMoney = (n, digits = moneyDigits()) => {
 export const upchargeFor = (size, upcharges) => Number((upcharges || DEFAULT_UPCHARGES)[size]) || 0
 
 /**
- * The upcharge table a LINE was priced with.
- *
- * Line amounts are not stored — every renderer recomputes them — while the document's
- * subtotal/tax/total ARE stored, frozen at write time. So a shop raising its extended-size
- * upcharges, an ordinary documented setting, retroactively re-priced the LINES of every estimate
- * and invoice it had ever issued while their totals stayed put. Reproduced on a live instance: one
- * PUT /api/settings took an issued invoice's printed line from $1,006.00 to $1,032.00, sitting
- * above a printed Subtotal of $1,006.00 — $26.00 arriving from nowhere on a document the customer
- * was already holding, with the shop still only entitled to collect the stored figure.
- *
- * A document that has been written carries the table it was written with. Lines from before this
- * existed have no snapshot and fall back to the shop's live table, which is exactly the old
- * behaviour — nothing re-prices on upgrade.
+ * Таблица доплат, использовавшаяся при расчёте конкретной
+ * строки. Суммы строк не хранятся и пересчитываются средствами
+ * отображения, а промежуточный итог, налог и итог документа
+ * фиксируются при записи. Повышение доплат через настройки
+ * раньше задним числом меняло строки уже выданных предложений
+ * и счетов, не меняя итоги. На рабочем экземпляре PUT
+ * /api/settings изменил строку выданного счёта с $1006 до
+ * $1032, хотя итог оставался $1006: лишние $26 в документе
+ * клиента, которые мастерская не вправе была требовать.
+ * Записанный документ теперь хранит использованную
+ * таблицу. Старые строки без снимка опираются на
+ * текущую таблицу, как прежде; обновление не
+ * меняет цены само по себе.
  */
 export const lineUpcharges = (item, upcharges) => (
   item?.decoration_pricing?.customer_supplied === true ? {} :
@@ -130,7 +130,7 @@ export const lineUpcharges = (item, upcharges) => (
     ? item.size_upcharges : upcharges
 )
 
-/** Total pieces across the size grid. */
+/** Общее число изделий в размерной сетке. */
 export function sizeTotal(sizes) {
   if (!sizes) return 0
   return Object.values(sizes).reduce((s, n) => s + (Number(n) || 0), 0)
@@ -141,13 +141,13 @@ export const sizeKeys = (sizes) => [
   ...Object.keys(sizes || {}).filter((s) => !SIZES.includes(s) && Number(sizes[s]) > 0),
 ]
 
-/** "40 S / 90 M / 110 L / 60 XL" — in size order, skipping zeros, dropping nothing. */
+/** Строка вида «40 S / 90 M / 110 L / 60 XL»: в порядке размеров, без нулевых и без потери значений. */
 export function sizeSummary(sizes) {
   if (!sizes) return ''
   return sizeKeys(sizes).map((s) => `${sizes[s]} ${s}`).join(' / ')
 }
 
-/** Pieces per size, merged across every line of an order — what the press/packing table needs. */
+/** Число изделий по размерам, объединённое по всем строкам заказа: нужно для печатного и упаковочного участков. */
 export function rollupSizes(items) {
   const out = {}
   for (const it of items || []) {
@@ -159,14 +159,14 @@ export function rollupSizes(items) {
 }
 
 /**
- * The sized lines of an order, one entry per garment, with their grids kept APART.
- *
- * rollupSizes() above answers "how many pieces in total" and is right for capacity and piece
- * counts. It is the wrong answer for anything that has to BUY or PICK the blanks: merging
- * tees {S20,M40,L30,XL10} with hoodies {M10,L20,XL20} into one {S20,M50,L50,XL30} loses which
- * style each piece belongs to, so the purchase order bought 150 tees and zero hoodies.
- * `garment` is the description up to the em-dash, which is where the style number lives
- * ("Gildan 18500 Heavy Blend Hoodie — Black — 2/0 Front").
+ * Размерные строки заказа отдельно для каждой модели одежды.
+ * rollupSizes() подходит для общей загрузки и количества, но не
+ * для закупки и подбора заготовок. Объединение футболок
+ * {S20,M40,L30,XL10} и толстовок {M10,L20,XL20} в
+ * {S20,M50,L50,XL30} теряет модели; закупка тогда заказывала 150
+ * футболок и ни одной толстовки. garment — описание до длинного
+ * тире, в нём артикул модели (например Gildan 18500 Heavy
+ * Blend Hoodie — Black — 2/0 Front).
  */
 export function garmentLines(items) {
   return (items || [])
@@ -175,32 +175,32 @@ export function garmentLines(items) {
       description: String(i.description || ''),
       garment: String(i.description || '').split('—')[0].trim(),
       sizes: i.sizes,
-      // The distributor SKU per size, when the quote resolved it from live stock — the purchase
-      // order reads these. Present only when set, so older lines keep their exact shape.
+      // Артикул поставщика для каждого размера, если предложение разрешило его по актуальным остаткам; заказ закупки
+      // использует эти данные. Поле присутствует только если задано, старые строки сохраняют структуру.
       ...(i.skus && Object.keys(i.skus).length ? { skus: i.skus, sku_color: i.sku_color || '', sku_source: i.sku_source || '' } : {}),
     }))
 }
 
 /**
- * A line's quantity. Size-gridded lines derive it (so qty can never disagree with the
- * grid); flat lines like setup fees or artwork keep their own qty.
+ * Количество строки. Для строк с размерной сеткой выводится из неё, чтобы qty не расходилось с
+ * сеткой; у плоских строк подготовки и макетов остаётся собственное qty.
  */
 /**
- * Pieces are never negative. The size-grid path already ignores qty <= 0; flat lines used to
- * accept -50 and produce a negative subtotal (and a negative invoice total) from one typo.
- * Discounts stay expressible — they belong in unit_price as a signed credit line, not in qty.
+ * Количество изделий не бывает отрицательным. Размерная сетка уже игнорирует qty <= 0; плоские
+ * строки прежде принимали -50 и из-за опечатки давали отрицательный промежуточный итог и
+ * счёт. Скидка выражается отрицательной unit_price, а не количеством.
  */
 const posQty = (n) => Math.max(0, Number(n) || 0)
 
 export function lineQty(item) {
-  // `quantity` is accepted as an alias for `qty` — an API caller using the natural name must
-  // never get a silent $0 line on a customer-facing document.
+  // quantity принимается как альтернативное имя qty: API-клиент с естественным названием не
+  // должен незаметно получать строку с нулевой стоимостью в документе клиента.
   return item?.sizes && sizeTotal(item.sizes) > 0 ? sizeTotal(item.sizes) : posQty(item?.qty ?? item?.quantity)
 }
 
 /**
- * A line's extended amount, including per-size upcharges.
- * Base rate applies to every piece; 2XL+ add their upcharge on top.
+ * Полная сумма строки с доплатами по размерам. Базовая ставка действует на
+ * каждое изделие; для 2XL и больших размеров добавляются доплаты.
  */
 export function lineAmount(item, upcharges) {
   const locations = locationPricing(item)
@@ -217,7 +217,7 @@ export function lineAmount(item, upcharges) {
   return roundMoney(posQty(item?.qty ?? item?.quantity) * price + (locations?.flat || 0))
 }
 
-/** Sum of upcharges on a line — surfaced so the customer sees why the math isn't qty × rate. */
+/** Сумма доплат строки, показываемая клиенту для объяснения отличия от qty × rate. */
 export function lineUpcharge(item, upcharges) {
   if (!item?.sizes) return 0
   const up = lineUpcharges(item, upcharges)
@@ -227,25 +227,25 @@ export function lineUpcharge(item, upcharges) {
 }
 
 /**
- * Document totals. `taxable === false` on a line exempts it (setup fees, labor in many states).
- *
- * The taxable base is floored at zero. A discount is an ordinary line with a negative amount, and
- * a non-taxable setup / digitizing / booth / rush line beside a negotiated discount is an ordinary
- * print-shop order — so the taxable subset alone could go negative while the document total stayed
- * healthily positive. $500 non-taxable digitizing + $240 of taxable caps − a $300 discount at
- * 8.25% produced {subtotal: 440, tax: -4.95, total: 435.05}: a document naming a POSITIVE tax rate
- * and a NEGATIVE tax amount. The two guards that exist for this — representableTotals and
- * nonNegativeTotals — both passed, because both look at the subtotal and the total, and the
- * authors closed a negative subtotal and a negative total and left the base between them open.
- *
- * It reached the customer: pdf.mjs was deliberately taught to PRINT a negative tax line rather
- * than hide one, so "Tax (8.25%) -$4.95" went onto the PDF, /p/estimate and the pay page, and
- * QuickBooks got a -$4.95 "Sales tax" line. The shop is short by the amount and its remittance
- * for the period is wrong.
- *
- * Whether a discount should instead be ALLOCATED pro-rata across taxable and non-taxable lines is
- * a jurisdictional question and is NOT decided here. Flooring at zero is correct everywhere: no
- * invoice may charge negative tax.
+ * Итоги документа. taxable === false освобождает строку от
+ * налога (например подготовка или работа в некоторых
+ * юрисдикциях). Налоговая база не ниже нуля: скидка —
+ * обычная строка отрицательной суммы, а необлагаемая
+ * подготовка, оцифровка или срочность могут сочетаться со
+ * скидкой. $500 необлагаемой оцифровки + $240 облагаемых
+ * кепок − $300 скидки при 8,25% давали
+ * {subtotal:440,tax:-4.95,total:435.05}: положительная
+ * ставка и отрицательный налог. representableTotals и
+ * nonNegativeTotals проверяли промежуточный и полный
+ * итоги, но оставляли саму налоговую базу без защиты.
+ * pdf.mjs отображал отрицательный налог, он попадал
+ * в PDF, /p/estimate, страницу оплаты и
+ * QuickBooks, уменьшая выручку и искажая
+ * начисление. Нужно ли пропорционально
+ * распределять скидку между облагаемыми и
+ * необлагаемыми строками, зависит от юрисдикции и
+ * здесь не решается. Отрицательную налоговую
+ * базу ограничиваем нулём.
  */
 export function computeTotals(items, taxRate, upcharges) {
   const digits = moneyDigits()
@@ -255,12 +255,12 @@ export function computeTotals(items, taxRate, upcharges) {
   return { subtotal, tax, total: roundMoney(subtotal + tax, digits) }
 }
 
-/* ---------- quoting ---------- */
+/* ---------- Расчёт предложения ---------- */
 
 /**
- * Rush multipliers, from published shop cards (Raygun, US Colorworks): the surcharge is
- * tiered by how many days you get, not a flat bump. Absorbing a 1-day rush gives away
- * roughly the entire print margin.
+ * Коэффициенты срочности на основе опубликованных прайс-листов Raygun и US
+ * Colorworks: надбавка зависит от оставшихся дней, а не фиксирована. Работа за один
+ * день без доплаты может поглотить почти всю маржу нанесения.
  */
 export const RUSH_TIERS = [
   { days: 0, label: 'Standard (10+ days)', mult: 1.0 },
@@ -272,15 +272,15 @@ export const RUSH_TIERS = [
 ]
 
 /**
- * Screen-print quoting the way shops actually price: garment cost marked up, plus an
- * imprint charge driven by piece count and colors-per-location, plus one-time screen fees.
- *
- * `darkGarment` adds an underbase to every location — a 1-color print on black is not a
- * 1-color job, and forgetting that is a documented way shops eat the difference.
+ * Расчёт шелкографии по отраслевой модели: стоимость одежды с наценкой,
+ * нанесение по тиражу и числу красок в каждой зоне, единоразовая плата
+ * за формы. darkGarment добавляет белую подложку в каждую зону:
+ * одноцветный принт на чёрном требует дополнительной краски;
+ * если забыть, мастерская оплачивает разницу.
  */
 export function quoteScreenPrint({ garmentCost = 0, markup = 2.0, qty = 0, locations = [], screenFee = 25, rushMult = 1, darkGarment = false }) {
   const garment = round2(garmentCost * markup)
-  const inkColors = (l) => (Number(l.colors) || 0) + (darkGarment ? 1 : 0) // underbase counts as a color
+  const inkColors = (l) => (Number(l.colors) || 0) + (darkGarment ? 1 : 0) // Подложка учитывается как краска.
   const totalColors = locations.reduce((s, l) => s + inkColors(l), 0)
   const imprintPerPiece = round2(locations.reduce((s, l) => s + imprintRate(qty, inkColors(l)), 0))
   const base = round2(garment + imprintPerPiece)
@@ -297,8 +297,8 @@ export function quoteScreenPrint({ garmentCost = 0, markup = 2.0, qty = 0, locat
 }
 
 /**
- * Markup and margin are not the same number, and conflating them is why shops think they
- * make 50% and actually make 33%. Both are returned so the UI can show both.
+ * Наценка и маржа — разные величины: при наценке 50% маржа составляет около
+ * 33%. Возвращаем обе, чтобы интерфейс показывал обе.
  */
 export function markupVsMargin(cost, price) {
   const c = Number(cost) || 0
@@ -310,9 +310,9 @@ export function markupVsMargin(cost, price) {
 }
 
 /**
- * Value per hour = revenue ÷ productive hours. The metric that shows order size, not unit
- * price, is the real lever: 10 small orders can bill $480/hr while one big discounted run
- * bills $3,000/hr for the same hours.
+ * Выручка за час = выручка делённая на продуктивные часы. Метрика показывает, что
+ * размер заказа, а не цена штуки, влияет на выручку: десять мелких заказов дают
+ * $480/ч, один большой со скидкой — $3000/ч за те же часы.
  */
 export function valuePerHour(revenue, minutes) {
   const h = (Number(minutes) || 0) / 60
@@ -320,10 +320,10 @@ export function valuePerHour(revenue, minutes) {
 }
 
 /**
- * Imprint price per piece. Calibrated against published 2025 market sheets rather than
- * invented: US Colorworks contract (1-color: $2.20 @24, $1.41 @72, $0.93 @500) sets the
- * floor, and QRSTs retail (1-color white: $12.75 @24 → $9.65 @300 all-in) sets the ceiling
- * once a ~$3 blank and markup are backed out. These land between the two.
+ * Цена нанесения за штуку калибрована по опубликованным прайсам рынка за 2025 год: контрактный US
+ * Colorworks (1 краска: $2,20 при 24, $1,41 при 72, $0,93 при 500) задаёт нижнюю границу,
+ * QRSTs в рознице (белая краска $12,75 при 24 и $9,65 при 300 вместе с изделием) —
+ * верхнюю, после вычитания заготовки около $3 и наценки. Значения между ними.
  */
 export function imprintRate(qty, colors) {
   if (!colors) return 0
@@ -335,18 +335,18 @@ export function imprintRate(qty, colors) {
   return round2(first + Math.max(0, colors - 1) * extra)
 }
 
-/** Price breaks to show next to a quote — "at 100 you'd pay X" is the best upsell in the shop. */
+/** Ценовые уровни тиража рядом с предложением: «при 100 заплатите столько-то» помогает увеличить заказ. */
 export function priceBreaks(input, tiers = [24, 48, 72, 144, 288, 500]) {
   return tiers.map((qty) => ({ qty, ...quoteScreenPrint({ ...input, qty }) }))
 }
 
-/* ---------- job costing ---------- */
+/* ---------- Себестоимость заказа ---------- */
 
 /**
- * Real press times from Screen Printing Magazine's estimating tables, indexed by color
- * count (1–6). Setup is minutes for the whole job; run is minutes per garment.
- * This is why small runs lose money: a 6-color manual job burns 72 minutes before
- * shirt one, while each shirt only takes 0.86 min to print.
+ * Фактические нормы времени печати из таблиц журнала Screen Printing Magazine, по числу
+ * красок 1–6. Подготовка — минуты на весь заказ, тираж — минуты на изделие. Поэтому малые
+ * тиражи могут быть убыточными: ручная шестицветная печать требует 72 минуты
+ * подготовки до первой футболки, а печать одной занимает 0,86 минуты.
  */
 export const PRESS_TIME = {
   manual: { setup: [12, 24, 36, 48, 60, 72], run: [0.50, 0.55, 0.60, 0.67, 0.75, 0.86] },
@@ -354,22 +354,22 @@ export const PRESS_TIME = {
 }
 
 /**
- * How many screens a job's press time is costed against — the SUM across its print locations,
- * clamped the way lib/capacity.mjs clamps it.
- *
- * There were two answers to this in the product. lib/capacity.mjs's colorsFromItems sums across
- * locations, and the scheduler and the Profitability sweep both use it — that is the definition an
- * earlier round settled on. The Price Calculator, the third reader, was never brought along: it
- * took `Math.max(...locations)`, so a front-and-back job booked press time for the heavier print
- * only.
- *
- * Measured on a 300-piece 4/0 front + 2/0 back job: the calculator said the shop's cost was
- * $1,439.70 at 55.4% margin while Profitability said $1,577.20 at 51.1% — $137.50 apart, on the
- * screen where the shop decides what to charge. The PRICE is unaffected either way, because
- * quoteScreenPrint already sums the per-location imprint rates; it is the margin the shop is shown
- * while it picks a number that was wrong.
- *
- * A dark garment adds an underbase, which is a real screen on the press, so it counts per location.
+ * Количество форм для оценки времени печати — сумма по
+ * всем зонам с ограничением по правилу
+ * lib/capacity.mjs. colorsFromItems в
+ * lib/capacity.mjs суммирует зоны, его используют
+ * планирование и рентабельность. Калькулятор цен
+ * ранее брал только Math.max(...locations), то есть
+ * время более сложной стороны при печати с двух
+ * сторон. На тираже 300, перед 4/0 и спина 2/0,
+ * калькулятор показывал себестоимость $1439,70 и
+ * маржу 55,4%, а рентабельность $1577,20 и 51,1%:
+ * разница $137,50 в момент выбора цены. Цена
+ * неизменна, поскольку quoteScreenPrint уже
+ * суммирует ставки зон; неверной была
+ * маржа. Подложка тёмного изделия —
+ * настоящая печатная форма и
+ * учитывается по каждой зоне.
  */
 export const pressColors = (locations, darkGarment = false) => {
   const locs = Array.isArray(locations) && locations.length ? locations : [{ colors: 1 }]
@@ -382,20 +382,20 @@ export const pressMinutes = (qty, colors, press = 'auto') => {
   const c = Math.max(1, Number(colors) || 1)
   const q = Number(qty) || 0
   if (c <= 6) { const i = c - 1; return round2(t.setup[i] + q * t.run[i]) }
-  // 7–12 color jobs are real (esp. sim-process). Extrapolate past the 6-color table using the
-  // last per-color step, instead of clamping to 6 (which underbooked press time and inflated margin).
+  // Печать в 7–12 красок существует, особенно имитационный процесс. За пределами таблицы на шесть красок продолжаем
+  // последним шагом на краску, а не ограничиваем шестью, что занижало время и завышало маржу.
   const setup = t.setup[5] + (t.setup[5] - t.setup[4]) * (c - 6)
   const run = t.run[5] + Math.max(0, t.run[5] - t.run[4]) * (c - 6)
   return round2(setup + q * run)
 }
 
 /**
- * What a job actually costs the shop.
- *
- * The load-bearing input is `utilization`. Presses only print 24–33% of the clock —
- * the rest is setup, breaks, approvals, packing. Costing at the raw hourly rate is the
- * classic way a shop "makes" 40% on paper and loses money in reality, so the effective
- * labor rate here is shopRate / utilization.
+ * Реальные затраты мастерской на заказ. Ключевой параметр
+ * utilization: печать занимает лишь 24–33% общего времени,
+ * остальное — подготовка, перерывы, согласования и упаковка.
+ * Расчёт по базовой часовой ставке создаёт бумажную маржу 40%
+ * при фактических убытках, поэтому эффективная ставка
+ * труда здесь shopRate / utilization.
  */
 export function jobCost({ qty = 0, colors = 1, garmentCost = 0, press = 'auto', shopRate = 75, utilization = 0.3, spoilage = 2, screenCost = 8, screens = 0 }) {
   const pieces = Number(qty) || 0
@@ -409,7 +409,7 @@ export function jobCost({ qty = 0, colors = 1, garmentCost = 0, press = 'auto', 
   return { garment, labor, screenMats, minutes, effectiveRate: round2(effectiveRate), total, perPiece: pieces ? round2(total / pieces) : 0 }
 }
 
-/** Margin on a quote. `profit` is dollars kept; `margin` is the percentage owners quote at each other. */
+/** Маржа предложения. profit — сумма прибыли; margin — её доля в процентах. */
 export function margin(revenue, cost) {
   const r = Number(revenue) || 0
   const c = Number(cost) || 0
@@ -418,36 +418,36 @@ export function margin(revenue, cost) {
 }
 
 /**
- * Decoration cost/price multipliers relative to a screen-print base — embroidery is stitch-heavy,
- * DTF/vinyl carry material, etc. Keeps the matrix honest across decoration types.
+ * Коэффициенты цены и затрат технологий относительно шелкографии: у вышивки значимо время
+ * стежков, у DTF и винила — материалы. Они позволяют сравнивать матрицы технологий.
  */
 export const DECO_MULT = { 'Screen Print': 1, 'DTF Transfer': 1.1, 'UV DTF': 1.15, Embroidery: 1.45, Vinyl: 1.2, Patch: 1.3, Laser: 1.25 }
 
 /**
- * The pricing matrix — the "Print Life killer" feature. From the shop's own costing inputs
- * (garment cost, markup, screen fee, hourly rate, and the load-bearing utilization %), it
- * generates the full qty × color-count price grid AND the real margin of every cell, then
- * flags any cell that falls below the shop's target-margin FLOOR. This is what turns a pricing
- * spreadsheet into a guardrail: the shop can see, at a glance, exactly which small runs lose
- * money before a customer ever asks.
+ * Матрица цен рассчитывает полную сетку тираж × число красок по
+ * параметрам мастерской (стоимость одежды, наценка, форма,
+ * часовая ставка и utilization) и фактическую маржу каждой
+ * ячейки. Отмечаем ячейки ниже заданного целевого порога:
+ * мастерская видит убыточные малые тиражи до запроса
+ * клиента, вместо обычной таблицы цен.
  */
 export function pricingMatrix({
   garmentCost = 4, markup = 2, screenFee = 25, shopRate = 75, utilization = 0.3, spoilage = 2,
   press = 'auto', targetMargin = 45, decoration = 'Screen Print', decoMult = null,
   qtys = [12, 24, 48, 72, 144, 288, 500], colorCounts = [1, 2, 3, 4, 5, 6],
 } = {}) {
-  // decoMult lets a shop override the per-service multiplier with its own rule; fall back to the
-  // shared default so existing callers (and unset services) are unchanged.
+  // decoMult позволяет мастерской переопределить коэффициент услуги собственным правилом. Иначе
+  // используется общий стандарт, прежние вызывающие модули и незаданные услуги не меняются.
   const decoAdj = Number((decoMult && decoMult[decoration])) || DECO_MULT[decoration] || 1
   const rows = qtys.map((qty) => ({
     qty,
     cells: colorCounts.map((colors) => {
       const q = quoteScreenPrint({ garmentCost, markup, qty, locations: [{ name: 'Front', colors }], screenFee })
       const perPiece = round2(q.perPiece * decoAdj)
-      // Full symmetric basis: the shop bills the screen setup as a separate line (q.screens = colors ×
-      // screenFee), so revenue must include it AND cost must include the screen material + the setup
-      // labor already in pressMinutes. Excluding only one side skewed the margin badly — counting
-      // setup labor but not setup revenue read 12pc/3c as -51%; the honest number is ~-3.5%.
+      // Симметричная калькуляция: мастерская выставляет подготовку форм отдельной строкой (q.screens =
+      // colors × screenFee), выручка должна включать её, а затраты — материалы формы и труд подготовки,
+      // уже входящий в pressMinutes. Учёт только одной стороны искажал маржу: 12 изделий в 3 краски
+      // давали -51% при учёте труда без выручки за подготовку вместо примерно -3,5%.
       const revenue = round2(perPiece * qty + q.screens)
       const cost = jobCost({ qty, colors, garmentCost, press, shopRate, utilization, spoilage, screens: colors })
       const m = margin(revenue, cost.total)
@@ -461,8 +461,9 @@ export function pricingMatrix({
   return { qtys, colorCounts, rows, targetMargin, decoration }
 }
 
-/** Rough blank cost from a line's text — lets the estimate editor show a live margin without a
- *  round-trip. The server's catalog is authoritative; this is a fast, good-enough client guess. */
+/**
+ * Приблизительная стоимость заготовки по тексту строки для мгновенного отображения маржи в редакторе без запроса. Серверный каталог — достоверный источник; клиентская оценка приблизительна.
+ */
 const GARMENT_COSTS = [
   [/gildan\s*18500|18500|heavy blend hood/i, 16.50], [/gildan\s*5000|g500\b|heavy cotton/i, 3.20],
   [/comfort colors|1717/i, 6.50], [/bella.*3001cvc|3001cvc/i, 5.20], [/bella.*3001|\b3001\b/i, 4.10],
@@ -474,16 +475,16 @@ const GARMENT_COSTS = [
 export function guessGarmentCost(text) { const t = String(text || ''); for (const [re, c] of GARMENT_COSTS) if (re.test(t)) return c; return 0 }
 
 /**
- * The blank cost for one estimate line: prefer what the line KNOWS over what its text suggests.
- *
- * The Price Calculator stamps `garment_cost` on every line it hands to the estimate editor, and
- * lib/quickquote.mjs stamps `blank_cost` — often a live distributor price, which is the entire
- * point of having looked it up. Guessing from the description throws both away, and the
- * descriptions the calculator writes ("Garment — 2/0 Front", "DTF Transfer — 12×16″ print") match
- * nothing in GARMENT_COSTS, so the guess returned 0 and the blank was costed free.
- *
- * Only when the line carries no price of its own is its text worth reading. lib/roi.mjs has always
- * applied this rule; it lives here so the editor and the ROI page cannot drift apart again.
+ * Стоимость заготовки строки предложения: явные сведения важнее
+ * текста. Калькулятор записывает garment_cost в каждую строку
+ * редактора, lib/quickquote.mjs записывает blank_cost, часто
+ * актуальную цену поставщика. Угадывание по описанию
+ * игнорировало обе, а описания калькулятора Garment — 2/0 Front
+ * или DTF Transfer — 12×16″ print не совпадали с
+ * GARMENT_COSTS, возвращая нулевую стоимость заготовки. Текст
+ * используем только при отсутствии собственной цены строки.
+ * Это правило lib/roi.mjs вынесено сюда, чтобы редактор
+ * и рентабельность не расходились.
  */
 export function lineBlankCost(it) {
   if(it?.matrix?.customerSupplied===true)return 0
@@ -498,7 +499,7 @@ export function guessColors(text) {
   return Math.min(8, Math.max(1, Number(m && m[1]) || 1))
 }
 
-/** Industry read on a margin number: <25% is the danger zone, 45%+ is a good retail job. */
+/** Отраслевой ориентир маржи: ниже 25% — зона риска, 45% и выше — хороший розничный заказ. */
 export function marginVerdict(pct) {
   if (pct < 0) return { level: 'bad', label: 'LOSING MONEY' }
   if (pct < 25) return { level: 'bad', label: 'Too thin' }
@@ -507,21 +508,21 @@ export function marginVerdict(pct) {
   return { level: 'good', label: 'Strong' }
 }
 
-// Round UP to the cent. The 1e4 pass strips float dust first, so 55 / 0.55 (=100.00000000000001)
-// is $100.00 and not $100.01 — a walk-away price must never be a cent higher than it needs to be.
+// Округляем вверх до цента. Проход 1e4 убирает артефакты плавающей точки: 55 / 0.55 = 100.00000000000001 становится
+// $100,00, а не $100,01. Минимальная приемлемая цена не должна быть выше необходимого ни на цент.
 const ceilCents = (n) => round2(Math.ceil(Math.round(Number(n) * 1e6) / 1e4) / 100)
 
 /**
- * Walk-away price: the smallest revenue (to the cent) at which `cost` earns `targetPct` margin,
- * using the same definition margin() reports — profit ÷ revenue — so the price this returns reads
- * as at least `targetPct` on every screen.
- *
- *   priceForMargin(55, 45) → 100      (100 − 55 = 45 kept on 100)
- *
- * Returns null whenever no honest number exists: a target of 100% or more (no price keeps every
- * dollar), a negative or non-numeric cost, or a non-numeric target. A cost of 0 needs no revenue
- * to hit any achievable target, so it returns 0 and the caller decides what to say about it.
- * A negative target is arithmetic, not an error: it is the price that loses exactly that much.
+ * Минимальная выручка с точностью до цента, при которой cost
+ * даёт targetPct маржи по той же формуле margin(): прибыль /
+ * выручка. На каждом экране результат имеет маржу не ниже
+ * целевой. priceForMargin(55,45) → 100 (45 прибыли из 100).
+ * null возвращается, если нет корректной цены: цель 100% и
+ * выше, отрицательная или нечисловая себестоимость,
+ * нечисловая цель. При нулевой себестоимости для
+ * достижимой цели возвращаем 0; вызывающий код
+ * выбирает сообщение. Отрицательная цель допустима:
+ * это цена с заданным убытком.
  */
 export function priceForMargin(cost, targetPct) {
   if (cost == null || targetPct == null || cost === '' || targetPct === '') return null
@@ -532,23 +533,23 @@ export function priceForMargin(cost, targetPct) {
 }
 
 /**
- * Plan for raising a quote's subtotal to `target` by scaling garment-line unit prices by one common
- * factor. Pure: it returns the changes and never touches `items`, so the editor applies them through
- * its own redraw/totals path and can put back exactly what it changed.
- *
- * Only sized garment lines with a positive unit price are scaled. Fees, discounts and size
- * upcharges keep their amounts (a discount the shop negotiated is not silently shrunk), and a
- * per-location line's rate is derived from its location prices, so it is left alone. Each new
- * unit price is rounded UP to the cent, which is what guarantees the new subtotal reaches target.
- *
- * Returns null when there is nothing to do (already at or above target) or nothing to scale.
+ * План повышения промежуточного итога предложения до target,
+ * масштабируя единичные цены строк одежды одним коэффициентом. Чистая
+ * функция возвращает изменения, не правит items: редактор применяет
+ * их своим пересчётом и может точно отменить. Масштабируются только
+ * размерные строки одежды с положительной ценой. Сборы, скидки и
+ * доплаты за размеры фиксированы; согласованная скидка не
+ * уменьшается незаметно. Строки с ценой, производной от цен
+ * зон, также не меняем. Новая цена округляется вверх до
+ * цента, гарантируя достижение цели. null — изменение не
+ * требуется или нечего масштабировать.
  */
 export function raiseToSubtotal(items, target, upcharges) {
   const list = Array.isArray(items) ? items : []
   const goal = Number(target)
   if (target == null || !Number.isFinite(goal)) return null
   let current
-  try { current = computeTotals(list, 0, upcharges).subtotal } catch { return null } // an invalid line: the editor already shows "—"
+  try { current = computeTotals(list, 0, upcharges).subtotal } catch { return null } // Недопустимая строка: редактор уже отображает «—».
   if (current >= goal) return null
   let base = 0
   const scalable = []
@@ -563,10 +564,10 @@ export function raiseToSubtotal(items, target, upcharges) {
 }
 
 /**
- * Does the estimate know what this line's blank costs? lineBlankCost() answers 0 both for "free"
- * and for "no idea", and a margin built on an unknown blank is a margin built on a free one.
- * Known: a stamped garment_cost / blank_cost (including an explicit 0 — the shop said so), a
- * matrix marked customer-supplied, or a description the garment table recognises.
+ * Знает ли предложение стоимость заготовки? lineBlankCost() возвращает 0 и для бесплатной, и
+ * для неизвестной заготовки; расчёт при неизвестной цене равнозначен бесплатной.
+ * Известной считается явная garment_cost/blank_cost (включая явно заданный 0), матрица с
+ * материалом заказчика или описание, распознанное таблицей одежды.
  */
 export function lineBlankCostKnown(it) {
   if (it?.matrix?.customerSupplied === true) return true
@@ -577,16 +578,16 @@ export function lineBlankCostKnown(it) {
   return lineBlankCost(it) > 0
 }
 
-/* ---------- embroidery + DTF price charts ---------- */
+/* ---------- Прайсы вышивки и DTF ---------- */
 
 /**
- * Volume discount curve shared by the embroidery and DTF charts. A shop's decoration price per piece
- * drops as the run grows because the setup (hooping, weeding, sheet layout) amortizes — the blank and
- * the pressing do not. Expressed as a multiplier on the DECORATION portion only, so the garment cost
- * is never discounted away.
- *
- * Numbers follow published contract-decorator break cards: roughly full price under a dozen, ~15% off
- * by two dozen, ~30% by six dozen, ~40% at a gross and beyond.
+ * Общая кривая объёмных скидок вышивки и DTF. Цена нанесения падает с ростом
+ * тиража, поскольку подготовка (запяливание, выборка винила, размещение на
+ * листе) распределяется на большее число изделий; заготовка и прессование
+ * не дешевеют. Коэффициент применяется только к нанесению, не обнуляя
+ * стоимость изделия. Значения по опубликованным контрактным прайсам:
+ * почти полная цена до дюжины, около 15% скидки при двух дюжинах,
+ * 30% при шести дюжинах и 40% при 144 и больше.
  */
 export const QTY_BREAKS = [
   { min: 1, factor: 1.00 },
@@ -601,11 +602,11 @@ export const qtyBreakFactor = (qty, breaks = QTY_BREAKS) =>
   [...breaks].reverse().find((b) => Number(qty) >= b.min)?.factor ?? 1
 
 /**
- * Embroidery is sold by STITCH COUNT, not colors — thread is cheap, machine time is not. The trade
- * prices per 1,000 stitches per piece with a per-piece minimum, plus a one-time digitizing fee to
- * turn the artwork into a stitch file.
- *
- * Rows are quantity breaks, columns are stitch counts, exactly how a shop's price card reads.
+ * Вышивка тарифицируется по числу стежков, а не цветов: нить дешева
+ * по сравнению с машинным временем. Цена на 1000 стежков за
+ * изделие, минимальная цена за штуку и единоразовая оцифровка
+ * изображения в файл стежков. Строки — тиражи, столбцы —
+ * число стежков, как в прайсе мастерской.
  */
 export function embroideryMatrix({
   garmentCost = 4, markup = 2, ratePer1k = 1, minCharge = 5, digitizingFee = 25,
@@ -621,7 +622,7 @@ export function embroideryMatrix({
         const perPiece = round2(blank + run)
         return {
           stitches, perPiece, decoration: round2(run), blank,
-          // What the customer actually pays all-in on this run, digitizing included.
+          // Полная сумма, которую клиент платит за этот тираж, включая оцифровку.
           runTotal: round2(perPiece * qty + digitizingFee),
         }
       }),
@@ -634,8 +635,8 @@ export function embroideryMatrix({
 }
 
 /**
- * DTF is sold by the SQUARE INCH of printed film, plus a per-piece pressing charge for the labor of
- * actually applying it. Rows are quantity breaks, columns are common print sizes in square inches.
+ * DTF тарифицируется по квадратному дюйму печатной плёнки плюс плата за нанесение каждого изделия, то есть труд
+ * термопереноса. Строки — тиражи, столбцы — распространённые размеры печати в квадратных дюймах.
  */
 export function dtfMatrix({
   garmentCost = 4, markup = 2, pricePerSqIn = 0.035, pressFee = 1.25, minCharge = 1.5,
@@ -651,7 +652,7 @@ export function dtfMatrix({
     return {
       qty, factor: f,
       cells: sizes.map((sz) => {
-        // The film discounts with volume; pressing is per-piece labor and does not.
+        // На плёнку действует объёмная скидка; термоперенос — труд на штуку без этой скидки.
         const film = Math.max(minCharge, sz.sqIn * pricePerSqIn) * f
         const perPiece = round2(blank + film + pressFee)
         return { ...sz, perPiece, film: round2(film), press: round2(pressFee), blank, runTotal: round2(perPiece * qty) }

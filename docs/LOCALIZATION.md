@@ -13,8 +13,8 @@
 
 ## Выполнено в первых пакетах
 
-- README, INSTALL, SECURITY, первый тестовый заказ, демонстрация, брендирование, описание пакета, комментарии .env.example, Dockerfile и docker-compose.yml.
-- Комментарии: lib/production.mjs, lib/production-routes.mjs, lib/art-production.mjs, lib/shipping.mjs, lib/purchasing-queue.mjs, lib/quickquote.mjs, lib/pdf.mjs, lib/matrices.mjs, lib/suppliers.mjs, lib/db.mjs, lib/notify.mjs; public/js/app.js, public/js/core.js, public/js/views/production.js, public/js/shared/cml-demand.js.
+- README, INSTALL, SECURITY, первый тестовый заказ, демонстрация, брендирование, готовность основы и производственные маршруты, описание пакета, комментарии .env.example, Dockerfile и docker-compose.yml.
+- Комментарии: lib/production.mjs, lib/production-routes.mjs, lib/art-production.mjs, lib/shipping.mjs, lib/purchasing-queue.mjs, lib/quickquote.mjs, lib/pdf.mjs, lib/matrices.mjs, lib/suppliers.mjs, lib/db.mjs, lib/notify.mjs; public/js/app.js, public/js/core.js, public/js/views/production.js, public/js/shared/cml-demand.js, public/js/shared/pricing.js; bin/demo-network-guard.mjs, bin/doctor.mjs.
 - Проверен код вне комментариев. Пустые комментарии, директивы, собственные имена и технические примеры не требуют искусственного перевода.
 - Отдельное исправление воспроизводимого сбоя Node.js при создании изолированного демо на Windows с кириллицей в пути: пофайловое сохранение уведомлений зависимостей. Изоляция, контроль доступа и лицензионные файлы сохранены.
 

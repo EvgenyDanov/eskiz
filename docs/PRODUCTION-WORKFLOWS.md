@@ -1,82 +1,253 @@
-# Reusable production workflows
+# Переиспользуемые производственные рабочие процессы
 
-Build a workflow once in **Setup → Workflow templates**. Screen printing, embroidery and DTF starters are included. Rename, reorder, add or remove steps; choose each step’s department, board stage and employee. A step can require received PO quantities, customer artwork approval or a staff technical production release. Use custom departments and project types for finishing, laser, promotional products or your own process.
+> **Статус документа.** Перевод руководства исходной основы ЭСКИЗ (PrintShopCRM v1.40.2).
+> Здесь описаны рабочие процессы, заложенные в исходном проекте, и его ограничения на момент
+> составления руководства. Это не подтверждение готовности всех соответствующих возможностей
+> в текущей сборке ЭСКИЗ. Перед использованием проверьте актуальную реализацию, права,
+> настройки вашей мастерской и сторонние подключения. Английские названия пунктов интерфейса
+> приведены для сопоставления с исходной версией.
 
-In **Department queue → Automatic tasks for new jobs**, enable automatic application after reviewing your templates. A new active job in the New stage matches the longest decoration text from an unarchived template. Only one template auto-matches; create a combined template for a regularly repeated combination. Existing jobs and imported jobs already in later stages are not automatically enrolled.
+Настройте рабочий процесс один раз в **Setup → Workflow templates** (Настройка → Шаблоны
+рабочих процессов). В комплекте исходной системы имеются начальные шаблоны для шелкографии,
+вышивки и ДТФ. Переименовывайте этапы, меняйте их порядок, добавляйте или удаляйте;
+выбирайте подразделение каждого этапа, стадию производственной доски и сотрудника.
+На этапе можно требовать поступления ожидаемого количества по заказу поставщику (PO),
+согласования макета клиентом или технического допуска к производству сотрудником.
+Для отделочных работ, лазера, сувенирной продукции или собственного технологического процесса
+создавайте пользовательские подразделения и типы проектов.
 
-On a job, **Production tasks → Choose workflow** also accepts several templates for one-off combinations. Shared identical tasks are combined, with receiving/art/prepress/production/QC/shipping ordered by board stage. Review the result. The job owns its task copy: later template edits do not change existing orders. Managers can edit pending tasks, reassign employees, add tasks, skip with a reason and reopen in reverse completion order. Other employees complete unassigned tasks or tasks assigned to them. A stale update returns 409 and must be refreshed.
+В **Department queue → Automatic tasks for new jobs** (Очередь подразделения →
+Автоматические задачи для новых заказов) можно включить автоматическое применение шаблонов
+после их проверки. Для нового активного задания на стадии New (Новый) выбирается
+неархивированный шаблон с наиболее длинным совпадающим текстом способа нанесения.
+Автоматически подбирается только один шаблон. Для регулярно повторяющейся комбинации
+создайте объединённый шаблон. Уже существующие задания и импортированные задания,
+находящиеся на более поздних стадиях, не включаются автоматически.
 
-Departments can save their start page and turn on Focus mode on a tablet. Focus mode reduces visual distractions; it does not replace the underlying staff account permissions. Employee accounts still use the existing owner/manager/staff roles.
+В отдельном заказе **Production tasks → Choose workflow** (Производственные задачи →
+Выбрать рабочий процесс) также позволяет применить несколько шаблонов для разовых комбинаций.
+Общие идентичные задачи объединяются; приёмка, макет, допечатная подготовка, производство,
+контроль качества и отгрузка располагаются в порядке стадий производственной доски.
+Проверьте получившийся список. У задания сохраняется собственная копия задач — последующие
+изменения шаблонов не влияют на существующие заказы.
 
-## Appearance approval and technical preflight
+Менеджеры могут редактировать ожидающие задачи, переназначать сотрудников, добавлять задачи,
+пропускать этап с указанием причины и открывать завершённые этапы заново в обратном порядке
+их завершения. Другие сотрудники выполняют только неназначенные задачи или задачи,
+назначенные им. Обновление устаревшей версии записи возвращает HTTP 409: необходимо
+обновить данные перед повторным действием.
 
-**Artwork approval** checks the customer's appearance decision. **Technical production release** (the API task gate `preflight`) checks a separate staff review of the files to be printed, cut or stitched. Choose that requirement for a prepress review step in a reusable template. Adding the requirement does not render artwork or complete a task automatically; a manager records the technical release on the full job's **Production files & review** panel, then the assigned employee completes the workflow step.
+Подразделения могут сохранить стартовую страницу и включить Focus mode (Режим фокуса)
+на планшете. Этот режим уменьшает количество визуальных отвлечений, но не заменяет
+разрешения учётной записи сотрудника. Для учётных записей по-прежнему действуют роли
+`owner` (владелец), `manager` (менеджер), `staff` (сотрудник).
 
-Upload customer originals under **Original artwork** and machine handoff files under **Prepared production files**. Staff downloads stay separate from public customer proof links. A release requires the current approved proof, selected prepared files, reviewed print dimensions/method and explicit human confirmation. The software checks selected file integrity on upload and release; it does not validate machine output, separations or digitizing and does not continuously monitor external changes to files on disk.
+<a id="appearance-approval-and-technical-preflight"></a>
 
-The migration adds records without enrolling old jobs, rewriting customized templates or marking existing proofs technically ready. Ordinary jobs retain an optional technical requirement until a manager enables it or records a release. Once a release is recorded, the job requires a current release for subsequent production, QC, shipping and completion transitions. The hold applies even without workflow tasks and cannot be bypassed by skipping a task into one of those stages, moving a board card, scanning, using the stage API or running a stage automation. A step explicitly requiring `preflight` also checks technical readiness when completed, even if the job-level requirement was initially optional.
+## Согласование внешнего вида и техническая подготовка (preflight)
 
-Proof replacement/decisions, source/prepared-file uploads and changes to garment, decoration or quantity/size data invalidate the technical release. The associated revisions prevent a tablet from completing work against stale records. Scheduling, title or rush changes alone do not invalidate that review. Managers can revoke a release with a reason or change the optional job requirement under **Advanced production controls**. An `appearance_mockup` always requires separate technical review; disabling its requirement is refused. A native mockup composer is not implemented yet.
+**Согласование макета (Artwork approval)** подтверждает решение клиента о внешнем виде.
+**Технический допуск к производству (Technical production release)** — отдельная проверка
+сотрудниками файлов для печати, резки или вышивки; в API условие допуска задачи обозначается
+`preflight`. Выберите это требование для этапа допечатной проверки в переиспользуемом шаблоне.
+Добавление требования не обрабатывает макет и не завершает задачу автоматически.
+Менеджер фиксирует технический допуск на панели **Production files & review**
+(Производственные файлы и проверка) полной карточки заказа, затем назначенный сотрудник
+завершает соответствующий этап рабочего процесса.
 
-The work ticket shows only the current approved appearance proof and a separate technical review status. **Production manifest** is a JSON manifest of reviewed prepared files, not a generated RIP file. Its `ready` and `technical_ready` values require a current technical release; the compatibility field `approved_art` remains appearance-only. See [artwork and production release](ARTWORK.md) for file limits, private storage/download behavior, invalidation details and the full API contract. Every step works manually without AI.
+Загружайте клиентские оригиналы в **Original artwork** (Исходные макеты), а файлы для передачи
+на оборудование — в **Prepared production files** (Подготовленные производственные файлы).
+Загрузки файлов сотрудниками отделены от общедоступных клиентских ссылок согласования.
+Для технического допуска необходимы согласованный макет текущей версии, выбранные
+подготовленные файлы, проверенные размеры печати и способ нанесения, а также явное
+подтверждение человеком.
 
-## Receiving and handoffs
+Программа проверяет целостность выбранных файлов при их загрузке и выдаче допуска.
+Она не подтверждает результат работы оборудования, цветоделение или оцифровку вышивки
+и не отслеживает непрерывно внешние изменения файлов на диске.
 
-Enter total received so far, by PO line or by size for customer-supplied/manual garments. Submitted totals are bounded by ordered/expected counts, and staff cannot reduce earlier counts; managers can correct them. Retries cannot add the same shipment twice. Shortages block the receiving task until resolved. Partial or short-closed POs retain their existing purchasing behavior.
+Миграция добавляет записи, но не включает старые задания в рабочий процесс, не перезаписывает
+настроенные шаблоны и не помечает существующие пробные макеты как технически готовые.
+Для обычного задания техническое требование необязательно до тех пор, пока менеджер его не
+включит или не зафиксирует допуск. После регистрации допуска задание требует действующего
+технического допуска при последующем переходе в производство, контроль качества,
+отгрузку и завершение.
 
-Optional QR labels open the authenticated production job. Labels carry the shop identifier and do not grant access or complete work by scanning. Staff must explicitly complete the next task. Use the phone’s native QR camera, the in-app scanner where supported, or enter the job number. Physical phones require a reachable HTTPS installation; a laptop-only 127.0.0.1 preview cannot be reached from another device.
+Блокировка действует даже при отсутствии производственных задач. Её нельзя обойти, пропустив
+задачу с переходом на одну из этих стадий, переместив карточку на доске, отсканировав код,
+вызвав API стадии или запустив автоматизацию перехода между стадиями. При завершении этапа,
+явно требующего `preflight`, также проверяется техническая готовность, даже если на уровне
+задания это требование первоначально было необязательным.
 
-Outgoing shipping supports manually recorded carrier/tracking or pickup references. These are records, not a carrier label purchase or delivery-status subscription. Supplier shipment checks are separate from receiving and never mark garments received automatically.
+Замена пробного макета или изменение решения по нему, загрузка оригиналов и подготовленных
+файлов, а также изменения изделия, способа нанесения, количества или размера аннулируют
+технический допуск. Редакции записей не позволяют завершать работу на планшете по устаревшим
+данным. Изменения только графика, названия или срочности не аннулируют эту проверку.
+Менеджеры могут отозвать технический допуск с указанием причины или изменить необязательное
+требование уровня задания в **Advanced production controls** (Расширенные настройки
+производства). Для `appearance_mockup` всегда требуется отдельная техническая проверка;
+отключение требования отклоняется.
 
-## Machine and employee costing
+В исходном тексте руководства встроенный редактор визуализаций на момент описания указан
+как нереализованный; фактическое состояние этой возможности необходимо проверять
+на используемом коммите, независимо от данной исторической отметки.
 
-In **Shop costs & machines**, enter shop hours, productive capacity, shared overhead and loaded employee hourly costs. Define each machine/workstation’s method, hourly operating cost, output per hour, setup minutes and weekly schedule. Avoid counting employee costs or overhead again in the machine rate.
+Производственный лист показывает только актуальный пробный макет, внешний вид которого
+согласован клиентом, и отдельный статус технической проверки. **Production manifest**
+(Производственный манифест) — это JSON-манифест проверенных подготовленных файлов,
+а не сгенерированный файл RIP. Его значения `ready` и `technical_ready` требуют действующего
+технического допуска. Поле совместимости `approved_art` по-прежнему отражает только
+согласование внешнего вида. Ограничения файлов, частное хранение и скачивание,
+условия аннулирования и полный контракт API описаны в
+[макетах и техническом допуске к производству](ARTWORK.md). Каждый этап можно выполнять
+вручную без ИИ.
 
-A job’s margin calculator stores machine/employee operations. Plans derive time from output plus setup; actual minutes and good units are entered together. Saved operations keep their rate snapshot when shop settings change. Corrections require a note; voiding a duplicate operation retains its original audit record. Customer-supplied blank costs can be zeroed, and material/freight/other job costs can be entered. Contract matrix metadata also carries zero blank cost onto quoted items.
+<a id="receiving-and-handoffs"></a>
 
-The model separates planned versus recorded operation time. Materials and decoration may still be estimates. Legacy decoration estimates can include outside labor: override them with actual supplies-only cost when recording in-house operations, to avoid counting labor twice. Adding one operation replaces the legacy labor estimate, so enter all job operations before treating the job model as complete. Comparisons include only jobs with saved cost records. Machine, employee and method profit figures allocate whole-job profit by operation time; they are not causal employee-performance claims. Recorded output uses good units per recorded hour. Shared overhead is allocated over productive machine hours.
+## Приёмка и передача заданий
 
-## Supplier services
+Вводите общее количество, полученное на текущий момент, по строке заказа поставщику или
+по размерам изделий заказчика/изделий, учтённых вручную. Суммарное количество не может
+превышать заказанное или ожидаемое. Сотрудники не могут уменьшить ранее учтённое количество;
+менеджеры могут его корректировать. Повторный запрос не позволяет дважды прибавить одно
+и то же поступление. Недостача блокирует задачу приёмки до её разрешения. Частично
+выполненные и закрытые с недопоставкой PO сохраняют существующее поведение процесса закупки.
 
-**Setup → Connect suppliers** saves S&S account/API key or SanMar Web Services username/password. A saved key is not a successful access test. Check a supplier product ID to verify pricing access. PromoStandards prices are net USD blanks, not the shop’s retail decoration matrix. Select the correct part/size and quantity break before ordering.
+Необязательные QR-этикетки открывают производственное задание с аутентификацией.
+Этикетки содержат идентификатор мастерской, но сами по себе не предоставляют право доступа
+и не завершают работу при сканировании. Сотрудник должен явно завершить следующий этап.
+Используйте встроенную QR-камеру телефона, сканер приложения там, где он поддерживается,
+или введите номер задания. Для реального телефона требуется доступная HTTPS-установка —
+предварительная версия на 127.0.0.1 только на ноутбуке недоступна с другого устройства.
 
-On a job’s PO, **Refresh supplier status** requests Order Status 2.0 and Order Shipment Notification 1.0 for that exact PO number. The check retains partial service failures, distinct packages and supplier identifiers. It never changes PO receiving totals or spends money. Existing S&S REST ordering remains available. SanMar electronic PO submission remains a manual portal handoff pending a separately tested implementation and supplier account approval.
+Исходящая отгрузка поддерживает запись вручную перевозчика/номера отслеживания или ссылки
+на самовывоз. Это учётные записи, а не покупка этикетки перевозчика или подписка
+на статус доставки. Проверки отправлений поставщика существуют отдельно от приёмки
+и никогда автоматически не отмечают изделия как полученные.
 
-Protocol references verified 2026-09-04:
+<a id="machine-and-employee-costing"></a>
 
-- [S&S published services and WSDLs](https://promostandards.ssactivewear.com/)
-- [SanMar integration hub](https://www.sanmar.com/resources/electronicintegration/integrationofferings)
+## Расчёт себестоимости оборудования и сотрудников
+
+В **Shop costs & machines** (Затраты мастерской и оборудование) введите часы работы
+мастерской, производительную мощность, общие накладные расходы и полную стоимость
+часа труда сотрудника с начислениями. Для каждой машины/рабочего места определите
+метод, почасовые эксплуатационные затраты, выпуск в час, минуты подготовки
+и недельный график. Не включайте затраты на сотрудников или накладные расходы
+повторно в ставку работы оборудования.
+
+Калькулятор маржи заказа хранит операции оборудования и сотрудников. Плановое время
+вычисляется из объёма выпуска с учётом времени подготовки; фактические минуты и
+количество годных единиц вводятся вместе. В сохранённых операциях остаются снимки
+ставок, даже когда настройки мастерской изменились. Корректировки требуют пояснения;
+аннулирование дублирующей операции сохраняет её исходную запись в истории аудита.
+Стоимость предоставленных заказчиком заготовок может быть нулевой; также учитываются
+материалы, перевозка и прочие расходы заказа. Метаданные контрактной ценовой матрицы
+передают нулевую стоимость заготовки и в позиции коммерческого предложения.
+
+Модель разделяет плановое и фактически зарегистрированное время операций.
+Расходы на материалы и нанесение всё ещё могут рассчитываться приблизительно.
+Старые оценки затрат на нанесение могут включать сторонний труд. Если операции
+выполняются своими силами, при учёте этих операций замените такую оценку фактической
+стоимостью одних расходных материалов, чтобы не учитывать труд дважды.
+
+Добавление первой операции заменяет прежнюю оценку трудозатрат. Поэтому перед тем, как
+считать модель заказа полной, внесите все его операции. В сравнении участвуют только
+заказы, имеющие сохранённые записи затрат. Показатели прибыли по оборудованию,
+сотрудникам и методам распределяют прибыль всего заказа пропорционально времени операций;
+они не устанавливают причинной связи между работой сотрудника и прибылью.
+Учтённая выработка рассчитывается как число годных единиц за зарегистрированный час.
+Общие накладные расходы распределяются по производительным часам работы оборудования.
+
+<a id="supplier-services"></a>
+
+## Сервисы поставщиков
+
+В **Setup → Connect suppliers** (Настройка → Подключить поставщиков) сохраняются
+учётная запись/ключ API S&S или имя пользователя/пароль SanMar Web Services.
+Сохранение ключа не означает успешной проверки доступа. Проверьте идентификатор товара
+поставщика для подтверждения получения цены. Цены PromoStandards — нетто-цены заготовок
+в долларах США, а не розничная матрица нанесения вашей мастерской. Перед размещением
+заказа правильно выбирайте позицию/размер и порог количества.
+
+В PO заказа команда **Refresh supplier status** (Обновить статус поставщика) запрашивает
+Order Status 2.0 и Order Shipment Notification 1.0 для конкретного номера PO.
+Проверка сохраняет сведения о частичных сбоях сервисов, отдельных отправлениях
+и идентификаторах поставщика. Она никогда не изменяет учтённое количество приёмки PO
+и не расходует деньги. В описанной реализации размещение заказов через существующий
+REST API S&S сохранялось доступным. Электронное размещение PO через SanMar оставалось
+ручной операцией на портале поставщика до отдельной реализации, тестирования
+и одобрения на аккаунте поставщика.
+
+Ссылки на протоколы, проверенные авторами исходной документации 2026-09-04:
+
+- [Опубликованные сервисы S&S и WSDL](https://promostandards.ssactivewear.com/)
+- [Центр интеграций SanMar](https://www.sanmar.com/resources/electronicintegration/integrationofferings)
 - [SanMar Web Services 24.6](https://d3vudmj4emi09t.cloudfront.net/medias/sys_master/pdf/h7a/ha0/33815499964446/SanMar-Web-Services-Integration-Guide-24.6/SanMar-Web-Services-Integration-Guide-24.6.pdf)
 
-Read paths have protocol fixture coverage; production supplier credentials and physical scanners have not been verified in this local demo. No AI is required for any of these workflows.
+Операции чтения были покрыты тестами протоколов на фиксированных данных.
+Реальные учётные данные поставщиков и физические сканеры в описанной локальной
+демонстрации не проверялись. Ни один из этих рабочих процессов не требует ИИ.
+Актуальную доступность интеграций, протоколов и учётных записей отдельно проверяйте
+у поставщиков для используемой версии.
 
-## Larger queues and reports
+<a id="larger-queues-and-reports"></a>
 
-Department queues show ready work before waiting work and page large task lists. Cost comparisons page the job list while keeping totals across every saved job cost record. [Scale verification](SCALE-VERIFICATION.md) records the synthetic fixtures, query bounds, pagination contract and remaining capacity work.
+## Большие очереди и отчёты
 
-## Shop-wide purchasing review
+Очереди подразделений сначала показывают готовые к выполнению работы, затем ожидающие;
+большие списки задач разбиваются на страницы. При сравнении затрат список заказов
+отображается постранично, при этом итоговые суммы охватывают все сохранённые записи
+затрат заказов. В [проверке масштабирования](SCALE-VERIFICATION.md) описаны синтетические
+тестовые данные, ограничения запросов, контракт постраничного вывода и оставшиеся
+работы по модели мощностей.
 
-**Production → Purchasing** lists recorded POs across jobs, even when a job has no task workflow,
-was completed, or was removed. The default **Needs attention** view includes open shortages,
-missing placement evidence, and POs without line quantities. Filter by supplier, search a PO/job/title,
-or switch to outstanding, unconfirmed, short-closed, fully received, or all recorded POs. Search and
-supplier totals cover every matching PO, independently of the selected view or page. Rows are paged,
-ordered by the job's due date (undated last), then rush and PO ID. A job due date is not a supplier ETA.
+<a id="shop-wide-purchasing-review"></a>
 
-Receipt counts and placement evidence are separate. Legacy status labels do not establish a supplier
-confirmation. A recorded short close remains visible as a shortage that was closed, never as received;
-reopening it through the existing manager controls puts it back in the outstanding list. Open POs on
-ended jobs stay visible. Missing job links are labeled rather than inventing a replacement destination.
+## Общий обзор закупок мастерской
 
-**Open receiving** opens the existing job receiving/counts panel. **Full job & purchasing** opens the
-existing review, correction, close and reopen controls, with their current permission checks. The
-queue is read-only: it never places orders, contacts suppliers, receives goods or changes a job stage.
-Jobs without a PO and customer-supplied/manual garment counts are outside this queue, so an empty
-list does not certify that a shop or job is ready for production.
+**Production → Purchasing** (Производство → Закупки) выводит учтённые PO всех
+заказов, даже если у задания нет рабочего процесса, оно завершено или удалено.
 
-Authenticated staff can read `GET /api/purchasing`. Optional query parameters are `state` (the values
-`attention`, `outstanding`, `confirmation`, `short_closed`, `received`, `all`), `supplier` (exact match,
-up to 100 characters), `q` (literal substring, up to 120 characters), `page`, and `page_size` (1–100,
-default 25). The response contains bounded `rows`, search/supplier `summary`, `suppliers`, the filters,
-and pagination. It excludes costs, supplier confirmation references, notes and credentials. All reads
-use the authorized shop's database; no new supplier integration or receiving write path is added.
+Представление **Needs attention** (Требуется внимание) по умолчанию содержит открытые
+недопоставки, отсутствие подтверждения размещения заказа, а также PO без количеств
+по строкам. Можно фильтровать по поставщику, искать по номеру PO, заданию или названию;
+переключаться между ожидаемыми, неподтверждёнными, закрытыми с недопоставкой, полностью
+полученными или всеми записанными PO. Итоги поиска и по поставщикам учитывают все
+совпадающие PO независимо от выбранного представления и страницы.
+
+Строки выводятся постранично и упорядочиваются по сроку задания (без даты — в конце),
+затем по срочности и идентификатору PO. Срок задания не является ожидаемым сроком
+поставки поставщика (ETA).
+
+Данные о количестве в приёмке отделены от подтверждения размещения заказа. Прежние
+текстовые метки статуса не подтверждают заказ поставщиком. Зарегистрированное закрытие
+с недопоставкой видно именно как закрытая недостача, а не как полученное количество.
+Повторное открытие существующими средствами менеджера возвращает PO в список ожидаемых.
+Открытые PO завершённых заданий остаются видимыми. Отсутствующие связи с заданиями
+помечаются без придумывания новой точки назначения.
+
+**Open receiving** (Открыть приёмку) открывает существующую панель приёмки и количеств
+задания. **Full job & purchasing** (Полное задание и закупки) открывает существующие
+средства проверки, корректировки, закрытия и повторного открытия с действующими
+проверками разрешений.
+
+Очередь доступна только для чтения: она не размещает заказы, не связывается с поставщиками,
+не регистрирует получение товаров и не изменяет стадию задания. Задания без PO и учёт
+изделий заказчика/изделий вручную не входят в эту очередь. Поэтому пустой список не
+подтверждает готовность мастерской или задания к производству.
+
+Аутентифицированные сотрудники могут выполнять чтение `GET /api/purchasing`.
+Необязательные параметры запроса:
+
+- `state` — `attention`, `outstanding`, `confirmation`, `short_closed`, `received`, `all`;
+- `supplier` — точное совпадение, не более 100 символов;
+- `q` — буквальная подстрока, не более 120 символов;
+- `page`;
+- `page_size` — от 1 до 100, по умолчанию 25.
+
+Ответ содержит ограниченный список `rows`, итоги поиска и по поставщикам `summary`,
+`suppliers`, фильтры и сведения о постраничном выводе. В ответ не входят затраты,
+ссылки/номера подтверждений поставщика, примечания и учётные данные. При всех операциях
+чтения используется база авторизованной мастерской. Новый интерфейс не добавляет
+интеграцию с поставщиком или путь записи приёмки.

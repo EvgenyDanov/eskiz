@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Dependency-free diagnostics. Never import application modules: they open/migrate databases. */
+/** Диагностика без сторонних зависимостей. Не импортируем модули приложения: они открывают базы данных и выполняют миграции. */
 import * as filesystem from 'node:fs'
 import * as util from 'node:util'
 import { createRequire } from 'node:module'
@@ -28,13 +28,13 @@ function reason(error) {
   return 'The path is unavailable, not a directory, or has a broken symbolic link.'
 }
 
-/** Probe the directory, or its nearest existing ancestor, without creating app directories. */
+/** Проверяем каталог или ближайший существующий родительский каталог, не создавая каталоги приложения. */
 export function probeDirectory(directory, { fs = filesystem } = {}) {
   let current = resolve(directory), temporary, file, failure, cleanupFailed = false
   try {
     while (true) {
       try {
-        // lstat first distinguishes a dangling link from a directory that does not exist yet.
+        // Сначала lstat: отличаем повреждённую символическую ссылку от каталога, которого пока нет.
         fs.lstatSync(current)
         if (!fs.statSync(current).isDirectory()) throw Object.assign(Error(), { code: 'ENOTDIR' })
         break
@@ -57,7 +57,7 @@ export function probeDirectory(directory, { fs = filesystem } = {}) {
       catch (error) { if (error.code !== 'ENOENT') cleanupFailed = true }
     }
     if (temporary) {
-      // Never recursively remove: only our known file and empty, uniquely created directory.
+      // Не удаляем ничего рекурсивно: только известный нам файл и пустой, уникальный временный каталог.
       try { fs.rmdirSync(temporary) } catch { cleanupFailed = true }
     }
   }
@@ -189,9 +189,9 @@ export function runDoctor({ root = ROOT, cwd = process.cwd(), env = process.env,
     add('persistent-data', 'warn', 'Database storage is inside this application checkout.', 'This is convenient locally. Before replacing the checkout during upgrades, keep all databases and artwork in persistent storage and back them up. See INSTALL.md.')
   }
 
-  // backup.sh archives DATA_ROOT/uploads, whereas the server writes ROOT/public/uploads.
-  // backup.sh does not source .env for DATA_ROOT. Without an explicit shell value,
-  // compare the intended data layout, and explain that the script needs that root.
+  // backup.sh архивирует DATA_ROOT/uploads, а сервер пишет в ROOT/public/uploads. Скрипт не
+  // загружает DATA_ROOT из .env. Если переменная явно не задана в оболочке, сравниваем
+  // предполагаемую структуру данных и поясняем, что скрипту нужен этот корень.
   const backupRoot = resolve(cwd, env.DATA_ROOT || dataRoot)
   if (!env.DATA_ROOT) {
     add('backup-root', 'warn', 'Backup layout is compared with the directory containing PSC_DB; no shell DATA_ROOT was provided.', 'Set DATA_ROOT explicitly when running deploy/backup.sh; it defaults to /var/lib/printshopcrm and does not load DATA_ROOT from .env.')

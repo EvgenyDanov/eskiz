@@ -1,6 +1,6 @@
-/** Evaluation instances accept inbound requests but never connect to external services.
- * Loaded before the app, including every static import, using node --import.
- * This is an application safeguard for the demo, not an OS security sandbox.
+/**
+ * Демонстрационные экземпляры принимают входящие запросы, но никогда не подключаются к внешним сервисам. Загружается до приложения и всех
+ * статических импортов через node --import. Это защита на уровне приложения для демонстрации, а не песочница операционной системы.
  */
 import net from 'node:net'
 import tls from 'node:tls'
