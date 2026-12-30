@@ -8,8 +8,8 @@ import {pickupProofPlaceholder,mountPickupProof} from './pickup-proof.js'
 import {openJobLineEditor,jobLineT} from './job-line-editor.js'
 import {actualItems,shouldReviewExact,collectOrderEvidence,chooseOrderNext,renderEnhancedNext} from './order-next.js'
 
-// A read-only view over existing job, estimate and production records. All editing stays in the
-// established screens, so the workspace cannot create a second source of prices or statuses.
+// Order view over existing records. Reviewed creation and editing use canonical endpoints,
+// not independent local pricing, allocation or status records.
 const T = (key, fallback, vars) => t('order-workspace.' + key, fallback, vars)
 const H = (key, fallback, vars) => th('order-workspace.' + key, fallback, vars)
 const tabs = [

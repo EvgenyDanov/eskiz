@@ -48,6 +48,11 @@ try{
  let rev=(await call(specPath,{base_id:list.latest_id,source_hash:list.source_hash,request_id:randomUUID()},200)).revision
  await call(specPath+'/'+rev.id+'/events',{action:'submit',expected_status:'draft',hash:rev.hash,request_id:randomUUID()},200)
  rev=(await call(specPath+'/'+rev.id+'/events',{action:'approve',expected_status:'submitted',hash:rev.hash,request_id:randomUUID(),source:'email',client_name:'Synthetic client',client_at:new Date().toISOString(),evidence:'Fixture approval'},200)).revision
+ const candidates=await call(specPath+'/'+rev.id+'/material-demands'),candidate=candidates.positions[0]
+ assert.equal(candidate.eligible,true)
+ const demand=(await call(specPath+'/'+rev.id+'/material-demands',{request_id:randomUUID(),spec_sha256:rev.hash,position_index:0,review_sha256:candidate.review_sha256,source:'from_stock',reason:'Synthetic exact source',verified:true},200)).demand
+ const demandPath='production-demands/job/'+job
+ assert.equal((await call(demandPath)).rows.find(r=>r.uid===demand.uid).spec_material_source_open,true)
  const reviewed=await call(path),payload={request_id:randomUUID(),base:reviewed.base,prices:[100,200],discount:100,discount_label:'Discount',tax_rate:10,verified:true,review_spec:true}
  await call(path,{...payload,base:old.base},409)
  await call(path,{...payload,review_spec:false},400)
@@ -101,6 +106,8 @@ try{
  const replay=await call(path,actualPayload,200);assert.equal(replay.id,estimate.id)
  await call(path,{...actualPayload,request_id:randomUUID()},409)
  const latest=await call(specPath);assert.equal(latest.latest_id,rev.id);assert.notEqual(latest.source_hash,rev.hash)
+ assert.equal((await call(demandPath)).rows.find(r=>r.uid===demand.uid).spec_material_source_open,false)
+ await call(path,undefined,409)
  const beforeConvert=db.prepare('SELECT count(*) n FROM jobs').get().n
  await call('estimates/'+estimate.id+'/approve',{},200)
  const converted=await call('estimates/'+estimate.id+'/convert',{},200)
