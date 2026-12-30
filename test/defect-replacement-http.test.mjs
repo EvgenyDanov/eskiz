@@ -163,9 +163,26 @@ test('linked replacement demand is exact, idempotent and fenced against double f
   const stockDefect=await acceptance(await report(1,stock),stockHU)
   assert.equal((await ok(reppath(stockDefect))).reason_code,'replacement_source')
   await denied(409,reppath(stockDefect),body(1),'POST',manager)
+  // The new procurement workflow must honour the same source hold as picking and give
+  // a clear inactive state to the UI, not offer an action guaranteed to be refused.
+  const j4=job('REPL-J4'),d4=await demand(j4,2)
+  const h4=(await ok('/handling-commands',pack(await huCreate(d4),2))).units[0]
+  const defect4=await acceptance(await report(1,d4),h4)
+  const child4=(await create(defect4,body(1,'purchased'))).replacement
+  const procurementPath='/procurement/demands/'+child4.uid
+  const purchase=(await ok(procurementPath,{request_id:key(),warehouse_id:w.id,quantity_minor:1,supplier_reference:'Synthetic supplier'})).order
+  await ok('/procurement/orders/'+purchase.uid+'/confirm',{request_id:key(),revision:1,reference:'External confirmation fixture',confirmed:true})
+  await ok('/production-demands/'+d4.uid+'/cancel',{request_id:key(),revision:1,reason:'Original canceled'})
+  const purchaseState=(await ok(procurementPath)).demand
+  assert.equal(purchaseState.demand_status,'inactive');assert.equal(purchaseState.can_create,false)
+  const physicalBeforeBlocked=physical()
+  const stock4=await ok('/inventory/position?warehouse_id='+w.id+'&variant_id='+v.id)
+  await denied(409,'/procurement/orders/'+purchase.uid+'/receive',{request_id:key(),revision:2,reference:'Blocked receipt',confirmed:true,quantity_minor:1,position_revision:stock4.revision})
+  assert.equal(physical(),physicalBeforeBlocked)
+  await ok('/procurement/orders/'+purchase.uid+'/cancel',{request_id:key(),revision:2,reference:'Cancelled remaining',confirmed:true,received_minor:0})
   await server.stop();await start()
   const replay=(await create(r,b1));assert.equal(replay.replayed,true);assert.equal(replay.replacement.uid,child.uid)
-  assert.equal(db.prepare('SELECT count(*) n FROM quarantine_replacements').get().n,3)
+  assert.equal(db.prepare('SELECT count(*) n FROM quarantine_replacements').get().n,4)
   assert.throws(()=>db.prepare('DELETE FROM quarantine_replacements WHERE replacement_demand_id=?').run(newChild.id),/immutable/)
  }finally{db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}
 })
