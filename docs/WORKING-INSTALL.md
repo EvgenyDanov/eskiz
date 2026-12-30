@@ -158,6 +158,77 @@ sudo certbot --nginx -d shop.example.com
 
 **У вас уже есть обратный прокси, например Nginx Proxy Manager в Docker?** Не устанавливайте второй Nginx на те же порты и не копируйте шаблон поверх существующей конфигурации. IP `127.0.0.1` внутри контейнера означает сам контейнер, а не Linux-хост с ЭСКИЗ. Поскольку управляемое приложение слушает только loopback хоста, простая настройка проксирования на Docker-шлюз или контейнерный `127.0.0.1:3333` не сработает. Используйте прокси на самом хосте либо согласованный сетевой способ доступа из вашего прокси, не выставляя приложение непосредственно в интернет. Проверяйте WebSocket, загрузку файлов и HTTPS. [Другие варианты развёртывания](../deploy/DEPLOY.md).
 
+### Nginx на отдельной виртуальной машине
+
+Если ЭСКИЗ установлен на одной VM, а Nginx работает на другой, ставить Nginx повторно на сервер ЭСКИЗ не нужно. Ubuntu/Debian с systemd может передавать TCP-соединения от существующего Nginx через встроенный [systemd-socket-proxyd](https://manpages.ubuntu.com/manpages/resolute/man8/systemd-socket-proxyd.8.html), сохраняя `PSC_HOST=127.0.0.1`.
+
+Пример: ЭСКИЗ — VM `192.168.0.128`, внутренний порт приложения — 3333, порт для связи между VM — 3334, Nginx — VM `192.168.0.10`. Подставьте ваши реальные IP и порты.
+
+**До включения сетевого сокета** настройте сетевой фильтр: порт 3334 адреса VM ЭСКИЗ должен быть доступен только от IP VM Nginx. Если UFW уже активен с закрытым входящим доступом, добавьте только необходимое правило (проверьте, что нет более широких правил, разрешающих этот порт):
+
+~~~bash
+sudo ufw allow from 192.168.0.10 to 192.168.0.128 port 3334 proto tcp
+~~~
+
+Если UFW не используется, ограничьте доступ в существующем файрволе/сетевых правилах гипервизора; не включайте файрвол целиком без проверки других служб. В рабочем режиме не оставляйте 3334 открытым всей сети. Не пробрасывайте его через роутер в интернет.
+
+На VM ЭСКИЗ проверьте наличие программы (`test -x /usr/lib/systemd/systemd-socket-proxyd && echo OK`) и создайте два отдельных файла, если их ещё нет:
+
+~~~bash
+sudo nano /etc/systemd/system/eskiz-lan.socket
+~~~
+
+~~~ini
+[Unit]
+Description=Eskiz private network socket
+
+[Socket]
+ListenStream=192.168.0.128:3334
+
+[Install]
+WantedBy=sockets.target
+~~~
+
+~~~bash
+sudo nano /etc/systemd/system/eskiz-lan.service
+~~~
+
+~~~ini
+[Unit]
+Description=Eskiz private TCP forwarding
+Requires=eskiz-lan.socket
+After=eskiz-lan.socket eskiz.service
+
+[Service]
+Type=notify
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:3333
+DynamicUser=yes
+NoNewPrivileges=yes
+~~~
+
+Включите сокет (с автозапуском), затем проверьте состояние:
+
+~~~bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now eskiz-lan.socket
+sudo systemctl status eskiz-lan.socket --no-pager
+~~~
+
+На существующей VM Nginx укажите upstream `http://192.168.0.128:3334` вместо `http://127.0.0.1:3333`, при этом оставьте настройку HTTPS/домена и WebSocket из шаблона. Для безопасного подключения внешний Nginx должен **перезаписывать** клиентские HTTP-заголовки, в частности:
+
+~~~nginx
+proxy_pass http://192.168.0.128:3334;
+proxy_http_version 1.1;
+proxy_set_header Host $host;
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection $connection_upgrade;
+~~~
+
+TCP-передача не подменяет HTTP-заголовки, поэтому ограничения по источнику соединения обязательны. Для кратковременной прямой проверки можно разрешить только IP вашего доверенного тестового компьютера, открыть `http://192.168.0.128:3334/login`, затем убрать это разрешение. Для рабочих данных пользуйтесь доменом с HTTPS через Nginx. Проверяйте доступ к `/health`, вход, загрузки и WebSocket. Если такой отдельный сетевой доступ больше не нужен, отключите его: `sudo systemctl disable --now eskiz-lan.socket && sudo systemctl stop eskiz-lan.service`. Основная служба ЭСКИЗ продолжит работать.
+
 ## 4. Обновления и резервные копии
 
 Войдите как администратор всей установки, откройте **Центр управления → Обновления**, нажмите «Проверить обновления» и подтвердите установку после сохранения работы. Сборка и резервная копия выполняются отдельной службой, затем приложение кратковременно перезапускается. Не запускайте `git pull` в установленном релизе или первичный установщик для обновления. [Подробнее об обновлениях и восстановлении](UPDATES.md).
