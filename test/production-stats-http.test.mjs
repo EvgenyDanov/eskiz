@@ -63,3 +63,31 @@ test('job history with attached files is visibly unverified, and older open sess
   assert((await f.expect(200,path)).held_reason,'actual route still checks attached files')
  }finally{await f.close()}
 })
+
+test('indicative pace is suppressed until five eligible sessions and three routes; exact rule and unit cohorts never pool',{timeout:120000},async()=>{
+ const {addPaceEvidence}=await import('./helpers/production-stats-fixture.mjs')
+ const f=await makeStatsFixture()
+ try{
+  const path='/production/executions/stats?from='+f.day+'&to='+f.day
+  let r=await f.expect(200,path),cut=r.rows.find(x=>x.operation_id==='cut'&&x.unit==='piece')
+  assert.equal(cut.pace.eligible_sessions,1);assert.equal(cut.pace.released_routes,1);assert.equal(cut.pace.insufficient,true)
+  assert.equal(cut.pace.median_seconds_per_unit,null)
+  assert.equal(cut.pace.excluded.overlap,1)
+  await addPaceEvidence(f)
+  const before=JSON.stringify(f.db.prepare('SELECT * FROM production_execution_events ORDER BY id').all())
+  r=await f.expect(200,path)
+  cut=r.rows.find(x=>x.operation_id==='cut'&&x.unit==='piece'&&x.ruleset_revision===1)
+  assert.equal(cut.pace.eligible_sessions,5);assert.equal(cut.pace.distinct_tasks,3);assert.equal(cut.pace.released_routes,3)
+  assert.equal(cut.pace.insufficient,false);assert.equal(cut.pace.median_seconds_per_unit,150);assert.equal(cut.pace.q25_seconds_per_unit,120);assert.equal(cut.pace.q75_seconds_per_unit,200)
+  assert.deepEqual(cut.pace.excluded,{open:0,output_free:1,invalid:1,zero:1,overlap:1,actor_mismatch:1,unattributed_pause:1})
+  assert.equal(cut.pace.eligible_sessions+Object.values(cut.pace.excluded).reduce((a,b)=>a+b,0),cut.closed+cut.open)
+  const v2=r.rows.find(x=>x.operation_id==='cut'&&x.unit==='piece'&&x.ruleset_revision===2)
+  assert.equal(v2.pace.eligible_sessions,1);assert.equal(v2.pace.median_seconds_per_unit,null)
+  assert.notEqual(cut.ruleset_sha256,v2.ruleset_sha256)
+  const kg=r.rows.find(x=>x.operation_id==='cut'&&x.unit==='kg'&&x.status==='not_held')
+  assert.equal(kg.precision,3);assert.equal(kg.pace.eligible_sessions,1);assert.equal(kg.pace.median_seconds_per_unit,null)
+  assert.equal(JSON.stringify(f.db.prepare('SELECT * FROM production_execution_events ORDER BY id').all()),before)
+  assert(!JSON.stringify(r).includes('Private employee'));assert(!JSON.stringify(r).includes('actor_id'))
+  await f.expect(403,path,undefined,f.worker.cookie);assert.deepEqual((await f.expect(200,path,undefined,f.foreign.cookie)).rows,[])
+ }finally{await f.close()}
+})

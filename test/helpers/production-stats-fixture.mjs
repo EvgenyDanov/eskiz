@@ -34,9 +34,9 @@ export async function makeStatsFixture(){
  const kgVariant=(await expect(201,'/inventory/items/'+otherItem.id+'/variants',{sku:'PRIVATE-STATS-KG',parameters:{}})).variant
  const op=id=>({id,title:id==='cut'?'Раскрой':'Пошив',department_id:'sewing',quantity:'line',requires:[]})
  await expect(201,'/production/route-rules',{expected_revision:0,request_id:'stats-rule-v1',reason:'Pilot',operations:[op('cut'),op('sew')]})
- const release=async(variant_id,quantity_minor)=>{
+ const release=async(variant_id,quantity_minor,revision=1)=>{
   const d=(await expect(201,'/production-demands/stock',{request_id:randomUUID(),variant_id,quantity_minor,source:'manufactured',purpose:'Private purpose'})).demand
-  const path='/production-demands/'+d.uid+'/execution',inputs={ruleset_revision:1,facts:{}}
+  const path='/production-demands/'+d.uid+'/execution',inputs={ruleset_revision:revision,facts:{}}
   const p=await expect(200,path+'/preview',inputs,manager.cookie)
   return {d,e:(await expect(201,path,{...inputs,review_sha256:p.review_sha256,verified_release:true,release_note:'Private note',request_id:randomUUID()},manager.cookie)).execution}
  }
@@ -57,7 +57,29 @@ export async function makeStatsFixture(){
  write(sew,'assign','12:00:00',other);write(sew,'start','12:01:00',other)
  write(kg,'assign','08:00:00',other);write(kg,'start','13:00:00',other);write(kg,'finish','13:10:00',other,3000)
  await expect(201,'/production-demands/'+second.d.uid+'/cancel',{request_id:randomUUID(),revision:1,reason:'Cancelled fixture'},manager.cookie)
- return {db,server,req,expect,owner,worker,manager,foreign,day,today,yesterday,variant,close,
+ return {db,server,req,expect,owner,worker,other,manager,foreign,day,today,yesterday,variant,kgVariant,release,write,op,close,
   secrets:[env.PSC_SECRET,password,owner,manager.cookie,worker.cookie]}
  }catch(e){await close();throw e}
+}
+
+// Additional synthetic comparable cohorts. The first fixture's 09:00 cut session
+// contributes 200 s/piece. The four clean reports below provide 150,100,120,240.
+export async function addPaceEvidence(f){
+ const cut=async(variant,quantity,revision=1)=>(await f.release(variant.id,quantity,revision)).e.tasks.find(t=>t.operation_id==='cut')
+ const w=f.worker,record=(task,action,h,reported=0,who=w)=>f.write(task,action,h,who,reported)
+ const report=(task,start,finish,n,assign=false)=>{
+  if(assign)record(task,'assign',start)
+  record(task,'start',start);record(task,'finish',finish,n)
+ }
+ const a=await cut(f.variant,10);report(a,'14:00:00','14:10:00',4,true);report(a,'14:20:00','14:30:00',6)
+ const b=await cut(f.variant,5);report(b,'15:00:00','15:04:00',2,true);report(b,'15:10:00','15:22:00',3)
+ const paused=await cut(f.variant,2);record(paused,'assign','16:00:00');record(paused,'start','16:00:00');record(paused,'pause','16:05:00');report(paused,'16:10:00','16:15:00',2)
+ const zero=await cut(f.variant,1);report(zero,'17:00:00','17:00:00',1,true)
+ const invalid=await cut(f.variant,1);report(invalid,'17:20:00','17:15:00',1,true)
+ const actor=await cut(f.variant,1);record(actor,'assign','17:30:00');record(actor,'start','17:30:00');record(actor,'finish','17:35:00',1,f.manager)
+ // Same operation and rules version, different measurement unit. Never join these.
+ const kg=await cut(f.kgVariant,1000);report(kg,'18:00:00','18:10:00',1000,true)
+ // Same operation ID and human title, but a newly reviewed version.
+ await f.expect(201,'/production/route-rules',{expected_revision:1,request_id:'stats-rule-v2',reason:'Synthetic rule version',operations:[f.op('cut'),{...f.op('sew'),requires:[{operation_id:'cut',mode:'full'}]}]})
+ const later=await cut(f.variant,10,2);report(later,'19:00:00','19:10:00',10,true)
 }
