@@ -12,3 +12,7 @@
 .workload-page summary{cursor:pointer;font-weight:600;padding:8px 0}
 .workload-tasks{display:grid;gap:8px}.workload-task{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;align-items:start;border-top:1px solid var(--line,#d4d8df);padding:10px 0;overflow-wrap:anywhere}.workload-task p{margin:4px 0}.workload-rush{color:#d67b28}
 @media(max-width:600px){.workload-task{grid-template-columns:1fr}.workload-cal,.workload-remaining{width:100%}.workload-filters fieldset{flex-basis:100%}.workload-page .card-b{padding:12px}}
+
+.workload-norm{display:grid;gap:4px;min-width:0;border-left:3px solid #6f9d79;padding:9px 12px;margin:12px 0;background:rgba(78,141,86,.08);overflow-wrap:anywhere}.workload-norm-form,.workload-norm-history{display:grid;gap:9px;min-width:0}.workload-norm-fields,.workload-norm-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.workload-norm-fields .workload-field{flex:1 1 190px}.workload-norm-history{padding-left:20px}.workload-norm-history li{overflow-wrap:anywhere}
+
+.workload-norm-library-row{border-top:1px solid var(--line);margin:10px 0;padding-top:10px;overflow-wrap:anywhere}
