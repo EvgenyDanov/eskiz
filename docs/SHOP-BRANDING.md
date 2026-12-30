@@ -1,13 +1,13 @@
-# Make the workspace yours
+# Настройка оформления рабочего пространства
 
-Open **Setup & connections → Make it yours · logo & colors**, or **Settings → Logo & colors**. This is optional and available to every shop without an AI connection or paid feature tier.
+Откройте **Setup & connections → Make it yours · logo & colors** или **Settings → Logo & colors**. Настройка необязательна и доступна каждой организации без ИИ-подключений и платных тарифов. Названия пунктов пока приведены в оригинале, поскольку основной интерфейс ещё не переведён.
 
-- Upload a shop logo (PNG, JPEG, WebP, GIF or SVG, up to 5 MB). The logo appears in the workspace header and on the existing customer document views. Logo uploads/removal save immediately; rejected uploads preserve the previous logo.
-- Name your workspace and add a tagline. The legal shop name remains a separate setting so changing the app title does not silently rename invoices.
-- Choose primary and secondary colors by picker or six-digit hex value. Preview both light and dark appearances before saving. Shades adapt for readable text and controls; status/error colors keep their meanings. Customer PDFs retain their document styling.
-- Choose the shop's default appearance: light, dark, device preference, or the app default. Each device can still toggle its own appearance. Per-shop device preferences do not cross to a different shop.
-- **Reset colors** previews the defaults. Save to apply; this retains the logo and workspace name.
+- Загрузите логотип организации (PNG, JPEG, WebP, GIF или SVG, до 5 МБ). Он появится в заголовке рабочего пространства и в существующих клиентских документах. Загрузка и удаление сохраняются сразу; отклонённый файл не заменяет прежний логотип.
+- Задайте название рабочего пространства, например «ЭСКИЗ», и подзаголовок. Юридическое название организации настраивается отдельно: изменение названия приложения не переименовывает счета.
+- Выберите основной и дополнительный цвета в палитре либо введите шестизначный HEX. Перед сохранением проверьте светлую и тёмную темы. Оттенки адаптируются для читаемости текста и элементов управления; цвета статусов и ошибок сохраняют свой смысл. Оформление клиентских PDF не меняется.
+- Выберите тему по умолчанию: светлую, тёмную, системную или стандартную для приложения. На каждом устройстве можно переключать тему независимо; предпочтения одной организации не переносятся в другую.
+- **Reset colors** предварительно показывает стандартные цвета. Сохраните изменения для применения. Логотип и название рабочего пространства сохраняются.
 
-Owners and managers can save branding. Staff can choose their own light/dark appearance. Changes are stored in the shop database and existing live tabs refresh their branding without replacing unsaved forms. Another shop cannot read the uploaded logo or inherit the colors.
+Владельцы и менеджеры могут сохранять оформление. Сотрудники выбирают для себя светлую или тёмную тему. Настройки хранятся в базе соответствующей организации. Открытые вкладки обновляют оформление, не сбрасывая несохранённые формы. Другая организация не может прочитать загруженный логотип или унаследовать цвета.
 
-The source/license links remain available. Self-hosters can also fork and modify the AGPL source under its license terms; choosing a theme does not require maintaining a fork.
+Ссылки на исходники и лицензию остаются доступными. При самостоятельном развёртывании можно модифицировать код на условиях AGPL; выбор темы не требует обслуживания собственного форка.

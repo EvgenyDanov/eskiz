@@ -1,11 +1,11 @@
-/* Shared plumbing: fetch wrapper, DOM helpers, modal, toast, hash router. */
+/* Общие механизмы: обёртка fetch, DOM-помощники, диалоги, уведомления и hash-маршрутизатор. */
 
 import { createNavGuard } from './shared/navguard.js'
 
 /**
- * What to tell a human when the response body was not JSON we could read. The status is usually
- * the whole story — and for the restart window specifically, "try again in a moment" is the true
- * and actionable answer.
+ * Сообщение человеку, если тело ответа не удалось разобрать как
+ * JSON. Обычно достаточно статуса; во время перезапуска
+ * правильное и полезное действие — повторить позже.
  */
 function httpMessage(status, text) {
   if (status === 502 || status === 503 || status === 504) return 'The server is restarting — try that again in a moment.'
@@ -13,54 +13,54 @@ function httpMessage(status, text) {
   if (status === 429) return 'Too many requests just now — wait a moment and try again.'
   if (status === 404) return 'Not found.'
   if (status === 0 || !status) return 'No connection to the server.'
-  // A short plain-text body ("Not found", "unknown shop") is worth showing; a wall of HTML is not.
+  // Короткий текст ответа («Not found», «unknown shop») полезен, длинный HTML — нет.
   const plain = String(text || '').trim()
   if (plain && plain.length <= 120 && !/^\s*</.test(plain)) return plain
   return `Something went wrong (${status}).`
 }
 
 /**
- * Web Storage, which is allowed to throw.
- *
- * `localStorage` is not always there and not always usable: Chrome throws on every access when
- * the user has blocked site data (or the app is framed with third-party storage off), Safari
- * throws when the quota is exhausted, and an enterprise policy can switch it off entirely. The
- * app read it unguarded in five places, one of them a TOP-LEVEL `let` in views/autopilot.js —
- * a statically imported module, so that throw takes the whole module graph down with it and the
- * app is a blank page with no toast, because core.js never runs either.
- *
- * A preference that cannot be remembered is not an error worth showing anyone: read as absent,
- * write as a no-op.
+ * Web Storage может выбрасывать исключения. Chrome делает это
+ * при запрете данных сайта или стороннего хранилища во
+ * фрейме; Safari — при исчерпании квоты; корпоративные
+ * политики могут отключить доступ. Раньше было пять
+ * незащищённых чтений, в том числе верхнеуровневый let в
+ * статически импортируемом views/autopilot.js. Исключение
+ * останавливало весь граф модулей, оставляя пустую
+ * страницу без уведомления, поскольку core.js тоже не
+ * запускался. Невозможность сохранить настройку не
+ * требует ошибки: чтение возвращает отсутствие,
+ * запись ничего не делает.
  */
 export const store = {
   get(key) { try { return globalThis.localStorage?.getItem(key) ?? null } catch { return null } },
-  set(key, value) { try { globalThis.localStorage?.setItem(key, String(value)) } catch { /* blocked, or full */ } },
+  set(key, value) { try { globalThis.localStorage?.setItem(key, String(value)) } catch { /* Хранилище заблокировано или переполнено. */ } },
 }
 
 export const api = {
   async req(method, url, body) {
     const opts = { method, headers: {} }
-    // The browser's zone, so a shop that has not saved one in Settings still sees its own "today".
-    // A header, not a settings write: opening a page must never change the shop's data.
-    try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (tz) opts.headers['X-PSC-Timezone'] = tz } catch { /* no Intl zone */ }
+    // Часовой пояс браузера даёт правильное «сегодня», если мастерская ещё не указала пояс.
+    // Передаём его заголовком: открытие страницы никогда не меняет настройки.
+    try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (tz) opts.headers['X-PSC-Timezone'] = tz } catch { /* Intl не предоставил часовой пояс. */ }
     if (body instanceof FormData) opts.body = body
     else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body) }
     const r = await fetch(url, opts)
-    // Session expired or not signed in → bounce to the login page.
+    // Сеанс истёк или вход не выполнен — переходим на страницу входа.
     if (r.status === 401 && !url.startsWith('/api/auth/')) { location.href = '/login' + (/^#\/production\/jobs\/\d+(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); throw new Error('Not signed in') }
     const text = await r.text()
-    // Not everything that answers this app speaks JSON. A proxy 502/504 during a deploy, an
-    // Express default HTML 404 on a mistyped path, "unknown shop" from the tenant resolver — all
-    // came back through a bare JSON.parse, which threw a SyntaxError, and the router printed it as
-    // the whole page: "Unexpected token '<', "<html>Cann"... is not valid JSON". During a restart
-    // window that was the answer to EVERY action, and there is nothing a shop owner can do with it.
+    // Не все ответы сервера являются JSON: прокси 502/504 при развёртывании,
+    // стандартный HTML 404 Express или unknown shop от определения мастерской.
+    // Раньше JSON.parse выбрасывал SyntaxError, и маршрутизатор показывал
+    // ошибку разбора HTML на всю страницу при каждом действии во время
+    // перезапуска. Пользователь не мог ничего исправить.
     let data = null
     let parsed = false
-    if (text) { try { data = JSON.parse(text); parsed = true } catch { /* not JSON — say something useful */ } }
-    // The whole answer rides on the Error, not just its sentence. A refusal like 409
-    // {code:'multi_garment_quantities', lines:[…]} hands the caller exactly what it needs to send
-    // back — and while all a screen could reach was `error`, the only thing it could do was print
-    // a sentence whose advice was itself refused one route away. Additive: `.message` is unchanged.
+    if (text) { try { data = JSON.parse(text); parsed = true } catch { /* Не JSON — сообщаем полезную причину. */ } }
+    // Error содержит весь ответ, а не только сообщение. Отказ 409 с
+    // code:multi_garment_quantities и lines передаёт вызывающему коду сведения для
+    // исправления запроса; раньше экран видел только error и совет, отклоняемый
+    // следующим маршрутом. Добавляем данные, не меняя .message.
     if (!r.ok) {
       const err = new Error((parsed && data?.error) || httpMessage(r.status, text))
       err.status = r.status
@@ -77,28 +77,28 @@ export const api = {
   del: (u) => api.req('DELETE', u),
 }
 
-/* ---------- formatting ---------- */
+/* ---------- Форматирование ---------- */
 
 import { moneyFormatter } from './shared/format.js'
 import { setMoneyDigits, currencyDigits } from './shared/pricing.js'
 
-// The shop's currency and locale. app.js sets this from /api/settings before the first screen
-// renders, and again whenever Settings is saved; until then it is the app's historical default
-// (USD, en-US), so nothing a shop already sees changes. Every view formats money through these
-// three and never spells a currency symbol itself — the gate holds that.
+// Валюта и локаль мастерской. app.js получает их из /api/settings до первого
+// экрана и при сохранении настроек; до этого действует прежний USD/en-US,
+// без изменения уже видимых значений. Все экраны используют эти три
+// функции и не прописывают символ валюты самостоятельно.
 let fmt = moneyFormatter({})
-// The editor's totals round to the same minor unit the server stores (pricing.js roundMoney), so a
-// yen quote reads ¥16,109 in the editor and on the invoice, never ¥16,108.63 behind the display.
+// Итоги редактора округляются до тех же младших денежных единиц, что хранит сервер (pricing.js roundMoney). Поэтому
+// предложение в иенах показывает одинаковые целые суммы в редакторе и счёте, без скрытых дробей.
 export const setShopFormat = ({ currency, locale } = {}) => { fmt = moneyFormatter({ currency, locale }); setMoneyDigits(currencyDigits(fmt.currency)) }
 export const shopLocale = () => fmt.locale
 export const shopSymbol = () => fmt.symbol
 
-// Negatives read as -$40.00, not $-40.00 — a discount line is a signed credit.
+// Отрицательные значения отображаются как -$40.00, не $-40.00; скидка является отрицательной суммой.
 export const money = (n) => fmt.money(n)
-/** Preserve a model's cent precision, including for whole-unit currency displays. */
+/** Сохраняем точность до центов в модели, даже если интерфейс показывает целые денежные единицы. */
 export const moneyModel = (n) => fmt.moneyModel(n)
 export const money0 = (n) => fmt.money0(n)
-/** Compact: "$2", "$2.50" — for a size-upcharge badge or a per-piece hint, never a total. */
+/** Компактное представление ($2, $2.50) для надбавок за размер или цены за штуку, не для итога. */
 export const moneyShort = (n) => fmt.moneyShort(n)
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -106,9 +106,9 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export const initials = (s) => String(s || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 
 /**
- * The shop's own calendar day. Every due date in the product means "the day it is here", so this
- * must NOT be toISOString(), which is UTC: west of UTC that made `today()` tomorrow from 5pm
- * local onwards, and it feeds daysOut() and the overdue colouring on the board.
+ * Календарный день мастерской. Сроки означают местный день, поэтому нельзя использовать
+ * UTC toISOString(): в поясах западнее UTC после 17:00 today() мог возвращать
+ * завтра. Это влияет на daysOut() и выделение просрочки на доске.
  */
 export const localDay = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -116,25 +116,25 @@ export const today = () => localDay()
 
 export function fmtDate(d) {
   if (!d) return '—'
-  // lib/db.mjs stores UTC as 'YYYY-MM-DD HH:MM:SS' — no T, no Z — and new Date() parses that shape
-  // as LOCAL time. So an invoice created at 9:05pm Pacific (04:05 UTC the next day) printed
-  // "Aug 28" in every date column while relTime() beside it, on the same value, said "just now":
-  // relTime appends the Z and this did not. Every stored timestamp was a day out west of UTC
-  // after ~5pm, and a day out the other way east of it late at night.
+  // lib/db.mjs хранит UTC в формате YYYY-MM-DD HH:MM:SS без T/Z, а new Date()
+  // воспринимает его как местное время. Счёт, созданный в 21:05 тихоокеанского времени
+  // (04:05 UTC следующего дня), отображал следующий день, хотя relTime() показывал
+  // «только что»: он добавлял Z, а этот форматтер нет. Даты смещались на сутки
+  // к западу от UTC вечером и к востоку — поздней ночью.
   const s = String(d)
   const dt = /\d\d:\d\d/.test(s)
     ? new Date(s.replace(' ', 'T') + (/[Zz]$|[+-]\d\d:?\d\d$/.test(s) ? '' : 'Z'))
-    // A bare date is a calendar day, not an instant — anchor it at local noon so no timezone
-    // shift can slide it onto the day either side.
+    // Дата без времени обозначает календарный день, не момент; фиксируем местный
+    // полдень, чтобы смещение пояса не перенесло её на соседний день.
     : new Date(`${s}T12:00:00`)
-  // An unparseable value is not a date, and this returned it VERBATIM into a dozen innerHTML
-  // sites that treat fmtDate() as safe — contacts.js:241, followups.js:56/72, dashboard.js:49/50,
-  // capacity.js:135/136, board.js:323/327. jobs.due_date was free text on POST and PUT /api/jobs
-  // (the identical field on invoices has been format-checked since server.mjs:2600), so this was
-  // stored XSS on the app's own origin, plantable by the LOWEST role and fired by a manager
-  // simply opening the customer's page. A formatter must not be able to emit markup; it has
-  // nothing useful to say about a non-date anyway. relTime() falls through to here, so it is
-  // covered by the same line.
+  // Неразбираемое значение не дата. Раньше оно без обработки попадало в
+  // множество innerHTML, доверяющих fmtDate() (contacts.js:241,
+  // followups.js:56/72, dashboard.js:49/50, capacity.js:135/136,
+  // board.js:323/327). Свободный jobs.due_date в POST/PUT /api/jobs, в
+  // отличие от проверяемого поля счёта (server.mjs:2600), давал хранимую
+  // XSS, которую мог создать сотрудник низшей роли и активировать
+  // руководитель открытием клиента. Форматтер не должен выдавать
+  // разметку; relTime() также защищён этим переходом.
   if (isNaN(dt)) return esc(String(d))
   return dt.toLocaleDateString(fmt.locale, { month: 'short', day: 'numeric', year: dt.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 }
@@ -151,7 +151,7 @@ export function relTime(ts) {
   return fmtDate(ts)
 }
 
-/** Days until a due date, negative when past. */
+/** Число дней до срока, отрицательное для просрочки. */
 export const daysOut = (d) => (d ? Math.round((new Date(`${d}T12:00:00`) - new Date(`${today()}T12:00:00`)) / 864e5) : null)
 
 export function dueClass(d) {
@@ -179,7 +179,7 @@ export const STATUS_COLOR = {
 
 export const pill = (s) => `<span class="pill ${STATUS_COLOR[s] || 'gray'}">${esc(s || '')}</span>`
 
-/* ---------- DOM ---------- */
+/* ---------- Работа с DOM ---------- */
 
 export const $ = (sel, root = document) => root.querySelector(sel)
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)]
@@ -191,19 +191,19 @@ export function el(html) {
 }
 
 /**
- * Delegated click binding: on(root, '.selector', handler).
- *
- * A missing root is a no-op, not a TypeError. Screens draw sections conditionally — the Reorder
- * Radar's "Snoozed" card is rendered only when something is snoozed, which for every shop that
- * has never pressed Snooze is never — and the handler for a section is bound on the line after
- * the render, unconditionally, because that reads correctly. Without this guard that combination
- * throws inside render(), the router's catch swallows it, and the screen draws NOTHING: no cards,
- * no error, and a "Try again" button that re-runs the same code and fails the same way. The whole
- * feature was unreachable for every shop, in the state every shop starts in.
- *
- * onOnce() below has had exactly this guard since it was written. The two are used
- * interchangeably across every view, so the one without it was the one that could take a screen
- * down — and a conditional root is an ordinary thing for a screen to have.
+ * Делегированная привязка кликов: on(root,
+ * '.selector', handler). Отсутствие root —
+ * нормальная ситуация, не TypeError: экран может
+ * условно показывать блок, например отложенные
+ * записи Reorder Radar. Привязка обработчика
+ * после render() без проверки ранее приводила
+ * к исключению, перехваченному
+ * маршрутизатором, пустому экрану и
+ * бесконечной повторной попытке. onOnce()
+ * уже имел проверку; одинаково
+ * используемые функции должны одинаково
+ * безопасно обрабатывать условные
+ * корневые элементы.
  */
 export function on(root, sel, fn, evt = 'click') {
   if (!root) return
@@ -214,17 +214,17 @@ export function on(root, sel, fn, evt = 'click') {
 }
 
 /**
- * on(), for a root that OUTLIVES the render — #view above all, which is repainted and never
- * replaced. on() attaches; it does not replace. So every re-render added another listener and
- * the same click ran the handler once more each time.
- *
- * This has now been fixed three times in three different screens (84ee9ad was the last), because
- * the shape is invisible at the call site: the code looks correct, and it only misbehaves the
- * second time you visit the page. The damage is real — Books fired 1, then 2, then 4, then 8,
- * then 16 QuickBooks retries per click; one click of a price-matrix row's × deleted two rows of
- * prices; one click of Duplicate made 32 copies of a matrix with no cap and no bulk delete.
- *
- * Keyed on (root, event, selector), so binding twice is a no-op and re-entering a view is free.
+ * Вариант on() для корневого элемента, живущего дольше
+ * отрисовки, прежде всего #view. on() добавляет, а не
+ * заменяет обработчики, поэтому каждый повторный
+ * рендер дублировал реакцию на клик. Ошибка
+ * исправлялась в трёх экранах (последний 84ee9ad) и
+ * проявлялась после повторного посещения:
+ * QuickBooks отправлял 1, 2, 4, 8, 16 попыток,
+ * удаление одной строки матрицы удаляло две,
+ * дублирование создавало 32 копии. Ключ —
+ * root, событие и селектор; повторная
+ * привязка ничего не делает.
  */
 const boundOnce = new WeakMap()
 export function onOnce(root, sel, fn, evt = 'click') {
@@ -237,26 +237,26 @@ export function onOnce(root, sel, fn, evt = 'click') {
   on(root, sel, fn, evt)
 }
 
-/* ---------- toast ---------- */
+/* ---------- Уведомления ---------- */
 
 /**
- * There is not one aria-live region, role="status" or role="alert" anywhere in public/. Every
- * answer this app gives a non-visual user — "Matrix saved", "Estimate sent", "The server is
- * restarting", and the message the unhandledrejection net puts on screen for all 24 write
- * handlers — is a <div> that appears silently in a corner and removes itself 3.4 seconds later.
- * A screen-reader user presses Email invoice on a $4,200 invoice and is told nothing at all, in
- * either direction, so the only safe thing to do is press it again.
- *
- * A live region is only announced if it was ALREADY in the document when its text changed:
- * inserting a <div aria-live> that already contains its message is silent in NVDA and JAWS and
- * unreliable in VoiceOver. So the regions are created empty at boot and the words are written
- * INTO them. Two of them, because politeness cannot be flipped on a live element and reliably
- * honoured — 'polite' waits for a pause, 'assertive' interrupts, which is what an error is for.
+ * Раньше в public/ отсутствовали aria-live, role=status и
+ * role=alert. Ответы приложения, включая сохранение матрицы,
+ * отправку предложения, перезапуск сервера и необработанные отказы
+ * 24 операций записи, отображались div в углу на 3,4 секунды без
+ * озвучивания. Пользователь экранного диктора мог повторно
+ * отправить счёт на 4200 долларов, не получив подтверждения.
+ * Живая область озвучивается только если уже существовала до
+ * смены текста; вставка заполненного div aria-live молчит в
+ * NVDA/JAWS и ненадёжна в VoiceOver. Создаём при запуске
+ * две пустые области: polite ждёт паузы, assertive
+ * прерывает речь при ошибке; смена режима на
+ * существующем элементе ненадёжна.
  */
 let liveRegions = null
 function liveRegion(assertive) {
-  // A partial DOM (bin/gate.mjs stubs one; this module must import under plain Node) has no live
-  // region and does not need one — say nothing rather than throw.
+  // Неполный DOM-заглушка bin/gate.mjs при импорте обычным Node не имеет и не
+  // требует живой области. Ничего не сообщаем вместо исключения.
   if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') return null
   if (!liveRegions) {
     const make = (id, role, politeness) => {
@@ -276,14 +276,14 @@ function liveRegion(assertive) {
 }
 
 /**
- * Say something to a screen reader without putting it on screen. Exported so a view can announce
- * a result that has no toast — a filtered count, a finished upload.
+ * Сообщение экранному диктору без видимого уведомления. Экспортируем для экранов, которым
+ * нужно озвучить число отфильтрованных строк или завершение загрузки файла.
  */
 export function announce(msg, assertive = false) {
   const r = liveRegion(assertive)
   if (!r) return
-  // The same sentence twice running is not re-announced unless the region is cleared first, and
-  // "Saved" twice in a row is exactly what this app says.
+  // Одинаковая фраза подряд не озвучится без предварительной очистки области;
+  // два последовательных сохранения — обычная ситуация.
   r.textContent = ''
   setTimeout(() => { r.textContent = String(msg ?? '') }, 60)
 }
@@ -299,48 +299,48 @@ export function toast(msg, isErr = false) {
 }
 
 /**
- * Undo-instead-of-confirm. Replaces an "Are you sure?" dialog: the action appears to happen
- * instantly (caller hides the row), but the real, irreversible `commit` is DEFERRED until the
- * undo window closes. Click Undo and `commit` never runs — nothing was ever destroyed
- * server-side. This is the click-saver that also refuses to trap the user.
- *
- *   undoable('Job deleted', { commit: () => api.del(...), undo: () => redraw(), delay: 6000 })
+ * Отмена вместо подтверждения: интерфейс сразу скрывает строку, но
+ * необратимый commit откладывается до конца окна отмены. При отмене
+ * commit не вызывается, на сервере ничего не уничтожено.
+ * Пользователь экономит клики и не попадает в ловушку. Пример:
+ * undoable('Job deleted', { commit: () => api.del(...),
+ * undo: () => redraw(), delay: 6000 }).
  */
-// The undoable whose commit is still pending, if any. A deferred commit that never runs is a
-// change the UI confirmed and then silently dropped, so exactly one must be outstanding at a time
-// and it must be flushed before the page can go away.
+// Храним единственное ожидающее подтверждение undoable. Отложенная операция,
+// которая никогда не выполнится, означает потерю уже подтверждённого
+// изменения; перед уходом со страницы её нужно завершить.
 let pendingUndoable = null
 if (typeof window !== 'undefined' && !window.__pscUndoFlush) {
   window.__pscUndoFlush = true
-  // pagehide fires on tab close, navigation and bfcache — the moment a pending commit would be
-  // lost. Flush it synchronously so the server gets the change the user already saw succeed.
-  window.addEventListener('pagehide', () => { try { pendingUndoable?.flush() } catch { /* leaving anyway */ } })
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { try { pendingUndoable?.flush() } catch { /* noop */ } } })
+  // pagehide срабатывает на закрытие вкладки, навигацию и bfcache, когда ожидание могло бы потеряться.
+  // Завершаем синхронно, чтобы сервер получил уже подтверждённое пользователю изменение.
+  window.addEventListener('pagehide', () => { try { pendingUndoable?.flush() } catch { /* Пользователь всё равно уходит. */ } })
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { try { pendingUndoable?.flush() } catch { /* Ничего не делаем. */ } } })
 
-  // One net under every write in the app.
-  //
-  // api.req() THROWS on any non-2xx — including the 502/503 restart window httpMessage() was
-  // written for. A handler shaped `async () => { await api.post(…); toast('Sent') }` therefore
-  // stops BEFORE the toast and before the re-render, and the rejection goes nowhere: pressing
-  // "Email invoice" on a $4,200 invoice with bad SMTP credentials did absolutely nothing on
-  // screen, so the shop pressed it again. A scan of public/js/views found 24 write handlers in
-  // exactly that shape, which makes it a contract problem rather than a list of oversights — and
-  // a list would grow back. A local catch is still better where the screen has state to put back
-  // (see the job stage select and the automation toggle); this is the floor under all of them.
+  // Общая страховка для каждой операции записи. api.req() выбрасывает на
+  // любой не-2xx, включая рестарт 502/503. Обработчик вида async () =>
+  // { await api.post(…); toast('Sent') } прекращается до уведомления
+  // и перерисовки, а отказ теряется. Поэтому при ошибке SMTP
+  // отправка счёта на 4200 долларов не показывала ничего и её
+  // повторяли. В public/js/views найдено 24 обработчика такого
+  // вида: это проблема общего контракта, а не список частных
+  // ошибок. Локальный catch лучше при необходимости
+  // восстановления состояния (стадия заказа, переключатель
+  // автоматизации), этот механизм страхует все.
   window.addEventListener('unhandledrejection', (e) => {
     const msg = String(e?.reason?.message || e?.reason || '').trim()
     if (!msg) return
-    e.preventDefault?.()   // handled — don't also log it as unhandled
+    e.preventDefault?.()   // Уже обработано, не регистрируем повторно как необработанный отказ.
     toast(msg, true)
   })
 }
 
 export function undoable(msg, { commit, undo, label = 'Undo', delay = 6000 } = {}) {
-  // Starting a new undoable COMMITS the previous one rather than orphaning its timer. Before, a
-  // second toast in the 6s window removed the Undo element while the old timer kept running, so
-  // the user was shown they could undo and then could not; flushing makes the earlier change final
-  // and honest.
-  try { pendingUndoable?.flush() } catch { /* previous commit best-effort */ }
+  // Новое undoable завершает предыдущее. Раньше второе уведомление в
+  // шестисекундном окне удаляло кнопку отмены, хотя таймер первого
+  // продолжал работать; обещанная возможность отменить исчезала.
+  // Теперь раннее изменение явно завершается.
+  try { pendingUndoable?.flush() } catch { /* Предыдущее подтверждение — по возможности. */ }
   $('.toast')?.remove()
   clearTimeout(toastTimer)
   let done = false
@@ -348,33 +348,33 @@ export function undoable(msg, { commit, undo, label = 'Undo', delay = 6000 } = {
     <button class="toast-undo">${esc(label)}</button>
     <span class="toast-bar"><span class="toast-bar-fill"></span></span></div>`)
   document.body.appendChild(t)
-  // The undo window is six seconds of time-limited choice — the one message that must not be silent.
+  // Шестисекундное окно отмены ограничено временем; это сообщение обязательно озвучивается.
   announce(`${msg}. Press ${label} to undo.`)
   requestAnimationFrame(() => { const f = $('.toast-bar-fill', t); if (f) { f.style.transition = `width ${delay}ms linear`; f.style.width = '0%' } })
   const settle = (fn) => { if (done) return; done = true; clearTimeout(timer); t.remove(); if (pendingUndoable === handle) pendingUndoable = null; try { fn?.() } catch (e) { console.error(e) } }
   const timer = setTimeout(() => settle(commit), delay)
   $('.toast-undo', t).onclick = () => settle(undo)
-  // flush commits early — called on navigation/tab-close and when the next undoable begins.
+  // Досрочное завершение при навигации, закрытии вкладки или начале следующего undoable.
   const handle = { flush: () => settle(commit) }
   pendingUndoable = handle
   return handle
 }
 
-/* ---------- modal ---------- */
+/* ---------- Диалоги ---------- */
 
-// Where focus goes when the dialog closes. Without it, closeModal() blows the dialog away with
-// innerHTML = '' and focus falls to <body>: a keyboard user is dumped at the top of the document
-// and has to Tab back through the whole sidebar to get where they were, and a screen reader
-// announces nothing at all — the dialog simply stops existing mid-sentence.
+// Куда возвращать фокус после закрытия. Без этого closeModal()
+// удалял диалог через innerHTML = '', фокус переходил на body,
+// клавиатурному пользователю приходилось заново проходить всё
+// меню, а экранный диктор ничего не сообщал.
 let modalReturnFocus = null
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 export const focusable = (root) => [...$$(FOCUSABLE, root)].filter((n) => n.offsetParent !== null || n === document.activeElement)
 /**
- * Keep Tab inside an overlay. Exported because three overlays in this app are hand-rolled rather
- * than built by modal() — the ⌘K palette, the shortcuts help and the Assistant — and every one of
- * them let Tab walk invisibly into the sidebar behind a dimmed backdrop, where Enter then fired
- * whatever it landed on. This is the same rule modal() applies below, in one place, so the next
- * hand-rolled overlay gets it by calling one function instead of copying twenty lines.
+ * Удерживаем Tab внутри перекрывающего окна. Три окна реализованы
+ * отдельно от modal(): палитра ⌘K, справка сочетаний и помощник.
+ * Раньше Tab уходил за фон в боковое меню, а Enter запускал
+ * невидимый элемент. Эта общая функция применяет то же правило,
+ * что modal(), без копирования двадцати строк.
  */
 export function trapTab(root, e) {
   if (e.key !== 'Tab') return
@@ -385,36 +385,36 @@ export function trapTab(root, e) {
   else if (!e.shiftKey && (document.activeElement === last || !root.contains(document.activeElement))) { e.preventDefault(); first.focus() }
 }
 /**
- * Remember what opened an overlay so it can be handed focus back when the overlay goes.
- * closeModal() has done this since v11; the three hand-rolled overlays dropped focus on <body>,
- * which dumps a keyboard user at the top of the document with the whole sidebar to Tab through.
+ * Запоминаем открывший элемент, чтобы вернуть ему фокус после закрытия.
+ * closeModal() делает это с v11; три самостоятельных окна прежде
+ * сбрасывали фокус на body и вынуждали заново проходить меню.
  */
 export function focusKeeper() {
   const opener = document.activeElement
   const held = (opener && opener !== document.body && document.contains(opener)) ? opener : null
-  return () => { if (held && typeof held.focus === 'function' && document.contains(held)) { try { held.focus() } catch { /* detached mid-teardown */ } } }
+  return () => { if (held && typeof held.focus === 'function' && document.contains(held)) { try { held.focus() } catch { /* Элемент отсоединился во время закрытия. */ } } }
 }
 let modalSeq = 0
 
 /**
- * Copy text, and never claim to have done it when it did not happen.
- *
- * `navigator.clipboard?.writeText(x); toast('Link copied')` was the pattern on the estimate share
- * button and the mockup approval link: no await, no catch, and an optional chain that evaluates to
- * `undefined` and toasts success anyway. `navigator.clipboard` does not exist outside a secure
- * context, and INSTALL.md documents `http://192.168.x.x` as a supported private-network deploy —
- * so on that install the button said "Link copied" and copied nothing, every time.
- *
- * It matters more than a copy button usually does: with no SMTP connected the app TELLS the shop
- * to copy the link and send it themselves, which makes this the only delivery path the customer
- * has. Falls back to execCommand, and if even that fails, puts the text on screen selected so a
- * human can copy it by hand. The one thing it will not do is lie.
+ * Копируем текст и сообщаем успех только при реальном
+ * копировании. Раньше кнопки ссылки предложения и
+ * согласования вызывали
+ * navigator.clipboard?.writeText(x); toast('Link copied')
+ * без await/catch; даже undefined показывал успех.
+ * navigator.clipboard отсутствует в незащищённом
+ * контексте, а INSTALL.md допускает локальный
+ * http://192.168.x.x, где кнопка всегда ложно сообщала
+ * о копии. Без SMTP ссылка — единственный путь
+ * доставки клиенту. Пробуем execCommand; при отказе
+ * выделяем текст для ручного копирования, не
+ * сообщая ложного успеха.
  */
 export async function copyText(text, okMsg = 'Copied') {
   const s = String(text ?? '')
   try {
     if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(s); toast(okMsg); return true }
-  } catch { /* fall through — a denied permission is not a reason to say nothing happened */ }
+  } catch { /* Продолжаем следующим способом: запрет разрешения не повод скрывать неудачу. */ }
   try {
     const ta = document.createElement('textarea')
     ta.value = s
@@ -425,7 +425,7 @@ export async function copyText(text, okMsg = 'Copied') {
     const ok = document.execCommand('copy')
     ta.remove()
     if (ok) { toast(okMsg); return true }
-  } catch { /* fall through to showing it */ }
+  } catch { /* Продолжаем к показу текста. */ }
   modal({
     title: 'Copy this link',
     body: `<p class="dim" style="font-size:12.5px;margin-bottom:10px">This browser will not let the page copy for you — it needs an https address. Select the link and copy it.</p>
@@ -437,8 +437,8 @@ export async function copyText(text, okMsg = 'Copied') {
 }
 
 export function modal({ title, body, footer = '', wide = false, onMount }) {
-  // Captured BEFORE closeModal(), so a dialog opened FROM a dialog still returns to the control
-  // that started the whole thing rather than to a node that is about to be detached.
+  // Запоминаем фокус до closeModal(), чтобы диалог поверх диалога вернул
+  // его к самому первому элементу, а не удаляемому узлу.
   const opener = document.activeElement
   const outer = closeModal()
   modalReturnFocus = (opener && opener !== document.body && document.contains(opener)) ? opener : outer
@@ -454,14 +454,14 @@ export function modal({ title, body, footer = '', wide = false, onMount }) {
   bg.addEventListener('mousedown', (e) => { if (e.target === bg) closeModal() })
   on(bg, '[data-close]', closeModal)
   document.addEventListener('keydown', escClose)
-  // Tab must not walk out of an open dialog. Without this, Tab from a confirmModal — whose body is
-  // a paragraph, so the focus line below found nothing to focus and focus STAYED on the trigger
-  // behind the overlay — went straight into the sidebar, and Enter re-fired the button that opened
-  // the dialog. Escape and focus-restore were already right; this is the half that was missing.
+  // Tab не должен выходить из открытого диалога. Раньше confirmModal с
+  // абзацем без фокусируемых полей оставлял фокус на кнопке позади, Tab
+  // уходил в боковое меню, Enter повторно открывал окно. Escape и
+  // возврат фокуса уже работали, не хватало удержания.
   bg.addEventListener('keydown', (e) => trapTab(bg, e))
   onMount?.(bg)
-  // Land inside the dialog, always. A dialog with no form control (every confirmModal) used to
-  // leave focus on the control behind the overlay.
+  // Всегда ставим фокус внутрь диалога. При отсутствии полей формы
+  // confirmModal раньше оставлял фокус на элементе за фоном.
   const start = $('.modal-b input, .modal-b select, .modal-b textarea', bg) || focusable(bg)[0]
   start?.focus()
   return bg
@@ -469,7 +469,7 @@ export function modal({ title, body, footer = '', wide = false, onMount }) {
 
 const escClose = (e) => { if (e.key === 'Escape') closeModal() }
 
-/** Closes the dialog and returns focus to whatever opened it. Returns that element, or null. */
+/** Закрываем диалог и возвращаем фокус открывшему элементу. Возвращаем этот элемент либо null. */
 export function closeModal() {
   const root = $('#modal-root')
   const wasOpen = !!(root && root.firstElementChild)
@@ -478,16 +478,16 @@ export function closeModal() {
   const back = modalReturnFocus
   modalReturnFocus = null
   if (wasOpen && back && typeof back.focus === 'function' && document.contains(back)) {
-    try { back.focus() } catch { /* detached mid-teardown — leave focus where it is */ }
+    try { back.focus() } catch { /* Элемент удалён во время закрытия, оставляем текущий фокус. */ }
     return back
   }
   return null
 }
 
 export function confirmModal(title, msg, onYes, yesLabel = 'Delete', also = null) {
-  // `also` is an optional third way out — { label, run } — drawn as the filled button, for the one
-  // dialog where the destructive answer is not the one most people want ("Save and continue"
-  // beside "Discard changes").
+  // also — необязательный третий вариант { label, run } с выделенной
+  // кнопкой, когда наиболее вероятен не разрушительный выбор: например
+  // «Сохранить и продолжить» рядом с «Отменить изменения».
   modal({
     title,
     body: `<p class="muted" style="line-height:1.6">${esc(msg)}</p>`,
@@ -500,10 +500,10 @@ export function confirmModal(title, msg, onYes, yesLabel = 'Delete', also = null
 }
 
 /**
- * The app's own replacement for window.prompt(): one labelled field in a dialog, resolving to the
- * trimmed value, or null when the person cancels, presses Escape or clicks off it. The native
- * prompt is unstyled, cannot be themed, blocks the whole tab and is suppressed outright inside
- * some embedded browsers, where it returns null without ever being shown.
+ * Собственная замена window.prompt(): одно подписанное поле в диалоге
+ * возвращает обрезанное значение или null при отмене, Escape или клике снаружи.
+ * Нативный prompt не оформляется темой, блокирует всю вкладку и в
+ * некоторых встроенных браузерах возвращает null без показа.
  */
 export function promptModal({ title, label, value = '', type = 'text', placeholder = '', okLabel = 'OK', hint = '' }) {
   return new Promise((resolve) => {
@@ -524,8 +524,8 @@ export function promptModal({ title, label, value = '', type = 'text', placehold
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok() } })
       },
     })
-    // Every way out of modal() — Cancel, ×, Escape, a click on the backdrop, another dialog
-    // replacing this one — ends with the node leaving #modal-root. Watch for that, once.
+    // Любой выход из modal() — отмена, ×, Escape, фон или замена другим диалогом
+    // — удаляет узел из #modal-root. Следим за этим единожды.
     if (typeof MutationObserver === 'function' && bg?.parentNode) {
       obs = new MutationObserver(() => { if (!bg.isConnected) done(null) })
       obs.observe(bg.parentNode, { childList: true })
@@ -534,24 +534,24 @@ export function promptModal({ title, label, value = '', type = 'text', placehold
   })
 }
 
-/** Reads every [name] control inside a container into a plain object. */
+/** Считываем все элементы управления [name] внутри контейнера в обычный объект. */
 /**
- * A button whose handler cannot be run twice at once.
- *
- * The estimate editor's Create has guarded this since round 14 — "two clicks made two estimates,
- * with two estimate numbers, and the shop then has to work out which one the customer was sent" —
- * and four more controls with exactly that shape never got it. On shop wifi the round trip is
- * long enough to click again, and a UI that shows no progress invites it:
- *
- *   New job      two job numbers for one order, each with its own purchase order, print package,
- *                work ticket and capacity claim, and nothing on the board says they are the same job
- *   New customer two customer records with one name, splitting that customer's job history,
- *                lifetime value and A/R balance across two rows, with no merge anywhere
- *   Send         a live customer gets the quote, or the invoice, twice
- *
- * The button is re-enabled in a `finally`, so a refused save is still editable and the label the
- * shop was reading comes back. On the success paths the node has usually been detached by a close
- * or a repaint, and touching a detached node is harmless.
+ * Кнопка, обработчик которой нельзя выполнить
+ * дважды одновременно. Создание предложения
+ * защищено с версии 14: два клика создавали два
+ * номера и путали отправку. Другие операции
+ * оставались без защиты, особенно при медленном
+ * Wi-Fi и отсутствии индикатора. Новый заказ
+ * дублировал номер, закупку, пакет печати, лист
+ * и загрузку; новый клиент делил историю
+ * заказов, ценность и дебиторку между двумя
+ * записями без объединения; отправка
+ * дублировала предложение или счёт. В
+ * finally кнопка снова доступна даже при
+ * отказе, исходная подпись
+ * восстанавливается. Успешная операция
+ * обычно уже удаляет узел, обращение к
+ * нему безопасно.
  */
 export function onceClick(btn, busyLabel, fn) {
   if (!btn) return null
@@ -576,24 +576,24 @@ export function formData(root) {
   return out
 }
 
-/** One sprite icon from index.html's <symbol> set, decorative by default (the label is beside it). */
+/** Пиктограмма из набора symbol в index.html, по умолчанию декоративная, поскольку подпись расположена рядом. */
 export const icon = (name, cls = 'ico') =>
   `<svg class="${esc(cls)}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${esc(name)}"></use></svg>`
 
 /**
- * An empty / error state. The first argument is a sprite icon name (see index.html), drawn in a
- * tinted circle. The old text glyphs callers used to pass are mapped to their sprite, and anything
- * else still renders as text, so a caller that was missed degrades instead of drawing a broken <use>.
+ * Пустое состояние или ошибка. Первый аргумент — имя спрайта из index.html,
+ * отображаемого в тонированном круге. Старые текстовые символы сопоставляются со
+ * спрайтом; неизвестный символ выводится текстом, а не сломанным use.
  */
 const EMPTY_GLYPHS = { '⚠': 'alert', '✓': 'check', '✅': 'check', '⌕': 'search', '▤': 'estimates', '▣': 'invoices', '◉': 'customers',
   '▭': 'conversations', '◈': 'art', '✉': 'outbox', '◎': 'today', '⊛': 'reorders', '⟳': 'automations', '◲': 'roi', '▦': 'board' }
 /**
- * "More ▾" — the secondary actions of a detail page, out of the row of buttons.
- *
- * A sent estimate showed five ghost buttons of equal weight and a contact seven, with Delete beside
- * the primary. One action per state stays on the bar; the rest live here. A native <details>, so it
- * opens with Enter/Space and needs no handler of its own; one document listener closes it on an
- * outside click, on Escape, and after any item in it is chosen. `items` is button/anchor HTML.
+ * Дополнительные действия страницы сведений в меню «Ещё ▾», вне основного ряда
+ * кнопок. Раньше отправленное предложение имело пять одинаковых кнопок, карточка
+ * контакта семь, включая удаление рядом с основной. Оставляем одно основное
+ * действие состояния; остальные доступны в нативном details через
+ * Enter/Space. Один обработчик документа закрывает при клике снаружи,
+ * Escape или выборе. items содержит HTML кнопок/ссылок.
  */
 export const moreMenu = (items) => `<details class="more-menu">
   <summary class="btn ghost" aria-label="More actions">More <span aria-hidden="true">▾</span></summary>
@@ -620,8 +620,8 @@ export const empty = (glyph, title, msg, action = '') => {
 }
 
 /**
- * A layout-matched loading skeleton — shown instantly on a route so the content area is never
- * blank while data fetches (the #1 mobile-SPA complaint). Kinds match the pages that use them.
+ * Загрузочный каркас соответствует раскладке и появляется сразу при входе на маршрут. Контент не пуст во время
+ * запроса данных, особенно на мобильной SPA. Виды соответствуют использующим их страницам.
  */
 export function skeleton(kind = 'list') {
   const line = (w) => `<div class="skel skel-line" style="width:${w}"></div>`
@@ -630,31 +630,31 @@ export function skeleton(kind = 'list') {
     <div class="skel skel-card"></div>
     <div class="cols" style="display:grid;grid-template-columns:1fr 1fr;gap:16px"><div class="skel skel-card"></div><div class="skel skel-card"></div></div>`
   if (kind === 'cards') return `<div class="skel-kpis">${'<div class="skel skel-kpi"></div>'.repeat(4)}</div><div class="skel skel-card"></div>`
-  // Generic list/table skeleton.
+  // Универсальный загрузочный каркас списка или таблицы.
   return `<div class="card"><div class="card-b">${[...Array(8)].map(() => `<div style="display:flex;gap:14px;padding:6px 0">${line('40%')}${line('20%')}${line('15%')}</div>`).join('')}</div></div>`
 }
 
-/* ---------- router ---------- */
+/* ---------- Маршрутизатор ---------- */
 
 const routes = []
 let lastHandler = null
 export const route = (re, handler) => routes.push({ re, handler })
 export const go = (hash) => { location.hash = hash }
 
-/* A screen that holds unsaved work arms this; app.js's navigate() asks before it repaints.
- * The predicate returns false to REFUSE the navigation, and then owns asking the person and
- * re-issuing go() once they have answered. It is disarmed automatically the moment a navigation
- * is allowed through, so a view only ever guards while it is the view on screen. */
+/*
+ * Экран с несохранённой работой устанавливает проверку; navigate() в app.js спрашивает перед перерисовкой. Предикат возвращает false для отказа, сам запрашивает решение
+ * пользователя и повторно вызывает go() после ответа. Проверка автоматически снимается при разрешённом переходе и действует только для текущего экрана.
+ */
 const navGuard = createNavGuard((hash) => { location.hash = hash })
 export const guardLeave = (fn) => navGuard.register(fn)
 export const acceptRoute = (target) => navGuard.accept(target)
 
 /**
- * Which navigation is on screen. Every runRouter() pass takes a new number; a view that awaits a
- * fetch and then paints must check it is still the current one, or a slow response for the screen
- * the user just LEFT writes its rows into the screen they went to (Estimates and Invoices share
- * #list) or throws on a control that is no longer there and replaces the new screen with
- * "Something broke". Take routeToken() before the first await, test routeIsCurrent(t) after.
+ * Номер текущего перехода. Каждый вызов runRouter() получает новый номер. Экран, ожидающий
+ * fetch, обязан проверить актуальность перед отрисовкой: медленный ответ покинутого
+ * экрана мог записать строки в новый (#list общий для предложений и счетов) или
+ * выбросить ошибку на отсутствующем элементе, заменив новый экран ошибкой.
+ * routeToken() берём до первого await, routeIsCurrent(t) проверяем после.
  */
 let routeGen = 0
 export const routeToken = () => routeGen
@@ -662,43 +662,43 @@ export const routeIsCurrent = (token) => token === routeGen
 
 export async function runRouter() {
   const gen = ++routeGen
-  // Match against the path only; a `?query` (e.g. ?new=1, ?sep=1) shouldn't break routes
-  // that end in `$`. Handlers read the full location.hash themselves for their params.
+  // Сопоставляем только путь: параметры ?query (например ?new=1 или ?sep=1) не ломают
+  // маршруты с $. Обработчики читают полный location.hash самостоятельно.
   const path = (location.hash.replace(/^#/, '') || '/').split('?')[0] || '/'
-  // The failure panel below marks #view as an alert region. Clearing it here, on every route, is
-  // what keeps that from turning the WHOLE APP into one — a live #view would read every screen
-  // out in full on every navigation, which is worse than the silence being fixed.
+  // Панель ошибки назначает #view областью alert. Снимаем это при каждом
+  // переходе, иначе всё приложение стало бы живой областью и
+  // полностью озвучивало каждый экран при навигации.
   $('#view')?.removeAttribute('role')
   for (const r of routes) {
     const m = path.match(r.re)
     if (m) {
-      // Every screen gets an instant loading state, so #view never shows the previous screen (or
-      // nothing) while the new one fetches. Only on ENTERING a view: a realtime re-run of the
-      // view already on screen (the job board, the pipeline, Conversations moving between
-      // threads) must repaint in place without a flash, which is why those views keep their own
-      // "only when my container is missing" guard and why this compares handlers, not paths.
+      // При входе любой экран сразу показывает состояние загрузки, чтобы #view не оставался
+      // пустым и не показывал предыдущий экран. Повторное обновление уже открытого экрана
+      // в реальном времени (доска заказов, воронка, переключение диалогов) должно
+      // происходить без вспышки; поэтому у этих экранов свои проверки отсутствия
+      // контейнера, а здесь сравниваются обработчики, не пути.
       const view = $('#view')
       if (view && r.handler !== lastHandler) view.innerHTML = skeleton(path === '/' || path === '/dashboard' ? 'cards' : 'list')
       lastHandler = r.handler
       try { await r.handler(...m.slice(1)) } catch (e) {
-        // A view the user has already left failed: the screen they are on now is not broken.
+        // Ошибка покинутого экрана не означает, что текущий экран сломан.
         if (gen !== routeGen) { console.warn('superseded view failed:', e?.message || e); return }
-        lastHandler = null   // the error panel replaced the view, so Try again starts it afresh
+        lastHandler = null   // Панель ошибки заменила экран, повторная попытка запускает его заново.
         console.error(e)
-        // Twelve views call setPage(title, actions) before their first await, so a throw halfway
-        // through a render used to leave the previous screen's header buttons above this panel —
-        // enabled, and wired to nothing, because the code that binds them never ran. Clear the
-        // chrome with the view it belonged to, then give the panel the one control that gets the
-        // shop off it: the sidebar link for the screen you are already standing on fires no
-        // hashchange, so without this button a transient 500 is a dead end.
+        // Двенадцать экранов вызывают setPage(title, actions) до первого await.
+        // Ошибка посредине render раньше оставляла активные кнопки заголовка
+        // прошлого экрана над панелью без обработчиков. Очищаем оболочку
+        // вместе с экраном и даём кнопку повтора: ссылка бокового меню на
+        // текущий маршрут не вызывает hashchange, и без этой кнопки
+        // временный 500 загонял бы пользователя в тупик.
         setPage('Something broke')
         $('#view').innerHTML = empty('alert', 'Something broke', e.message,
           '<button class="btn" type="button" id="route-retry">Try again</button>')
-        // …and say it. #view is a plain <main>, not a live region, so this whole panel appeared
-        // in total silence: the screen a shop asked for did not load and nothing said so.
-        // app.js's bootFailed() does exactly these three things for the identical failure one
-        // file away — role=alert on the panel, an announcement, and the keyboard on the one
-        // control that gets you off it.
+        // Также озвучиваем сбой: #view — обычный main, не живая область,
+        // поэтому ошибка загрузки раньше появлялась молча.
+        // bootFailed() в app.js применяет аналогичный подход:
+        // role=alert панели, объявление и клавиатурный доступ к
+        // единственному элементу для выхода из ошибки.
         $('#view').setAttribute('role', 'alert')
         announce(`That screen did not load. ${e.message}`, true)
         const again = $('#route-retry')
@@ -720,57 +720,57 @@ export function setPage(title, actions = '', crumb = '') {
   $('#page-actions').innerHTML = actions
 }
 
-/* ---------- keyboard parity for the rows and cards a view makes clickable ----------
- *
- * Twenty-four places in public/js/views render a row or a card whose only affordance is a mouse
- * click — `<tr class="click" data-id>`, `.jcard`, `.convo-item`, `.autorow`, the setup chips.
- * The handler is delegated through on()/onOnce(), so the markup carries no button, no href, no
- * tabindex and no role: with a keyboard alone you cannot open an estimate, an invoice, a job, a
- * customer, a conversation or an automation. That is not a rough edge, it is the product behind
- * a mouse.
- *
- * Fixing twenty-four call sites would leave the twenty-fifth broken, so it is fixed once, here,
- * as a property of the app. Nothing about the mouse path changes and no view changes.
- *
- * Three things this has to get right:
- *  - A <tr> or <td> keeps its table semantics. role="button" on a row tells a screen reader it is
- *    no longer a row, which costs more than it buys, so table elements get tabindex only.
- *  - It must not hijack a control INSIDE the row. automations.js:62 puts a checkbox inside the
- *    clickable row and followups.js puts a Nudge button in the last cell — Space and Enter there
- *    belong to the checkbox and the button, not to the row around them.
- *  - Rows arrive after this file runs; every render is an innerHTML. So it watches for them.
- *
- * The `typeof window` guard is load-bearing, not decoration: bin/gate.mjs imports this module
- * under plain Node, where window and document do not exist, and an unguarded reference here
- * throws ReferenceError at import time and takes twelve unrelated assertions down with it.
+/*
+ * Клавиатурный доступ к кликабельным строкам и
+ * карточкам. В 24 местах public/js/views
+ * (tr.click, .jcard, .convo-item, .autorow,
+ * элементы настройки) есть только клик мышью.
+ * Делегирование on()/onOnce() не даёт кнопки,
+ * href, tabindex или role; клавиатурой нельзя
+ * открыть предложение, счёт, заказ, клиента,
+ * диалог или автоматизацию. Исправляем
+ * централизованно, без изменения мыши и
+ * экранов. tr/td сохраняют табличную
+ * семантику, получают только tabindex;
+ * role=button разрушил бы эту семантику. Не
+ * перехватываем внутренние элементы:
+ * checkbox в automations.js:62 и кнопка
+ * Nudge в followups.js должны сами получать
+ * Space/Enter. Следим за новыми строками
+ * после innerHTML. Проверка typeof
+ * window обязательна: bin/gate.mjs
+ * импортирует модуль в Node без
+ * window/document, иначе
+ * ReferenceError ломает 12
+ * несвязанных проверок.
  */
 /*
- * .drop and .csv-drop are on the same list for the same reason. Every file the app accepts —
- * artwork onto a job (board.js:350), the Autopilot logo, both CSV importers, the DTF trimmer,
- * the gang-sheet builder — arrives through a <div> or a <label> with an onclick and a
- * `hidden` file input behind it. A hidden input is not focusable and a div is not either, so
- * attaching art to a job had NO keyboard path at all: not Tab, not Enter, not Space. Enter on
- * the zone now clicks it, which is exactly what the mouse does, and the native picker opens.
+ * Зоны .drop и .csv-drop включены по той же причине. Загрузка макета
+ * заказа (board.js:350), логотипа Autopilot, CSV, DTF-обрезка и
+ * сборщик листов используют кликабельные div/label со скрытым
+ * файловым input. Ни скрытый input, ни div не фокусируемы; раньше
+ * не было доступа через Tab/Enter/Space. Enter теперь вызывает
+ * обычный клик и открывает файловый диалог.
  */
-// `.copy` is the estimate's Customer Link box. It carries cursor:pointer and an onclick, and it is
-// a bare <div> — so it was mouse-only, on the one control that matters most when a shop has no SMTP
-// wired: "Marked sent. No email connected yet, copy the customer link to send it" is the app
-// telling the owner this box IS the delivery path.
+// Блок .copy — клиентская ссылка предложения, обычный div с
+// cursor:pointer и onclick, ранее доступный только мышью. Без SMTP
+// это особенно важно: приложение предлагает скопировать ссылку
+// вручную как единственный способ отправки.
 export const CLICKABLE_ROWS = '.click,.jcard[data-id],.convo-item[data-c],.autorow[data-edit],.setup-chip[data-setup],.card[data-job],.drop,.csv-drop,.copy'
 
 const KB_INNER = 'a[href],button,input,select,textarea,label,summary,[contenteditable="true"]'
 const KB_TABLE = /^(TR|TD|TH|THEAD|TBODY)$/
 const KB_NATIVE = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|SUMMARY)$/
 
-/** Put every clickable row in `root` into the tab order. Idempotent — a second pass adds nothing. */
+/** Добавляем все кликабельные строки root в порядок Tab. Идемпотентно: второй проход ничего не добавляет. */
 export function upgradeClickableRows(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return 0
   const found = [...root.querySelectorAll(CLICKABLE_ROWS)]
   if (typeof root.matches === 'function' && root.matches(CLICKABLE_ROWS)) found.unshift(root)
   let n = 0
   for (const node of found) {
-    if (KB_NATIVE.test(node.tagName)) continue        // already operable on its own
-    if (node.hasAttribute('tabindex')) continue       // already upgraded, or deliberately placed
+    if (KB_NATIVE.test(node.tagName)) continue        // Элемент уже доступен самостоятельно.
+    if (node.hasAttribute('tabindex')) continue       // Уже обработано или размещено намеренно.
     node.setAttribute('tabindex', '0')
     if (!KB_TABLE.test(node.tagName) && !node.hasAttribute('role')) node.setAttribute('role', 'button')
     n++
@@ -778,16 +778,16 @@ export function upgradeClickableRows(root) {
   return n
 }
 
-/* ---------- <label> ↔ control association ----------
- * 170 of the 177 <label>s under public/ carry no for=, and most are written as the sibling pair
- * `<label>Email</label><input class="input" name="email">` with nothing joining them. To a screen
- * reader those inputs are unlabelled — the estimate form, the settings screen and every modal read
- * out as "edit text, blank" — and clicking the label does not focus the field either.
- *
- * Rewriting the templates by hand is that many chances to typo an id, and the next one written
- * ships unlabelled anyway. So the pairing is done once, at runtime, on the shape the markup
- * already has. A label that WRAPS its control is left alone: that is already a valid association.
- * A label with nothing to point at is left alone too, and the gate lists them as hand edits.
+/*
+ * Связь label и элемента управления. У 170 из 177 label в public/ нет
+ * for, большинство соседствует с input (например label Email и input
+ * name=email) без связи. Экранный диктор читает неподписанные поля
+ * как пустую строку ввода, клик по подписи не ставит фокус. Ручная
+ * правка могла бы породить ошибки id и не защитила бы новые
+ * шаблоны, поэтому связь создаётся при выполнении по
+ * существующей структуре DOM. Label, оборачивающий поле, уже
+ * связан правильно; подпись без цели оставляем, проверка
+ * перечислит такие места для ручной правки.
  */
 let labelSeq = 0
 export function wireLabels(root) {
@@ -803,8 +803,8 @@ export function wireLabels(root) {
       const inner = typeof c.querySelectorAll === 'function' ? [...c.querySelectorAll('input,select,textarea')] : []
       c = inner.length === 1 ? inner[0] : null
     }
-    // A hidden control is not in the accessibility tree, so pointing a label at it buys nothing
-    // and hides the fact that the visible trigger (the "Upload logo" button) is the real target.
+    // Скрытое поле отсутствует в дереве доступности; связь с ним бессмысленна и
+    // скрывает реальную цель — видимую кнопку загрузки логотипа.
     if (!c || c.getAttribute('type') === 'hidden' || c.hasAttribute('hidden')) continue
     if (!c.getAttribute('id')) c.setAttribute('id', `psc-f${++labelSeq}`)
     lab.setAttribute('for', c.getAttribute('id'))
@@ -814,7 +814,7 @@ export function wireLabels(root) {
   return n
 }
 
-/** One pass over whatever just rendered. Exported so a test can drive it without the observer. */
+/** Один проход по только что нарисованному содержимому. Экспорт нужен для тестов без наблюдателя. */
 export function a11yUpgrade(root) {
   return { rows: upgradeClickableRows(root), labels: wireLabels(root) }
 }
@@ -822,7 +822,7 @@ export function a11yUpgrade(root) {
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__pscA11y) {
   window.__pscA11y = true
 
-  // Enter or Space on a clickable row dispatches the click its delegated handler already waits for.
+  // Enter или Space на кликабельной строке вызывает клик, ожидаемый делегированным обработчиком.
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
@@ -831,15 +831,15 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.
     const row = target.closest(CLICKABLE_ROWS)
     if (!row) return
     const inner = target.closest(KB_INNER)
-    if (inner && inner !== row && row.contains(inner)) return   // the control owns its own keys
-    e.preventDefault()                                          // Space must not scroll the page
+    if (inner && inner !== row && row.contains(inner)) return   // Элемент сам обрабатывает свои клавиши.
+    e.preventDefault()                                          // Space не должен прокручивать страницу.
     row.click()
   })
 
   const sweep = (n) => { if (n && n.nodeType === 1) { upgradeClickableRows(n); wireLabels(n) } }
   const start = () => {
-    // Create the live regions at boot, empty. A region inserted with its message already inside
-    // is not announced — see liveRegion() above.
+    // Создаём пустые живые области при запуске. Область, вставленная с уже
+    // заполненным сообщением, не озвучивается; см. liveRegion().
     liveRegion(false); liveRegion(true)
     sweep(document.body)
     if (typeof MutationObserver === 'function' && document.documentElement) {

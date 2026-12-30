@@ -1,23 +1,24 @@
-# PrintShopCRM — one command to a running shop.
+# ЭСКИЗ — запуск одним набором команд.
 #
-#   cp .env.example .env      # set PSC_SECRET; see the note below
+#   cp .env.example .env      # задайте PSC_SECRET; пояснение ниже
 #   docker compose up -d
 #   open http://localhost:3333
 #
-# Logs:     docker compose logs -f
-# Update:   git pull && docker compose up -d --build
-# Backup:   docker compose exec app node -e "…"  — or just copy the printshopcrm-data volume;
-#           the whole shop is in it. See INSTALL.md.
+# Журнал:              docker compose logs -f
+# Обновление:          git pull && docker compose up -d --build
+# Резервное копирование: docker compose exec app node -e "…" — либо скопируйте
+# том printshopcrm-data: в нём все данные организации. См. INSTALL.md.
 
 services:
   app:
     build: .
-    # Or skip the build and pin a published image:
+    # Вместо сборки можно указать опубликованный образ исходного проекта:
     # image: ghcr.io/colelundstrom/printshopcrm:latest
     container_name: printshopcrm
     restart: unless-stopped
 
-    # Mirrors LimitNOFILE in deploy/printshopcrm.service: ~4 descriptors per shop, opened at boot.
+    # Соответствует LimitNOFILE в deploy/printshopcrm.service: около 4 дескрипторов
+    # на организацию, открываемых при запуске.
     ulimits:
       nofile:
         soft: 524288
@@ -26,40 +27,40 @@ services:
       - "${PORT:-3333}:3333"
 
     environment:
-      # Databases live on the volume, never in the container filesystem.
+      # Базы хранятся в томе, а не в файловой системе контейнера.
       PSC_DB: /data/printshop.db
 
-      # The port mapping above and the healthcheck below are both fixed at 3333, so the container
-      # has to listen on 3333 whatever .env says. Without this pin, `env_file: .env` carried PORT
-      # straight in: setting PORT=8080 in .env — which .env.example invites — made the app bind
-      # 8080 INSIDE while compose published host 8080 -> container 3333. Nothing answers, and the
-      # healthcheck fails forever. `${PORT}` is the HOST port; this is the container's.
+      # Проброс порта выше и проверка ниже используют порт 3333 контейнера.
+      # Поэтому он обязан слушать 3333 независимо от .env. Иначе env_file передаёт PORT
+      # в контейнер: при PORT=8080 приложение слушает порт 8080, а compose направляет
+      # запросы на 3333. Проверка не проходит. ${PORT} — порт хоста; ниже — порт контейнера.
       PORT: 3333
 
-      # REQUIRED. Customer share links (estimate approvals, art proofs) are HMACs of this, so
-      # anyone who knows it can forge a link to any customer's documents. Generate one with:
+      # ОБЯЗАТЕЛЬНО. Клиентские ссылки согласования смет и макетов подписываются HMAC.
+      # Знающий ключ может подделать ссылку на любой клиентский документ. Создайте ключ:
       #   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-      # The `?err` suffix makes compose refuse to start rather than silently run insecurely.
+      # Суффикс ?err не позволяет compose запуститься с небезопасной настройкой.
       PSC_SECRET: ${PSC_SECRET:?set PSC_SECRET in .env — see the comment in docker-compose.yml}
 
-      # 1 = signup, staff logins, isolated database per shop. Leave it on for anything reachable
-      # from the internet; without it there is no login at all.
+      # 1 — регистрация, вход сотрудников, отдельная БД на организацию. Оставьте включённым
+      # для любой доступной из интернета установки; иначе вход вообще отсутствует.
       PSC_AUTH: ${PSC_AUTH:-1}
 
-      # Reverse-proxy hops to trust. This compose file publishes the port directly, so if you put
-      # nginx/Caddy/Traefik in front (recommended for TLS) keep the default 1; if you expose 3333
-      # straight to the internet, set PSC_TRUST_PROXY=0 in .env, or a forged X-Forwarded-For dodges
-      # the rate limiters. See .env.example.
+      # Количество доверенных обратных прокси. Compose публикует порт напрямую.
+      # Если перед ним nginx/Caddy/Traefik (рекомендуется для TLS), оставьте 1.
+      # Если 3333 открыт непосредственно в интернет, задайте PSC_TRUST_PROXY=0 в .env,
+      # иначе поддельный X-Forwarded-For позволит обойти лимиты запросов. См. .env.example.
       PSC_TRUST_PROXY: ${PSC_TRUST_PROXY:-1}
 
-      # Your real external URL, e.g. https://shop.example.com. Without it the app trusts the
-      # incoming Host header when building the links it emails to customers.
+      # Реальный внешний URL, например https://shop.example.com. Иначе приложение использует
+      # заголовок Host для построения ссылок отправляемых клиентам писем.
       PSC_PUBLIC_URL: ${PSC_PUBLIC_URL:-}
 
-    # Everything else in .env (SMTP, Twilio, branding, supplier endpoints) is passed through here.
-    # Values in `environment:` above win over the file.
-    # Short form on purpose: the `path:`/`required:` long form needs Compose 2.24+, and this has to
-    # work on whatever version is in the distro repo. `cp .env.example .env` before `up`.
+    # Другие параметры .env (SMTP, Twilio, бренд, адреса API поставщиков) передаются сюда.
+    # Значения environment выше имеют приоритет над файлом.
+    # Короткая форма выбрана специально: path:/required: требуют Compose 2.24+, а установка
+    # должна работать и с версиями из репозиториев дистрибутивов. Выполните cp .env.example .env
+    # перед up.
     env_file:
       - .env
 
@@ -74,6 +75,6 @@ services:
       retries: 3
 
 volumes:
-  # Named volumes, so `docker compose down` cannot take the shop's data with it.
-  # `docker compose down -v` still will — that flag means "delete my data".
+  # Именованные тома сохраняются при docker compose down. Команда docker compose down -v
+  # всё же удаляет данные: этот флаг прямо означает удаление томов.
   printshopcrm-data:

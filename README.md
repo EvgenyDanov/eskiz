@@ -1,434 +1,327 @@
-> Community direction: the complete software is free and open source. Optional paid service is
-> server hosting and basic setup. [Roadmap](docs/ROADMAP.md) · [Evaluation demo](docs/DEMO.md)
+# ЭСКИЗ
 
-# PrintShopCRM
+**Электронная Система Контроля Исполнения заказа**
 
-**Open-source shop management for screen printers, embroiderers, and DTF shops — with the CRM built in.**
+Открытая система управления заказами для шелкографии, вышивки, DTF-печати и других производств персонализированной продукции: CRM, расчёт стоимости, коммерческие предложения, счета, согласование макетов, производственная доска, закупки и рентабельность каждого заказа.
 
-Quoting, estimates, invoicing, a production board, art proofing, purchasing, and per-job
-profitability in one app. Node.js + SQLite. No build step, a small runtime dependency set, and every
-shop's records in SQLite, with uploaded artwork stored separately. Use the documented
-[backup and restore tools](INSTALL.md#backups) to protect the complete installation.
+Версия проекта: русскоязычная адаптация PrintShopCRM v1.40.2, в стадии опытной эксплуатации. Репозиторий: [EvgenyDanov/eskiz](https://github.com/EvgenyDanov/eskiz). Готовность отдельных интеграций необходимо проверять перед использованием в России.
 
-[![CI](https://github.com/ColeLundstrom/printshopcrm/actions/workflows/ci.yml/badge.svg)](https://github.com/ColeLundstrom/printshopcrm/actions/workflows/ci.yml)
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Docker image](https://img.shields.io/badge/ghcr.io-printshopcrm-2496ed?logo=docker&logoColor=white)](https://github.com/ColeLundstrom/printshopcrm/pkgs/container/printshopcrm)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-[![Website](https://img.shields.io/badge/website-printshopcrm.com-0B5FBF.svg)](https://printshopcrm.com/open-source/)
-[![Node](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen.svg)](https://nodejs.org)
+Приложение использует Node.js и SQLite, не требует отдельной сборки фронтенда. Данные каждой мастерской хранятся в SQLite, загруженные макеты — отдельно. Для полной защиты установки необходимы [резервное копирование и восстановление](INSTALL.md#backups).
 
-```bash
-git clone https://github.com/ColeLundstrom/printshopcrm.git
-cd printshopcrm
+[![Лицензия: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen.svg)](https://nodejs.org)
+
+## Быстрый запуск: безопасная демонстрация
+
+Установите Node.js версии **22.13 или новее**. Команды для терминала:
+
+~~~bash
+git clone https://github.com/EvgenyDanov/eskiz.git
+cd eskiz
 npm ci
-npm run doctor    # check this computer before the first run
+npm run doctor    # проверка компьютера перед первым запуском
 npm run demo -- ../printshopcrm-evaluation 4380
 node ../printshopcrm-evaluation/start.mjs
-```
+~~~
 
-Open http://127.0.0.1:4380/login and use the local credentials in
-`../printshopcrm-evaluation/LOGIN.txt`. Keep that file private. The destination must be a new
-directory; this evaluation keeps fictional data separate and blocks outbound application
-connections. [Run your first quote-to-payment walkthrough](docs/FIRST-JOB.md).
+Откройте http://127.0.0.1:4380/login. Данные для входа находятся в локальном файле `../printshopcrm-evaluation/LOGIN.txt`. Не публикуйте этот файл. Каталог назначения должен быть новым: демонстрационная среда хранит вымышленные данные отдельно и блокирует исходящие подключения приложения. Пройдите [первый заказ — от расчёта до оплаты](docs/FIRST-JOB.md).
 
-The complete software runs on your own computer or server. No software subscription or hosted
-account is required. No Postgres, no Redis, and no build pipeline. Installation time depends on
-your computer and connection. See the [self-host checks](docs/SELF-HOST-CHECK.md) if anything fails.
+Полная версия ПО запускается на собственном компьютере или сервере; подписка и аккаунт облачного сервиса не обязательны. PostgreSQL, Redis и конвейер сборки не требуются. При неполадках воспользуйтесь [проверками самостоятельной установки](docs/SELF-HOST-CHECK.md).
 
-For a blank local shop, use the [local installation guide](INSTALL.md#start-a-blank-local-shop).
-The [evaluation details](docs/DEMO.md) explain what the sample can verify. For a public
-server, follow [INSTALL.md](INSTALL.md#production-install) for authentication, HTTPS, persistent artwork and backups.
-Optional managed hosting is a paid service; it does not unlock additional features.
+Для пустой локальной базы используйте [инструкцию запуска](INSTALL.md#start-a-blank-local-shop). Подробности и границы проверки демонстрации описаны в [docs/DEMO.md](docs/DEMO.md). При размещении на публичном сервере следуйте [инструкции установки](INSTALL.md#production-install): настройте авторизацию, HTTPS, постоянное хранилище макетов и резервные копии.
 
-Prefer containers?
+### Docker
 
-```bash
+Чтобы собрать именно локальную версию ЭСКИЗ из клонированного репозитория, используйте Dockerfile или Docker Compose по [инструкции развёртывания](deploy/DEPLOY.md). Например, в оболочке Bash с установленным OpenSSL:
+
+~~~bash
+docker build -t eskiz:local .
+docker run -p 3333:3333 -e PSC_AUTH=1 -e PSC_SECRET=$(openssl rand -hex 32) \
+  -e PSC_SOURCE_URL=https://github.com/EvgenyDanov/eskiz \
+  -v eskiz-data:/data eskiz:local
+~~~
+
+Названия внутренних переменных `PSC_*` сохранены для совместимости. Подключайте постоянный том; для публичной установки используйте стабильный и защищённый секрет, а URL исходников должен указывать на точную реально развёрнутую версию.
+
+Для сравнения, команда исходного проекта запускает **оригинальный PrintShopCRM, не русифицированный форк**:
+
+~~~bash
 docker run -p 3333:3333 -e PSC_AUTH=1 -e PSC_SECRET=$(openssl rand -hex 32) \
   -v printshopcrm-data:/data ghcr.io/colelundstrom/printshopcrm:latest
-```
+~~~
 
-Runs on **Linux, macOS, and Windows** (Node 22.13+), and on x86 or ARM in Docker. Deploying to a
-server? See **[deploy/DEPLOY.md](deploy/DEPLOY.md)** for Docker Compose, Fly.io, Render, or a plain
-VPS.
+Поддерживаемые платформы исходной версии: **Linux, macOS и Windows**, Docker на x86 и ARM. В [deploy/DEPLOY.md](deploy/DEPLOY.md) описаны Docker Compose, Fly.io, Render и обычный VPS.
 
 ---
 
-## Screenshots
+## Интерфейс исходной версии
 
-|  |  |
-|---|---|
-| ![Dashboard](docs/img/dashboard.png) **Today** — what's at risk, ranked by money | ![Job board](docs/img/job-board.png) **Job board** — drag-to-move production kanban |
-| ![Profitability](docs/img/profitability.png) **Profitability** — every job, costed | ![Capacity](docs/img/capacity.png) **Capacity** — can you actually hit that date? |
-
----
-
-## Why this exists
-
-Most shop-management tools tell you what you *invoiced*. They don't tell you what you *kept*.
-
-Shops routinely discover they underpriced a job months later, by watching gross revenue. The reason
-is structural: a press only actually prints roughly a quarter to a third of the clock — the rest is
-setup, approvals, breaks, packing — so costing labor at a raw hourly rate understates it by around
-3×. A job can look like 40% margin on paper and lose money in the building.
-
-PrintShopCRM costs every job against your real utilization and tells you **while the price is still
-editable**. That's the whole idea. Everything else is the shop-management software you need around
-it so that number is based on real data instead of a spreadsheet.
-
-Four more things it does that are unusual:
-
-- **Your price sheet, not ours.** Most shop software ships a pricing model — colours × quantity —
-  and every shop that sells something else bends its real prices to fit it. Here you build price
-  matrices of your own: name one anything, label the rows and columns in your own words, type your
-  prices in. A mug shop prices by mug size, an engraver by engraved area, and neither has to pretend
-  to be a screen printer. See [Price matrices](#price-matrices).
-
-- **Turnaround starts at art approval, so the schedule does too.** Your terms say "10 business days
-  from proof approval." Most tools store a due date typed at intake that never moves — a proof
-  sitting in an inbox for four days silently eats four days of production. Here, approval-gated jobs
-  recompute their own due date and the dashboard surfaces deadlines that have already slipped.
-- **Per-size pricing is a first-class object.** The size grid carries real per-size upcharges and
-  flows estimate → job → work ticket → PDF → export. Quantity is *derived* from the grid, so the two
-  can never disagree.
-- **Take your records with you.** Supported business records export to CSV, including document
-  line items with size breakdowns. The shop-data JSON export (`/api/export/all.json`) lists its omitted or redacted
-  credentials and cached data. Uploaded artwork and recovery data need the separate
-  [backup procedure](INSTALL.md#backups), including all applicable control and shop databases.
-
----
-
-### Further reading
-
-Start with a working example: [48 shirts, one proof and a reconciled invoice](docs/FIRST-JOB.md).
-The walkthrough uses fictional data in the isolated demo, without connecting providers.
-
-Longer write-ups of the things people ask about most, on the project site:
-
-- [What you get, what self-hosting takes, and the catch stated plainly](https://printshopcrm.com/open-source/)
-- [Is it really free? Where the money actually goes](https://printshopcrm.com/services/free-print-shop-software/)
-- [Self-hosting: stack, install paths, and the persistent-volume trap](https://printshopcrm.com/services/self-hosted-print-shop-software/)
-- [Switching from Printavo without risking the shop](https://printshopcrm.com/services/switching-from-printavo/)
-
-## Features
-
-Read the [core readiness and remaining gaps](docs/CORE-READINESS.md) before evaluating a migration. Available screens, tested local behavior and verified provider integrations are different levels of readiness.
-
-**Sales**
-- Customers with billing/shipping addresses, tags, notes, lifetime value, and a timeline fed by other modules
-- Separate buyer and accounts-payable contacts saved on each document. Recipient changes hold older unsent messages for review ([details](docs/BILLING-RECIPIENTS.md))
-- Estimates with a size/color matrix, per-size upcharges, live totals, PDF, and a no-login customer approval link. A live profit meter on every quote shows the margin against your target while you type, and the walk-away price that hits it — one click raises the garment prices to it, with undo. Commercial revisions expire the old approval link, preserve approval history, and require another review
-- Sales pipeline with weighted value and win rate, auto-synced from estimate events
-- Conversation history for outbound email/SMS and connected inbound messages; SMTP alone does not synchronize a mailbox. Unsent drafts stay with their customer while navigating
-- Follow-ups: quotes that went quiet and invoices nobody chased, ranked by value
-- Reorder Radar: customers due for their next run, based on their own history
-- One customer portal link per customer: their quotes to approve, proofs to sign off, invoices to pay and jobs in production on one page, without a login ([details](docs/CUSTOMER-PORTAL.md))
-
-**Production**
-- Drag-to-move job board (pointer-based, works on touch) with rush/late/unpaid/assignee filters
-- Shop TV: a full-screen live wallboard for the screen over the presses — pieces on the floor, due today, late, proofs out, every job by stage — repainting as cards move. Revenue appears only for managers
-- Art & prepress: versioned proofs, customer approve/reject with notes, approval advances the job *and* moves the due date
-- Printable work tickets with a hard "NO APPROVED ART — do not print" block when the proof isn't signed off
-- Screenprinting capacity estimates exclude completed presswork and flag unsupported/mixed work for review. A partial queue does not produce a positive print-date verdict
-- Shared shipment history across Sales and department views, with multiple parcels, pickup/local delivery and auditable corrections. Tracking does not silently move a job or send a message ([details](docs/SHIPPING.md))
-- Floor Mode: Code 128 barcode scanning that feeds measured labor back into costing
-- DTF resize and a gang-sheet builder (embeddable on your own site, checking out through your Stripe or Authorize.net account)
-
-**Money**
-- Free profit planner: cost-plus quantity price breaks using machine, loaded labor, overhead and payment-fee assumptions; monthly break-even and profit goals. CSV export, no provider account, and no changes to existing customer prices ([model limits](docs/PROFIT-PLANNER.md))
-- Quoting calculator: garment × markup + imprint charge scaled by run length and colors-per-location + one-time screens; tiered rush; dark garments automatically add an underbase
-- Custom price matrices: any number of price sheets with **your own name, rows, and columns** — screen printing by ink colour, mugs by size, engraving by area, rush fees by turnaround. Import a CSV, duplicate a sheet to make a variant, and choose which matrix prices each line of a quote (one estimate can use several). Seven starter templates to edit or ignore
-- Per-cell overrides on the built-in calculator too — type your real price into any cell and it wins
-- Invoices with partial payments, running balance, saved postal addresses, and separate payment/production deadlines. Invoice PDFs with a balance carry a scan-to-pay QR code
-- Shop pulse on Today: twelve weeks of won vs collected, quote win rate, and the margin finished jobs actually kept
-- Stripe and Authorize.net hosted checkout with signed callbacks, test-mode isolation, refund/void reconciliation and explicit invoice credits ([setup and limits](docs/PAYMENTS.md))
-- Per-job and shop-wide profitability with cost breakdown and $/productive-hour
-- Books & A/R: aging buckets and customer statements
-- QuickBooks Online: connect from Books, one-way push of customers, invoices and payments with a visible sync log; IIF export for Desktop; CSV export for Xero
-
-**Purchasing**
-- Garment catalog with editable baseline costs feeding the ROI estimates
-- S&S Activewear, SanMar and AlphaBroder lookups when you connect an account, catalog fallback when you don't
-- Purchase orders grouped by style/color/size, with partial receiving and explicit supplier-confirmation records. The current catalog does not provide verified orderable size/color SKUs: place orders in the supplier portal and record their reference here
-
-**Automation & integration**
-- Event and time-based rules with multi-step drip sequences (email → wait → text)
-- Autopilot: paste a customer email and it becomes a structured draft order — review-first by default
-- AI receptionist for inbound quote requests (bring your own Anthropic or OpenAI key; a deterministic parser runs with no key at all)
-- Public REST API (`/api/v1`) with Bearer keys, plus signed outbound webhooks — see [docs/API.md](docs/API.md)
-- CSV mapping for customers and supported order-history fields, with preview and auto-detected Printavo and YoPrint customer-export presets; check unsupported attachments and payment history separately before migrating
-
-**The app itself**
-- Light and dark themes, tuned separately rather than inverted
-- ⌘K command palette, full keyboard navigation, undo-instead-of-confirm on reversible actions
-- A sidebar that starts with the daily loop — quote → produce → invoice → get paid — and folds the
-  power tools behind one click
-- Dates follow the shop's own time zone (Settings → Shop), not the server's
-- Multi-tenant mode: one isolated SQLite database per shop, real staff logins with owner/manager/staff roles
-- PWA — installable, works on a shop-floor tablet
-
----
-
-## Price matrices
-
-**Pricing → Your matrices.**
-
-A price matrix is your own price sheet. It has no built-in meaning: you name it, you write the row
-and column headings, and you type the prices. That is deliberate — the moment software decides that
-pricing means "quantity × ink colours", every shop that sells anything else has to lie to it.
-
-![A price matrix](docs/img/price-matrix.png)
-
-*A mug shop's price sheet. Nothing about this grid is screen printing, and nothing had to be.*
+Скриншоты демонстрируют PrintShopCRM, от которого развивается ЭСКИЗ; они могут отличаться от русифицированного интерфейса.
 
 | | |
 |---|---|
-| **Name** | Anything. `Screen Printing`, `Mug Printing`, `Laser Engraving`, `Hat Embroidery`, `Rush Fees`, `2026 Wholesale`. |
-| **Rows** | Any labels. Quantity bands (`1–11`, `48–71`, `500+`), or `Same day` / `2–3 days`, or `Small` / `Medium` / `Large`. |
-| **Columns** | Any labels. `1 colour`…`6 colours`, or `11 oz mug` / `20 oz tumbler`, or `Front` / `Back` / `Both sides`. |
-| **Cells** | The prices. A blank cell means *we don't price that combination* — quotes say so rather than invent a number. |
-| **Each price is** | **Per piece** (multiplied by the line quantity) or a **flat charge** (the whole line, whatever the quantity — right for setup, art and rush fees). |
-
-What you can do with them:
-
-- **Create** as many as you like, from scratch or from a starter template
-- **Edit** every heading and every price; add or delete rows and columns at any time
-- **Duplicate** one to make a variant — a wholesale sheet, a second brand, next year's prices
-- **Import** a CSV or paste a grid straight out of your spreadsheet; your headings come through as
-  text, not mangled into numbers
-- **Set a default** that new quotes start on
-- **Delete** one — estimates already priced from it keep their prices
-
-### On a quote
-
-Every line of an estimate can be priced from a *different* matrix, so one quote can mix screen
-printing on the tees, embroidery on the caps, and your mug sheet for the giveaway mugs. Click the ▦
-next to a line's rate (or **▦ From a price matrix** to add a new line), pick the matrix, row and
-column, and the price fills in. The matrix a line came from is recorded on the estimate, so you can
-trace a number back to the sheet that produced it.
-
-If your row headings read like quantity bands — `1–11`, `12–23`, `500+`, `up to 24` — the picker
-selects the right row from the line's quantity on its own. Rows that aren't quantities (`Large`,
-`Both sides`) simply don't get that, and work exactly the same otherwise.
-
-### Starter templates
-
-Screen Printing · DTF Transfers · Embroidery · Heat Press & Vinyl · Mugs & Drinkware · Custom
-Patches · Laser Engraving — plus a blank grid.
-
-These are **starting points, not rules**. Importing one gives you your own copy with real,
-defensible numbers so you can quote on day one; rename it, restructure it, and overwrite every price.
-Nothing links back to the template.
-
-### Where they live
-
-One `price_matrices` row per matrix, in your shop's own SQLite database. The grid is stored dense and
-positional (`cells[row][col]`), so renaming a column or reordering rows can never orphan a price. The
-engine is [`lib/matrices.mjs`](lib/matrices.mjs) and the REST surface is `/api/matrices` — see
-[docs/API.md](docs/API.md).
+| ![Главная панель](docs/img/dashboard.png) **Сегодня** — риски, упорядоченные по финансовой значимости | ![Производственная доска](docs/img/job-board.png) **Заказы** — канбан с перемещением карточек |
+| ![Рентабельность](docs/img/profitability.png) **Рентабельность** — затраты по каждому заказу | ![Загрузка](docs/img/capacity.png) **Загрузка производства** — оценка выполнимости сроков |
 
 ---
 
-## Self-hosting
+## Зачем нужна система
 
-Full instructions — Node install, nginx reverse proxy, SSL, systemd unit, backups, upgrades — are in
-**[INSTALL.md](INSTALL.md)**.
+Для производственного бизнеса важна не только сумма выставленных счетов, но и фактическая прибыль. Время подготовки станка, согласования макета, перерывов и упаковки влияет на себестоимость. Если учитывать только время непосредственно печати и базовую часовую ставку сотрудников, прибыльность может быть завышена.
 
-The short version for a Linux box:
+ЭСКИЗ использует расчёт рентабельности заказа с учётом реальной загрузки оборудования ещё на стадии редактирования цены.
 
-```bash
-git clone https://github.com/ColeLundstrom/printshopcrm.git /opt/printshopcrm
+- **Собственные прайс-листы.** Можно создавать произвольные матрицы цен, задавать названия строк и столбцов, вводить тарифы по тиражу, числу красок, размеру кружки или площади гравировки. См. [Матрицы цен](#price-matrices).
+- **Срок производства от согласования макета.** Если заказ обещан через 10 рабочих дней после утверждения, время ожидания ответа клиента не должно незаметно сокращать производственный срок. После согласования рассчитывается новая плановая дата, а просроченные заказы выделяются.
+- **Размерный ряд и цена.** Надбавки для разных размеров передаются из коммерческого предложения в заказ, рабочий лист, PDF и экспорт. Количество рассчитывается по размерной сетке.
+- **Экспорт и защита данных.** Поддерживаемые бизнес-записи экспортируются в CSV, включая позиции и размеры. JSON-экспорт `/api/export/all.json` отдельно указывает исключённые или скрытые учётные данные и кэш. Для макетов и полного восстановления нужны [резервные копии](INSTALL.md#backups), включая базы отдельных мастерских и управляющую базу.
+
+### Дополнительные материалы
+
+- [Пример заказа: 48 футболок, согласование макета и оплаченный счёт](docs/FIRST-JOB.md)
+- [Дорожная карта](docs/ROADMAP.md)
+
+## Возможности
+
+Ниже — возможности исходной версии PrintShopCRM v1.40.2, на основе которой создаётся ЭСКИЗ. До перехода на систему изучите [состояние реализации и известные ограничения](docs/CORE-READINESS.md). Наличие интерфейса, проверенная локальная логика и работающая интеграция со сторонним сервисом — разные уровни готовности. В частности, иностранные платёжные, бухгалтерские и снабженческие сервисы не следует считать адаптированными для РФ.
+
+### Продажи и CRM
+
+- Карточки клиентов с адресами оплаты и доставки, тегами, заметками, суммарной ценностью клиента и историей взаимодействия.
+- Отдельные контакты покупателя и получателя счетов в документах. При смене получателя старые неотправленные сообщения направляются на проверку ([подробности](docs/BILLING-RECIPIENTS.md)).
+- Коммерческие предложения с сеткой размеров и цветов, надбавками за размеры, мгновенным пересчётом, PDF и ссылкой для согласования без входа. Индикатор рентабельности сравнивает цену с целевой маржой и позволяет применить минимальную подходящую цену с возможностью отмены. Коммерческие изменения аннулируют прежнюю ссылку согласования; история решений сохраняется.
+- Воронка продаж с взвешенной суммой и долей успешных предложений, обновляемая из событий коммерческих предложений.
+- История исходящих email/SMS и подключённых входящих сообщений. Один только SMTP не синхронизирует почтовый ящик; неотправленные черновики привязаны к клиенту.
+- Напоминания о коммерческих предложениях без ответа и неоплаченных счетах с ранжированием по сумме.
+- Reorder Radar: напоминания о вероятных повторных заказах на основании истории клиента.
+- Единая ссылка клиентского кабинета без авторизации: предложения, макеты на согласовании, счета к оплате и текущие заказы ([клиентский кабинет](docs/CUSTOMER-PORTAL.md)).
+
+### Производство
+
+- Канбан заказов с перемещением карточек, в том числе на сенсорном экране, и фильтрами по срочности, просрочке, оплате и исполнителю.
+- Shop TV: полноэкранное табло цеха с заказами по стадиям, количеством изделий, сроками и ожидающими согласования макетами. Данные о выручке видны только руководителям.
+- Подготовка макетов: ревизии, согласование и отклонение с комментариями клиента; утверждение продвигает заказ и обновляет срок.
+- Печатные производственные листы с явным запретом печати при отсутствии согласованного макета.
+- Оценка загрузки шелкографии: завершённые работы исключаются, смешанные и неподдерживаемые задания требуют проверки. Неполные данные не считаются подтверждением срока печати.
+- История отгрузок для продаж и производственных подразделений: несколько посылок, самовывоз, локальная доставка и проверяемые исправления. Ввод трек-номера сам по себе не меняет статус заказа и не отправляет сообщение ([отгрузки](docs/SHIPPING.md)).
+- Floor Mode: сканирование штрихкодов Code 128 и передача измеренных трудозатрат в калькуляцию.
+- Изменение размера DTF-изображений и сборка группового листа (gang sheet); исходный виджет можно встраивать на сайт с оплатой через Stripe или Authorize.net.
+
+### Финансы и калькуляция
+
+- Планировщик прибыли: цены по тиражам на основе допущений о машинных, трудовых, накладных расходах и комиссиях; месячная точка безубыточности и целевая прибыль. CSV, без подключения платежей и без изменения существующих цен ([границы модели](docs/PROFIT-PLANNER.md)).
+- Калькулятор коммерческого предложения: стоимость изделия с наценкой, нанесение с учётом тиража и красок в каждой зоне, единоразовая подготовка форм, уровни срочности. Для тёмных изделий предусмотрена белая подложка.
+- Собственные матрицы цен с любыми названиями строк и столбцов: импорт CSV, дублирование таблиц, выбор матрицы у каждой позиции. Семь стартовых шаблонов можно редактировать или не использовать.
+- Переопределение любой ячейки цены во встроенном калькуляторе.
+- Счета с частичными оплатами, остатком задолженности, адресами и отдельными сроками оплаты и производства; PDF неоплаченного счёта может содержать QR-код оплаты.
+- Показатели за 12 недель на главном экране: заключённые сделки, полученные платежи, конверсия коммерческих предложений и фактическая маржа завершённых заказов.
+- Интеграции Stripe и Authorize.net с подписанными обратными вызовами, отдельным тестовым режимом, учётом возвратов, отмен и зачётов по счетам ([настройка и ограничения](docs/PAYMENTS.md)).
+- Рентабельность отдельного заказа и мастерской в целом, детализация затрат и выручка за продуктивный час.
+- Учёт дебиторской задолженности: интервалы просрочки и выписки клиентов.
+- QuickBooks Online: односторонняя передача клиентов, счетов и оплат с журналом синхронизации; экспорт IIF для Desktop и CSV для Xero.
+
+### Закупки
+
+- Каталог одежды с редактируемой базовой стоимостью для анализа рентабельности.
+- Поиск товаров S&S Activewear, SanMar и AlphaBroder при подключении аккаунтов, резервный каталог при их отсутствии.
+- Заказы поставщикам с группировкой по модели, цвету и размеру, частичная приёмка и фиксация подтверждений. В текущем каталоге нет проверенных артикулов для всех комбинаций цвета и размера: заказ оформляется в кабинете поставщика, а его номер записывается в системе.
+
+### Автоматизация и интеграции
+
+- Правила по событиям и времени с многошаговыми последовательностями, например email → ожидание → SMS.
+- Autopilot: преобразование письма клиента в структурированный черновик заказа; по умолчанию человек проверяет результат до дальнейших действий.
+- ИИ-помощник для входящих запросов стоимости: собственный ключ Anthropic или OpenAI необязателен; без ключа работает детерминированный разбор.
+- Публичный REST API `/api/v1` с Bearer-ключами и подписанными исходящими вебхуками ([API](docs/API.md)).
+- Импорт CSV клиентов и поддерживаемой истории заказов с сопоставлением полей, предпросмотром и автоматическим распознаванием форматов Printavo и YoPrint. Вложения и историю платежей перед миграцией проверяйте отдельно.
+
+### Приложение
+
+- Светлая и тёмная темы, настроенные самостоятельно.
+- Палитра команд Ctrl/Cmd+K, клавиатурное управление и отмена обратимых действий.
+- Боковое меню повседневного процесса: расчёт → производство → счёт → оплата. Дополнительные инструменты доступны отдельно.
+- Даты в часовом поясе мастерской, а не сервера.
+- Многопользовательский режим: отдельная SQLite-база для каждой мастерской, авторизация сотрудников и роли владельца, руководителя и сотрудника.
+- PWA: приложение можно установить, в том числе на планшет в цехе.
+
+---
+
+<a id="price-matrices"></a>
+
+## Матрицы цен
+
+Раздел расчёта цен → собственные матрицы (в исходной версии: **Pricing → Your matrices**).
+
+Матрица — это произвольный прайс-лист без заранее заданного назначения. Укажите её название, заголовки строк и столбцов, значения цен. Не требуется подгонять логику своего производства под формулу «тираж × число красок».
+
+![Матрица цен](docs/img/price-matrix.png)
+
+*Пример прайс-листа по кружкам из исходной версии.*
+
+| Параметр | Пример |
+|---|---|
+| **Название** | Шелкография, печать кружек, лазерная гравировка, вышивка кепок, срочность, опт |
+| **Строки** | Тиражи `1-11`, `48-71`, `500+`; сроки; размеры |
+| **Столбцы** | От одной до шести красок, объём кружки, перед/спина/две стороны |
+| **Ячейки** | Цены. Пустая ячейка означает, что сочетание не тарифицировано; вымышленная стоимость не подставляется |
+| **Единица цены** | За штуку (умножается на количество) либо фиксированная плата за всю строку, например за подготовку или срочность |
+
+Можно:
+
+- создавать таблицы с нуля или из шаблона;
+- изменять заголовки и цены, добавлять и удалять строки и столбцы;
+- дублировать таблицы для опта, второго бренда или нового сезона;
+- импортировать CSV или вставлять сетку из электронной таблицы, сохраняя заголовки как текст;
+- назначить таблицу по умолчанию;
+- удалять таблицы без изменения ранее сформированных цен в коммерческих предложениях.
+
+### Использование в коммерческом предложении
+
+Каждая позиция может использовать отдельную матрицу: например, шелкография на футболках, вышивка на кепках и сублимация на кружках. Откройте подбор цены у позиции или добавьте строку из матрицы, выберите таблицу, строку и столбец. Цена заполнится автоматически, а источник цены сохранится в предложении.
+
+Если заголовки строк соответствуют диапазонам количества (`1-11`, `12-23`, `500+`, `up to 24`), исходный механизм автоматически выбирает подходящую строку по тиражу. Другие заголовки выбираются вручную; распознавание дополнительных форматов диапазонов требует отдельной проверки.
+
+### Стартовые шаблоны
+
+Шелкография, DTF, вышивка, термоперенос и винил, кружки и посуда, нашивки, лазерная гравировка, а также пустая таблица.
+
+Это примеры, а не обязательные правила и не проверенные российские тарифы. Импорт создаёт самостоятельную копию; изменяйте структуру и значения под своё производство.
+
+### Хранение данных
+
+Каждая матрица хранится в строке `price_matrices` своей SQLite-базы. Сетка позиционная (`cells[row][col]`), поэтому переименование и перестановка не разрывают связь с ценой. Движок — [lib/matrices.mjs](lib/matrices.mjs), REST-интерфейс — `/api/matrices` ([документация API](docs/API.md)).
+
+---
+
+## Самостоятельное размещение
+
+Полное руководство по Node.js, nginx, HTTPS, systemd, резервному копированию и обновлениям — **[INSTALL.md](INSTALL.md)**. Оно пока сохраняется на английском языке и относится к совместимой основе PrintShopCRM.
+
+Краткий вариант для Linux:
+
+~~~bash
+git clone https://github.com/EvgenyDanov/eskiz.git /opt/printshopcrm
 cd /opt/printshopcrm
 npm ci --omit=dev
 
-# .env.example points PSC_DB at /var/lib/printshopcrm, deliberately — OUTSIDE the checkout, so an
-# upgrade that replaces the code cannot touch your data. Make it first, or the next line copies in
-# a path this user cannot write and the server exits before it listens.
+# PSC_DB в .env.example указывает на /var/lib/printshopcrm вне репозитория:
+# обновление кода не должно затрагивать данные.
 sudo mkdir -p /var/lib/printshopcrm/uploads
-sudo chown -R "$USER":"$USER" /var/lib/printshopcrm   # or the service account, if you made one
+sudo chown -R "$USER":"$USER" /var/lib/printshopcrm   # либо пользователь службы
 
-cp .env.example .env        # then edit it — PSC_SECRET is required
-chmod 600 .env              # it holds PSC_SECRET and every API key; cp leaves it world-readable
-npm start                   # reads .env; `node server.mjs` does NOT
-```
+cp .env.example .env        # затем отредактируйте файл; PSC_SECRET обязателен
+chmod 600 .env              # защищает секрет и ключи API
+npm start                   # читает .env, прямой вызов node server.mjs — нет
+~~~
 
-Put nginx in front of it, point a domain at the box, run certbot, and install the systemd unit from
-[`deploy/printshopcrm.service`](deploy/printshopcrm.service). INSTALL.md has all of it verbatim.
+Названия каталогов в примере сохраняют совместимость с исходным файлом службы [deploy/printshopcrm.service](deploy/printshopcrm.service). Настройте nginx, домен, certbot, службу systemd и разрешённые подключения по [INSTALL.md](INSTALL.md). Не открывайте рабочую базу в интернет без авторизации, защищённых секретов и HTTPS.
 
-### Single shop vs. multi-tenant
+### Одна мастерская или несколько
 
-| | |
+| Режим | Назначение |
 |---|---|
-| **Single shop** (default) | One database, no login. Fine behind your own network or a reverse-proxy auth layer. |
-| **Multi-tenant** (`PSC_AUTH=1`) | Signup, staff logins with roles, and a separate isolated SQLite database per shop. Use this for anything reachable from the internet. |
+| **Одна мастерская** (по умолчанию) | Одна база, без встроенного входа. Использовать только в собственной защищённой сети или за аутентифицирующим обратным прокси. |
+| **Несколько мастерских** (`PSC_AUTH=1`) | Регистрация, учётные записи сотрудников с ролями и отдельная база SQLite на мастерскую. Предпочтительный режим для доступа через интернет. |
 
-Set `PSC_SECRET` in production either way — customer share links derive from it.
+В обоих режимах обязательно задайте `PSC_SECRET` для рабочей установки, в частности для создания клиентских ссылок.
 
-### Configuration
+### Конфигурация
 
-Everything is environment variables plus per-shop settings stored in the database. Nothing is
-hardcoded. See **[.env.example](.env.example)** for every variable with comments, and Settings
-inside the app for per-shop values (tax rate, hourly rate, mail, supplier accounts, payment providers).
+[.env.example](.env.example) содержит переменные окружения с описаниями. Настройки каждой мастерской хранятся в базе и доступны в интерфейсе: налог, часовые ставки, почта, учётные записи поставщиков и платёжных сервисов.
 
-**Currency and number format are per-shop settings too** (Settings → Shop). Pick an ISO currency
-code and a locale, and every screen, PDF, email, customer page and the assistant write money and
-dates that way — `£1,234.50` and `28 Aug` for a shop in Manchester, `1.234,50 €` in Berlin. The
-default is USD / en-US, which is what the app always did, so an existing install changes nothing.
-One shop, one currency; per-customer currencies are deliberately out of scope.
+Валюта и формат чисел также задаются для каждой мастерской. Укажите ISO-код валюты и локаль, например RUB / ru-RU для российской мастерской. Это форматирование, а не автоматическое внедрение российских налогов, бухгалтерии, эквайринга или фискализации. Исходные значения — USD / en-US; одна мастерская использует одну валюту, валюты отдельных клиентов не предусмотрены.
 
-Secrets stored in settings are redacted out of any response sent to the browser.
+Секретные данные настроек скрываются в ответах, отправляемых браузеру.
 
 ---
 
-## Hosted option
+## Администрирование
 
-Self-hosting is fully supported and always will be — this repo is the whole product, not a teaser,
-and running it for your own shop is free forever.
+~~~bash
+npm run admin                                     # список команд администратора
+npm run admin -- list-shops                       # мастерские и владельцы
+npm run admin -- reset-password owner@shop.com    # изменить пароль без email
+~~~
 
-If you'd rather not run a server, **managed hosting and setup are available**: backups, updates,
-SSL, monitoring, and data migration off your current tool — including on-site setup and training.
-See **[HOSTING.md](HOSTING.md)** or **[printshopcrm.com](https://printshopcrm.com/)**.
+Последняя команда позволяет восстановить доступ, если почта ещё не настроена или пароль утрачен. Требуется доступ к серверу и его базам данных.
 
-That's the deal, plainly: the software is free and always will be, and paying us buys operations —
-not features. Hosted and self-hosted run identical code.
+## Тестирование
 
----
+~~~bash
+npm test           # модульные тесты и проверки
+npm run test:e2e   # сквозные тесты во временной базе
+npm run test:all   # оба набора
+~~~
 
-## Running it day to day
+[Репетиция выпуска для самостоятельной установки](docs/SELF-HOST-RELEASE-REHEARSAL.md) проверяет чистую установку, переключение каталога релиза и восстановление из резервной копии на одном проверяемом коммите.
 
-```bash
-npm run admin                                     # what the admin tool can do
-npm run admin -- list-shops                       # shops and their owners
-npm run admin -- reset-password owner@shop.com    # set a password with no email involved
-```
-
-That last one is the way out of a lockout. Password reset normally goes by email, and a fresh
-install has none configured — so anyone with server access can recover an account directly. It
-grants no privilege they didn't already have, since the databases are right there on disk.
-
-## Tests
-
-```bash
-npm test           # 90+ unit tests, no network, runs in seconds
-npm run test:e2e   # 70+ end-to-end checks against a throwaway database
-npm run test:all   # both
-```
-
-The [self-host release rehearsal](docs/SELF-HOST-RELEASE-REHEARSAL.md) exercises a disposable
-first install, release-directory switch and backup restore across the same candidate commit.
-
-Pure Node, no test framework and no shell dependencies — they run identically on Linux, macOS, and
-Windows. CI runs both on Node 22 and current LTS, on Ubuntu and Windows, plus a Docker build that
-boots the container and checks the data volume survives a container replacement.
-
-Both must pass before a release. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Тесты исходной версии работают на Node.js, без отдельного тестового фреймворка. Исходный CI включает Ubuntu и Windows, Node 22 и текущую LTS, а также сборку Docker и проверку сохранности тома при замене контейнера. Для релиза ЭСКИЗ необходимо отдельно проверить собственный коммит, включая адаптированный интерфейс. См. [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
-## How it fits together
+## Архитектура
 
-```
-server.mjs                    routes, static serving, customer-facing pages
-lib/db.mjs                    schema, migrations, settings, scheduling
-lib/tenants.mjs               multi-tenant control plane (registry, members, sessions)
-lib/pdf.mjs                   PDF writer — no dependency, writes the bytes directly
-lib/roi.mjs                   job costing and margin
-lib/capacity.mjs              press-time scheduling
-public/js/shared/pricing.js   pricing + costing, imported by BOTH server and browser
-public/js/views/              one file per screen
-bin/gate.mjs                  the test suite
-```
+~~~
+server.mjs                    маршруты, статические файлы и клиентские страницы
+lib/db.mjs                    схема БД, миграции, настройки, расписание
+lib/tenants.mjs               реестр мастерских, сотрудники, сессии
+lib/pdf.mjs                   генерация PDF
+lib/roi.mjs                   себестоимость и рентабельность заказов
+lib/capacity.mjs              планирование загрузки печатного оборудования
+public/js/shared/pricing.js   общий расчёт цен и затрат для браузера и сервера
+public/js/views/              экранные модули
+bin/gate.mjs                  проверки приложения
+~~~
 
-Two design rules worth knowing before you change anything:
+Важные правила исходной архитектуры:
 
-- **`public/js/shared/pricing.js` is imported by both sides** — the browser as a module URL, the
-  server as a file path. The total shown in the editor is computed by the same code that writes the
-  invoice, so money cannot drift between them.
-- **Invoice status is always derived** from the payments table via `syncInvoiceStatus()`, never set
-  by hand. Delete a payment and the invoice correctly reopens.
+- `public/js/shared/pricing.js` используется и браузером, и сервером. Цена в редакторе и сумма в документе рассчитываются одним кодом.
+- Статус оплаты счёта выводится из таблицы платежей через `syncInvoiceStatus()` и не устанавливается произвольно. Удаление платежа корректно возвращает счёт в неоплаченный статус.
 
-Customer links (`/p/estimate/:id`, `/p/art/:id`) are unguessable HMAC tokens compared in constant
-time and marked `noindex`; no account required. Work tickets (`/p/ticket/:id`) are internal-only —
-they carry costs and staff notes and are never sent out.
+Клиентские ссылки `/p/estimate/:id` и `/p/art/:id` используют HMAC-токены, сравниваемые за постоянное время, и помечены `noindex`. Вход не требуется. Производственные листы `/p/ticket/:id` — внутренние документы с затратами и заметками сотрудников; их не отправляют клиенту.
 
-Multi-tenant isolation uses `AsyncLocalStorage`: the request gate resolves a session to its shop and
-runs the entire request inside that shop's database, so no query in the app needs a `shop_id` and
-one shop cannot reach another's data.
+В многопользовательском режиме изоляция мастерских строится на `AsyncLocalStorage`: шлюз запроса определяет мастерскую по сессии и выполняет запрос в её SQLite-базе, без общего `shop_id` в каждом запросе.
 
 ---
 
-## Requirements
+## Требования
 
-- **Node.js 22 or newer** — uses the built-in `node:sqlite` module, so there is no native SQLite
-  build step and nothing to compile.
-- That's it. Four runtime dependencies: `express`, `multer`, `nodemailer`, `ws`.
+- **Node.js 22.13 или новее**. Используется встроенный `node:sqlite`, не требуется компиляция нативного SQLite-модуля.
+- Зависимости версии 1.40.2 указаны в `package.json` и `package-lock.json`: `express`, `fast-xml-parser`, `multer`, `nodemailer`, `qrcode`, `ws`.
+- Поддерживаемые платформы исходной версии: Linux, macOS, Windows; Docker-образ исходного проекта доступен для `linux/amd64` и `linux/arm64`.
 
-Runs on Linux, macOS, and Windows — all three are exercised by CI on every push. Or skip Node
-entirely and use the container image, published for `linux/amd64` and `linux/arm64`:
+Для загрузки образа **оригинального PrintShopCRM**:
 
-```bash
+~~~bash
 docker pull ghcr.io/colelundstrom/printshopcrm:latest
-```
+~~~
 
-For reference, the production install this is developed against serves 14 shops in about **40 MB of
-RAM** on a small VPS.
+Создавайте образ ЭСКИЗ из его репозитория, если нужна именно адаптированная версия. Фактическое потребление ресурсов зависит от числа пользователей, объёма документов, файлов и нагрузки.
 
 ---
 
-## Contributing
+## Участие в разработке
 
-**This project wants a community, and shop owners count as contributors.**
+ЭСКИЗ развивает открытую основную систему с учётом потребностей заказных производств. Особую ценность представляют реальные сценарии расчёта, согласования и производства, а не только изменения кода.
 
-The hardest thing to get right here isn't the code — it's modelling how shops actually quote,
-schedule, and cost work. That knowledge lives in print shops, not in repositories. If something in
-here doesn't match how your shop works, [open an issue and say
-so](https://github.com/ColeLundstrom/printshopcrm/issues/new/choose). There's a template for exactly
-that, and it needs no code.
+Предложения по ЭСКИЗ и ошибки его адаптации можно оформлять в репозитории [EvgenyDanov/eskiz](https://github.com/EvgenyDanov/eskiz).
 
-Also wanted: more supplier integrations, more decoration methods (sublimation, vinyl, patches and
-laser are thin), translations, and anything labelled
-[`good first issue`](https://github.com/ColeLundstrom/printshopcrm/labels/good%20first%20issue).
+- [CONTRIBUTING.md](CONTRIBUTING.md) — настройка разработки, правила изменений и требование воспроизводящего теста перед исправлением ошибки.
+- [GOVERNANCE.md](GOVERNANCE.md) — устройство управления исходным проектом, проверка изменений, финансирование и поддержка.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — нормы участия.
+- [SECURITY.md](SECURITY.md) — порядок конфиденциального сообщения об уязвимостях. Следуйте правилам проекта, к которому относится ошибка.
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before a code PR — it covers the setup, the house rules, and
-the one hard rule: **a bug fix needs a failing test first.** Planning something large? Open a
-[discussion](https://github.com/ColeLundstrom/printshopcrm/discussions) first so it doesn't sit.
+Особенно полезны новые интеграции с поставщиками, технологии нанесения, переводы и документация.
 
-**[GOVERNANCE.md](GOVERNANCE.md) explains how the project is maintained**: who reviews changes,
-response targets, merge requirements, funding and continuity. Response targets depend on
-maintainer availability; voluntary support does not buy a response deadline or review priority.
+## Лицензия и происхождение
 
-By contributing you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+**GNU Affero General Public License, версия 3 или более поздняя (AGPL-3.0-or-later).** Полный оригинальный текст находится в [LICENSE](LICENSE).
 
-Security issues: please report privately, see [SECURITY.md](SECURITY.md).
+ЭСКИЗ основан на PrintShopCRM v1.40.2, оригинальном проекте Cole Lundstrom. Независимая адаптация ведётся в [EvgenyDanov/eskiz](https://github.com/EvgenyDanov/eskiz); исходный проект расположен по адресу [ColeLundstrom/printshopcrm](https://github.com/ColeLundstrom/printshopcrm). Уведомления о лицензиях зависимостей приведены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-### Support the project
+ПО можно запускать, изменять и распространять, в том числе коммерчески, на условиях лицензии. Если пользователи взаимодействуют с изменённой программой по сети, [раздел 13 AGPL](https://www.gnu.org/licenses/agpl-3.0.en.html#section13) требует заметного предложения бесплатно получить полный соответствующий исходный код именно используемой версии через сетевой сервер. В него входят необходимые исходники и сценарии сборки, установки и модификации, но не клиентские записи и секреты. При передаче копий действуют соответствующие условия лицензии. Передавать изменения именно в upstream-проект раздел 13 не требует.
 
-Voluntary contributions help fund maintenance, documentation, release testing and outside
-contributors as more shops join. The software stays fully available for free. Contributions
-do not buy features, merge priority or a support contract; paid hosting and basic setup are
-separate services.
+При развёртывании изменённой версии настройте `PSC_SOURCE_URL` на доступный репозиторий или архив, однозначно идентифицирующий развёрнутый коммит и все изменения. Например, ссылку на коммит форка ЭСКИЗ. Поддерживайте предложение исходников актуальным; одна настройка URL сама по себе не гарантирует соблюдение всех условий лицензии.
 
-Open **More tools → Support the project** for configured one-time or recurring options.
-Payment links stay hidden until the operator sets up and verifies a destination. You can also
-help by testing releases, improving documentation, reporting bugs and contributing code.
-See [project support setup](docs/PROJECT-SUPPORT.md).
+### Настройка рабочего пространства и необязательный ИИ
 
-## License
-
-**GNU AGPL v3 or later** — see [LICENSE](LICENSE). You can run, modify and share PrintShopCRM,
-including commercially, under the license's terms. [Hosting and basic setup](HOSTING.md) are
-optional paid services; voluntary project support does not unlock software features.
-
-If you modify the software and users interact with it remotely over a computer network,
-[AGPL §13](https://www.gnu.org/licenses/agpl-3.0.en.html#section13) requires a prominent offer of
-your version's **Corresponding Source**, available from a network server at no charge. This
-includes the program source and required build, installation and modification scripts, not your
-customer records or credentials. Sharing copies also carries the applicable license obligations.
-Contributing changes upstream is welcome; §13 does not require submission to this project.
-
-For a modified deployment, set `PSC_SOURCE_URL` to an accessible source archive or repository
-identifying the exact version running, including your changes. Keep that source offer current.
-The app's source link helps provide the offer; setting the URL alone does not establish compliance.
-
-### A guided workspace, with AI optional
-
-Open **Setup & connections** for shop basics, CSV migration, email on your domain, Twilio SMS, and optional Slack/agent connections. Daily work remains manual unless you choose assistance. Specialist tools remain under **More tools** and all settings remain editable. See [connection setup](docs/CONNECTIONS.md) and [migration limits and checks](docs/MIGRATION.md).
+Мастер подключения (в оригинале **Setup & connections**) содержит основные настройки мастерской, импорт CSV, почту на собственном домене, Twilio SMS и необязательные подключения Slack и ИИ. Повседневные операции остаются ручными, если не включать автоматизацию. См. [подключение сервисов](docs/CONNECTIONS.md) и [ограничения и проверки миграции](docs/MIGRATION.md).

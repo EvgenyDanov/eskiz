@@ -57,12 +57,12 @@ import { doInvoiceView } from './views/do-invoice.js'
 import { doJobView } from './views/do-job.js'
 import { taskTiles } from './shared/tasks.js'
 
-// Task-first IA. The sidebar used to be a map of every feature — 39 destinations under Sales /
-// Production / Money / Customers / Automate / More, with names that overlapped (Conversations,
-// Pipeline, Follow-ups, Reorder Radar; Department queue, Job Board, Shop TV). Now the everyday
-// screens are the only ones shown, named the way a shop talks, and everything else is one click
-// away under "All tools". The verbs themselves ("Make a mockup") live on Home and behind the
-// top bar's New button — see shared/tasks.js.
+// Навигация ориентирована на задачи. Раньше в шести разделах было 39
+// пересекающихся пунктов. Теперь видны только повседневные экраны
+// с привычными для производства названиями; остальные в один
+// клик доступны через «Все инструменты». Действия вроде
+// «Создать макет» вынесены на главную и в кнопку создания
+// верхней панели (shared/tasks.js).
 const NAV = [
   { href: '/cml-dispatch', ico: 'board', name: 'Диспетчерская' },
   { href: '/', ico: 'today', name: 'Home' },
@@ -76,8 +76,8 @@ const NAV = [
   { href: '/admin', ico: 'admin', name: 'Control Room', admin: true },
 ]
 
-// Everything else, folded under "All tools" until asked for. Nothing is removed: every route is one
-// click, ⌘K or a URL away.
+// Остальные инструменты свёрнуты. Все маршруты по-прежнему
+// доступны в один клик, через ⌘K или по адресу.
 const TOOLS = [
   { label: 'Sales', section: true },
   { href: '/orders', ico: 'orders', name: 'Orders' },
@@ -114,34 +114,34 @@ const TOOLS = [
   { href: '/support', ico: 'customers', name: 'Support the project' },
 ]
 
-// Pinned to the foot of the sidebar, under the tools: where a shop goes to change how things work.
+// Закреплённый внизу боковой панели раздел настроек работы мастерской.
 const FOOT_NAV = [
   { href: '/setup', ico: 'settings', name: 'Setup & connections', manage: true },
   { href: '/settings', ico: 'settings', name: 'Settings' },
 ]
 
-/** Hide nav entries a role can't use (Billing is owner-only, Control Room is platform-admin) and
- *  then drop any now-empty section header. Nothing is hidden by plan — there is one product and
- *  every shop has all of it (2026-08-21; see lib/billing.mjs). */
+/**
+ * Скрываем пункты, недоступные роли (оплата — владельцу, панель управления — администратору платформы), и пустые заголовки разделов. Ограничений по тарифу нет: все мастерские получают один продукт (2026-08-21, lib/billing.mjs).
+ */
 function visibleNav(list = NAV) {
   const me = window.__me || {}
   const owner = me.single_tenant || me.is_owner
   const items = list.filter((n) =>
     !(n.owner && !owner) &&
-    // `manage` is the third gate, and it was missing. Developers carried no role flag at all, so
-    // staff saw it; developers.js then fetches /api/developers, which is requireRole('manager'),
-    // with no catch — the 403 falls to the router boundary and paints "Something broke" with a
-    // Try again button that re-issues the same 403 for ever. A permissions rule reported as a
-    // product fault, in a permanent broken link in every staff sidebar.
+    // Третья проверка manage прежде отсутствовала. Сотрудники видели пункт
+    // Developers без флага роли, но запрос /api/developers в developers.js
+    // требовал requireRole('manager'). Необработанный 403 попадал в
+    // обработчик маршрута, превращался в ошибку продукта и
+    // бесконечно повторялся кнопкой повторной попытки.
     !(n.manage && me.can_manage === false) &&
     !(n.admin && !me.is_admin))
   return items.filter((n, i) => !n.section || items.slice(i + 1).some((x) => !x.section) && !items[i + 1]?.section)
 }
 
-/* routes — order matters, first match wins */
+/* Маршруты: порядок важен, побеждает первое совпадение. */
 route(/^\/$/, todayView)
 route(/^\/cml-dispatch$/, cmlDispatchView)
-// The guided front doors: one question at a time, from Home's tiles and the top bar's New button.
+// Пошаговые сценарии запускаются с плиток главного экрана и кнопки создания верхней панели.
 route(/^\/do\/estimate(?:\?.*)?$/, doEstimateView)
 route(/^\/do\/mockup$/, doMockupView)
 route(/^\/auto-follow-ups$/, autoFollowupsView)
@@ -154,8 +154,8 @@ route(/^\/orders$/, ordersView)
 route(/^\/purchasing(?:\?.*)?$/, purchasingView)
 route(/^\/products$/, productsView)
 route(/^\/pricing$/, pricingView)
-// Custom price matrices live under Pricing rather than in the sidebar — the nav was deliberately
-// simplified (2026-08-24) and this is a setup screen you visit, not a place you work all day.
+// Пользовательские матрицы находятся в разделе цен, а не в боковой панели: навигация
+// упрощена (2026-08-24), это экран настройки, а не ежедневная работа.
 route(/^\/matrices$/, matricesView)
 route(/^\/matrices\/(\d+)$/, matrixEditor)
 route(/^\/production(?:\?.*)?$/, productionView)
@@ -212,13 +212,13 @@ route(/^\/admin$/, adminView)
 
 let badges = {}
 
-// Mobile primary nav — a bottom tab bar in the thumb zone (2026 standard over a hidden hamburger).
-// Five thumb-reachable destinations; "More" opens the full sidebar drawer.
+// Главная мобильная навигация — нижняя панель в зоне большого пальца.
+// Пять доступных пунктов; «Ещё» открывает боковое меню.
 /**
- * Mobile tab-bar destinations, preferred order per edition. Filtered against visibleNav() so the bar
- * can only ever offer routes this edition and plan actually expose — the pro Board/Inbox tabs were
- * showing in lite, where neither view exists, so a narrow window left the sidebar hidden behind ☰
- * and the visible tabs going nowhere.
+ * Предпочтительный порядок мобильных вкладок для каждой редакции. Фильтрация через
+ * visibleNav() оставляет только доступные редакции и тарифу маршруты. Раньше вкладки
+ * расширенной доски и входящих показывались в lite, хотя там не было
+ * соответствующих экранов, а боковая панель на узком экране скрыта.
  */
 const TABBAR_PREF = {
   pro: [
@@ -241,10 +241,10 @@ function tabbarItems() {
 }
 
 /**
- * One nav icon. `ico` on a NAV / TABBAR_PREF entry is a sprite name ('invoices'), not a character —
- * the shapes live in the inline <svg> sprite at the top of index.html. The symbol paints with
- * stroke="currentColor", so the icon takes the colour of the link it sits in and the existing
- * hover / .on / .hot / light-dark rules in app.css keep working untouched.
+ * Одна пиктограмма навигации. ico в NAV/TABBAR_PREF — имя спрайта (например
+ * invoices), а не символ текста. Формы находятся во встроенном SVG в начале
+ * index.html. stroke="currentColor" наследует цвет ссылки; правила hover,
+ * .on, .hot и тем оформления в app.css остаются неизменными.
  */
 const icon = (name, cls) => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`
 
@@ -253,12 +253,12 @@ function isActive(href, path) {
 }
 
 /**
- * Power tools stay folded away until asked for.
- *
- * A shop owner opening this for the first time used to have to read every destination to work out
- * "where do I write a quote", and most of what they read was a tool they may never use. Nothing is
- * removed — every item is one click, ⌘K, or a URL away — but the sidebar leads with the everyday
- * screens and the tools sit under one "All tools" button.
+ * Дополнительные инструменты свёрнуты до запроса. Раньше
+ * владельцу приходилось прочитывать все пункты в поисках
+ * расчёта, включая инструменты, которыми он, возможно,
+ * никогда не воспользуется. Все пункты по-прежнему
+ * доступны в один клик, по ⌘K или адресу, но меню
+ * начинается с ежедневных экранов.
  */
 const MORE_KEY = 'psc-nav-more'
 const moreOpen = () => store.get(MORE_KEY) === '1'
@@ -267,8 +267,8 @@ function drawNav() {
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
   const tools = visibleNav(TOOLS)
   const toolCount = tools.filter((n) => !n.section).length
-  // Never hide the page you are standing on: arriving at a tool from a link, a search result or a
-  // bookmark must not produce a sidebar with no current item in it.
+  // Не скрываем текущий экран: переход по ссылке, результату поиска или
+  // закладке должен выделять соответствующий пункт боковой панели.
   const onTool = tools.some((n) => !n.section && isActive(n.href, path))
   const expanded = moreOpen() || onTool
 
@@ -311,13 +311,13 @@ function drawTabbar(path) {
 async function drawChrome() {
   try {
     const [{ settings, role }, b] = await Promise.all([api.get('/api/settings'), api.get('/api/chrome/badges')])
-    // Before anything is painted: every view formats money through core.js, and this is where it
-    // learns the shop's currency and locale. Re-run on every chrome repaint, so a save in Settings
-    // is live on the next screen without a reload.
+    // До первой отрисовки core.js должен получить валюту и локаль мастерской.
+    // Повторяем при обновлении оболочки, чтобы сохранённые настройки
+    // вступали в силу на следующем экране без перезагрузки.
     setShopFormat(settings)
     applyShopBranding(settings)
-    // In the lite edition the product brand is fixed by the deployment (stamped into the shell), not
-    // a per-shop setting — don't let a shop's brand_name override the InkVoice chrome.
+    // В lite бренд задаётся развёртыванием в оболочке, а не настройкой мастерской;
+    // brand_name не должен переопределять оформление InkVoice.
     if (window.__EDITION !== 'lite') {
       $('#brand-name').textContent = settings.brand_name
       $('#brand-tag').textContent = settings.brand_tagline
@@ -332,15 +332,15 @@ async function drawChrome() {
   } catch (e) { console.error('chrome refresh failed', e) }
 }
 
-/* boot() awaits drawChrome() and then calls navigate(), which used to call refreshChrome() and
- * fetch /api/settings and the badges a second time 250 ms after the first paint. The first
- * navigation after a full chrome draw skips that; later navigations only refresh the badge
- * counts. Settings and branding are re-read where they actually change: the realtime 'branding'
- * event and the psc:settings event Settings, Branding and team-role saves dispatch. */
+/*
+ * boot() ожидает drawChrome(), затем вызывает navigate(). Раньше refreshChrome() повторно запрашивал /api/settings и счётчики через 250 мс после
+ * первого отображения. Первый переход после полной отрисовки пропускает это; следующие обновляют только счётчики. Настройки и бренд
+ * перечитываются при реальных изменениях: событии branding и psc:settings от сохранения настроек, оформления и ролей команды.
+ */
 let chromeFresh = false
 let badgeTimer = null
 function refreshBadges() {
-  if (badgeTimer || chromeTimer) return   // a full refresh already pending carries the badges too
+  if (badgeTimer || chromeTimer) return   // Ожидаемое полное обновление включает и счётчики.
   badgeTimer = setTimeout(async () => {
     badgeTimer = null
     try { badges = await api.get('/api/chrome/badges'); drawNav() } catch (e) { console.error('badge refresh failed', e) }
@@ -348,9 +348,9 @@ function refreshBadges() {
 }
 
 /**
- * Coalesce the bursts. One drag on the job board broadcasts to every open tab in the shop, and a
- * busy floor produces a stream of them; each event used to start its own round trip, so the tabs
- * queued up behind each other. At most one refresh is ever in flight or scheduled.
+ * Объединяем всплески событий. Перемещение заказа уведомляет все открытые вкладки мастерской, при
+ * активной работе события идут потоком. Раньше каждое запускало отдельный запрос, создавая очередь;
+ * теперь одновременно запланировано или выполняется не больше одного обновления.
  */
 let chromeTimer = null
 function refreshChrome() {
@@ -359,36 +359,36 @@ function refreshChrome() {
 }
 
 /**
- * Routes this edition/plan actually owns. Hiding a nav entry is not the same as closing the route:
- * every view stays registered, so in lite a typed `#/board` or `#/roi` (or a stale bookmark, or the
- * old convert flow's redirect) rendered a pro screen the product doesn't include. Send those home.
- *
- * Deliberately allows the prefixes lite reaches through legitimately — /estimates/:id/edit,
- * /invoices/:id, /contacts/:id — by matching on the first path segment only.
+ * Маршруты, действительно доступные редакции и тарифу. Скрытие пункта меню не
+ * закрывает маршрут: все экраны зарегистрированы, поэтому #/board или #/roi
+ * в lite через адрес, старую закладку или прежнее перенаправление
+ * открывали неподдерживаемый экран pro. Перенаправляем домой.
+ * Допустимые в lite префиксы /estimates/:id/edit, /invoices/:id и
+ * /contacts/:id проверяются по первому сегменту пути.
  */
 function allowedRoute() {
-  return true // every route ships to every shop
+  return true // Все маршруты поставляются каждой мастерской.
 }
 
 async function navigate() {
-  closeDrawer({ silent: true }) // choosing a destination inside the drawer closes it; don't steal focus
-  closeSearch() // otherwise the palette lingers over the new page on back/forward
-  // Ask the screen we are leaving whether it is safe to repaint over it. A hash change is this
-  // app's only navigation, so this is the single choke point every route change goes through:
-  // Cancel, a sidebar click, a `g e` shortcut and the browser's Back button all land here.
-  // Returning false means the URL has been put back and this screen must NOT be redrawn.
+  closeDrawer({ silent: true }) // Выбор пункта в выдвижном меню закрывает его, не перехватывая фокус.
+  closeSearch() // Иначе палитра остаётся на новой странице при переходе назад или вперёд.
+  // Перед уходом спрашиваем текущий экран, разрешено ли его перерисовать:
+  // изменение hash — единственный механизм навигации, через него проходят
+  // отмена, меню, сочетание g e и кнопка «Назад». false означает, что
+  // адрес восстановлен и экран нельзя перерисовывать.
   if (!acceptRoute(location.hash || '#/')) return
-  // A dialog belongs to the screen that opened it. Left up across a navigation it covers a page it
-  // knows nothing about, and when it finally closes its opener has been repainted away — so
-  // closeModal()'s document.contains() guard fails and focus falls to <body>, which is the exact
-  // failure core.js's focus-return was written to prevent. Or the shop finishes what the dialog
-  // was for, and its handler repaints the OLD view while the URL, the title, the crumb and the
-  // sidebar's aria-current all name the new one.
-  //
-  // Closed HERE and not beside closeSearch() above: a guardLeave predicate opens its "Leave
-  // without saving?" confirm from inside acceptRoute() and then reverts the URL, and that revert
-  // fires a second hashchange. Closing before the guard ran would tear down the question the shop
-  // is in the middle of being asked.
+  // Диалог принадлежит открывшему его экрану. При переходе он
+  // перекрывает чужую страницу; после закрытия исходный элемент
+  // уже удалён, document.contains() в closeModal() не
+  // возвращает фокус и тот попадает на body. Обработчик диалога
+  // также может перерисовать старый экран, несмотря на новый
+  // адрес, заголовок, хлебные крошки и aria-current.
+  // Закрываем здесь, а не рядом с closeSearch(): guardLeave
+  // внутри acceptRoute() открывает подтверждение ухода
+  // без сохранения и восстанавливает адрес, вызывая
+  // второй hashchange. Преждевременное закрытие
+  // уничтожило бы этот вопрос.
   closeModal()
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
   if (!allowedRoute(path)) { location.hash = '#/'; return }
@@ -398,7 +398,7 @@ async function navigate() {
   const target = ['shop','costing','delivery','ai','slack','modes'].includes(section) ? document.getElementById(section) : null
   if (target) (target.closest('.card') || target).scrollIntoView({block:'start'})
   else window.scrollTo(0, 0)
-  // Replay the entrance animation on every navigation (force reflow so it re-triggers).
+  // Повторяем анимацию появления при каждом переходе, принудительно обновляя раскладку.
   const v = $('#view')
   v.classList.remove('view-in'); void v.offsetWidth; v.classList.add('view-in')
   if (chromeFresh) chromeFresh = false
@@ -407,32 +407,32 @@ async function navigate() {
 
 window.addEventListener('hashchange', navigate)
 
-/* Setting location.hash to the value it already holds fires no hashchange, so every sidebar link,
- * every tabbar link and every in-view `<a href="#/...">` is inert on the screen it points at. That
- * is invisible when the screen is fine and a trap when it is not: a view that failed to load, a
- * list gone stale behind a lost websocket, the 404 panel's "Back to Today" while standing on
- * '#/'. The instinct is always to click the nav item again, so make that mean "repaint this". */
+/*
+ * Присваивание location.hash того же значения не вызывает hashchange. Ссылки текущего экрана в боковом меню, нижних
+ * вкладках и внутри страницы ничего не делают. Это ловушка при ошибке загрузки, устаревшем списке после потери
+ * WebSocket или ссылке на главную из 404 на #/. Повторный клик должен означать перерисовку текущего экрана.
+ */
 const sameHash = (e) => {
   if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
   const a = e.target?.closest?.('a[href^="#/"]')
   if (!a) return
-  if (a.getAttribute('href') !== (location.hash || '#/')) return   // a real move; let hashchange do it
+  if (a.getAttribute('href') !== (location.hash || '#/')) return   // Реальный переход — его обработает hashchange.
   e.preventDefault()
   navigate()
 }
 document.addEventListener('click', sameHash)
 window.addEventListener('psc:settings', refreshChrome)
 
-/* -------------------------------------------------------------------------------------------------
- * Accessibility chrome: keyboard-operable topbar controls, an a11y mobile nav drawer, and a skip
- * link. The search trigger and menu button ship as <div>s in the server-stamped shell (index.html),
- * so they're upgraded to real buttons here at runtime — role, focusability, and Enter/Space.
- * ---------------------------------------------------------------------------------------------- */
+/*
+ * Доступность оболочки: клавиатурное управление верхней панелью, мобильным меню и
+ * ссылкой пропуска навигации. Поиск и меню в index.html изначально div; здесь
+ * назначаем им роль кнопки, фокусируемость и Enter/Space.
+ */
 
 const sidebar = $('#sidebar')
 const menuBtn = $('#menu-btn')
 
-/** Promote a non-focusable <div> control to a keyboard-operable button, preserving its click use. */
+/** Превращаем нефокусируемый div в доступную с клавиатуры кнопку, сохраняя обработку клика. */
 function asButton(el, label, onActivate) {
   if (!el) return
   el.setAttribute('role', 'button')
@@ -444,9 +444,9 @@ function asButton(el, label, onActivate) {
   })
 }
 
-// Mobile nav drawer — the sidebar slides in under 900px. Give it a backdrop, Escape / outside-tap
-// close, aria-expanded on its toggles, and a focus trap so keyboard focus can't leak to the page
-// behind it. Focus returns to whatever opened it.
+// Мобильное боковое меню выдвигается при ширине менее 900 px. Добавляем фон, закрытие
+// по Escape и клику снаружи, aria-expanded и удержание клавиатурного фокуса
+// внутри. После закрытия фокус возвращается к открывшему элементу.
 let drawerReturnFocus = null
 let backdrop = document.getElementById('drawer-backdrop')
 if (!backdrop) {
@@ -460,7 +460,7 @@ backdrop.addEventListener('click', () => closeDrawer())
 
 const drawerOpen = () => sidebar?.classList.contains('open')
 
-/** Visible, tabbable elements inside a container — for the focus trap and initial focus. */
+/** Видимые элементы контейнера, доступные через Tab, для удержания и первоначальной установки фокуса. */
 function focusablesIn(container) {
   return [...container.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
     .filter((el) => !el.hasAttribute('hidden') && el.offsetParent !== null)
@@ -487,13 +487,13 @@ function closeDrawer(opts) {
   setToggles(false)
   const back = drawerReturnFocus
   drawerReturnFocus = null
-  // On navigation we close silently — the new page owns focus, not the hamburger.
+  // При навигации закрываем без возврата фокуса: он принадлежит новой странице, а не кнопке меню.
   if (!opts?.silent && back && document.contains(back) && back.offsetParent !== null) back.focus()
 }
 
 function toggleDrawer(opener) { drawerOpen() ? closeDrawer() : openDrawer(opener) }
 
-// Escape closes the drawer; Tab is cycled within it while open.
+// Escape закрывает меню; Tab циклически перемещается внутри него.
 document.addEventListener('keydown', (e) => {
   if (!drawerOpen()) return
   if (e.key === 'Escape') { e.preventDefault(); closeDrawer(); return }
@@ -519,8 +519,8 @@ mountDesktopNavigation({
 })
 asButton($('#search-trigger'), 'Search', openSearch)
 
-// Skip link — the first focusable element on the page, visually hidden until focused, jumps focus
-// to the main content region. It manages focus itself so it never disturbs the hash router.
+// Ссылка пропуска навигации — первый фокусируемый элемент, скрытый визуально до фокуса.
+// Переносит фокус в основной контент, не вмешиваясь в hash-маршрутизатор.
 const viewEl = $('#view')
 if (viewEl && !document.querySelector('.skip-link')) {
   viewEl.setAttribute('tabindex', '-1')
@@ -534,12 +534,12 @@ if (viewEl && !document.querySelector('.skip-link')) {
 
 $('#asst-trigger').onclick = () => openAssistant()
 
-/** The top bar's New button: the same list of verbs as Home, from any screen. */
+/** Кнопка создания верхней панели: те же действия, что на главной, доступны с любого экрана. */
 function openTaskMenu() {
   modal({
     title: 'What do you want to do?', wide: true,
     body: taskTiles(window.__me || {}, window.__EDITION === 'lite' ? 'lite' : 'pro'),
-    // A tile is a plain link; the hash change closes the dialog through navigate().
+    // Плитка — обычная ссылка; изменение hash закрывает диалог через navigate().
   })
 }
 $('#new-trigger')?.addEventListener('click', openTaskMenu)
@@ -548,19 +548,19 @@ window.addEventListener('psc:assistant', (e) => openAssistant(e.detail))
 wireSearchHotkey()
 wireKeys()
 
-// Theme toggle — persists, and the whole UI cross-fades via the body transition.
+// Переключатель темы сохраняет выбор; плавный переход всего интерфейса обеспечен transition у body.
 $('#theme-toggle').onclick = toggleShopTheme
 
-// Logout — clears the server session and returns to the login page.
+// Выход завершает серверную сессию и возвращает на страницу входа.
 $('#logout-btn').onclick = async () => {
-  try { await api.post('/api/auth/logout') } catch { /* sign out locally regardless */ }
-  // Leave nothing of this shop on the device — floor tablets are shared.
-  try { navigator.serviceWorker?.controller?.postMessage('CLEAR_CACHES') } catch { /* no SW */ }
-  try { if (window.caches) await caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) } catch { /* best effort */ }
+  try { await api.post('/api/auth/logout') } catch { /* В любом случае завершаем локальный сеанс. */ }
+  // Не оставляем данные мастерской на устройстве: производственные планшеты используются сообща.
+  try { navigator.serviceWorker?.controller?.postMessage('CLEAR_CACHES') } catch { /* Нет Service Worker. */ }
+  try { if (window.caches) await caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))) } catch { /* По возможности. */ }
   location.href = '/login'
 }
 
-// Trial / upgrade banner across the top of the app.
+// Баннер пробного периода или обновления версии вверху приложения.
 function updateTrialBar(b) {
   const el = $('#trialbar'); if (!el) return
   if (!b || b.subscribed) { el.hidden = true; return }
@@ -574,21 +574,21 @@ function updateTrialBar(b) {
 }
 
 /**
- * Realtime — a WebSocket to the shop's room. Board moves, new messages, and bot-captured leads
- * arrive live: badges refresh, the board reshuffles, and notifications toast. Purely additive —
- * if the socket never connects the app still works on refresh.
+ * Обновления в реальном времени через WebSocket комнаты мастерской: перемещения заказов, новые
+ * сообщения и заявки бота обновляют счётчики, порядок карточек и уведомления. Это
+ * дополнение: без соединения приложение работает после обновления страницы.
  */
 let ws = null, wsTries = 0, wsTimer = null
 function connectRealtime() {
-  // Already connected or on the way — the reconnect triggers below can all fire at once (a laptop
-  // waking up is 'online' AND 'visibilitychange'), and two sockets per tab is two of every message.
+  // Уже подключены или подключаемся. События восстановления сети и видимости вкладки могут сработать
+  // одновременно при пробуждении ноутбука; два сокета на вкладку удвоят сообщения.
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
   clearTimeout(wsTimer); wsTimer = null
   try {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-    // Held locally as well as on `ws`. The handlers used to close over the module-level variable,
-    // so a close arriving late from a socket that had already been replaced nulled out the NEWER
-    // one and took the live layer down with it.
+    // Храним соединение локально и в ws. Раньше обработчики ссылались
+    // только на переменную модуля; позднее закрытие уже заменённого
+    // сокета обнуляло новый и отключало обновления.
     const sock = new WebSocket(`${proto}://${location.host}/ws`)
     ws = sock
     sock.onopen = () => { wsTries = 0 }
@@ -597,22 +597,22 @@ function connectRealtime() {
       handleRealtime(m)
     }
     sock.onclose = () => {
-      if (ws !== sock) return // a later connection already took over
+      if (ws !== sock) return // Более позднее соединение уже заменило это.
       ws = null
       wsTries++
-      // Keep retrying, forever. This used to give up after 40 attempts — about eight minutes — and
-      // never try again: the board stopped reshuffling, notifications stopped arriving, and nothing
-      // on screen said so. A shop on a floor tablet leaves that tab open all day, so the live layer
-      // was reliably dead by mid-morning and only a manual refresh brought it back. Backing off to
-      // 30s costs nothing while the server is down and reconnects promptly when it returns.
+      // Повторяем подключение без ограничения числа попыток. Раньше после 40 попыток
+      // (около восьми минут) обновление доски и уведомления навсегда прекращались без
+      // предупреждения; у цехового планшета соединение к середине утра отключалось
+      // до ручного обновления. Пауза до 30 секунд экономит ресурсы и позволяет
+      // быстро восстановиться после возвращения сервера.
       wsTimer = setTimeout(connectRealtime, Math.min(30000, 1000 * wsTries))
     }
-    sock.onerror = () => { try { sock.close() } catch { /* already closing */ } }
+    sock.onerror = () => { try { sock.close() } catch { /* Соединение уже закрывается. */ } }
   } catch { wsTimer = setTimeout(connectRealtime, 5000) }
 }
-// The two moments a dropped socket is worth retrying immediately rather than on the next backoff
-// tick: the network came back, or the tab did. Both are the ordinary shop cases — wifi dropping in
-// the back of the shop, and a laptop that was shut for lunch.
+// После восстановления сети или возвращения вкладки к видимости стоит сразу
+// повторить подключение, не дожидаясь очередного интервала. Это типично
+// при потере Wi-Fi в цехе или закрытии ноутбука на обед.
 addEventListener('online', () => { wsTries = 0; connectRealtime() })
 addEventListener('visibilitychange', () => { if (!document.hidden) { wsTries = 0; connectRealtime() } })
 
@@ -624,26 +624,26 @@ function handleRealtime(m) {
   } else if (m.type === 'branding') {
     refreshChrome()
   } else if (m.type === 'production') {
-    // Not under someone's hands. The queue repainted on every production event anywhere in the
-    // shop: a department picked but not yet applied snapped back, and the open "Automatic tasks"
-    // panel closed mid-edit. A control in use holds the repaint; the next event, or any
-    // navigation, catches the list up.
+    // Не перерисовываем элемент, с которым работает пользователь. Раньше любое событие
+    // производства сбрасывало ещё не применённый выбор отдела и закрывало
+    // редактируемую панель автоматических задач. Занятый элемент задерживает
+    // перерисовку, следующее событие или навигация обновит список.
     const held = document.activeElement?.closest?.('#prod-filter, #view details[open]')
     if (path === '/calendar') runRouter()
     else if (/^#\/production(?:\?|$)/.test(location.hash||'') && !held) runRouter()
     else if (path === '/tv') window.__pscTvRefresh?.()
     announce('Production tasks updated. Refresh an open job before continuing.')
   } else if (m.type === 'board') {
-    // someone (or the bot) moved a job. Say so: the repaint is silent, so a screen-reader user
-    // watching the board is given no reason for the columns having changed under them.
+    // Если сотрудник или бот переместил заказ, сообщаем об этом: незаметная перерисовка
+    // меняет столбцы для пользователя экранного диктора без объяснения.
     if (path.startsWith('/board') || path === '/calendar') { runRouter(); announce('The job board was updated.') }
-    // The wallboard repaints in place (it diffs cards so a moved job glows) rather than re-routing.
+    // Цеховое табло перерисовывает карточки на месте, подсвечивая перемещённые, без повторного входа в маршрут.
     else if (path === '/tv') window.__pscTvRefresh?.()
     refreshBadges()
   } else if (m.type === 'conversation' || m.type === 'chat') {
-    // The receptionist screen holds an unsaved form — knowledge base, greeting, persona, FAQ rows
-    // — and rtBroadcast('chat') reaches the WHOLE shop on every takeover reply, so a colleague
-    // answering a website chat from their own desk used to wipe whatever this person was writing.
+    // Экран помощника содержит несохранённую базу знаний, приветствие, образ и FAQ.
+    // rtBroadcast('chat') уведомляет всю мастерскую при каждом перехвате чата,
+    // из-за чего ответ коллеги раньше стирал редактируемую форму.
     if (path.startsWith('/receptionist')) { if (!window.__pscAgentDirty?.()) runRouter() }
     else if (path.startsWith('/conversations')) runRouter()
     refreshBadges()
@@ -651,8 +651,8 @@ function handleRealtime(m) {
 }
 
 /**
- * Boot: confirm a shop is signed in before showing the app. In single-tenant dev this always
- * passes. A brand-new shop (onboarding not finished) is taken to the guided welcome flow.
+ * При запуске до показа приложения проверяем вход в мастерскую. В однопользовательской разработке проверка всегда
+ * проходит. Новая мастерская с незавершённой первичной настройкой попадает в мастер приветствия.
  */
 async function boot() {
   try {
@@ -661,34 +661,34 @@ async function boot() {
     window.__me = me
     if (!me.single_tenant) $('#logout-btn').hidden = false
     updateTrialBar(me.billing)
-    // Nudge a brand-new shop into setup — but only when they land on the root. A specific deep link
-    // (an emailed estimate/proof link, a bookmarked job) is honored, so onboarding never hijacks it.
+    // Предлагаем настройку новой мастерской только на корневой странице. Прямые
+    // ссылки на предложение, макет или закладку заказа сохраняются.
     const h = (location.hash || '').replace(/^#/, '')
     const atRoot = h === '' || h === '/'
-    // /api/auth/me carries the member's preferred department, so a cold load no longer fetches the
-    // whole production queue just to read it. Single-tenant has no member and never has one.
+    // /api/auth/me содержит предпочитаемый отдел сотрудника, поэтому при первом запуске не нужно загружать
+    // всю производственную очередь. В режиме одной мастерской отдельного сотрудника нет.
     if(atRoot && me.onboarding_done !== false && me.preferred_department)history.replaceState(null,'','#/production?department='+encodeURIComponent(me.preferred_department))
     if (me.authed && me.single_tenant !== true && me.onboarding_done === false && atRoot) {
       location.hash = '#/welcome'
     }
   } catch (e) {
-    /* Not every failure of /api/auth/me means "not signed in".
-     *
-     * A 401 already redirects inside api.req() before it ever throws here. What was left was
-     * everything ELSE — a 502 from nginx during a deploy, a dropped connection on a train, a 500 —
-     * and this catch answered all of them by hard-navigating to /login. That signs a working
-     * session out of its own URL: the emailed proof link, the bookmarked job, the estimate a
-     * customer is on the phone about, all replaced by a sign-in form that will then land them on
-     * the dashboard. The one thing the person wanted is the one thing that is gone.
-     *
-     * Keep the URL and offer the retry instead. The hash is untouched, so pressing it resumes
-     * exactly where they were. */
+    /*
+     * Не любая ошибка /api/auth/me означает отсутствие
+     * входа. На 401 api.req() уже перенаправляет.
+     * Остальные ошибки — 502 nginx при развёртывании,
+     * потеря связи, 500 — раньше также отправляли на
+     * /login, ломая действующий сеанс и прямую
+     * ссылку на макет, заказ или предложение,
+     * после входа открывалась главная.
+     * Сохраняем адрес и предлагаем повтор:
+     * hash остаётся прежним.
+     */
     bootFailed(e)
     return
   }
-  // The chrome fetch carries the shop's currency; the first screen must not paint before it. It is
-  // two small requests in parallel and it also removes the flash of default brand text that used to
-  // show for a frame before the debounced repaint replaced it.
+  // Запрос оболочки содержит валюту мастерской; первый экран должен дождаться
+  // ответа. Два небольших параллельных запроса также убирают краткое
+  // появление стандартного бренда до отложенной перерисовки.
   await drawChrome()
   chromeFresh = true
   drawNav()
@@ -696,7 +696,7 @@ async function boot() {
   connectRealtime()
 }
 
-/** The app could not start. Say why, keep the address bar, and offer the way back in. */
+/** Не удалось запустить приложение: объясняем причину, сохраняем адрес и предлагаем повторить вход. */
 function bootFailed(e) {
   const view = document.getElementById('view')
   const why = String(e?.message || 'The server did not answer.')

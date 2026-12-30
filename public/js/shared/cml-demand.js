@@ -1,5 +1,5 @@
-// Gross planned demand by identical recorded article text. This is intentionally not an inventory
-// reservation or a lot allocation: labels are not immutable SKUs and no stock is deducted.
+// Валовая плановая потребность по совпадающему тексту записанного артикула. Это не резерв складских запасов и
+// не распределение партий: подписи не являются неизменяемыми SKU, остатки не списываются.
 const parse = (value, fallback) => {
   try { return typeof value === 'string' ? JSON.parse(value) : (value ?? fallback) }
   catch { return fallback }

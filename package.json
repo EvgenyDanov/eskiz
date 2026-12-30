@@ -2,7 +2,7 @@
   "name": "printshopcrm",
   "version": "1.40.2",
   "type": "module",
-  "description": "Open-source shop management for screen printers, embroiderers and DTF shops — quoting, production, invoicing and per-job profitability, with the CRM built in.",
+  "description": "ЭСКИЗ — учёт индивидуальных заказов, производство, расчёт стоимости, счета и рентабельность для шелкографии, вышивки и ДТФ со встроенной CRM.",
   "keywords": [
     "screen-printing",
     "embroidery",
