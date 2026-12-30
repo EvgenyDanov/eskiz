@@ -44,6 +44,8 @@
 .cat-table .cat-name{min-width:170px;width:39%}
 .cat-name a{font-weight:650;color:var(--txt);text-decoration:none}
 .cat-name a:hover{text-decoration:underline;color:var(--accent)}
+.cat-open-arrow{display:inline-block;margin-inline-start:6px;color:var(--accent);font-weight:700;font-size:1.15em;line-height:1}
+.cat-name a:focus-visible{border-radius:3px;outline:2px solid var(--accent);outline-offset:3px}
 .cat-name small{display:block;color:var(--txt-2);font-size:11px;margin-top:3px}
 .cat-code{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;font-weight:600}
 .cat-pagination{padding:10px 12px;display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;color:var(--txt-2);font-size:12px}
