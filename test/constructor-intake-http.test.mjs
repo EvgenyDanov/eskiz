@@ -21,7 +21,7 @@ test('constructor intake is tenant-bound, replay-safe, immutable and separate fr
     control=new DatabaseSync(join(dest,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
     db=new DatabaseSync(join(dest,'data/tenants',readdirSync(join(dest,'data/tenants'))[0],'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON;UPDATE automations SET enabled=0')
     // Old running databases gain only the additive intake schema.
-    db.exec('DROP TABLE constructor_intake_events; DROP TABLE constructor_intake_requests; DELETE FROM schema_migrations WHERE name=\'constructor-intake-v1\'')
+    db.exec('DROP TRIGGER constructor_intake_event_after_order_link; DROP TABLE constructor_intake_order_links; DROP TABLE constructor_intake_events; DROP TABLE constructor_intake_requests; DELETE FROM schema_migrations WHERE name=\'constructor-intake-v1\'')
     const member=control.prepare('SELECT * FROM members LIMIT 1').get()
     const token=(tenant,role,name)=>{const uid=Number(control.prepare('INSERT INTO members(tenant_id,name,email,password_hash,role,status) VALUES(?,?,?,?,?,?)').run(tenant,name,name+'@example.test',member.password_hash,role,'active').lastInsertRowid)
       const key='fixture-constructor-intake-'+name
@@ -98,6 +98,29 @@ test('constructor intake is tenant-bound, replay-safe, immutable and separate fr
     const afterRestart=await ok(listPath+'/'+uid);assert.equal(afterRestart.request.state,'discarded');assert.deepEqual(afterRestart.preview,saved.preview);assert.equal(afterRestart.history.length,3)
     assert.equal((await save()).body.replayed,true)
     assert.deepEqual(state(db),before);assert.deepEqual(state(other),beforeOther)
+    const aId=alternate.body.request.uid,aPath=listPath+'/'+aId,contact=db.prepare('SELECT id FROM contacts LIMIT 1').get().id
+    const orderInput={contact_id:contact,title:'Explicit source order',expected_revision:2,source_sha256:sha(source),size_map:alternate.body.preview.items.map(i=>({source_line_id:i.source_line_id,targets:i.size_quantities===null?[{source_size:null,target_size:'OS'}]:i.size_quantities.filter(x=>x.quantity>0).map((x,n)=>({source_size:x.size,target_size:String(n+1)+'S'}))}))}
+    const post=(path,body,cookie=manager)=>req(path,{method:'POST',body,cookie})
+    assert.equal((await post(aPath+'/order-preview',orderInput)).status,409)
+    assert.equal((await post(aPath+'/events',{...review,request_id:randomUUID()})).status,200)
+    assert.equal((await post(aPath+'/order-preview',orderInput,staff)).status,403)
+    assert.equal((await post(aPath+'/order-preview',orderInput,otherCookie)).status,404)
+    assert.equal((await post(aPath+'/order-preview',{...orderInput,size_map:[]})).status,400)
+    assert.equal((await post(aPath+'/order-preview',{...orderInput,price:0})).status,400)
+    const proposal=(await post(aPath+'/order-preview',orderInput));assert.equal(proposal.status,200,JSON.stringify(proposal.body));assert.equal(proposal.body.proposed.price,null);assert.deepEqual(state(db),before)
+    const orderBody={...orderInput,confirmation_token:proposal.body.confirmation_token,confirm:true,request_id:randomUUID()}
+    const [create1,create2]=await Promise.all([post(aPath+'/order',orderBody),post(aPath+'/order',orderBody)])
+    assert.deepEqual([create1.status,create2.status].sort(),[200,201],JSON.stringify([create1.body,create2.body]));const linked=create1.body.request,job=db.prepare('SELECT * FROM jobs WHERE id=?').get(linked.eskiz_order_id)
+    assert.equal(linked.state,'linked');assert.equal(job.stage,'new');assert.equal(job.art_release_required,1);assert.equal(job.invoice_id,null);assert.equal(job.estimate_id,null)
+    const lines=JSON.parse(job.line_sizes);assert.equal(lines.length,alternate.body.preview.items.length);assert.equal(lines.flatMap(l=>Object.values(l.sizes)).reduce((a,b)=>a+b,0),alternate.body.request.quantity);assert(lines.every(l=>!l.sku&&!l.catalog_variant_id&&l.constructor_source_line_id))
+    assert.equal((await post(aPath+'/order',{...orderBody,title:'Different'})).status,409)
+    assert.equal((await req('/api/jobs/'+job.id+'/po')).body.requires_supplier_review,true)
+    assert.equal((await post('/api/jobs/'+job.id+'/po/submit',{})).status,409)
+    const after=state(db);for(const t of tables.filter(t=>!['jobs','activities'].includes(t)))assert.equal(after[t],before[t],t)
+    assert.throws(()=>db.prepare('DELETE FROM constructor_intake_order_links').run(),/immutable/)
+    assert.equal((await ok(listPath+'?state=linked')).items.length,1)
+    assert.equal((await post(aPath+'/order',orderBody)).body.request.eskiz_order_id,job.id)
+    assert.deepEqual(state(other),beforeOther)
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
   }finally{other?.close();db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}
 })

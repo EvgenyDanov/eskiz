@@ -169,11 +169,11 @@ export function mountConstructorPreview(root,{onSaved=()=>{},onConflict=()=>{}}=
           const response=await api.req('POST','/api/integrations/constructor/'+encodeURIComponent(label)+'/intake',body)
           if(!current())return
           const record=response?.request
-          if(response?.actual_order_created!==false||record?.eskiz_order_id!==null||record?.source_label!==label||
+          if(!(response?.actual_order_created===false&&record?.eskiz_order_id===null||response?.replayed===true&&response.actual_order_created===true&&record?.state==='linked')||record?.source_label!==label||
             record?.source_order_id!==payload.source.order_id||record?.source_sha256!==expected||
             typeof record?.uid!=='string'||!/^[a-f0-9-]{36}$/i.test(record.uid))throw new Error('invalid_intake_response')
           saved=true
-          saveMessage.textContent=response.replayed===true?T('intake-already','This exact file is already saved. No duplicate or order was created.'):T('intake-saved','Saved as an incoming request. No order has been created.')
+          saveMessage.textContent=record.state==='linked'?T('intake-linked-replay','Already linked to an order. No duplicate was created.'):response.replayed===true?T('intake-already','This exact file is already saved. No duplicate or order was created.'):T('intake-saved','Saved as an incoming request. No order has been created.')
           onSaved(record.uid)
         }catch(error){
           if(!current())return

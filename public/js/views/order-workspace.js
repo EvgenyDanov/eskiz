@@ -103,6 +103,7 @@ function overview(d,L) {
   const pieces=num(j?.pieces), progress=taskProgress(tasks)
   return `${heading(T('overview','Overview'),T('overviewIntro','The current state of this order, from the quote to delivery. Open the relevant operation to make changes.'))}
     ${nextAction(d,L)}
+    ${d.constructor_source&&/^[0-9a-f-]{36}$/i.test(d.constructor_source.intake_uid)?card(T('constructorSource','Constructor source'),`<p>${esc(d.constructor_source.source_label)} · № ${esc(String(d.constructor_source.source_order_id))}</p><a class="btn ghost" href="#/move-in?intake=${encodeURIComponent(d.constructor_source.intake_uid)}">${H('constructorOpen','Open immutable request')}</a>`):''}
     <div class="ow-metrics">
       ${c.finance===true&&d.finance?metric(T('estimateTotal','Estimate total'),moneyText(d.finance.estimate_total,d.finance.currency)):''}
       ${metric(T('pieces','Pieces'),pieces===null?T('unknown','Not recorded'):count(pieces),T('recordedQuantity','Recorded order quantity'))}

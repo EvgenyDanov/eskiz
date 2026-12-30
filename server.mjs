@@ -124,6 +124,7 @@ import { registerProductionExecutionRoutes } from './lib/production-execution-ro
 import { registerProductionStatsRoutes } from './lib/production-stats-routes.mjs'
 import { registerCatalogImportPreviewRoutes } from './lib/catalog-import-preview-routes.mjs'
 import { registerConstructorManifestPreviewRoutes } from './lib/constructor-manifest-preview-routes.mjs'
+import { createJobRecord } from './lib/job-create.mjs'
 import { registerCatalogImportRoutes } from './lib/catalog-import-routes.mjs'
 import { registerProcurementRoutes } from './lib/procurement-routes.mjs'
 import {materialDemandCandidates,confirmMaterialDemand} from './lib/spec-material-demand.mjs'
@@ -4772,19 +4773,12 @@ app.post('/api/jobs', wrap((req, res) => {
   // Status follows the column, as on every other stage-writer: a job created straight into
   // Complete was stored 'active' and sat on the floor, booking press time, forever.
   const stage = STAGE_KEYS.includes(b.stage) ? b.stage : 'new'
-  const num = nextJobNumber()
   const grid = gridFromQuantities(str(b.quantities))
-  // `garment` is what costFor() reads to pick the SKU the purchase order spends money on. A job
-  // typed onto the board never had a way to carry one — the column existed and no route bound it —
-  // so its PO came back sku:null, est_cost 0, and submitting it said "set the exact style first"
-  // with no field anywhere in the product to do that in. 17 columns, 17 placeholders, 17 values.
-  const id = Number(run('INSERT INTO jobs (contact_id, estimate_id, invoice_id, job_number, title, status, stage, decoration, garment, quantities, sizes, due_date, notes, assigned_to, rush, created_at, updated_at, shipping_address) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    contactId, links.estimate_id, links.invoice_id, num, str(b.title) || 'Untitled job', statusForStage(stage),
-    stage, str(b.decoration) || 'Screen Print', str(b.garment).trim() || null, str(b.quantities),
-    grid || '{}', String(b.due_date || '').trim() || null, str(b.notes), str(b.assigned_to), b.rush ? 1 : 0, now(), now(), Object.hasOwn(b,'shipping_address') ? addresses.shipping_address : null).lastInsertRowid)
-  stampShipDate({ id, ship_date: null }, stage)
-  logActivity('job', `Job ${num} created — ${str(b.title) || 'Untitled job'}`, { contact_id: contactId, job_id: id })
-  res.json(get('SELECT * FROM jobs WHERE id = ?', id))
+  const job=createJobRecord({contactId,estimateId:links.estimate_id,invoiceId:links.invoice_id,title:str(b.title)||'Untitled job',stage,
+    decoration:str(b.decoration)||'Screen Print',garment:str(b.garment).trim()||null,quantities:str(b.quantities),grid,
+    dueDate:String(b.due_date||'').trim()||null,notes:str(b.notes),assignedTo:str(b.assigned_to),rush:!!b.rush,
+    shippingAddress:Object.hasOwn(b,'shipping_address')?addresses.shipping_address:null})
+  res.json(job)
 }))
 
 app.put('/api/jobs/:id', wrap((req, res) => {
@@ -7127,6 +7121,7 @@ app.post('/api/jobs/:id/po/submit', requireRole('manager'), wrap(async (req, res
   const po = purchaseOrderReview(j, jobLines(j), s)
   po.po_number = `PSC-${j.job_number}`
   if (req.body?.dry_run) return res.json({ ok: true, dry_run: true, po })
+  if(po.requires_supplier_review)return res.status(409).json({code:'po_supplier_review',error:po.submission_note,po})
   if (!po.lines.length) return res.status(400).json({ error: 'This job has no sized quantities to order.', po })
 
   // Idempotency. The PO number is deterministic (PSC-<job>), and submitting places a REAL,

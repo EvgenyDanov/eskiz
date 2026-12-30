@@ -1,3 +1,4 @@
+import {mountConstructorOrderCreate} from './constructor-order-create.js'
 import {api,esc,shopNumber,fmtDate,fmtTime,$} from '../core.js'
 import {t,th} from '../i18n.js'
 import {renderConstructorPreview} from './constructor-preview.js'
@@ -5,13 +6,13 @@ const T=(k,f,v)=>t('tools-extra.constructor-preview.intake-'+k,f,v)
 const H=(k,f,v)=>th('tools-extra.constructor-preview.intake-'+k,f,v)
 const PATH='/api/integrations/constructor/intake'
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const states={pending:['pending','To review'],reviewed:['reviewed','Internally reviewed'],discarded:['archived','Archived']}
-const actions={saved:['saved-event','Saved to incoming requests'],reviewed:['reviewed-event','Internal review recorded'],discarded:['archived-event','Archived']}
+const states={pending:['pending','To review'],reviewed:['reviewed','Internally reviewed'],discarded:['archived','Archived'],linked:['linked','Order created']}
+const actions={saved:['saved-event','Saved to incoming requests'],reviewed:['reviewed-event','Internal review recorded'],discarded:['archived-event','Archived'],order_created:['linked','Order created']}
 const state=s=>Object.hasOwn(states,s)?T(...states[s]):T('unknown','Unknown state')
 const action=s=>Object.hasOwn(actions,s)?T(...actions[s]):T('unknown','Unknown state')
 const count=n=>Number.isSafeInteger(n)?shopNumber(n):'—'
 const datetime=s=>typeof s==='string'&&Number.isFinite(Date.parse(s))?fmtDate(s)+' · '+fmtTime(s):'—'
-const validRequest=r=>r&&typeof r.uid==='string'&&UUID.test(r.uid)&&r.eskiz_order_id===null&&r.source_authenticity_verified===false&&Object.hasOwn(states,r.state)
+const validRequest=r=>r&&typeof r.uid==='string'&&UUID.test(r.uid)&&(r.state==='linked'?(r.eskiz_order_id===null||Number.isSafeInteger(r.eskiz_order_id)&&r.eskiz_order_id>0):r.eskiz_order_id===null)&&r.source_authenticity_verified===false&&Object.hasOwn(states,r.state)
 const uid=()=>{if(typeof crypto.randomUUID==='function')return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const x=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');return x.slice(0,8)+'-'+x.slice(8,12)+'-'+x.slice(12,16)+'-'+x.slice(16,20)+'-'+x.slice(20)}
 const requestNumber=r=>T('request','Request № {number}',{number:String(r.source_order_id)})
 const reason=e=>{
@@ -28,7 +29,7 @@ export function constructorIntakeMarkup(){
     <div class="cmp-heading"><h2 id="cqi-heading">${H('title','Incoming design requests')}</h2><span class="cmp-pill">${H('not-orders','Not orders')}</span></div>
     <p class="cmp-desc">${H('intro','Manually saved constructor files awaiting processing. Reviewing or archiving a request does not approve it, create an order or start production.')}</p>
     <div class="st-row"><label for="cqi-filter" class="sr-only">${H('filter','Filter requests')}</label><select class="input" id="cqi-filter" style="max-width:230px">
-      <option value="all">${H('all','All requests')}</option><option value="pending" selected>${H('pending','To review')}</option><option value="reviewed">${H('reviewed','Internally reviewed')}</option><option value="discarded">${H('archived','Archived')}</option>
+      <option value="all">${H('all','All requests')}</option><option value="pending" selected>${H('pending','To review')}</option><option value="reviewed">${H('reviewed','Internally reviewed')}</option><option value="linked">${H('linked','Order created')}</option><option value="discarded">${H('archived','Archived')}</option>
     </select><button class="btn ghost" type="button" id="cqi-refresh">${H('refresh','Refresh')}</button></div>
     <p id="cqi-list-message" class="cmp-message" role="status" aria-live="polite"></p>
     <div id="cqi-list" class="cqi-list"></div><button type="button" class="btn ghost" id="cqi-more" hidden>${H('more','Show more')}</button>
@@ -40,15 +41,17 @@ function listRow(r){
 }
 function renderDetail(d){
   const r=d?.request
-  if(!validRequest(r)||d.actual_order_created!==false||d.read_only_source!==true||!Array.isArray(d.history)||
+  if(!validRequest(r)||d.actual_order_created!==(r.state==='linked')||d.read_only_source!==true||!Array.isArray(d.history)||
      d.preview?.source?.sha256!==r.source_sha256||d.preview?.source?.order_id!==r.source_order_id)
     throw Error('invalid_intake_detail')
   const history=d.history.map(e=>`<li><strong>${esc(action(e.action))}</strong><small>${esc(e.actor||'')} · ${esc(datetime(e.at))}</small>${e.note?`<p>${esc(e.note)}</p>`:''}</li>`).join('')
   return `<header class="cmp-heading"><div><h3>${esc(requestNumber(r))}</h3><span class="cmp-muted">${esc(r.source_label)}</span></div><span class="cmp-pill">${esc(state(r.state))}</span></header>
-    <p class="cmp-notice">${H('detail-safety','This is only an incoming design request. No order has been created; origin, approval, customer and SKU mappings remain unverified.')}</p>
+    <p class="cmp-notice">${r.state==='linked'?H('order-linked-hint','An order was created. The source remains immutable; no prices or approvals were transferred.'):H('detail-safety','This is only an incoming design request. No order has been created; origin, approval, customer and SKU mappings remain unverified.')}</p>
     <p class="cmp-muted">${H('identity-hint','Duplicates are checked only by the manually entered source code, request number and file hash. The code does not authenticate the source.')}</p>
     <section class="cqi-review"><h4>${H('review-history','Processing history')}</h4><ol class="cqi-history">${history}</ol></section>
-    ${r.state!=='discarded'?`<section class="cqi-review"><h4>${H('review-actions','Internal processing status')}</h4>
+    ${r.state==='linked'?`<p>${r.eskiz_order_id?`<a class="btn primary" href="#/work-order/job/${r.eskiz_order_id}">${H('order-open','Open order')} · ${esc(r.linked_order?.job_number||'')}</a>`:H('order-removed','Linked order removed; the request cannot create another order.')}</p>`:''}
+    ${r.state==='reviewed'?'<section class="cqi-review" id="cqi-order-create"></section>':''}
+    ${['pending','reviewed'].includes(r.state)?`<section class="cqi-review"><h4>${H('review-actions','Internal processing status')}</h4>
       <label for="cqi-note">${H('note','Review note (required to archive)')}</label><textarea class="input" id="cqi-note" maxlength="500" rows="2"></textarea>
       <div class="st-row">${r.state==='pending'?`<button class="btn primary" type="button" id="cqi-review">${H('mark-reviewed','Mark as reviewed')}</button>`:''}<button class="btn ghost" type="button" id="cqi-archive">${H('archive','Archive request')}</button></div>
       <p class="cmp-muted">${H('archive-hint','Archiving retains the original file and history; the request is not deleted or processed as an order.')}</p><p id="cqi-action-message" class="cmp-message" role="status" aria-live="polite"></p></section>`:''}
@@ -97,6 +100,8 @@ export function mountConstructorIntake(root){
       }catch(error){if(active()&&detailSeq===seq){m.textContent=reason(error);m.classList.add('bad')}}
       finally{mutating=false;if(review?.isConnected)review.disabled=false;if(archive?.isConnected)archive.disabled=false}
     }
+    const create=$('#cqi-order-create',root),seq=detailSeq
+    if(create)mountConstructorOrderCreate(create,d,{current:()=>active()&&detailSeq===seq&&create.isConnected,uid,onCreated:data=>{show(data);filter.value='all';load()}})
     if(review)review.onclick=()=>update('reviewed')
     if(archive)archive.onclick=()=>update('discarded')
   }
