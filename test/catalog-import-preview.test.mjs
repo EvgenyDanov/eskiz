@@ -19,10 +19,10 @@ test('catalogue XLSX preview ignores false worksheet dimension, preserves textua
 })
 
 test('shared and rich strings decode XML text exactly once; formulas including cached values are blocked',()=>{
- const rows=[header,[...sampleRows[1]]];rows[1][4]={t:'s',raw:'<v>0</v>'};rows[1][3]={t:'str',raw:'<v>&#48;&#48;1</v>'};rows[1][8]={raw:'<f>1+2</f><v>3</v>'}
+ const rows=[header,[...sampleRows[1]]];rows[1][4]={t:'s',raw:'<v>0</v>'};rows[1][3]={t:'str',raw:'<v>&#48;&#48;1</v>'};rows[1][8]={raw:'<f>1+2</f><v>3</v>'};rows[1][11]={t:'n',raw:'<v>123456</v>'};rows[1][6]={t:'e',raw:'<v>#REF!</v>'}
  const data={sharedStrings:'<sst count="1"><si><r><t>&#1040;</t></r><r><t>&#x42; &amp;lt;</t></r></si></sst>'}
  const r=previewCatalogXlsx(xlsxFixture(rows,data));assert.equal(r.sample[0].name,'АB &lt;');assert.equal(r.sample[0].code,'001');assert(r.issues.some(i=>i.code==='formula_cell'&&i.row===2));assert.equal(r.summary.can_import,false)
- assert.equal(JSON.stringify(r).includes('1+2'),false)
+ assert.equal(JSON.stringify(r).includes('1+2'),false);assert.equal(JSON.stringify(r).includes('#REF!'),false);assert(r.issues.some(i=>i.code==='excel_error_cell'));assert(r.issues.some(i=>i.code==='numeric_identifier'));assert.deepEqual(readXlsxRows(xlsxFixture(rows,data)).rows[1].errors,[7]);assert.equal(readXlsxRows(xlsxFixture(rows,data)).rows[1].cell_types[11],'n')
 })
 
 test('malformed, encrypted, overlapping, XML DTD and external XLSX references are rejected; resource bounds fail closed',()=>{
