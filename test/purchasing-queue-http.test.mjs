@@ -61,7 +61,7 @@ test('purchasing HTTP is authenticated and read-only for staff; live receipts an
       const nodes = new Map()
       const $ = key => { if (!nodes.has(key)) nodes.set(key, { innerHTML: '', style: {}, classList: { contains: () => false } }); return nodes.get(key) }
       const context = vm.createContext({ api: { get: async path => { assert.equal(path, '/api/production/jobs/' + fixtures.partial.jobId + query); return detail } },
-        $, $$: () => [], esc: value => String(value ?? ''), setPage() {}, mountShipments() {}, mountLabels() {}, fmtDate: value => value,
+        $, $$: () => [], esc: value => String(value ?? ''), setPage() {}, routeToken:()=>1, routeIsCurrent:token=>token===1, mountShipments() {}, mountLabels() {}, fmtDate: value => value,
         tr: translator.t, trh: translator.th,
         enumText: (group,value,fallback=value) => enumText(group,value,fallback,translator.t),
         enumHtml: (group,value,fallback=value) => enumHtml(group,value,fallback,translator.t),
