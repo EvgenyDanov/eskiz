@@ -133,3 +133,38 @@ body.tv-on .app { visibility: hidden; }
   .tv-foot { position: sticky; bottom: 0; background: var(--bg); padding: .6em 0; margin: 0 -1em; padding-inline: 1em; }
   .tv-spark { position: static; display: block; width: 100%; height: 48px; margin-top: .6em; }
 }
+
+/* Per-screen department filter. The original full-screen wallboard stays the same;
+   a scope title remains visible even when the controls fade. */
+.tv-brand-text { display: flex; flex-direction: column; min-width: 0; gap: .12em; }
+.tv-shop-name, .tv-scope-title, .tv-scope-note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-scope-title { color: var(--txt-2); font-size: .64em; font-weight: 650; letter-spacing: 0; }
+.tv-scope-note { color: var(--txt-3); font-size: .52em; font-weight: 500; letter-spacing: 0; }
+.tv-scope-note:empty { display: none; }
+.tv-live { flex: none; }
+.tv-ctl { flex-wrap: wrap; align-items: center; }
+.tv-ctl:focus-within { opacity: 1 !important; pointer-events: auto !important; }
+.tv-select { max-width: min(17em, 100%); min-width: 0; appearance: auto; font-weight: 600; color: var(--txt); }
+.tv-select:disabled { opacity: .7; cursor: wait; }
+.tv-select[aria-invalid="true"] { border-color: var(--amber); }
+.tv-content { min-height: 0; display: flex; flex-direction: column; gap: .8em; }
+.tv-content > .tv-lanes { flex: 1; }
+.tv-status { padding: .8em 1em; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); color: var(--txt-2); text-align: center; }
+.tv-status[hidden] { display: none; }
+.tv.stale .tv-status { border-color: var(--amber); }
+.tv.department .tv-ticker-track { animation: none; padding-left: 0; }
+.tv.department .tv-ticker-track .tv-tick:not(:first-child) { display:none; }
+.tv.department .tv-ticker { mask-image:none; }
+.tv.department .tv-pcs { margin-left: 0; }
+.tv.department .tv-meta > span:empty { display: none; }
+@media (max-width: 760px) {
+  .tv-head { grid-template-columns: minmax(0, 1fr); gap: .7em; }
+  .tv-ctl { justify-content: flex-start; }
+  .tv-ctl .tv-select { flex: 1 1 100%; max-width: 100%; }
+  .tv.idle .tv-ctl { opacity: 1; pointer-events: auto; }
+  .tv.idle { cursor: auto; }
+  .tv-src { overflow: hidden; text-overflow: ellipsis; }
+  .tv.department .tv-foot { flex-wrap: wrap; gap: .6em; }
+  .tv.department .tv-ticker { flex-basis:100%; }
+}
+.tv-tags .tv-held { color: var(--amber); }
