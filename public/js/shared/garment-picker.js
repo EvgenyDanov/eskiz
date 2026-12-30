@@ -19,7 +19,7 @@ export function measure(canvas, type, chart, opts) {
 export function garmentCatalog(base) {
   const get = async (path) => {
     const r = await fetch(`${base}/${path}`, { credentials: base.startsWith('/') ? 'same-origin' : 'omit' }), d = await r.json().catch(() => ({}))
-    if (!r.ok) throw Object.assign(new Error(d.error || 'The catalog could not be reached. Try again.'), { code: d.code })
+    if (!r.ok) throw Object.assign(new Error(d.error || px("prod-extra.garment-picker.catalog-missing","The catalog could not be reached. Try again.")), { code: d.code })
     return d
   }
   const src = (t) => `${base}/photo?t=${encodeURIComponent(t)}`
@@ -30,7 +30,7 @@ export function garmentCatalog(base) {
       const want = back ? ['back', 'model_back'] : ['front', 'model_front'], v = want.map((k) => color.views.find((x) => x.view === k)).find(Boolean)
       if (!v) return null
       const res = await fetch(src(v.photo), { credentials: base.startsWith('/') ? 'same-origin' : 'omit' })
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'That photo could not be loaded. Try again.')
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || px("prod-extra.garment-picker.photo-missing","That photo could not be loaded. Try again."))
       const url = URL.createObjectURL(await res.blob())
       try { const canvas = toCanvas(await pic(url)); return { canvas, scale: measure(canvas, item.type, item.chart, { worn: v.view.startsWith('model') }) } } finally { URL.revokeObjectURL(url) }
     },
@@ -51,17 +51,17 @@ const TYPES = Object.entries(GARMENTS)
 export function garmentSearch(host, { catalog, connect, start = '', onPick, onOwn, say }) {
   let turn = 0
   host.innerHTML = `<form class="gp-f" role="search"><label for="gp-q">${pxh("prod-extra.garment-picker.find-a-garment","Find a garment")}</label><div class="gp-r"><input class="input" id="gp-q" type="search" autocomplete="off" placeholder="Gildan 5000, PC61, 112…" value="${esc(start)}"><button class="btn" type="submit">${pxh("prod-extra.garment-picker.search","Search")}</button></div></form><p class="gp-m" role="status"></p><div class="gp-list"></div>
-    <details class="gp-own"><summary>${pxh("prod-extra.garment-picker.use-my-own-photo-of-a-blank","Use my own photo of a blank")}</summary><label for="gp-t">${pxh("prod-extra.garment-picker.what-is-it","What is it?")}</label><select class="input" id="gp-t">${TYPES.map(([k, g]) => `<option value="${k}">${g.name}</option>`).join('')}</select><label class="btn gp-up">${pxh("prod-extra.garment-picker.choose-a-photo","Choose a photo")}<input type="file" class="sr-only" id="gp-p" accept="image/png,image/jpeg,image/webp"></label></details>`
+    <details class="gp-own"><summary>${pxh("prod-extra.garment-picker.use-my-own-photo-of-a-blank","Use my own photo of a blank")}</summary><label for="gp-t">${pxh("prod-extra.garment-picker.what-is-it","What is it?")}</label><select class="input" id="gp-t">${TYPES.map(([k, g]) => `<option value="${k}">${({"tee":pxh("prod-extra.garment-picker.type-tee","T-shirt"),"hoodie":pxh("prod-extra.garment-picker.type-hoodie","Sweatshirt or jacket"),"tote":pxh("prod-extra.garment-picker.type-tote","Bag"),"cap":pxh("prod-extra.garment-picker.type-cap","Hat")})[k]||esc(g.name)}</option>`).join('')}</select><label class="btn gp-up">${pxh("prod-extra.garment-picker.choose-a-photo","Choose a photo")}<input type="file" class="sr-only" id="gp-p" accept="image/png,image/jpeg,image/webp"></label></details>`
   const q = (s) => host.querySelector(s), msg = (html) => { q('.gp-m').innerHTML = html }
   const run = async () => {
-    const words = q('#gp-q').value.trim(), mine = ++turn; if (words.length < 2) return msg('Type a style number or a name, like Gildan 5000.')
-    msg('Looking…'); q('.gp-list').replaceChildren()
+    const words = q('#gp-q').value.trim(), mine = ++turn; if (words.length < 2) return msg(pxh("prod-extra.garment-picker.type-style","Type a style number or a name, like Gildan 5000."))
+    msg(pxh("prod-extra.garment-picker.looking","Looking…")); q('.gp-list').replaceChildren()
     try {
       const r = await catalog.search(words); if (mine !== turn || !host.isConnected) return
-      msg([r.items.length ? '' : `Nothing matched ${esc(words)}.`, ...r.errors.map((e) => esc(e.error)), r.items.length && !r.note ? '' : esc(r.note)].filter(Boolean).join(' '))
+      msg([r.items.length ? '' : pxh("prod-extra.garment-picker.no-match","Nothing matched {query}.",{query:words}), ...r.errors.map((e) => esc(e.error)), r.items.length && !r.note ? '' : esc(r.note)].filter(Boolean).join(' '))
       q('.gp-list').innerHTML = r.items.map((i, n) => `<button type="button" class="gp-i" data-gp="${n}">${i.photo ? `<img src="${esc(catalog.src(i.photo))}" alt="" loading="lazy" width="56" height="56">` : '<i></i>'}<span><b>${esc(`${i.brand} ${i.style}`)}</b><small>${esc(i.title)}</small><small>${i.supplier === 'ss' ? 'S&amp;S Activewear' : 'SanMar'}</small></span></button>`).join('')
       for (const b of host.querySelectorAll('[data-gp]')) b.onclick = async () => {
-        const i = r.items[b.dataset.gp], go = ++turn; msg('Opening its colors…')
+        const i = r.items[b.dataset.gp], go = ++turn; msg(pxh("prod-extra.garment-picker.opening-colors","Opening its colors…"))
         try { const st = await catalog.style(i.supplier, i.id); if (go === turn && host.isConnected) onPick({ ...st, title: st.title || i.title }) } catch (e) { if (go === turn && host.isConnected) msg(esc(e.message)) }
       }
     } catch (e) { if (mine === turn && host.isConnected) msg(`${esc(e.message)}${/not_connected|login|customer/.test(e.code || '') && connect ? ` ${connect}` : ''}`) }

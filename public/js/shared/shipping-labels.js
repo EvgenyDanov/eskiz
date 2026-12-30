@@ -1,6 +1,7 @@
-import { t, th, tp, localizeErrorMessage } from '../i18n.js'
+import { t, th, tp, localizeErrorMessage, getLanguage } from '../i18n.js'
 /* Shipping labels on a job: rate a box, buy the label once, print it, track it, void it.
  * The server owns every decision that costs money; this file only shows what it says. */
+import { parcelEditor, parcelError } from './shipping-parcel.js'
 import { api, esc, modal, closeModal, toast, shopLocale, fmtDate } from '../core.js'
 
 const STATUS = { delivered: 'Delivered', out_for_delivery: 'Out for delivery', in_transit: 'In transit', pre_transit: 'Label created — not scanned yet', available_for_pickup: 'Ready for pickup', return_to_sender: 'Returning to sender', failure: 'Delivery problem', cancelled: 'Cancelled', error: 'Tracking error', unknown: "No scans yet" }
@@ -9,8 +10,8 @@ const tidy = (s) => String(s || '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g
 const service = (s, carrier = '') => { const t = tidy(s); return carrier && t.toLowerCase().startsWith(String(carrier).toLowerCase() + ' ') ? t.slice(String(carrier).length + 1) : t }
 // A label is priced in the CARRIER's currency (the rate says which), not the shop's display currency.
 const cash = (cents, currency = 'USD') => { try { return new Intl.NumberFormat(shopLocale(), { style: 'currency', currency }).format((cents || 0) / 100) } catch { return ((cents || 0) / 100).toFixed(2) + ' ' + currency } }
-const weight = (p) => { const oz = Number(p?.weight_oz) || 0, lb = Math.floor(oz / 16), rest = Math.round((oz - lb * 16) * 10) / 10; return [lb ? `${lb} lb` : '', rest ? `${rest} oz` : ''].filter(Boolean).join(' ') || '0 oz' }
-const dims = (p) => (p?.length ? ` · ${p.length} × ${p.width} × ${p.height} in` : '')
+const weight = (p, units) => { if(units.metric)return units.show(Number(p?.weight_oz)||0,'weight',3); const oz = Number(p?.weight_oz) || 0, lb = Math.floor(oz / 16), rest = Math.round((oz - lb * 16) * 10) / 10; return [lb ? `${lb} lb` : '', rest ? `${rest} oz` : ''].filter(Boolean).join(' ') || '0 oz' }
+const dims = (p, units) => p?.length ? ` · ${[p.length,p.width,p.height].map(v=>units.number(v,'length',3)).join(' × ')} ${units.unit('length')}` : ''
 const days = (n) => (Number.isInteger(n) ? tp("shared-extra.shipping-labels.days",n,{one:"{count} day",other:"{count} days"}) : t("shared-extra.shipping-labels.no-time","Time not given"))
 const when = (iso) => /^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/.test(String(iso || '')) ? fmtDate(iso) : ''
 function requestId() {
@@ -33,17 +34,18 @@ export async function mountLabels(element, { jobId, onChange } = {}) {
   const st = drafts.get(jobId) || { open: false, to: null, boxes: null, request: null, busy: '', message: '', error: false, picked: {} }
   drafts.set(jobId, st)
   let data = null
+  const units=parcelEditor(shopLocale(),getLanguage())
 
   const capture = () => {
     const form = element.querySelector('[data-label-form]')
     if (!form) return
     const f = new FormData(form)
     st.to = Object.fromEntries(['name', 'company', 'street1', 'street2', 'city', 'state', 'zip', 'country', 'phone', 'email'].map((k) => [k, String(f.get(k) ?? '')]))
-    st.boxes = [...form.querySelectorAll('[data-box]')].map((b) => Object.fromEntries(['weight_lb', 'weight_oz', 'length', 'width', 'height'].map((k) => [k, b.querySelector(`[data-b="${k}"]`).value])))
+    st.boxes = [...form.querySelectorAll('[data-box]')].map((b) => Object.fromEntries(units.keys.map(k => [k,b.querySelector(`[data-b="${k}"]`).value])))
   }
   const say = (message, error = false) => { st.message = message; st.error = error }
   const load = async () => {
-    try { data = await api.get(`/api/production/jobs/${jobId}/labels`) } catch (e) { if (current()) element.innerHTML = `<p role="alert">${esc(localizeErrorMessage(e.message))}</p>`; return }
+    try { data = await api.get(`/api/production/jobs/${jobId}/labels`) } catch (e) { if (current()) element.innerHTML = `<p role="alert">${esc(parcelError(e.message,units))}</p>`; return }
     if (!current()) return
     render()
     // Tracking is refreshed when the job is opened, one label at a time, without holding the screen.
@@ -59,8 +61,8 @@ export async function mountLabels(element, { jobId, onChange } = {}) {
     : `<p role="status">${th("shared-extra.shipping-labels.no-rates","No carrier offered a rate for this box.")}${l.messages.length ? ` ${esc(l.messages.join(' · '))}` : ''} ${th("shared-extra.shipping-labels.address-weight","Check the address and weight, then get rates again.")}</p>`
 
   const labelCard = (l) => {
-    const head = `${th("shared-extra.shipping-labels.box","Box {box}",{box:l.box})} · ${esc(weight(l.parcel))}${esc(dims(l.parcel))}`
-    const problem = l.error ? `<p class="label-problem" role="status">${esc(l.error)}</p>` : ''
+    const head = `${th("shared-extra.shipping-labels.box","Box {box}",{box:l.box})} · ${esc(weight(l.parcel,units))}${esc(dims(l.parcel,units))}`
+    const problem = l.error ? `<p class="label-problem" role="status">${esc(parcelError(l.error,units))}</p>` : ''
     if (l.status === 'rated') return `<article class="shipment-row label-card" data-label="${l.id}">
       <div class="shipment-heading"><strong>${head}</strong>${l.test ? testTag() : ''}<span class="tag">${th("shared-extra.shipping-labels.rates","Rates")}</span></div>${problem}${rateRows(l)}
       <div class="shipment-actions">${l.rates.length ? `<button class="btn ghost" type="button" data-buy="${l.id}" ${data.can_buy ? '' : 'disabled'}>${th("shared-extra.shipping-labels.buy-label","Buy label…")}</button>` : ''}<button class="btn ghost" type="button" data-discard="${l.id}">${th("shared-extra.shipping-labels.clear","Clear these rates")}</button></div></article>`
@@ -86,12 +88,17 @@ export async function mountLabels(element, { jobId, onChange } = {}) {
       </div></article>`
   }
 
+  const metricBoxField=(key,b,i,label,english,kind='length')=>{
+    const unit=units.unit(kind), text=t('shared-extra.shipping-labels.metric-'+label,english,{unit})
+    return `<label class="field">${esc(text)}<input class="input" data-b="${key}" inputmode="decimal" value="${esc(b[key]??'')}" aria-label="${th('shared-extra.shipping-labels.metric-aria','Box {box}: {field}',{box:i+1,field:text})}"></label>`
+  }
   const boxRow = (b, i, n) => `<div class="label-box" data-box><span class="label-box-n">${th("shared-extra.shipping-labels.box","Box {box}",{box:i+1})}</span>
-      <label class="field">${th("shared-extra.shipping-labels.weight","Weight (lb)")}<input class="input" data-b="weight_lb" inputmode="decimal" value="${esc(b.weight_lb || '')}" aria-label="${th("shared-extra.shipping-labels.aria-weight-lb","Box {box} weight, pounds",{box:i+1})}"></label>
+      ${units.metric ? `${metricBoxField('weight_kg',b,i,'weight','Weight ({unit})','weight')}${metricBoxField('length',b,i,'length','Length ({unit})')}${metricBoxField('width',b,i,'width','Width ({unit})')}${metricBoxField('height',b,i,'height','Height ({unit})')}` : `      <label class="field">${th("shared-extra.shipping-labels.weight","Weight (lb)")}<input class="input" data-b="weight_lb" inputmode="decimal" value="${esc(b.weight_lb || '')}" aria-label="${th("shared-extra.shipping-labels.aria-weight-lb","Box {box} weight, pounds",{box:i+1})}"></label>
       <label class="field">${th("shared-extra.shipping-labels.oz","oz")}<input class="input" data-b="weight_oz" inputmode="decimal" value="${esc(b.weight_oz || '')}" aria-label="${th("shared-extra.shipping-labels.aria-weight-oz","Box {box} weight, ounces",{box:i+1})}"></label>
       <label class="field">${th("shared-extra.shipping-labels.length","Length (in)")}<input class="input" data-b="length" inputmode="decimal" value="${esc(b.length || '')}" aria-label="${th("shared-extra.shipping-labels.aria-length","Box {box} length, inches",{box:i+1})}"></label>
       <label class="field">${th("shared-extra.shipping-labels.width","Width")}<input class="input" data-b="width" inputmode="decimal" value="${esc(b.width || '')}" aria-label="${th("shared-extra.shipping-labels.aria-width","Box {box} width, inches",{box:i+1})}"></label>
       <label class="field">${th("shared-extra.shipping-labels.height","Height")}<input class="input" data-b="height" inputmode="decimal" value="${esc(b.height || '')}" aria-label="${th("shared-extra.shipping-labels.aria-height","Box {box} height, inches",{box:i+1})}"></label>
+`}
       ${n > 1 ? `<button class="btn ghost" type="button" data-remove-box="${i}" aria-label="${th("shared-extra.shipping-labels.aria-remove","Remove box {box}",{box:i+1})}">${th("shared-extra.shipping-labels.remove","Remove")}</button>` : ''}</div>`
 
   function render() {
@@ -104,13 +111,14 @@ export async function mountLabels(element, { jobId, onChange } = {}) {
       return
     }
     const to = st.to || data.ship_to, d = s.parcel_default
-    const boxes = st.boxes || [{ weight_lb: d.weight_lb || '', weight_oz: d.weight_oz || '', length: d.length || '', width: d.width || '', height: d.height || '' }]
+    if(st.open&&!st.boxes){st.boxOrigins=[{...d}];st.boxes=[units.fields(d)]}
+    const boxes = st.boxes || [units.fields(d)]
     const busy = !!st.busy
     element.innerHTML = `<div class="shipment-panel label-panel"><h3>${th("shared-extra.shipping-labels.shipping","Shipping labels")} ${s.key_mode === 'test' ? testTag() : ''}</h3>
       ${s.key_mode === 'test' ? `<p class="dim">${th("shared-extra.shipping-labels.test-connected","Connected with a test key: labels are samples and cost nothing. Switch to your live key under Shipping labels setup when you are ready.")}</p>` : ''}
       ${data.labels.length ? `<div class="shipment-list">${data.labels.map(labelCard).join('')}</div>` : ''}
       ${!data.can_buy ? `<p role="status" class="dim">${esc(data.blocked || t("shared-extra.shipping-labels.blocked","You cannot buy labels on this job."))}</p>` : ''}
-      <p class="shipment-feedback ${st.error ? 'shipment-error' : ''}" role="${st.error ? 'alert' : 'status'}">${esc(st.error ? localizeErrorMessage(st.message) : st.message)}</p>
+      <p class="shipment-feedback ${st.error ? 'shipment-error' : ''}" role="${st.error ? 'alert' : 'status'}">${esc(st.error ? parcelError(st.message,units) : st.message)}</p>
       ${data.can_buy ? (st.open ? `<form data-label-form novalidate>
         <h3>${th("shared-extra.shipping-labels.ship-to","Ship to")}</h3>
         ${data.ship_to_text ? '' : `<p class="dim">${th("shared-extra.shipping-labels.missing-address","This job has no shipping address saved. Enter where it is going.")}</p>`}
@@ -144,11 +152,11 @@ export async function mountLabels(element, { jobId, onChange } = {}) {
     const price = cash(rate.price_cents, rate.currency)
     const bg = modal({
       title: t("shared-extra.shipping-labels.buy-title","Buy this label for {price}?",{price}),
-      body: `<p style="line-height:1.6"><strong>${esc(rate.carrier)} ${esc(service(rate.service, rate.carrier))}</strong> · ${esc(days(rate.days))} · box ${l.box}, ${esc(weight(l.parcel))}</p>
+      body: `<p style="line-height:1.6"><strong>${esc(rate.carrier)} ${esc(service(rate.service, rate.carrier))}</strong> · ${esc(days(rate.days))} · ${th("shared-extra.shipping-labels.box","Box {box}",{box:l.box})}, ${esc(weight(l.parcel,units))}</p>
         <p class="muted" style="line-height:1.6">${l.test
           ? t("shared-extra.shipping-labels.test-label","This is a TEST purchase. It makes a sample label and costs nothing.")
           : th("shared-extra.shipping-labels.charge","This charges your EasyPost account {price} now. A label you do not use can be voided, but the carrier takes days or weeks to return the postage.",{price})}</p>
-        <p class="muted" style="line-height:1.6">To: ${esc([l.to_address.name || l.to_address.company, l.to_address.street1, `${l.to_address.city}, ${l.to_address.state} ${l.to_address.zip}`].filter(Boolean).join(' · '))}</p>`,
+        <p class="muted" style="line-height:1.6"> ${th("shared-extra.shipping-labels.to","To:")} ${esc([l.to_address.name || l.to_address.company, l.to_address.street1, `${l.to_address.city}, ${l.to_address.state} ${l.to_address.zip}`].filter(Boolean).join(' · '))}</p>`,
       footer: `<button class="btn ghost" data-close>${th("shared-extra.shipping-labels.cancel","Cancel")}</button><button class="btn" id="label-buy-yes">${th("shared-extra.shipping-labels.buy-pay","Buy label — {price}",{price})}</button>`,
     })
     const yes = bg.querySelector('#label-buy-yes')
@@ -198,8 +206,8 @@ export async function mountLabels(element, { jobId, onChange } = {}) {
     const byId = (id) => data.labels.find((l) => String(l.id) === String(id))
     q('[data-open-form]')?.addEventListener('click', () => { st.open = true; say(''); render(); q('[name="street1"]')?.focus() })
     q('[data-close-form]')?.addEventListener('click', () => { st.open = false; st.request = null; say(''); render() })
-    q('[data-add-box]')?.addEventListener('click', () => { capture(); st.boxes.push({ ...st.boxes[st.boxes.length - 1] }); render(); qa('[data-box]').pop()?.querySelector('input')?.focus() })
-    for (const b of qa('[data-remove-box]')) b.onclick = () => { capture(); st.boxes.splice(Number(b.dataset.removeBox), 1); render() }
+    q('[data-add-box]')?.addEventListener('click', () => { capture(); st.boxes.push({ ...st.boxes[st.boxes.length - 1] }); st.boxOrigins.push({...st.boxOrigins[st.boxOrigins.length - 1]}); render(); qa('[data-box]').pop()?.querySelector('input')?.focus() })
+    for (const b of qa('[data-remove-box]')) b.onclick = () => { capture(); st.boxes.splice(Number(b.dataset.removeBox), 1); st.boxOrigins.splice(Number(b.dataset.removeBox), 1); render() }
     const form = q('[data-label-form]')
     if (form) {
       form.oninput = () => { capture(); st.request = null }
@@ -210,8 +218,8 @@ export async function mountLabels(element, { jobId, onChange } = {}) {
         if (!st.request) st.request = requestId()
         act('rates', async () => {
           say(t("shared-extra.shipping-labels.getting-carriers","Getting rates from your carriers…")); render()
-          const r = await api.post(`/api/production/jobs/${jobId}/labels/rates`, { request_id: st.request, to: st.to, boxes: st.boxes })
-          data = r; st.open = false; st.request = null; st.boxes = null
+          const r = await api.post(`/api/production/jobs/${jobId}/labels/rates`, { request_id: st.request, to: st.to, boxes: st.boxes.map((box,i)=>units.read(box,st.boxOrigins[i])) })
+          data = r; st.open = false; st.request = null; st.boxes = null; st.boxOrigins = null
           for (const id of r.rated || []) { const l = byId(id); const pick = l?.rates.find((x) => x.cheapest); if (pick) st.picked[id] = pick.id }
           say(r.rated?.length > 1 ? t("shared-extra.shipping-labels.rates-multiple","Rates for {count} boxes. Choose one for each, then buy.",{count:r.rated.length}) : t("shared-extra.shipping-labels.choose-buy","Choose a rate, then buy the label."))
         })

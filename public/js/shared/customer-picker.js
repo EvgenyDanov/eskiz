@@ -18,7 +18,7 @@ export async function customerPicker(root, onPick) {
     <input class="input cp-q" id="cp-q" type="search" autocomplete="off" placeholder="${th("shared-extra.customer-picker.placeholder","Type a name, company or email…")}">
     <div class="cp-list" id="cp-list" role="list"></div>
     <details class="cp-new" id="cp-new"${contacts.length ? '' : ' open'}>
-      <summary>＋ New customer</summary>
+      <summary>${th("display-labels.customer.new","+ New customer")}</summary>
       <form class="cp-form" id="cp-form" novalidate>
         <div class="grid3">
           <div class="field"><label for="cp-name">${th("shared-extra.customer-picker.name","Name *")}</label><input class="input" id="cp-name" required autocomplete="off"></div>
@@ -68,7 +68,7 @@ export async function customerPicker(root, onPick) {
   $('#cp-form', root).addEventListener('submit', async (e) => {
     e.preventDefault()
     const name = $('#cp-name', root).value.trim()
-    if (!name) { toast('Type the customer’s name', true); $('#cp-name', root).focus(); return }
+    if (!name) { toast(t("display-labels.customer.name-required","Type the customer\'s name"), true); $('#cp-name', root).focus(); return }
     const btn = $('#cp-save', root)
     btn.disabled = true
     try {

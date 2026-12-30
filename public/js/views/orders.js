@@ -1,3 +1,4 @@
+import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as salesT, th as salesH } from '../i18n.js'
 import { api, $, $$, esc, money, fmtDate, setPage, toast, go, on, modal, closeModal, formData, daysOut } from '../core.js'
 import { mountShipments } from '../shared/shipments.js'
@@ -40,7 +41,7 @@ export async function ordersView() {
         ${c.mockup_status === 'sent' ? `<span class="tag amber">${salesH("sales-extra.orders.art-out","art out")}</span>` : ''}
         ${c.mockup_status === 'rejected' ? `<span class="tag red">${salesH("sales-extra.orders.art-changes","art changes")}</span>` : ''}
       </div>
-      ${c.shipment_count ? `<div class="jc-track">${c.shipment_count} shipment record${c.shipment_count===1?'':'s'} · open for tracking</div>` : c.tracking_number ? `<div class="jc-track">${esc(c.carrier || salesT("sales-extra.orders.tracking","Tracking"))} ${esc(c.tracking_number)}</div>` : ''}
+      ${c.shipment_count ? `<div class="jc-track">${salesH("display-labels.orders.shipments","Shipments: {count} · open for tracking",{count:c.shipment_count})}</div>` : c.tracking_number ? `<div class="jc-track">${esc(c.carrier || salesT("sales-extra.orders.tracking","Tracking"))} ${esc(c.tracking_number)}</div>` : ''}
     </div>`
   }
 
@@ -50,7 +51,7 @@ export async function ordersView() {
       ${d.columns.map((col) => `<div class="col" data-stage="${col.key}">
         <div class="col-h"><span class="nm">${esc(stageText(col.key,col.label))}</span><span class="ct">${col.cards.length}</span></div>
         <div class="col-b" data-drop="${col.key}">
-          ${col.cards.map(card).join('') || `<div class="col-empty">${esc(col.hint)}</div>`}
+          ${col.cards.map(card).join('') || `<div class="col-empty">${enumHtml("order-hint",col.key,col.hint)}</div>`}
         </div>
       </div>`).join('')}
     </div>`
@@ -58,7 +59,7 @@ export async function ordersView() {
   $('#ob-refresh').onclick = () => ordersView()
 
   const byId = (id) => d.columns.flatMap((c) => c.cards).find((c) => String(c.id) === String(id))
-  const stages = d.columns.map((c) => ({ key: c.key, label: c.label }))
+  const stages = d.columns.map((c) => ({ key: c.key, label: stageText(c.key,c.label) }))
   wireDnd(() => ordersView(), byId, stages)
   // A TAP has to open the card, and until now nothing on this board answered one.
   //

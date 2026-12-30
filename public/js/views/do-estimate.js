@@ -1,5 +1,6 @@
 import { t as salesT, th as salesH } from '../i18n.js'
-import { api, $, esc, money, setPage, toast, go, on, copyText, guardLeave, confirmModal } from '../core.js'
+import { unitsFor } from '../shared/units.js'
+import { api, $, esc, money, setPage, toast, go, on, copyText, guardLeave, confirmModal, shopLocale } from '../core.js'
 import { customerPicker } from '../shared/customer-picker.js'
 import { plainPrintSpec } from '../shared/plain-words.js'
 import { fetchStock, knownStock, paintStock, stampSkus } from '../shared/stock.js'
@@ -95,6 +96,7 @@ function drawWho() {
 
 /* ---------- 2. what ---------- */
 function drawWhat() {
+  const U=unitsFor({locale:shopLocale()})
   const o = state.order
   const c = state.contact
   const deco = o.decoration
@@ -142,9 +144,9 @@ function drawWhat() {
       ${axis === 'stitches' ? `<div class="field narrow guide-extra"><label for="g-stitches">${salesH("sales-extra.do-estimate.stitch-count","Stitch count")} <span class="dim" style="font-weight:400">${salesH("sales-extra.do-estimate.optional","optional")}</span></label>
         <input class="input" id="g-stitches" type="number" min="0" step="500" inputmode="numeric" placeholder="8000" value="${o.stitches || ''}">
         <p class="guide-hint">${salesH("sales-extra.do-estimate.embroidery-is-priced-by-stitches-a-left-chest-logo-is-usually-5-000-8-000-a-full-back-can-be-20-000","Embroidery is priced by stitches. A left-chest logo is usually 5,000–8,000; a full back can be 20,000 or more. Leave it blank to price a typical logo.")}</p></div>` : ''}
-      ${axis === 'area' ? `<div class="field narrow guide-extra"><label for="g-area">${salesH("sales-extra.do-estimate.print-size-in-square-inches","Print size in square inches")} <span class="dim" style="font-weight:400">${salesH("sales-extra.do-estimate.optional","optional")}</span></label>
-        <input class="input" id="g-area" type="number" min="0" step="1" inputmode="numeric" placeholder="50" value="${o.print_area || ''}">
-        <p class="guide-hint">${salesH("sales-extra.do-estimate.width-height-of-the-print-a-4-4-left-chest-is-16-a-12-14-full-front-is-168-leave-it-blank-to-price-a","Width × height of the print. A 4 × 4 left chest is 16; a 12 × 14 full front is 168. Leave it blank to price a mid-size print.")}</p></div>` : ''}
+      ${axis === 'area' ? `<div class="field narrow guide-extra"><label for="g-area">${esc(U.label("units.print-area","Print area ({unit})","area"))} <span class="dim" style="font-weight:400">${salesH("sales-extra.do-estimate.optional","optional")}</span></label>
+        <input class="input" id="g-area" type="number" min="0" step="${U.metric?"any":"1"}" inputmode="decimal" placeholder="${U.input(50,"area")}" value="${U.input(o.print_area,"area")}">
+        <p class="guide-hint">${salesH("units.area-example","Width × height of the print. A {small} chest print is {smallArea}; a {large} front print is {largeArea}. Leave blank for a typical print.",{small:U.size(4,4),smallArea:U.show(16,"area"),large:U.size(12,14),largeArea:U.show(168,"area")})}</p></div>` : ''}
       ${colorAxis ? `<label class="guide-check"><input type="checkbox" id="g-dark"${o.dark_garment ? ' checked' : ''}> ${salesH("sales-extra.do-estimate.dark-shirt-adds-a-white-underbase","Dark shirt (adds a white underbase)")}</label>` : ''}
     </section>
 
@@ -174,7 +176,8 @@ function drawWhat() {
   $('#g-color').oninput = (e) => { o.garment_color = e.target.value; reprice(); askStockSoon() }
   // Blank = not sent, so the price book's own default applies.
   const optional = (id, key) => { const box = $(id); if (box) box.oninput = () => { const n = Math.floor(+box.value || 0); if (n > 0) o[key] = n; else delete o[key]; reprice() } }
-  optional('#g-stitches', 'stitches'); optional('#g-area', 'print_area')
+  optional('#g-stitches', 'stitches');
+  const areaBox=$('#g-area'); if(areaBox)areaBox.oninput=()=>{const v=Number(U.read(areaBox.value,'area',o.print_area));const n=U.metric?v:Math.floor(v);if(n>0&&Number.isFinite(n))o.print_area=n;else delete o.print_area;reprice()}
   on($('#g-sizes'), '[data-size]', (_e, t) => { const n = Math.max(0, Math.floor(+t.value || 0)); if (n) o.sizes[t.dataset.size] = n; else delete o.sizes[t.dataset.size]; reprice(); showStock() }, 'input')
   $('#g-total').oninput = (e) => { o.total_pieces = Math.max(0, Math.floor(+e.target.value || 0)); reprice() }
   $('#g-more-sizes')?.addEventListener('click', () => { state.moreSizes = true; drawWhat() })

@@ -18,7 +18,7 @@ test('isolated demo keeps private data safe and serves customer proofs from a hi
   try {
     const args = ['bin/demo.mjs', dest, String(port)]
     const r = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', timeout: 120000,
-      env: { ...process.env, PSC_DB: sentinel, PSC_CONTROL_DB: sentinel, PSC_PLATFORM_STRIPE_SECRET: 'do-not-inherit' } })
+      env: { ...process.env, PSC_DB: sentinel, PSC_CONTROL_DB: sentinel, PSC_PLATFORM_STRIPE_SECRET: 'do-not-inherit', PSC_CUSTOMER_LANGUAGE:'EN' } })
     assert.equal(r.status, 0, r.error?.message || r.stderr)
     assert.equal(readFileSync(sentinel, 'utf8'), 'existing customer data')
     // An evaluation install redistributes the same dependencies, so its notices
@@ -32,6 +32,7 @@ test('isolated demo keeps private data safe and serves customer proofs from a hi
     const config = JSON.parse(readFileSync(join(dest, 'demo-env.json'), 'utf8'))
     assert.equal(config.PSC_PLATFORM_STRIPE_SECRET, undefined)
     assert.equal(config.PSC_CONTROL_DB, undefined)
+    assert.equal(config.PSC_CUSTOMER_LANGUAGE,'en')
     assert.equal(readDemoEmail(dest), 'demo@eskiz.example.test')
     assert.equal(JSON.parse(readFileSync(join(dest, 'package.json'), 'utf8')).scripts.start, 'node start.mjs')
     const login = readFileSync(join(dest, 'LOGIN.txt'), 'utf8')

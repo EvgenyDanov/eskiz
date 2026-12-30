@@ -19,9 +19,9 @@ export async function followupsView() {
     <div id="fu-body">
     <div class="kpis">
       <div class="kpi info"><div class="lbl">${salesH("sales-extra.followups.quotes-waiting","Quotes waiting")}</div><div class="val">${money0(d.totals.stale)}</div>
-        <div class="sub">${d.stale.length} sent, none approved yet</div></div>
+        <div class="sub">${salesH("display-labels.followups.sent-count","Sent, not yet approved: {count}",{count:d.stale.length})}</div></div>
       <div class="kpi bad"><div class="lbl">${salesH("sales-extra.followups.overdue-money","Overdue money")}</div><div class="val">${money0(d.totals.overdue)}</div>
-        <div class="sub">${d.overdue.length} invoice${d.overdue.length === 1 ? '' : 's'} past due</div></div>
+        <div class="sub">${salesH("display-labels.followups.overdue-count","Overdue invoices: {count}",{count:d.overdue.length})}</div></div>
       <div class="kpi warn"><div class="lbl">${salesH("sales-extra.followups.proofs-with-customers","Proofs with customers")}</div><div class="val">${d.proofs.length}</div>
         <div class="sub">${salesH("sales-extra.followups.blocking-production-right-now","Blocking production right now")}</div></div>
       <div class="kpi"><div class="lbl">${salesH("sales-extra.followups.gone-quiet","Gone quiet")}</div><div class="val">${d.reorder.length}</div>
@@ -53,7 +53,7 @@ export async function followupsView() {
             <tbody>${d.overdue.map((i) => `<tr>
               <td class="click" data-go="/invoices/${i.id}"><span class="mono" style="color:var(--txt)">${esc(i.invoice_number)}</span></td>
               <td><div style="font-weight:600">${esc(i.contact_name || '—')}</div>
-                <div class="dim" style="font-size:11.5px">due ${fmtDate(i.due_date)}</div></td>
+                <div class="dim" style="font-size:11.5px">${salesH("display-labels.followups.due-date","Due {date}",{date:fmtDate(i.due_date)})}</div></td>
               <td class="num"><strong style="color:var(--amber)">${money(i.balance)}</strong></td>
               <td class="num"><span style="color:var(--red);font-weight:600">${age(i.age)}</span></td>
               <td class="num"><button class="btn ghost sm" data-nudge-inv="${i.id}" data-recipient-revision="${i.recipient_revision || 0}" data-who="${esc(i.recipient?.email || salesT("sales-extra.followups.no-saved-email","no saved email"))}">${salesH("sales-extra.followups.remind","Remind")}</button></td>
@@ -69,7 +69,7 @@ export async function followupsView() {
             <td><div style="font-weight:600;font-size:12.5px">${esc(a.job_title || '')}</div>
               <div class="dim" style="font-size:11.5px">${esc(a.contact_name || '')} · v${a.version}</div></td>
             <td class="num"><span style="color:${a.age >= 2 ? 'var(--red)' : 'var(--txt-2)'};font-size:12px">${salesH("sales-extra.followups.waiting-age","Waiting: {age}",{age:age(a.age)})}</span>
-              <div class="dim" style="font-size:11px">due ${fmtDate(a.due_date)}</div></td>
+              <div class="dim" style="font-size:11px">${salesH("display-labels.followups.due-date","Due {date}",{date:fmtDate(a.due_date)})}</div></td>
           </tr>`).join('')}</tbody></table>`
             : `<div class="card-b dim">${salesH("sales-extra.followups.no-proofs-pending","No proofs pending.")}</div>`}
         </div>

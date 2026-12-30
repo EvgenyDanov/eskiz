@@ -1,5 +1,6 @@
 import { t as px, th as pxh } from '../i18n.js'
-import { api, $, $$, esc, money, setPage, toast, on } from '../core.js'
+import { unitsFor } from '../shared/units.js'
+import { api, $, $$, esc, money, setPage, toast, on, shopLocale } from '../core.js'
 import { nest, priceSheet, round2 } from '../shared/gangnest.js'
 import { addPngDpi, canvasToPngBlob, loadImage, SHEET_SIZES } from '../shared/dtftrim.js'
 
@@ -14,6 +15,7 @@ import { addPngDpi, canvasToPngBlob, loadImage, SHEET_SIZES } from '../shared/dt
  * Everything happens in the browser — the art never leaves the machine.
  */
 
+const U=()=>unitsFor({locale:shopLocale()})
 const PPI = 20            // preview pixels per inch
 const EXPORT_DPI = 300
 /**
@@ -43,7 +45,7 @@ export async function gangSheetView() {
     <div class="gsb-side">
       <div class="card">
         <div class="card-h"><h3>${pxh("prod-extra.gangsheet.designs","Designs")}</h3><div class="spacer"></div>
-          <span class="dim" style="font-size:11px">${pxh("prod-extra.gangsheet.roll-width","{width}\" roll",{width:cfg.sheetWidth})}</span></div>
+          <span class="dim" style="font-size:11px">${pxh("units.roll-width","{width} roll",{width:U().show(cfg.sheetWidth)})}</span></div>
         <div class="card-b">
           <label class="csv-drop" id="gsb-drop">
             <input type="file" id="gsb-file" accept="image/png,image/webp" multiple hidden>
@@ -59,10 +61,10 @@ export async function gangSheetView() {
           <div class="field"><label>${pxh("prod-extra.gangsheet.sheet-length","Sheet length")}</label>
             <select class="input" id="gsb-size">
               <option value="auto">${pxh("prod-extra.gangsheet.auto-only-what-s-used","Auto — only what's used")}</option>
-              ${SHEET_SIZES.map((z) => `<option value="${z.h}">${esc(z.label)}</option>`).join('')}
+              ${SHEET_SIZES.map((z) => `<option value="${z.h}">${esc(U().size(cfg.sheetWidth,z.h))}</option>`).join('')}
             </select></div>
-          <div class="field" style="margin-top:10px"><label>${pxh("prod-extra.gangsheet.gap-between-pieces-in","Gap between pieces (in)")}</label>
-            <input class="input" id="gsb-gap" type="number" step="0.05" min="0" value="0.25"></div>
+          <div class="field" style="margin-top:10px"><label>${esc(U().label("units.gap-between","Gap between pieces ({unit})"))}</label>
+            <input class="input" id="gsb-gap" type="number" step="${U().input(0.05)}" min="0" value="${U().input(0.25)}"></div>
           <div id="gsb-facts" class="gs-facts" style="grid-template-columns:1fr 1fr"></div>
           <div id="gsb-warn" class="dtf-q-row warn" style="margin-top:10px;font-size:12.5px" hidden></div>
           <div class="row" style="gap:8px;margin-top:12px">
@@ -104,7 +106,7 @@ export async function gangSheetView() {
     const t = e.target
     const d = designs.find((x) => x.id === +t.dataset.id)
     if (!d) return
-    if (t.dataset.f === 'w') { d.wIn = Math.max(0.25, Number(t.value) || 0); d.hIn = round2(d.wIn * (d.img.height / d.img.width)) }
+    if (t.dataset.f === 'w') { d.wIn = Math.max(0.25, Number(U().read(t.value,"length",d.wIn)) || 0); d.hIn = round2(d.wIn * (d.img.height / d.img.width)) }
     if (t.dataset.f === 'qty') d.qty = Math.max(1, Math.floor(Number(t.value) || 1))
     renderFacts(); draw()
   })
@@ -136,9 +138,9 @@ function renderList() {
     <div class="gsb-item-b">
       <div class="gsb-item-n" title="${esc(d.name)}">${esc(d.name)}</div>
       <div class="gsb-item-f">
-        <label>W&quot;<input class="input" type="number" step="0.25" min="0.25" value="${d.wIn}" data-id="${d.id}" data-f="w"></label>
+        <label>${esc(U().label("units.width","Width ({unit})"))}<input class="input" type="number" step="${U().input(0.25)}" min="${U().input(0.25)}" value="${U().input(d.wIn)}" data-id="${d.id}" data-f="w"></label>
         <label>${pxh("prod-extra.gangsheet.copies","Copies")}<input class="input" type="number" step="1" min="1" value="${d.qty}" data-id="${d.id}" data-f="qty" style="width:64px"></label>
-        <span class="dim">${d.hIn}&quot; tall</span>
+        <span class="dim">${pxh("units.height-display","Height: {height}",{height:U().show(d.hIn)})}</span>
       </div>
     </div>
     <div class="gsb-item-a">
@@ -150,7 +152,7 @@ function renderList() {
 
 /** Nest with the current settings. Shared with the customer embed, so quotes always agree. */
 function computed() {
-  const gap = Math.max(0, Number($('#gsb-gap')?.value) || 0)
+  const gap = Math.max(0, Number(U().read($('#gsb-gap')?.value)) || 0)
   const items = designs.map((d, i) => ({ w: d.wIn, h: d.hIn, qty: d.qty, i }))
   const n = nest(items, { sheetWidth: cfg.sheetWidth, gap })
   // A fixed sheet length still bills for the whole sheet even if the art doesn't fill it — but it
@@ -170,13 +172,13 @@ function renderFacts() {
   const eff = billed > 0 ? Math.min(100, Math.round((area / (cfg.sheetWidth * billed)) * 100)) : 0
   $('#gsb-facts').innerHTML = `
     <div><span class="dim">${pxh("prod-extra.gangsheet.pieces","Pieces")}</span><strong>${n.count}</strong></div>
-    <div><span class="dim">${pxh("prod-extra.gangsheet.roll-used","Roll used")}</span><strong>${Math.ceil(billed)}&quot;</strong></div>
+    <div><span class="dim">${pxh("prod-extra.gangsheet.roll-used","Roll used")}</span><strong>${esc(U().show(Math.ceil(billed)))}</strong></div>
     <div><span class="dim">${pxh("prod-extra.gangsheet.sheet-used","Sheet used")}</span><strong>${eff}%</strong></div>
     <div><span class="dim">${pxh("prod-extra.gangsheet.cost","Cost")}</span><strong>${money(price.subtotal)}</strong></div>`
   const warn = $('#gsb-warn')
   if (warn) {
     warn.hidden = !overflows
-    if (overflows) warn.innerHTML = `This won't fit a ${chosen}&quot; sheet — the art needs <strong>${Math.ceil(billed)}&quot;</strong>. Pick a longer sheet or cut the quantity; nothing will be cropped, and the price shown is for the ${Math.ceil(billed)}&quot; it really takes.`
+    if (overflows) warn.textContent = px("units.sheet-overflow","This will not fit a {chosen} sheet - the art needs {billed}. Pick a longer sheet or cut the quantity; nothing is cropped and the price is for the length needed.",{chosen:U().show(chosen),billed:U().show(Math.ceil(billed))})
   }
 }
 
@@ -187,8 +189,8 @@ function draw() {
   empty.hidden = n.count > 0
   c.hidden = n.count === 0
   renderFacts()
-  $('#gsb-lbl').textContent = n.count ? px("prod-extra.gangsheet.sheet-caption","Pieces: {count} · {length}\" of roll",{count:n.count,length:Math.ceil(billed)}) : px("prod-extra.gangsheet.sheet-preview","Sheet preview")
-  $('#gsb-price').textContent = n.count ? px("prod-extra.gangsheet.price-roll","{price} · {width}\" roll",{price:money(price.subtotal),width:cfg.sheetWidth}) : ''
+  $('#gsb-lbl').textContent = n.count ? px("units.sheet-caption","Pieces: {count} · {length} of roll",{count:n.count,length:U().show(Math.ceil(billed))}) : px("prod-extra.gangsheet.sheet-preview","Sheet preview")
+  $('#gsb-price').textContent = n.count ? px("units.price-roll","{price} · {width} roll",{price:money(price.subtotal),width:U().show(cfg.sheetWidth)}) : ''
   if (!n.count) return
 
   const W = Math.round(cfg.sheetWidth * PPI)
@@ -199,10 +201,11 @@ function draw() {
   // Roll edges + a foot ruler, so the length reads at a glance.
   ctx.strokeStyle = '#c8d0da'; ctx.setLineDash([4, 4]); ctx.strokeRect(0.5, 0.5, W - 1, H - 1); ctx.setLineDash([])
   ctx.fillStyle = '#98a2b3'; ctx.font = '9px sans-serif'
-  for (let ft = 1; ft * 12 < billed; ft++) {
-    const y = ft * 12 * PPI
+  const rulerStep = U().metric ? Number(U().read(25)) : 12
+  for (let ft = 1; ft * rulerStep < billed; ft++) {
+    const y = ft * rulerStep * PPI
     ctx.strokeStyle = '#dde3ec'; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke()
-    ctx.fillText(`${ft} ft`, 3, y - 3)
+    ctx.fillText(U().metric ? U().show(ft*rulerStep) : `${ft} ft`, 3, y - 3)
   }
   for (const p of n.placements) {
     const d = designs[p.i]
@@ -219,7 +222,7 @@ async function exportSheet() {
     const dpi = dpiForLength(billed)
     if (dpi < MIN_EXPORT_DPI) {
       const maxIn = Math.floor(MAX_CANVAS_PX / MIN_EXPORT_DPI)
-      throw new Error(`A ${Math.ceil(billed)}" sheet is too long to export in one file — build it as two sheets of ${maxIn}" or less`)
+      throw new Error(px("units.sheet-export-limit","A {length} sheet is too long to export in one file. Split it into sheets of {max} or less.",{length:U().show(Math.ceil(billed)),max:U().show(maxIn)}))
     }
     const W = Math.round(cfg.sheetWidth * dpi)
     const H = Math.round(billed * dpi)
@@ -240,8 +243,8 @@ async function exportSheet() {
     dl.download = `gangsheet-${cfg.sheetWidth}x${Math.ceil(billed)}in-${dpi}dpi.png`
     dl.hidden = false
     toast(dpi < EXPORT_DPI
-      ? px("prod-extra.gangsheet.sheet-built-reduced","Sheet built — {width}\" × {height}\" at {dpi} DPI (lowered to fit this length)",{width:cfg.sheetWidth,height:Math.ceil(billed),dpi})
-      : px("prod-extra.gangsheet.sheet-built","Sheet built — {width}\" × {height}\" at {dpi} DPI",{width:cfg.sheetWidth,height:Math.ceil(billed),dpi}))
+      ? px("units.sheet-built-reduced","Sheet built - {size} at {dpi} DPI (lowered to fit this length)",{size:U().size(cfg.sheetWidth,Math.ceil(billed)),dpi})
+      : px("units.sheet-built","Sheet built - {size} at {dpi} DPI",{size:U().size(cfg.sheetWidth,Math.ceil(billed)),dpi}))
   } catch (e) { toast(e.message, true) }
   btn.disabled = false; btn.textContent = px("prod-extra.gangsheet.export-print-ready-png","Export print-ready PNG")
 }

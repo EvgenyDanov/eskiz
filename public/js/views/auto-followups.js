@@ -1,3 +1,4 @@
+import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, esc, relTime, setPage, toast, on } from '../core.js'
 
@@ -16,37 +17,45 @@ import { api, $, esc, relTime, setPage, toast, on } from '../core.js'
  */
 
 export const RECIPES = [
-  { trigger: 'estimate.stale', starter: 'Chase a quote after 3 quiet days', title: 'Quote not answered',
+  { trigger: 'estimate.stale', starter: 'Chase a quote after 3 quiet days', starterRu: "Напоминание о предложении через 3 дня", title: 'Quote not answered',
     when: 'If a customer hasn’t answered an estimate after', after: 'days, email them.',
     tokens: [['First name', 'first_name'], ['Estimate #', 'estimate_number'], ['Total', 'total'], ['Shop name', 'shop_name']] },
-  { trigger: 'art.waiting', starter: 'Nudge a proof sitting 2+ days', title: 'Proof not approved',
+  { trigger: 'art.waiting', starter: 'Nudge a proof sitting 2+ days', starterRu: "Напоминание о согласовании макета через 2 дня", title: 'Proof not approved',
     when: 'If a proof sits unapproved for', after: 'days, email the customer.',
     tokens: [['First name', 'first_name'], ['Order name', 'job_title'], ['Proof version', 'version'], ['Days waiting', 'days'], ['Shop name', 'shop_name']] },
-  { trigger: 'invoice.overdue', starter: 'Chase money the day it goes late', title: 'Invoice past due',
+  { trigger: 'invoice.overdue', starter: 'Chase money the day it goes late', starterRu: "Напоминание о просроченной оплате", title: 'Invoice past due',
     when: 'When an invoice is', after: 'days past due, email a reminder.',
     tokens: [['First name', 'first_name'], ['Invoice #', 'invoice_number'], ['Total', 'total'], ['Due date', 'due_date'], ['Shop name', 'shop_name']] },
-  { trigger: 'invoice.paid', starter: 'Thank the customer when they pay', title: 'Thank-you after payment',
+  { trigger: 'invoice.paid', starter: 'Thank the customer when they pay', starterRu: "Благодарность после оплаты", title: 'Thank-you after payment',
     when: 'When an invoice is paid in full, send a thank-you.',
     tokens: [['First name', 'first_name'], ['Invoice #', 'invoice_number'], ['Shop name', 'shop_name']] },
-  { trigger: 'contact.created', starter: 'New lead nurture (3-step)', title: 'Welcome new customers',
+  { trigger: 'contact.created', starter: 'New lead nurture (3-step)', starterRu: "Сопровождение нового обращения (3 шага)", title: 'Welcome new customers',
     when: 'When a new customer is added, send a welcome email.',
     tokens: [['First name', 'first_name'], ['Shop name', 'shop_name']] },
-  { trigger: 'opportunity.lost', starter: 'Win-back after a lost deal', title: 'Win back lost deals',
+  { trigger: 'opportunity.lost', starter: 'Win-back after a lost deal', starterRu: "Повторное обращение после несостоявшейся сделки", title: 'Win back lost deals',
     when: 'When a deal is marked lost, reach back out later.',
     tokens: [['First name', 'first_name'], ['Shop name', 'shop_name']] },
 ]
 
 const STEP_WORDS = {
-  'sms.customer': () => 'text them', 'notify.staff': () => 'tell the shop', 'contact.tag': (c) => `tag them “${c?.tag || ''}”`,
-  'note.log': () => 'note it on the timeline', 'job.move': (c) => `move the job to ${String(c?.stage || '').replace('_', ' ')}`,
-  'job.flag_rush': () => 'flag the job rush', 'webhook.post': () => 'send a webhook', 'email.customer': () => 'email them again',
-  wait: (c) => `wait ${c?.days || 1} day${Number(c?.days) === 1 ? '' : 's'}`,
+"sms.customer": ()=>settingT("display-labels.followup.text","text them"),
+"notify.staff": ()=>settingT("display-labels.followup.notify","tell the shop"),
+"contact.tag": c=>settingT("display-labels.followup.tag","tag them \"{tag}\"",{tag:c?.tag||""}),
+"note.log": ()=>settingT("display-labels.followup.note","note it on the timeline"),
+"job.move": c=>settingT("display-labels.followup.move","move the job to {stage}",{stage:enumText("job-stage",c?.stage||"")}),
+"job.flag_rush": ()=>settingT("display-labels.followup.rush","flag the job rush"),
+"webhook.post": ()=>settingT("display-labels.followup.webhook","send a webhook"),
+"email.customer": ()=>settingT("display-labels.followup.email","email them again"),
+"wait": c=>settingT("display-labels.followup.wait","wait {count} d",{count:c?.days||1})
 }
+
+// Stable matching of the two known seed names; never translate a stored custom rule name.
+export const isStarter = (recipe,rule) => rule?.trigger === recipe.trigger && (rule.name === recipe.starter || rule.name === recipe.starterRu)
 
 /** The rule a card stands for: the starter by name first, else the first rule on that trigger that emails the customer. */
 export function ruleFor(recipe, rules) {
   const fits = rules.filter((a) => a.trigger === recipe.trigger && (a.actions || []).some((x) => x.key === 'email.customer'))
-  return fits.find((a) => a.name === recipe.starter) || fits[0] || null
+  return fits.find(a=>isStarter(recipe,a)) || fits[0] || null
 }
 
 /** The rule's actions with the first customer email replaced by the card's subject and body. */
@@ -81,7 +90,7 @@ export async function autoFollowupsView() {
 
   const cards = RECIPES.map((r, i) => {
     const rule = ruleFor(r, d.automations)
-    const starter = starters.find((s) => s.name === r.starter)
+    const starter = starters.find(s=>isStarter(r,s))
     if (!rule && !starter) return ''
     const src = rule || { ...starter, enabled: false }
     const email = (src.actions || []).find((x) => x.key === 'email.customer')?.config || {}
@@ -98,8 +107,8 @@ export async function autoFollowupsView() {
           <p class="af-when">${timed
             ? `${settingH("tools-extra.auto-followups.when."+r.trigger,r.when)} <label class="sr-only" for="af-days-${i}">${settingH("tools-extra.auto-followups.ke08c0aa8f558","Days")}</label><input class="input af-days" id="af-days-${i}" type="number" min="1" max="90" data-days="${i}" value="${esc(String(days))}"> ${settingH("tools-extra.auto-followups.after."+r.trigger,r.after)}`
             : settingH("tools-extra.auto-followups.when."+r.trigger,r.when)}</p>
-          ${others.length ? `<p class="af-then">Then: ${esc(others.join(' → '))}.</p>` : ''}
-          ${rule?.run_count ? `<p class="af-meta">Ran ${rule.run_count} time${rule.run_count === 1 ? '' : 's'} · last ${relTime(rule.last_run_at)}</p>` : ''}
+          ${others.length ? `<p class="af-then">${settingH("display-labels.followup.then","Then: {actions}.",{actions:others.join(" → ")})}</p>` : ''}
+          ${rule?.run_count ? `<p class="af-meta">${settingH("display-labels.followup.runs","Runs: {count} · last {last}",{count:rule.run_count,last:relTime(rule.last_run_at)})}</p>` : ''}
         </div>
       </div>
       <details class="af-email">
@@ -156,7 +165,7 @@ export async function autoFollowupsView() {
 function draftOf(i) {
   const r = RECIPES[i]
   const rule = ruleFor(r, data.automations)
-  const starter = (data.starters || []).find((s) => s.name === r.starter)
+  const starter = (data.starters || []).find(s=>isStarter(r,s))
   const base = rule || starter
   const subject = $(`#af-subj-${i}`)?.value ?? ''
   const body = $(`#af-body-${i}`)?.value ?? ''

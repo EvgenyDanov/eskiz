@@ -6,12 +6,12 @@ import { api, $, esc, money0, setPage, empty, on, go, toast, fmtDate } from '../
  * with their last order and a one-click nudge. The follow-up money every shop leaves on the table.
  */
 
-const STATUS = {
+const STATUS = () => ({
   overdue: { pill: 'red', label: salesT("sales-extra.reorder.overdue","Overdue") },
   due: { pill: 'amber', label: salesT("sales-extra.reorder.due-now","Due now") },
   upcoming: { pill: 'blue', label: salesT("sales-extra.reorder.coming-up","Coming up") },
-}
-const CONF = { high: salesT("sales-extra.reorder.strong-pattern","Strong pattern"), medium: salesT("sales-extra.reorder.likely","Likely"), low: salesT("sales-extra.reorder.one-order-so-far","One order so far") }
+})
+const CONF = () => ({ high: salesT("sales-extra.reorder.strong-pattern","Strong pattern"), medium: salesT("sales-extra.reorder.likely","Likely"), low: salesT("sales-extra.reorder.one-order-so-far","One order so far") })
 
 export async function reorderView() {
   setPage(salesT("sales-extra.reorder.reorder-radar","Reorder Radar"), '', `<span class="dim">${salesH("sales-extra.reorder.crm","CRM")}</span>`)
@@ -23,16 +23,16 @@ export async function reorderView() {
 function render(d) {
   const k = d.stats
   const card = (c) => {
-    const st = STATUS[c.status] || STATUS.upcoming
-    const ago = c.days_since >= 365 ? `${Math.round(c.days_since / 30)} mo` : `${c.days_since}d`
-    const dueTxt = c.due_in_days < 0 ? `${Math.abs(c.due_in_days)}d overdue` : c.due_in_days === 0 ? salesT("sales-extra.reorder.due-today","due today") : `due in ${c.due_in_days}d`
+    const statusLabels = STATUS(), st = statusLabels[c.status] || statusLabels.upcoming
+    const ago = c.days_since >= 365 ? `${salesT("display-labels.common.months-short","{count} mo",{count:Math.round(c.days_since / 30)})}` : `${salesT("display-labels.common.days-short","{count} d",{count:c.days_since})}`
+    const dueTxt = c.due_in_days < 0 ? `${salesT("display-labels.reorder.overdue-days","Overdue by {count} d",{count:Math.abs(c.due_in_days)})}` : c.due_in_days === 0 ? salesT("sales-extra.reorder.due-today","due today") : `${salesT("display-labels.reorder.due-in-days","Due in {count} d",{count:c.due_in_days})}`
     return `<div class="ro-card" data-cid="${c.contact_id}">
       <div class="ro-main">
         <div class="ro-top">
           <a class="ro-name" href="#/contacts/${c.contact_id}">${esc(c.name)}</a>
           ${c.company ? `<span class="dim" style="font-size:12px">${esc(c.company)}</span>` : ''}
           <span class="pill ${st.pill}">${st.label}</span>
-          <span class="dim" style="font-size:11px">${esc(CONF[c.confidence] || '')}</span>
+          <span class="dim" style="font-size:11px">${esc(CONF()[c.confidence] || '')}</span>
         </div>
         <div class="ro-sub">
           ${salesH("sales-extra.reorder.orders-count-last-age-ago","Orders: {count} · last {age} ago",{count:c.orders,age:ago})}${c.last_order.title ? ` · <span style="color:var(--txt-2)">${esc(c.last_order.title)}</span>` : ''}

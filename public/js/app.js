@@ -6,6 +6,7 @@ import { slackOperatorView } from './views/slack-operator.js'
 import { shippingLabelsSetupView } from './views/shipping-labels.js'
 import { calendarView } from './views/calendar.js'
 import { brandingView } from './views/branding.js'
+import { profileView } from './views/profile.js'
 import { applyShopBranding,toggleShopTheme } from './shop-branding.js'
 import {suppliersView} from './views/suppliers.js'
 import {costingView,costingSettingsView,jobCostingView} from './views/costing.js'
@@ -230,6 +231,7 @@ route(/^\/activity$/, activityView)
 route(/^\/outbox$/, outboxView)
 route(/^\/automations$/, automationsView)
 route(/^\/settings$/, settingsView)
+route(/^\/profile$/, profileView)
 route(/^\/admin$/, adminView)
 route(/^\/admin\/updates$/, updatesView)
 
@@ -303,6 +305,11 @@ function drawNav() {
     openGroup = groups.find(g=>g.items.some(n=>isActive(n.href,path)))?.id || null
     lastNavPath = path
   }
+  const profileLink = $('#profile-link')
+  if (profileLink?.hasAttribute('href')) {
+    if (path === '/profile') profileLink.setAttribute('aria-current','page')
+    else profileLink.removeAttribute('aria-current')
+  }
   const nav = $('#nav')
   const focused = nav.contains(document.activeElement) ? document.activeElement.getAttribute('data-nav-group') || document.activeElement.getAttribute('href') : null
   const scroll = nav.scrollTop
@@ -335,6 +342,35 @@ function drawTabbar(path) {
   const more = el.querySelector('[data-more]')
   if (more) more.onclick = (e) => { e.preventDefault(); toggleDrawer(more) }
 }
+// Имя и аватар ведут в личный профиль только при обычном входе сотрудника.
+function drawProfileCard(organization, role) {
+  const link = $('#profile-link'), member = window.__me?.member
+  const allowed = window.__me?.can_edit_profile === true && !!member
+  const name = allowed ? (member.name || member.email) : organization
+  $('#shop-name').textContent = name || t('shell.your_shop','Your shop')
+  $('#shop-initials').textContent = initials(name)
+  const roleLabel = $('#shop-role')
+  if (roleLabel) {
+    const labels = { owner: ['shell.role.owner','Owner'], manager: ['shell.role.manager','Manager'], staff: ['shell.role.staff','Team member'] }
+    const label = t(...(Object.hasOwn(labels,role) ? labels[role] : labels.staff))
+    roleLabel.textContent = allowed && organization ? label + ' · ' + organization : label
+    roleLabel.dataset.organization = organization || ''
+  }
+  if (!link) return
+  const mark = link.querySelector('.profile-chevron')
+  if (mark) mark.hidden = !allowed
+  if (allowed) {
+    link.href = '#/profile'
+    link.setAttribute('aria-label',t('profile.edit','Open your personal profile'))
+    link.title = t('profile.edit','Open your personal profile')
+    if (location.hash.split('?')[0] === '#/profile') link.setAttribute('aria-current','page')
+    else link.removeAttribute('aria-current')
+  } else {
+    for (const attr of ['href','aria-label','title','aria-current']) link.removeAttribute(attr)
+  }
+}
+window.addEventListener('psc:profile',()=>drawProfileCard($('#shop-role')?.dataset.organization || window.__me?.shop_name,window.__me?.role))
+
 async function drawChrome() {
   try {
     const [{ settings, role }, b] = await Promise.all([api.get('/api/settings'), api.get('/api/chrome/badges')])
@@ -350,13 +386,7 @@ async function drawChrome() {
       $('#brand-tag').textContent = settings.brand_tagline
       document.title = settings.brand_name
     }
-    $('#shop-name').textContent = settings.shop_name
-    const roleLabel = $('#shop-role')
-    if (roleLabel) {
-      const labels = { owner: ['shell.role.owner','Owner'], manager: ['shell.role.manager','Manager'], staff: ['shell.role.staff','Team member'] }
-      roleLabel.textContent = t(...(Object.hasOwn(labels,role) ? labels[role] : labels.staff))
-    }
-    $('#shop-initials').textContent = initials(settings.shop_name)
+    drawProfileCard(settings.shop_name, role)
     badges = b
     drawNav()
   } catch (e) { console.error('chrome refresh failed', e) }

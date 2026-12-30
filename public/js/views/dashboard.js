@@ -1,3 +1,4 @@
+import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t, th, tph } from '../i18n.js'
 import { api, $, el, esc, icon, money0, money, fmtDate, relTime, pill, setPage, empty, dueClass, dueLabel, go, onOnce, skeleton, store } from '../core.js'
 
@@ -12,7 +13,7 @@ export async function dashboardView() {
   const jobRow = (j) => `<tr class="click" data-job="${j.id}">
     <td><div style="font-weight:600">${esc(j.title)}</div><div class="mono">${esc(j.job_number)}</div></td>
     <td class="muted">${esc(j.contact_name || '—')}</td>
-    <td><span class="tag">${th("dashboard.stage."+j.stage,j.stage.replace("_"," "))}</span></td>
+    <td><span class="tag">${enumHtml("job-stage",j.stage,j.stage.replace("_"," "))}</span></td>
     <td class="num"><span class="due ${dueClass(j.due_date)}" style="font-size:12px">${esc(dueLabel(j.due_date))}</span></td>
   </tr>`
 

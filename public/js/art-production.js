@@ -2,23 +2,35 @@
  * Component scope: existing workbench tokens, no macrostructure change.
  * Appearance approval and a human's production-file review are distinct records.
  */
-import { api, esc, fmtDate, guardLeave, confirmModal, go } from './core.js'
+import { api, esc, fmtDate, guardLeave, confirmModal, go, shopLocale } from './core.js'
+import { t as ar, th as arh, getLanguage } from './i18n.js'
+import { defaultArtSizeUnit, convertArtSizeValue, displayedArtSize } from './shared/art-size-units.js'
+
+const sizePreference=()=>({locale:shopLocale(),language:getLanguage()})
+const methodKeys={"Screen Print":"board.press","DTF":"board.dtf","DTF Transfer":"board.dtf","Embroidery":"board.embroidery","UV DTF":"board.uvdtf","Vinyl":"board.vinyl","Patch":"board.patch","Laser":"board.laser","Other":"art-review.other"}
+const methodLabel=method=>Object.hasOwn(methodKeys,method)?ar(methodKeys[method],method):method
+const statusKeys={"draft":"art-review.statusDraft","sent":"art-review.statusSent","approved":"art-review.approved","rejected":"art-review.statusRejected"}
+const statusLabel=status=>Object.hasOwn(statusKeys,status)?ar(statusKeys[status],status):status
+const unitKeys={in:'art-review.unitIn',cm:'art-review.unitCm',mm:'art-review.unitMm'}
+function displayReleaseSize(spec){const size=displayedArtSize({width:spec.print_width,height:spec.print_height,units:spec.units},sizePreference());const format=value=>Number.isFinite(Number(value))&&value!==''?new Intl.NumberFormat(shopLocale(),{maximumFractionDigits:8,useGrouping:false}).format(Number(value)):String(value??'');return format(size.width)+' × '+format(size.height)+' '+(Object.hasOwn(unitKeys,size.units)?ar(unitKeys[size.units],size.units):String(size.units||''))}
+const reasonKeys={"The current customer proof needs approval.":"art-review.currentApproval","Staff have not recorded a technical production release.":"art-review.staffRelease","Artwork changed after the technical release.":"art-review.artChanged","The technical release does not match the current approved proof and job specifications.":"art-review.releaseMismatch","The released source file manifest no longer matches this job.":"art-review.manifestSource","The released production file manifest no longer matches this job.":"art-review.manifestProduction"}
+function reasonLabel(reason){if(Object.hasOwn(reasonKeys,reason))return ar(reasonKeys[reason],reason);const m=/^The technical release was revoked: (.+)\.$/.exec(reason||'');return m?ar("art-review.revokedWithReason","The technical release was revoked: {reason}.",{reason:m[1]}):reason}
 
 const drafts = new Map()
 let active = null
 const methods = ['Screen Print', 'DTF', 'Embroidery', 'UV DTF', 'Vinyl', 'Patch', 'Laser', 'Other']
 const checked = value => value ? ' checked' : ''
-const bytes = size => Number(size) >= 1048576 ? `${(Number(size) / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.ceil(Number(size || 0) / 1024))} KB`
+const bytes = size => Number(size) >= 1048576 ? ar("art-review.fileMb","{value} MB",{value:new Intl.NumberFormat(shopLocale(),{maximumFractionDigits:1}).format(Number(size)/1048576)}) : ar("art-review.fileKb","{value} KB",{value:Math.max(1,Math.ceil(Number(size||0)/1024))})
 const safeUrl = value => {
   if (typeof value !== 'string' || !value.trim()) return ''
   try { const u = new URL(value, location.href); return ['http:', 'https:'].includes(u.protocol) ? esc(u.href) : '' } catch { return '' }
 }
 const fileLink = file => {
   const url = safeUrl(file.url)
-  return url ? `<a href="${url}" target="_blank" rel="noopener">${esc(file.original_name || `File ${file.id}`)}</a>` : esc(file.original_name || `File ${file.id}`)
+  return url ? `<a href="${url}" target="_blank" rel="noopener">${esc(file.original_name || ar("art-review.fileNumber","File {id}",{id:file.id}))}</a>` : esc(file.original_name || ar("art-review.fileNumber","File {id}",{id:file.id}))
 }
 function newDraft(job) {
-  return { method: job.decoration || '', print_width: '', print_height: '', units: 'in', ink_notes: '', machine_profile: '', notes: '', source: [], production: [], confirmed: false, dirty: false, files: {}, reviewOpen: false, revokeNote: '' }
+  return { method: job.decoration || '', print_width: '', print_height: '', units: defaultArtSizeUnit(sizePreference()), ink_notes: '', machine_profile: '', notes: '', source: [], production: [], confirmed: false, dirty: false, files: {}, reviewOpen: false, revokeNote: '' }
 }
 function loadStyle() {
   if (document.getElementById('art-production-style')) return
@@ -37,42 +49,42 @@ export function artProductionContent(data, draft, manager, jobId) {
   const reviewedSpecs = data.release?.specs || {}
   const list = role => {
     const files = data[`${role}_files`] || []
-    return files.length ? `<ul class="artp-files">${files.map(file => `<li><div>${fileLink(file)}<small>${esc(file.mime || 'File')} · ${bytes(file.size)}</small>${file.sha256 ? `<details><summary>File fingerprint</summary><code>${esc(file.sha256)}</code></details>` : ''}</div></li>`).join('')}</ul>` : `<p class="artp-muted">${role === 'source' ? 'Keep the customer’s original artwork here.' : 'Add the files your team will actually print, cut or stitch.'}</p>`
+    return files.length ? `<ul class="artp-files">${files.map(file => `<li><div>${fileLink(file)}<small>${esc(file.mime || ar("art-review.file","File"))} · ${bytes(file.size)}</small>${file.sha256 ? `<details><summary>${arh("art-review.fingerprint","File fingerprint")}</summary><code>${esc(file.sha256)}</code></details>` : ''}</div></li>`).join('')}</ul>` : `<p class="artp-muted">${role === 'source' ? arh("art-review.originalHelp","Keep the customer’s original artwork here.") : arh("art-review.productionFilesHelp","Add the files your team will actually print, cut or stitch.")}</p>`
   }
-  const upload = role => `<form class="artp-upload" data-artp-upload="${role}"><label class="artp-file-picker">Choose ${role === 'source' ? 'original' : 'production file'}<input type="file" name="file" accept="${esc(accept)}" aria-describedby="artp-message-${jobId}" aria-label="Choose ${role === 'source' ? 'original artwork' : 'prepared production file'}"></label><span class="artp-selected" data-artp-selected="${role}">${esc(draft.files[role]?.name || 'No file chosen')} · ${bytes(limit)} maximum</span><button class="btn ghost" type="submit"${draft.files[role] ? '' : ' disabled'}>Upload file</button></form>`
-  const selections = role => `<fieldset class="artp-file-selection"><legend>${role === 'source' ? 'Originals used (optional)' : 'Production files reviewed'}</legend>${(data[`${role}_files`] || []).map(file => `<label class="artp-check"><input type="checkbox" name="${role}_asset" value="${file.id}"${checked(draft[role].includes(file.id))}><span>${esc(file.original_name || `File ${file.id}`)}</span></label>`).join('') || `<p class="artp-muted">${role === 'source' ? 'No original files attached.' : 'Upload at least one production file first.'}</p>`}</fieldset>`
+  const upload = role => `<form class="artp-upload" data-artp-upload="${role}"><label class="artp-file-picker">${role==='source'?arh("art-review.chooseOriginal","Choose original"):arh("art-review.chooseProduction","Choose production file")}<input type="file" name="file" accept="${esc(accept)}" aria-describedby="artp-message-${jobId}" aria-label="${role==='source'?arh("art-review.chooseOriginalAria","Choose original artwork"):arh("art-review.chooseProductionAria","Choose prepared production file")}"></label><span class="artp-selected" data-artp-selected="${role}">${esc(draft.files[role]?.name || ar("art-review.noFile","No file chosen"))} · ${arh("art-review.maximum","{size} maximum",{size:bytes(limit)})}</span><button class="btn ghost" type="submit"${draft.files[role] ? '' : ' disabled'}>${arh("art-review.upload","Upload file")}</button></form>`
+  const selections = role => `<fieldset class="artp-file-selection"><legend>${role === 'source' ? arh("art-review.originalsUsed","Originals used (optional)") : arh("art-review.productionFilesReviewed","Production files reviewed")}</legend>${(data[`${role}_files`] || []).map(file => `<label class="artp-check"><input type="checkbox" name="${role}_asset" value="${file.id}"${checked(draft[role].includes(file.id))}><span>${esc(file.original_name || ar("art-review.fileNumber","File {id}",{id:file.id}))}</span></label>`).join('') || `<p class="artp-muted">${role === 'source' ? arh("art-review.noOriginals","No original files attached.") : arh("art-review.uploadFirst","Upload at least one production file first.")}</p>`}</fieldset>`
   const input = (name, label, options = '') => `<label class="artp-field">${label}<input class="input" name="${name}" value="${esc(draft[name])}" ${options}></label>`
   const methodOptions = [...new Set([draft.method, ...methods].filter(Boolean))]
-  return `<div class="card-h"><h3>Production files & review</h3></div><div class="card-b artp-body">
-    <div class="artp-status-row"><span>Customer appearance</span><strong>${appearance ? `v${appearance.version} · ${approved ? 'Approved' : esc(appearance.status)}` : 'No proof'}</strong></div>
-    ${appearanceUrl ? `<a class="artp-proof-link" href="${appearanceUrl}" target="_blank" rel="noopener">View current proof</a>` : ''}
-    <div class="artp-status-row"><span>Technical review</span><strong class="${data.technical_ready ? 'artp-ready' : ''}">${data.technical_ready ? 'Released for production' : 'Not released'}</strong></div>
-    <p class="artp-muted">Customer approval records the appearance. A shop reviewer checks the separate production files for the equipment and method.</p>
-    ${data.release && data.technical_ready ? `<div class="artp-record"><p>Reviewed by ${esc(data.release.reviewed_by || 'Shop reviewer')} · ${fmtDate(data.release.reviewed_at)}</p>${reviewedSpecs.method ? `<p>${esc(reviewedSpecs.method)} · ${esc(reviewedSpecs.print_width)} × ${esc(reviewedSpecs.print_height)} ${esc(reviewedSpecs.units)}</p>` : ''}${reviewedSpecs.machine_profile ? `<p>${esc(reviewedSpecs.machine_profile)}</p>` : ''}${reviewedSpecs.ink_notes ? `<p>${esc(reviewedSpecs.ink_notes)}</p>` : ''}${data.release.notes ? `<p>${esc(data.release.notes)}</p>` : ''}</div>` : ''}
-    ${data.blocking_reasons?.length ? `<ul class="artp-reasons">${data.blocking_reasons.map(reason => `<li>${esc(reason)}</li>`).join('')}</ul>` : ''}
-    <section class="artp-section"><h4>Original artwork</h4>${list('source')}${upload('source')}</section>
-    <section class="artp-section"><h4>Prepared production files</h4>${list('production')}${upload('production')}</section>
+  return `<div class="card-h"><h3>${arh("art-review.title","Production files & review")}</h3></div><div class="card-b artp-body">
+    <div class="artp-status-row"><span>${arh("art-review.appearance","Customer appearance")}</span><strong>${appearance ? `v${appearance.version} · ${approved ? arh("art-review.approved","Approved") : esc(statusLabel(appearance.status))}` : arh("art-review.noProof","No proof")}</strong></div>
+    ${appearanceUrl ? `<a class="artp-proof-link" href="${appearanceUrl}" target="_blank" rel="noopener">${arh("art-review.viewProof","View current proof")}</a>` : ''}
+    <div class="artp-status-row"><span>${arh("art-review.technical","Technical review")}</span><strong class="${data.technical_ready ? 'artp-ready' : ''}">${data.technical_ready ? arh("art-review.released","Released for production") : arh("art-review.notReleased","Not released")}</strong></div>
+    <p class="artp-muted">${arh("art-review.approvalExplain","Customer approval records the appearance. A shop reviewer checks the separate production files for the equipment and method.")}</p>
+    ${data.release && data.technical_ready ? `<div class="artp-record"><p>${arh("art-review.reviewedBy","Reviewed by {name} · {date}",{name:data.release.reviewed_by||ar("art-review.shopReviewer","Shop reviewer"),date:fmtDate(data.release.reviewed_at)})}</p>${reviewedSpecs.method ? `<p>${esc(methodLabel(reviewedSpecs.method))} · ${esc(displayReleaseSize(reviewedSpecs))}</p>` : ''}${reviewedSpecs.machine_profile ? `<p>${esc(reviewedSpecs.machine_profile)}</p>` : ''}${reviewedSpecs.ink_notes ? `<p>${esc(reviewedSpecs.ink_notes)}</p>` : ''}${data.release.notes ? `<p>${esc(data.release.notes)}</p>` : ''}</div>` : ''}
+    ${data.blocking_reasons?.length ? `<ul class="artp-reasons">${data.blocking_reasons.map(reason => `<li>${esc(reasonLabel(reason))}</li>`).join('')}</ul>` : ''}
+    <section class="artp-section"><h4>${arh("art-review.originalArtwork","Original artwork")}</h4>${list('source')}${upload('source')}</section>
+    <section class="artp-section"><h4>${arh("art-review.preparedFiles","Prepared production files")}</h4>${list('production')}${upload('production')}</section>
     <div class="artp-message" id="artp-message-${jobId}" role="status" aria-live="polite" data-artp-message></div>
-    <button class="btn ghost" type="button" data-artp-refresh>Refresh files</button>
-    ${manager ? `<details class="artp-review"${draft.reviewOpen ? ' open' : ''}><summary>Review and release</summary>
+    <button class="btn ghost" type="button" data-artp-refresh>${arh("art-review.refresh","Refresh files")}</button>
+    ${manager ? `<details class="artp-review"${draft.reviewOpen ? ' open' : ''}><summary>${arh("art-review.reviewRelease","Review and release")}</summary>
       <form data-artp-review>
-        <p class="artp-muted">Open and check the files below. This records your review; the software does not verify separations, stitch files or machine output.</p>
-        <p data-artp-proof-note>Current customer proof: ${appearance ? `v${appearance.version} · ${approved ? 'approved' : esc(appearance.status)}` : 'none'}. ${approved ? '' : 'An approved current proof is needed to release.'}</p>
+        <p class="artp-muted">${arh("art-review.checkFiles","Open and check the files below. This records your review; the software does not verify separations, stitch files or machine output.")}</p>
+        <p data-artp-proof-note>${arh("art-review.currentProof","Current customer proof:")} ${appearance ? `v${appearance.version} · ${approved ? arh("art-review.approvedLower","approved") : esc(statusLabel(appearance.status))}` : arh("art-review.reviewNone","none")}. ${approved ? '' : arh("art-review.approvalNeeded","An approved current proof is needed to release.")}</p>
         ${selections('production')}${selections('source')}
-        <label class="artp-field">Decoration method<select class="input" name="method" required aria-required="true"><option value="">Choose method</option>${methodOptions.map(method => `<option value="${esc(method)}"${draft.method === method ? ' selected' : ''}>${esc(method)}</option>`).join('')}</select></label>
-        <div class="artp-dimensions">${input('print_width', 'Reviewed width', 'type="number" min="0.001" step="any" inputmode="decimal" required aria-required="true"')}${input('print_height', 'Reviewed height', 'type="number" min="0.001" step="any" inputmode="decimal" required aria-required="true"')}<label class="artp-field">Units<select class="input" name="units"><option value="in"${draft.units === 'in' ? ' selected' : ''}>Inches</option><option value="cm"${draft.units === 'cm' ? ' selected' : ''}>Centimeters</option><option value="mm"${draft.units === 'mm' ? ' selected' : ''}>Millimeters</option></select></label></div>
-        <p class="artp-muted">Enter the dimensions you checked; this does not resize or generate a file. Record multiple placements and machine-specific requirements in the review notes.</p>
-        ${input('ink_notes', 'Inks / thread / material notes', 'maxlength="2000"')}${input('machine_profile', 'Machine / RIP / stitch profile', 'maxlength="500"')}
-        <label class="artp-field">Review notes<textarea class="input" name="notes" rows="3" maxlength="2000">${esc(draft.notes)}</textarea></label>
-        <label class="artp-check artp-confirm"><input type="checkbox" name="reviewed_confirmed" required aria-required="true"${checked(draft.confirmed)}><span>I checked the selected files, dimensions and equipment requirements against the current approved proof.</span></label>
-        <p class="artp-muted" data-artp-draft-note>${draft.dirty ? 'Review edits are not saved.' : ''}</p>
-        <p class="artp-muted">Recording a release also requires a new review when this job’s proof or files change.</p><button class="btn" type="submit"${!approved || !(data.production_files || []).length ? ' disabled' : ''}>Release for production</button>
+        <label class="artp-field">${arh("art-review.method","Decoration method")}<select class="input" name="method" required aria-required="true"><option value="">${arh("art-review.chooseMethod","Choose method")}</option>${methodOptions.map(method => `<option value="${esc(method)}"${draft.method === method ? ' selected' : ''}>${esc(methodLabel(method))}</option>`).join('')}</select></label>
+        <div class="artp-dimensions">${input('print_width', arh("art-review.width","Reviewed width"), 'type="number" min="0.001" step="any" inputmode="decimal" required aria-required="true"')}${input('print_height', arh("art-review.height","Reviewed height"), 'type="number" min="0.001" step="any" inputmode="decimal" required aria-required="true"')}<label class="artp-field">${arh("art-review.units","Units")}<select class="input" name="units"><option value="in"${draft.units === 'in' ? ' selected' : ''}>${arh("art-review.inches","Inches")}</option><option value="cm"${draft.units === 'cm' ? ' selected' : ''}>${arh("art-review.centimeters","Centimeters")}</option><option value="mm"${draft.units === 'mm' ? ' selected' : ''}>${arh("art-review.millimeters","Millimeters")}</option></select></label></div>
+        <p class="artp-muted">${arh("art-review.sizeHint","Enter the dimensions you checked; this does not resize or generate a file. Record multiple placements and machine-specific requirements in the review notes.")}</p>
+        ${input('ink_notes', arh("art-review.inks","Inks / thread / material notes"), 'maxlength="2000"')}${input('machine_profile', arh("art-review.machineProfile","Machine / RIP / stitch profile"), 'maxlength="500"')}
+        <label class="artp-field">${arh("art-review.reviewNotes","Review notes")}<textarea class="input" name="notes" rows="3" maxlength="2000">${esc(draft.notes)}</textarea></label>
+        <label class="artp-check artp-confirm"><input type="checkbox" name="reviewed_confirmed" required aria-required="true"${checked(draft.confirmed)}><span>${arh("art-review.checkConfirm","I checked the selected files, dimensions and equipment requirements against the current approved proof.")}</span></label>
+        <p class="artp-muted" data-artp-draft-note>${draft.dirty ? arh("art-review.unsavedReview","Review edits are not saved.") : ''}</p>
+        <p class="artp-muted">${arh("art-review.reviewChanges","Recording a release also requires a new review when this job’s proof or files change.")}</p><button class="btn" type="submit"${!approved || !(data.production_files || []).length ? ' disabled' : ''}>${arh("art-review.release","Release for production")}</button>
       </form>
     </details>
-    <details class="artp-advanced"><summary>Advanced production controls</summary><p class="artp-muted">${data.required ? 'This job must have a current technical release before production.' : 'Technical review is optional for this existing job. Files are still shown as unreviewed until released.'}</p><label class="artp-check"><input type="checkbox" data-artp-required${checked(data.required)}${locked ? ' disabled' : ''}><span>Require technical release on this job</span></label>${locked ? '<p class="artp-muted">A garment mockup requires separate reviewed production files.</p>' : ''}
-      ${data.release && data.technical_ready ? `<form data-artp-revoke><label class="artp-field">Reason for revoking release<textarea class="input" name="note" required aria-required="true" rows="2" maxlength="2000">${esc(draft.revokeNote)}</textarea></label><button class="btn ghost" type="submit">Revoke release</button></form>` : ''}
-    </details>` : '<p class="artp-muted">A manager can review files and release this job for production.</p>'}
-    <a class="btn ghost" href="/api/jobs/${jobId}/print-package?download=1">Production manifest</a>
+    <details class="artp-advanced"><summary>${arh("art-review.advanced","Advanced production controls")}</summary><p class="artp-muted">${data.required ? arh("art-review.mandatoryReview","This job must have a current technical release before production.") : arh("art-review.optionalReview","Technical review is optional for this existing job. Files are still shown as unreviewed until released.")}</p><label class="artp-check"><input type="checkbox" data-artp-required${checked(data.required)}${locked ? ' disabled' : ''}><span>${arh("art-review.requireRelease","Require technical release on this job")}</span></label>${locked ? ("<p class=\"artp-muted\">" + arh("art-review.mockupRequiresFiles","A garment mockup requires separate reviewed production files.") + "</p>") : ''}
+      ${data.release && data.technical_ready ? `<form data-artp-revoke><label class="artp-field">${arh("art-review.revokeReason","Reason for revoking release")}<textarea class="input" name="note" required aria-required="true" rows="2" maxlength="2000">${esc(draft.revokeNote)}</textarea></label><button class="btn ghost" type="submit">${arh("art-review.revoke","Revoke release")}</button></form>` : ''}
+    </details>` : ("<p class=\"artp-muted\">" + arh("art-review.managerReview","A manager can review files and release this job for production.") + "</p>")}
+    <a class="btn ghost" href="/api/jobs/${jobId}/print-package?download=1">${arh("art-review.manifest","Production manifest")}</a>
   </div>`
 }
 
@@ -89,8 +101,8 @@ export async function mountArtProduction(root, jobId, job) {
   const pending = () => draft.dirty || Object.keys(draft.files).length > 0 || !!draft.revokeNote || busy
   guardLeave(to => {
     if (!root.isConnected || !pending()) return true
-    if (busy) { message('Wait for the current file operation to finish before leaving.', true); return false }
-    confirmModal('Leave without saving?', 'The review edits and selected uploads are only in this browser. Leaving discards them.', () => { drafts.delete(key); draft.dirty = false; draft.files = {}; draft.revokeNote = ''; go(to) }, 'Discard changes')
+    if (busy) { message(ar("art-review.waitLeave","Wait for the current file operation to finish before leaving."), true); return false }
+    confirmModal(ar("art-review.leaveTitle","Leave without saving?"), ar("art-review.leaveBody","The review edits and selected uploads are only in this browser. Leaving discards them."), () => { drafts.delete(key); draft.dirty = false; draft.files = {}; draft.revokeNote = ''; go(to) }, ar("art-review.discard","Discard changes"))
     return false
   })
   function message(text, error = false) {
@@ -119,7 +131,7 @@ export async function mountArtProduction(root, jobId, job) {
     busy = true; root.setAttribute('aria-busy', 'true')
     const refreshButton = root.querySelector('[data-artp-refresh]')
     const restoreRefreshFocus = document.activeElement === refreshButton
-    if (refreshButton) { refreshButton.disabled = true; refreshButton.textContent = 'Refreshing…' }
+    if (refreshButton) { refreshButton.disabled = true; refreshButton.textContent = ar("art-review.refreshing","Refreshing…") }
     syncDisabled()
     try {
       const latest = await api.get(`/api/jobs/${jobId}/art-production`)
@@ -131,12 +143,12 @@ export async function mountArtProduction(root, jobId, job) {
       draft.production = draft.production.filter(id => latest.production_files.some(file => file.id === id))
       draw()
       if (success) message(success)
-      else if (changed || explicit) message('Files refreshed. Your review notes are kept; check the current proof and confirm the review again.')
+      else if (changed || explicit) message(ar("art-review.refreshed","Files refreshed. Your review notes are kept; check the current proof and confirm the review again."))
     } catch (error) {
       if (!root.isConnected) return
       stale = true
-      if (!data) root.innerHTML = `<div class="card-h"><h3>Production files & review</h3></div><div class="card-b artp-body"><p role="alert">${esc(error.message)}</p><button class="btn ghost" type="button" data-artp-refresh>Retry loading files</button></div>`
-      else message(`${success ? `${success} The file list could not refresh. ` : ''}${error.message} Refresh files before another change.`, true)
+      if (!data) root.innerHTML = `<div class="card-h"><h3>${arh("art-review.title","Production files & review")}</h3></div><div class="card-b artp-body"><p role="alert">${esc(error.message)}</p><button class="btn ghost" type="button" data-artp-refresh>${arh("art-review.retry","Retry loading files")}</button></div>`
+      else message(`${success ? `${success} ${ar('art-review.refreshFailed','The file list could not refresh.')} ` : ''}${error.message} ${ar('art-review.refreshBeforeChange','Refresh files before another change.')}`, true)
       const retry = root.querySelector('[data-artp-refresh]'); if (retry) retry.onclick = () => refresh('', true)
     } finally {
       busy = false; root.removeAttribute('aria-busy'); syncDisabled()
@@ -150,13 +162,13 @@ export async function mountArtProduction(root, jobId, job) {
       el.disabled = busy || stale || (uploadRole ? !draft.files[uploadRole] : el.closest('[data-artp-review]') ? !data?.appearance?.approved || !data?.production_files?.length : el.matches('[data-artp-required]') && data?.appearance?.purpose === 'appearance_mockup')
     })
     const button = root.querySelector('[data-artp-refresh]')
-    if (button) { button.disabled = busy; button.textContent = busy ? 'Refreshing…' : data ? 'Refresh files' : 'Retry loading files' }
+    if (button) { button.disabled = busy; button.textContent = busy ? ar("art-review.refreshing","Refreshing…") : data ? ar("art-review.refresh","Refresh files") : ar("art-review.retry","Retry loading files") }
   }
   async function mutate(path, body, button, success, after) {
     if (busy || stale) return
     busy = true; root.setAttribute('aria-busy', 'true'); syncDisabled()
     const oldLabel = button?.textContent
-    if (button) button.textContent = 'Saving…'
+    if (button) button.textContent = ar("art-review.saving","Saving…")
     let saved = false
     try {
       await api.post(`/api/jobs/${jobId}/${path}`, body)
@@ -166,7 +178,7 @@ export async function mountArtProduction(root, jobId, job) {
         stale = true; draft.confirmed = false
         const confirm = root.querySelector('[name="reviewed_confirmed"]'); if (confirm) confirm.checked = false
       }
-      message(`${error.message}${stale ? ' Refresh files before retrying; your review notes are kept.' : ''}`, true)
+      message(`${error.message}${stale ? ' '+ar('art-review.refreshBeforeRetry','Refresh files before retrying; your review notes are kept.') : ''}`, true)
     } finally {
       busy = false; root.removeAttribute('aria-busy')
       if (button) button.textContent = oldLabel
@@ -183,12 +195,12 @@ export async function mountArtProduction(root, jobId, job) {
         const limit = Number(data.max_file_bytes) || 40 * 1024 * 1024
         if (file && file.size > limit) {
           delete draft.files[role]; form.elements.file.value = ''; form.elements.file.setAttribute('aria-invalid', 'true')
-          root.querySelector(`[data-artp-selected="${role}"]`).textContent = 'No file chosen'
-          message(`That file exceeds ${bytes(limit)}. Choose a smaller file.`, true); syncDisabled(); return
+          root.querySelector(`[data-artp-selected="${role}"]`).textContent = ar("art-review.noFile","No file chosen")
+          message(ar("art-review.tooLarge","That file exceeds {size}. Choose a smaller file.",{size:bytes(limit)}), true); syncDisabled(); return
         }
         form.elements.file.removeAttribute('aria-invalid')
         if (file) draft.files[role] = file; else delete draft.files[role]
-        root.querySelector(`[data-artp-selected="${role}"]`).textContent = file?.name || 'No file chosen'
+        root.querySelector(`[data-artp-selected="${role}"]`).textContent = file?.name || ar("art-review.noFile","No file chosen")
         syncDisabled()
       }
       form.onsubmit = async event => {
@@ -196,30 +208,30 @@ export async function mountArtProduction(root, jobId, job) {
         if (!draft.files[role]) return
         const sentFile = draft.files[role]
         const body = new FormData(); body.append('file', sentFile); body.append('role', role); body.append('revision', String(data.revision))
-        await mutate('art-assets', body, form.querySelector('button'), 'File uploaded. A new review is needed before production.', () => { capture(root.querySelector('[data-artp-review]')); if (draft.files[role] === sentFile) delete draft.files[role]; draft.confirmed = false })
+        await mutate('art-assets', body, form.querySelector('button'), ar("art-review.uploaded","File uploaded. A new review is needed before production."), () => { capture(root.querySelector('[data-artp-review]')); if (draft.files[role] === sentFile) delete draft.files[role]; draft.confirmed = false })
       }
     }
     const review = root.querySelector('[data-artp-review]')
     if (review) {
       review.closest('details').ontoggle = event => { draft.reviewOpen = event.target.open }
       review.addEventListener('invalid', event => { event.target.setAttribute('aria-invalid', 'true') }, true)
-      review.oninput = event => { capture(review); draft.dirty = true; event.target.removeAttribute('aria-invalid'); root.querySelector('[data-artp-draft-note]').textContent = 'Review edits are not saved.' }
+      review.oninput = event => { if(event.target.name==='units' && draft.units!==review.elements.units.value){const next=review.elements.units.value;for(const name of ['print_width','print_height'])review.elements[name].value=convertArtSizeValue(review.elements[name].value,draft.units,next)} capture(review); draft.dirty = true; event.target.removeAttribute('aria-invalid'); root.querySelector('[data-artp-draft-note]').textContent = ar("art-review.unsavedReview","Review edits are not saved.") }
       review.onchange = review.oninput
       review.onsubmit = async event => {
         event.preventDefault(); capture(review)
         if (!review.reportValidity()) return
-        if (!draft.production.length) { message('Select at least one production file you reviewed.', true); review.querySelector('[name="production_asset"]')?.focus(); return }
+        if (!draft.production.length) { message(ar("art-review.selectFile","Select at least one production file you reviewed."), true); review.querySelector('[name="production_asset"]')?.focus(); return }
         if (!draft.confirmed) return
         const body = { revision: data.revision, proof_id: data.appearance?.id, production_asset_ids: draft.production, source_asset_ids: draft.source, specs: { method: draft.method, print_width: Number(draft.print_width), print_height: Number(draft.print_height), units: draft.units, ink_notes: draft.ink_notes, machine_profile: draft.machine_profile }, notes: draft.notes, reviewed_confirmed: true }
         const reviewValues = () => JSON.stringify([draft.method, draft.print_width, draft.print_height, draft.units, draft.ink_notes, draft.machine_profile, draft.notes, draft.source, draft.production])
         const submitted = reviewValues()
-        await mutate('art-release', body, review.querySelector('button'), 'Technical review recorded. This release is linked to the current proof and selected files.', () => { capture(review); draft.dirty = submitted !== reviewValues(); draft.confirmed = false; draft.reviewOpen = draft.dirty })
+        await mutate('art-release', body, review.querySelector('button'), ar("art-review.recorded","Technical review recorded. This release is linked to the current proof and selected files."), () => { capture(review); draft.dirty = submitted !== reviewValues(); draft.confirmed = false; draft.reviewOpen = draft.dirty })
       }
     }
     const requirement = root.querySelector('[data-artp-required]')
     if (requirement) requirement.onchange = async () => {
       const required = requirement.checked
-      await mutate('art-production/require', { revision: data.revision, required }, null, required ? 'Technical release is now required.' : 'Technical release is optional. File review status is unchanged.')
+      await mutate('art-production/require', { revision: data.revision, required }, null, required ? ar("art-review.requiredNow","Technical release is now required.") : ar("art-review.optionalNow","Technical release is optional. File review status is unchanged."))
       requirement.checked = !!data.required
     }
     const revoke = root.querySelector('[data-artp-revoke]')
@@ -228,7 +240,7 @@ export async function mountArtProduction(root, jobId, job) {
       revoke.onsubmit = async event => {
         event.preventDefault()
         if (!revoke.reportValidity()) return
-        await mutate('art-release/revoke', { revision: data.revision, note: revoke.elements.note.value }, revoke.querySelector('button'), 'Technical release revoked. The job needs another review.', () => { draft.revokeNote = ''; draft.confirmed = false })
+        await mutate('art-release/revoke', { revision: data.revision, note: revoke.elements.note.value }, revoke.querySelector('button'), ar("art-review.revoked","Technical release revoked. The job needs another review."), () => { draft.revokeNote = ''; draft.confirmed = false })
       }
     }
     syncDisabled()

@@ -1,7 +1,11 @@
-import { t as px, th as pxh } from '../i18n.js'
-import { $, esc, setPage, toast, go, guardLeave, confirmModal } from '../core.js'
+import { t as px, th as pxh, getLanguage } from '../i18n.js'
+import { defaultArtSizeUnit, convertArtSizeValue } from '../shared/art-size-units.js'
+import { $, esc, setPage, toast, go, guardLeave, confirmModal, shopLocale } from '../core.js'
 import { MOCKUP_LIMITS } from '../shared/raster-header.js'
 import { INITIAL_PLACEMENT, clamp, inspectRaster, decodeRaster, validateInputHeader, makeRecipe, paintMockup, movePlacement, artworkClipped, exportProof, makeSaveReceipt, receiptFormData } from '../shared/mockup-canvas.js'
+
+const mockupErrorKeys=Object.freeze({"The photo dimensions are not supported.":"art-review.mockupError-unsupportedPhoto","The preview would be too large. Use a smaller photo.":"art-review.mockupError-previewTooLarge","Animated images are not supported. Export one still image as PNG, JPEG or WebP.":"art-review.mockupError-animated","Each image must be at most 4096 pixels on its longest edge. Resize a copy before uploading.":"art-review.mockupError-edgeLimit","The photo and artwork together exceed 8 million pixels. Resize a copy of one image before uploading.":"art-review.mockupError-combinedPixels","Choose a PNG, JPEG or WebP file.":"art-review.mockupError-fileType","Each image must be 10 MiB or smaller. Export a smaller copy before uploading.":"art-review.mockupError-fileSize","This browser cannot safely open these images. Use a current browser with ImageBitmap support.":"art-review.mockupError-imageBitmap","The browser could not open this image. Export a still PNG, JPEG or WebP copy and try again.":"art-review.mockupError-cannotOpen","The browser read this image’s orientation differently. Export an upright PNG copy and try again.":"art-review.mockupError-orientation","Use placement values within the ranges shown.":"art-review.mockupError-placementRange","Enter both requested print dimensions as positive numbers, or leave both blank.":"art-review.mockupError-positiveDimensions","The proof exceeds the export size limit.":"art-review.mockupError-proofSize","The browser could not export a PNG. Your draft is still here.":"art-review.mockupError-pngExport","The exported proof is larger than 16 MiB. Use smaller images.":"art-review.mockupError-proofBytes","This image could not be exported safely. Try a shop-uploaded photo.":"art-review.mockupError-safeExport","This browser cannot create a safe save receipt. Use a current browser.":"art-review.mockupError-receipt","This image has incomplete or invalid headers. Export a new still PNG, JPEG or WebP and try again.":"art-review.mockupError-headers","This image has too much metadata to inspect safely. Export a new still PNG, JPEG or WebP and try again.":"art-review.mockupError-metadata","Resize this image before uploading: at most 4096 pixels per edge and 8 million pixels.":"art-review.mockupError-resizePixels","This JPEG encoding is not supported. Export a standard still PNG or JPEG and try again.":"art-review.mockupError-jpegEncoding","This image exceeds the 16 MiB inspection limit.":"art-review.mockupError-inspectionLimit","Choose a still PNG, JPEG or WebP image. Other file types cannot be used in this composer.":"art-review.mockupError-stillImage"})
+function localizedMockupError(message){if(Object.hasOwn(mockupErrorKeys,message))return px(mockupErrorKeys[message],message);const m=/^This file needs the matching (\.jpg or \.jpeg|\.png|\.webp) extension\. Export or rename a copy, then choose it again\.$/.exec(message||'');return m?px('art-review.mockupError-extension','This file needs the matching {extension} extension. Export or rename a copy, then choose it again.',{extension:m[1]}):message}
 
 let activeCleanup = null
 
@@ -16,7 +20,7 @@ function loadStyles() {
 async function jsonRequest(url, options = {}) {
   let response
   try { response = await fetch(url, { credentials: 'same-origin', ...options }) }
-  catch (error) { if (error.name === 'AbortError') throw error; throw new Error('The connection was interrupted. Your draft is still here; retry when connected.') }
+  catch (error) { if (error.name === 'AbortError') throw error; throw new Error(px("art-review.mockupConnection","The connection was interrupted. Your draft is still here; retry when connected.")) }
   let data
   try { data = await response.json() } catch { /* proxy/restart response */ }
   if (!response.ok || !data) {
@@ -123,6 +127,8 @@ export async function mockupComposerView(jobId) {
     </div>
   </section>`
   const root = $('.mockup-composer'), find = selector => $(selector, root)
+  let printUnit=defaultArtSizeUnit({locale:shopLocale(),language:getLanguage()})
+  find('#mc-units').value=printUnit
   // Source selection precedes placement in keyboard and phone reading order. Desktop places
   // the larger preview beside those inputs; save remains the final section in both layouts.
   const workspace = find('.mc-workspace'), sources = find('.mc-source-column'), savePanel = find('.mc-save-panel')
@@ -135,7 +141,7 @@ export async function mockupComposerView(jobId) {
   let receipt = null, raf = null, drag = null, supplierAbort = null, photoAbort = null, lookupSequence = 0, supplierBusy = false
   let stale = false, saveFailed = false, observer
 
-  function showError(selector, message = '') { const node = find(selector); node.textContent = message; node.hidden = !message }
+  function showError(selector, message = '') { const node = find(selector); node.textContent = localizedMockupError(message); node.hidden = !message }
   function markChanged() {
     dirty = true; receipt = null; saveFailed = false
     showError('#mc-save-error'); find('#mc-sign-in').hidden = true
@@ -146,7 +152,7 @@ export async function mockupComposerView(jobId) {
     const processing = loading.photo || loading.artwork || inputTasks > 0
     const ready = !!(slots.photo && slots.artwork && context)
     find('#mc-save').disabled = saving || processing || !ready || revision === null || stale
-    find('#mc-save').textContent = saving ? 'Saving draft…' : saveFailed && receipt ? px("prod-extra.mockup-composer.retry-same-draft-save","Retry same draft save") : px("prod-extra.mockup-composer.save-draft-mockup","Save draft mockup")
+    find('#mc-save').textContent = saving ? px("art-review.mockupSaving","Saving draft…") : saveFailed && receipt ? px("prod-extra.mockup-composer.retry-same-draft-save","Retry same draft save") : px("prod-extra.mockup-composer.save-draft-mockup","Save draft mockup")
     find('#mc-placement-fields').disabled = saving || !ready
     find('#mc-reset').disabled = saving || !ready
     find('#mc-print-fields').disabled = saving
@@ -157,7 +163,7 @@ export async function mockupComposerView(jobId) {
     find('#mc-artwork-input').disabled = saving || inputTasks > 0
     find('#mc-sku').disabled = saving || supplierBusy
     find('#mc-lookup').disabled = saving || supplierBusy
-    find('#mc-lookup').textContent = supplierBusy ? 'Finding photos…' : px("prod-extra.mockup-composer.find-available-photos","Find available photos")
+    find('#mc-lookup').textContent = supplierBusy ? px("art-review.mockupFindPhotos","Finding photos…") : px("prod-extra.mockup-composer.find-available-photos","Find available photos")
     find('#mc-refresh-revision').disabled = saving
     find('#mc-clear-ticket').disabled = saving || processing
     for (const button of root.querySelectorAll('[data-media-id]')) button.disabled = saving || loading.photo || inputTasks > 0
@@ -194,7 +200,7 @@ export async function mockupComposerView(jobId) {
     const seq = externalSequence ?? ++generation[role]
     inputTasks++
     loading[role] = true; showError(`#mc-${role}-error`)
-    find(`#mc-${role}-status`).textContent = 'Checking image before opening…'; updateControls()
+    find(`#mc-${role}-status`).textContent = px("art-review.mockupCheckingImage","Checking image before opening…"); updateControls()
     let bitmap
     try {
       const other = role === 'photo' ? 'artwork' : 'photo'
@@ -242,7 +248,7 @@ export async function mockupComposerView(jobId) {
     supplierAbort?.abort(); supplierAbort = new AbortController()
     const seq = ++lookupSequence
     supplierBusy = true; updateControls(); showError('#mc-supplier-error')
-    find('#mc-supplier-result').innerHTML = ''; find('#mc-supplier-status').textContent = 'Looking up this exact SKU…'
+    find('#mc-supplier-result').innerHTML = ''; find('#mc-supplier-status').textContent = px("art-review.mockupLookup","Looking up this exact SKU…")
     try {
       const product = await jsonRequest(`/api/catalog/ss/products/${encodeURIComponent(sku)}/media`, { signal: supplierAbort.signal })
       if (!alive || seq !== lookupSequence) return
@@ -258,7 +264,7 @@ export async function mockupComposerView(jobId) {
         photoAbort?.abort(); photoAbort = new AbortController()
         const photoSeq = ++generation.photo
         loading.photo = true; updateControls(); showError('#mc-photo-error')
-        find('#mc-photo-status').textContent = 'Downloading the selected supplier view…'
+        find('#mc-photo-status').textContent = px("art-review.mockupDownload","Downloading the selected supplier view…")
         try {
           const { file, ticket } = await mediaFile(view.media_id, photoAbort.signal)
           if (!alive || photoSeq !== generation.photo) return
@@ -276,7 +282,7 @@ export async function mockupComposerView(jobId) {
     const next = {}
     for (const [key, factor] of [['x', 100], ['y', 100], ['width', 100], ['rotation', 1]]) {
       const input = find(`#mc-${key}`)
-      if (input.value === '' || !input.checkValidity()) throw new Error('Use across/down 0–100%, width 1–200%, and rotation −180 to 180 degrees.')
+      if (input.value === '' || !input.checkValidity()) throw new Error(px("art-review.mockupInvalidPlacement","Use across/down 0–100%, width 1–200%, and rotation −180 to 180 degrees."))
       next[key] = Number(input.value) / factor
     }
     return next
@@ -290,7 +296,10 @@ export async function mockupComposerView(jobId) {
     placement.width = Number(event.target.value) / 100; syncPlacementInputs(); showError('#mc-placement-error'); markChanged(); scheduleRender()
   })
   find('#mc-reset').addEventListener('click', () => { placement = { ...INITIAL_PLACEMENT }; syncPlacementInputs(); showError('#mc-placement-error'); markChanged(); scheduleRender() })
-  for (const key of ['mc-print-width', 'mc-print-height', 'mc-units']) find(`#${key}`).addEventListener('input', markChanged)
+  for (const key of ['mc-print-width', 'mc-print-height']) find(`#${key}`).addEventListener('input', markChanged)
+  const changePrintUnit=()=>{const next=find('#mc-units').value;if(next===printUnit)return;for(const key of ['mc-print-width','mc-print-height']){const field=find('#'+key);field.value=convertArtSizeValue(field.value,printUnit,next)}printUnit=next;markChanged()}
+  find('#mc-units').addEventListener('input',changePrintUnit)
+  find('#mc-units').addEventListener('change',changePrintUnit)
   canvas.addEventListener('keydown', event => {
     if (saving || !slots.artwork || !slots.photo) return
     const next = movePlacement(placement, event.key, event.shiftKey)
@@ -321,7 +330,7 @@ export async function mockupComposerView(jobId) {
   find('#mc-save').addEventListener('click', async () => {
     if (saving || inputTasks > 0 || loading.photo || loading.artwork || !slots.photo || !slots.artwork || revision === null || stale) return
     saving = true; updateControls(); showError('#mc-save-error'); find('#mc-sign-in').hidden = true
-    find('#mc-save-status').textContent = receipt ? 'Retrying the same draft receipt…' : 'Preparing the PNG on your device…'
+    find('#mc-save-status').textContent = receipt ? px("art-review.mockupRetryReceipt","Retrying the same draft receipt…") : px("art-review.mockupPrepare","Preparing the PNG on your device…")
     try {
       if (!receipt) {
         placement = placementFromFields()
@@ -366,7 +375,7 @@ export async function mockupComposerView(jobId) {
       if (!Number.isSafeInteger(job.art_revision)) throw new Error(px("prod-extra.mockup-composer.the-job-version-could-not-be-read-retry-in-a-moment","The job version could not be read. Retry in a moment."))
       revision = job.art_revision; stale = false; receipt = null; saveFailed = false
       find('#mc-refresh-revision').hidden = true
-      find('#mc-save-status').textContent = 'Job version refreshed. Review this draft, then save it as a new version; current approval will be cleared.'
+      find('#mc-save-status').textContent = px("art-review.mockupVersionRefreshed","Job version refreshed. Review this draft, then save it as a new version; current approval will be cleared.")
     } catch (error) { if (alive) showError('#mc-save-error', error.message) }
     finally { if (alive) { saving = false; updateControls() } }
   })

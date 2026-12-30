@@ -177,13 +177,13 @@ export function mainColors(img, { max = 8, merge = 70 } = {}) {
  * The print check: what a careful press operator would say before this went anywhere near a shirt.
  * Each line is { level: ok | warn | stop, text }. The verdict is the worst line.
  */
-export function printCheck({ widthPx, heightPx, widthIn, colors = [], garment = '#ffffff', background = null, faint = 0, interior = 0 }) {
+export function printCheck({ widthPx, heightPx, widthIn, colors = [], garment = '#ffffff', background = null, faint = 0, interior = 0, units = null }) {
   const lines = []
   const dpi = widthIn > 0 ? Math.round(widthPx / widthIn) : 0
   const sharpAt = Math.floor((widthPx / 300) * 10) / 10
-  if (dpi >= 250) lines.push({ key: 'sharp', level: 'ok', text: `Sharp at ${widthIn}" wide (${dpi} DPI)` })
-  else if (dpi >= 150) lines.push({ key: 'sharp', level: 'warn', text: `A little soft at ${widthIn}" wide (${dpi} DPI). Full quality up to ${sharpAt}"` })
-  else lines.push({ key: 'sharp', level: 'stop', text: `Will print blurry at ${widthIn}" wide (${dpi} DPI). Ask for a bigger file, or print it at ${sharpAt}"` })
+  if (dpi >= 250) lines.push({ key: 'sharp', level: 'ok', text: units ? px("units.sharp-ok","Sharp at {width} wide ({dpi} DPI)",{width:units.show(widthIn),dpi,max:units.show(sharpAt)}) : `Sharp at ${widthIn}" wide (${dpi} DPI)` })
+  else if (dpi >= 150) lines.push({ key: 'sharp', level: 'warn', text: units ? px("units.sharp-warn","A little soft at {width} wide ({dpi} DPI). Full quality up to {max}",{width:units.show(widthIn),dpi,max:units.show(sharpAt)}) : `A little soft at ${widthIn}" wide (${dpi} DPI). Full quality up to ${sharpAt}"` })
+  else lines.push({ key: 'sharp', level: 'stop', text: units ? px("units.sharp-stop","Will print blurry at {width} wide ({dpi} DPI). Ask for a bigger file, or print it at {max}",{width:units.show(widthIn),dpi,max:units.show(sharpAt)}) : `Will print blurry at ${widthIn}" wide (${dpi} DPI). Ask for a bigger file, or print it at ${sharpAt}"` })
   if (background && !background.transparent) lines.push(background.flat
     ? { key: 'bg', level: 'stop', text: px("prod-extra.artlab.has-a-solid-background-it-will-print-as-a-box-unless-you-remove-it","Has a solid background. It will print as a box unless you remove it") }
     : { key: 'bg', level: 'warn', text: px("prod-extra.artlab.looks-like-a-photo-or-a-busy-background-cut-it-out-by-hand-if-only-p","Looks like a photo or a busy background. Cut it out by hand if only part of it should print") })

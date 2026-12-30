@@ -302,7 +302,7 @@ export async function estimateEditor(id) {
       $('#margin-guard').hidden=true
       return
     }
-    $('#pcs').textContent = `${items.reduce((s, i) => s + (i.sizes ? sizeTotal(i.sizes) : 0), 0)} pcs`
+    $('#pcs').textContent = tr("estimates.pieceCount","{qty} pcs",{qty:items.reduce((s, i) => s + (i.sizes ? sizeTotal(i.sizes) : 0), 0)})
     $('#sub').textContent = money(t.subtotal)
     $('#taxv').textContent = money(t.tax)
     $('#tot').textContent = money(t.total)

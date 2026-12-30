@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import vm from 'node:vm'
 import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+import { enumText, enumHtml } from '../public/js/shared/display-labels.js'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
 import { seedPurchasingFixture } from './helpers/purchasing-fixture.mjs'
 
@@ -52,7 +53,7 @@ test('purchasing HTTP is authenticated and read-only for staff; live receipts an
     // Execute the actual existing job view with an actual staff HTTP response. Only the DOM
     // boundary is stubbed; this verifies the handoff even when no workflow exists on the job.
     const detail = (await request('/api/production/jobs/' + fixtures.partial.jobId)).json
-    const catalog = lang => Object.assign({}, ...['production','prod-extra'].map(module => parseLanguageIni(readFileSync(new URL('../public/lang/' + lang + '/' + module + '.ini', import.meta.url), 'utf8'))))
+    const catalog = lang => Object.assign({}, ...['production','prod-extra','display-labels'].map(module => parseLanguageIni(readFileSync(new URL('../public/lang/' + lang + '/' + module + '.ini', import.meta.url), 'utf8'))))
     const english = catalog('en')
     const russian = catalog('ru')
     for (const language of ['en', 'ru']) for (const query of ['', '?receiving=1', '?receiving=10', '?other=1&receiving=1']) {
@@ -62,6 +63,8 @@ test('purchasing HTTP is authenticated and read-only for staff; live receipts an
       const context = vm.createContext({ api: { get: async path => { assert.equal(path, '/api/production/jobs/' + fixtures.partial.jobId + query); return detail } },
         $, $$: () => [], esc: value => String(value ?? ''), setPage() {}, mountShipments() {}, mountLabels() {}, fmtDate: value => value,
         tr: translator.t, trh: translator.th,
+        enumText: (group,value,fallback=value) => enumText(group,value,fallback,translator.t),
+        enumHtml: (group,value,fallback=value) => enumHtml(group,value,fallback,translator.t),
         window: { addEventListener() {} }, location: { hash: '#/production/jobs/' + fixtures.partial.jobId + query }, document: { body: { classList: { contains: () => false } } } })
       const source = readFileSync(new URL('../public/js/views/production.js', import.meta.url), 'utf8').replace(/^import[^\n]+\n/gm, '').replace(/^export (?=(?:async )?function|const )/gm, '')
       vm.runInContext(source + '\nglobalThis.show = productionJobView;', context)

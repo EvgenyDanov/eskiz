@@ -53,7 +53,9 @@ const credentials = {
   email: 'demo@eskiz.example.test',
   password: randomBytes(24).toString('base64url'),
 }
-const env = { ...cleanEnv, PSC_AUTH: '1', PSC_HOST: '127.0.0.1', PSC_TRUST_PROXY: '0',
+// Only the explicit supported language is safe to carry into the demo; never copy arbitrary PSC_* settings.
+const language = String(process.env.PSC_CUSTOMER_LANGUAGE || '').trim().toLowerCase()
+const env = { ...cleanEnv, ...(['ru','en'].includes(language) ? {PSC_CUSTOMER_LANGUAGE: language} : {}), PSC_AUTH: '1', PSC_HOST: '127.0.0.1', PSC_TRUST_PROXY: '0',
   PSC_SECRET: randomBytes(32).toString('hex'), PSC_DB: join(dest, 'data', 'eskiz.db'),
   PSC_PUBLIC_URL: `http://127.0.0.1:${port}`, PORT: String(port), PSC_DEMO: '1',
   PSC_BRAND_TAG: 'ЭСКИЗ — Демо · Вымышленные данные · Внешние подключения отключены',

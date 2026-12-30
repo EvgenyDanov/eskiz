@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="/css/press.css?v=__ASSET_V__">
   <link rel="stylesheet" href="/css/job-status.css?v=__ASSET_V__">
   <link rel="stylesheet" href="/css/to-order.css?v=__ASSET_V__">
+  <link rel="stylesheet" href="/css/profile.css?v=__ASSET_V__">
   <link rel="icon" href="__FAVICON__">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0b0d10">
@@ -341,11 +342,14 @@
       </div>
       <nav class="nav" id="nav"></nav>
       <div class="shopcard">
-        <div class="av" id="shop-initials">PS</div>
-        <div style="flex:1;min-width:0">
-          <div class="nm" id="shop-name">Your shop</div>
-          <div class="rl" id="shop-role">Team access</div>
-        </div>
+        <a class="profile-link" id="profile-link">
+          <div class="av" id="shop-initials" aria-hidden="true">PS</div>
+          <div style="flex:1;min-width:0">
+            <div class="nm" id="shop-name">Your shop</div>
+            <div class="rl" id="shop-role">Team access</div>
+          </div>
+          <span class="profile-chevron" aria-hidden="true" hidden>›</span>
+        </a>
         <button class="logout-btn" id="logout-btn" title="Sign out" aria-label="Sign out" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-logout"></use></svg></button>
       </div>
       __HOST_BADGE__

@@ -7,6 +7,7 @@
  * saving: every path that cannot show stock shows one quiet line, or nothing.
  */
 import { api, esc } from '../core.js'
+import { t, th } from '../i18n.js'
 
 export const STOCK_LOW = 24
 const FRESH_MS = 2 * 60 * 1000
@@ -28,11 +29,23 @@ export function fetchStock(garment, { color = '', refresh = false } = {}) {
   if (color) q.set('color', color)
   if (refresh) q.set('refresh', '1')
   const promise = api.get(`/api/stock?${q}`)
-    .catch(() => ({ state: 'error', message: 'Stock could not be checked just now. The quote is unaffected.' }))
+    .catch(() => ({ state: 'error', message: t("misc.stock.checkError","Stock could not be checked just now. The quote is unaffected.") }))
     .then((result) => { memo.set(key, { at: Date.now(), result }); return result })
   memo.set(key, { at: cur?.at || 0, result: cur?.result || null, promise })
   if (memo.size > 200) memo.delete(memo.keys().next().value)
   return promise
+}
+
+
+function stockMessage(message, fallback) {
+  const msg = String(message || "")
+  if (!msg) return fallback
+  if (msg.startsWith('Too many stock checks in a minute.')) return t("misc.stock.rateLimited","Too many stock checks in a minute. Try again shortly.")
+  if (msg.startsWith('Could not reach the distributor just now (')) return t("misc.stock.supplierUnavailable","Could not reach the distributor just now. Stock is not shown; the quote is unaffected.")
+  if (msg.startsWith('The distributor lists this style but no sizes')) return t("misc.stock.noSizes","The distributor lists this style but no sizes this grid understands.")
+  if (msg.startsWith('No distributor style matched ')) return t("misc.stock.notFound","No distributor style matched this line.")
+  if (msg.includes('Stock could not be checked just now. The quote is unaffected.')) return t("misc.stock.checkError","Stock could not be checked just now. The quote is unaffected.")
+  return msg
 }
 
 const count = (n) => Number(n).toLocaleString()
@@ -41,10 +54,10 @@ const count = (n) => Number(n).toLocaleString()
 export function stockCell(entry, ordered = 0) {
   if (!entry || entry.qty == null) return { text: '', cls: '', title: '' }
   const have = Number(entry.qty) || 0, want = Math.max(0, Math.trunc(Number(ordered) || 0))
-  if (want > have) return { text: have ? `only ${count(have)}` : 'out', cls: 'short', title: `You are quoting ${count(want)}; the distributor has ${count(have)}.` }
-  if (have <= 0) return { text: 'out', cls: 'out', title: 'Out of stock at the distributor' }
-  if (have < STOCK_LOW) return { text: `low: ${count(have)}`, cls: 'low', title: `${count(have)} in stock` }
-  return { text: count(have), cls: 'ok', title: `${count(have)} in stock` }
+  if (want > have) return { text: have ? t("misc.stock.only","only {count}",{count:count(have)}) : t("misc.stock.out","out"), cls: 'short', title: t("misc.stock.shortTitle","You are quoting {want}; the distributor has {have}.",{want:count(want),have:count(have)}) }
+  if (have <= 0) return { text: t("misc.stock.out","out"), cls: 'out', title: t("misc.stock.outTitle","Out of stock at the distributor") }
+  if (have < STOCK_LOW) return { text: t("misc.stock.low","low: {count}",{count:count(have)}), cls: 'low', title: t("misc.stock.inStockCount","{count} in stock",{count:count(have)}) }
+  return { text: count(have), cls: 'ok', title: t("misc.stock.inStockCount","{count} in stock",{count:count(have)}) }
 }
 
 const clock = (iso) => { try { return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) } catch { return '' } }
@@ -55,23 +68,23 @@ const clock = (iso) => { try { return new Date(iso).toLocaleTimeString([], { hou
  */
 export function stockLineHtml(result, sizes = {}) {
   if (!result) return ''
-  const refresh = '<button type="button" class="linkbtn stock-refresh" data-stock-refresh>Refresh</button>'
+  const refresh = `<button type="button" class="linkbtn stock-refresh" data-stock-refresh>${th("misc.stock.refresh","Refresh")}</button>`
   switch (result.state) {
     case 'ok': {
       const short = Object.entries(sizes || {}).filter(([k, n]) => Number(n) > 0 && result.sizes?.[k]?.qty != null && Number(n) > result.sizes[k].qty)
       const head = short.length
-        ? `<strong class="stock-warn">${short.length === 1 ? `${esc(short[0][0])} is` : `${short.length} sizes are`} short at ${esc(result.source)}</strong>`
-        : `In stock at ${esc(result.source)}`
-      return `${head} · ${esc(result.color || 'all colors')} · as of ${esc(clock(result.as_of))} ${refresh}`
+        ? `<strong class="stock-warn">${short.length === 1 ? th("misc.stock.shortOne","{size} is short at {source}",{size:short[0][0],source:result.source}) : th("misc.stock.shortMany","{count} sizes are short at {source}",{count:short.length,source:result.source})}</strong>`
+        : th("misc.stock.inStockAt","In stock at {source}",{source:result.source})
+      return `${head} · ${esc(result.color || t("misc.stock.allColors","all colors"))} · ${th("misc.stock.asOf","as of {time}",{time:clock(result.as_of)})} ${refresh}`
     }
     case 'pick_color': {
       const some = (result.colors || []).slice(0, 4).map(esc).join(', ')
-      return `Add the garment color to see stock per size${some ? ` — ${some}${result.colors.length > 4 ? '…' : ''}` : ''}`
+      return `${th("misc.stock.pickColor","Add the garment color to see stock per size")}${some ? ` — ${some}${result.colors.length > 4 ? '…' : ''}` : ''}`
     }
-    case 'not_connected': return 'Live stock appears here once a supplier is connected. <a href="#/settings">Connect a supplier</a>'
-    case 'not_found': return `${esc(result.message || 'No distributor style matched this line.')} ${refresh}`
+    case 'not_connected': return `${th("misc.stock.notConnected","Live stock appears here once a supplier is connected.")} <a href="#/settings">${th("misc.stock.connectSupplier","Connect a supplier")}</a>`
+    case 'not_found': return `${esc(stockMessage(result.message, t("misc.stock.notFound","No distributor style matched this line.")))} ${refresh}`
     case 'rate_limited':
-    case 'error': return `${esc(result.message || 'Stock could not be checked just now.')} ${refresh}`
+    case 'error': return `${esc(stockMessage(result.message, t("misc.stock.checkErrorShort","Stock could not be checked just now.")))} ${refresh}`
     default: return '' // no_style: the line does not name a style yet — say nothing
   }
 }

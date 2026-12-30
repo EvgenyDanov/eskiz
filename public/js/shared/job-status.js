@@ -1,3 +1,4 @@
+import { enumHtml } from './display-labels.js'
 import { api, esc } from '../core.js'
 
 /**
@@ -10,7 +11,7 @@ export const statusValue = (j) => (j.shop_status ? `status:${j.shop_status.id}` 
 export const statusOptions = (stages, statuses, j) => stages.map((s) => {
   const now = statusValue(j)
   const own = statuses.filter((x) => x.stage === s.key)
-  return `<option value="stage:${s.key}"${now === `stage:${s.key}` ? ' selected' : ''}>${esc(s.label)}</option>${own
+  return `<option value="stage:${s.key}"${now === `stage:${s.key}` ? ' selected' : ''}>${enumHtml("job-stage",s.key,s.label)}</option>${own
     .map((x) => `<option value="status:${x.id}"${now === `status:${x.id}` ? ' selected' : ''}>\u00a0\u00a0\u00a0${esc(x.name)}</option>`).join('')}`
 }).join('')
 

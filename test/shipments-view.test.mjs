@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { createTranslator,parseLanguageIni } from '../public/js/i18n.js'
+import { regionalDate,regionalTime } from '../public/js/shared/format.js'
+const english=parseLanguageIni(readFileSync(new URL('../public/lang/en/shared-extra.ini',import.meta.url),'utf8'))
+const russian=parseLanguageIni(readFileSync(new URL('../public/lang/ru/shared-extra.ini',import.meta.url),'utf8'))
 
 const source=readFileSync(new URL('../public/js/shared/shipments.js',import.meta.url),'utf8')
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
@@ -11,7 +15,9 @@ const decode=v=>v.replaceAll('&quot;','"').replaceAll('&lt;','<').replaceAll('&g
 const data=(id=1,revision=0)=>({records:[],scopes:[{scope:`job:${id}`,job_id:id,title:`Job ${id}`,shipping_revision:revision,production_revision:revision+1,can_record:true,blocked:''}],manager:true})
 
 // A DOM boundary only: execute the shipped module and inspect its real submitted payloads.
-function fixture() {
+function fixture(language='en') {
+  const translator=createTranslator({language,english,messages:language==='ru'?russian:english})
+  const opts={locale:language==='ru'?'ru-RU':'en-US',timezone:'Europe/Moscow'}
   class Element {
     constructor(){this.isConnected=true;this.html='';this.controls=new Map();this.buttons=new Map()}
     set innerHTML(html){
@@ -40,7 +46,7 @@ function fixture() {
   }
   let id=0;const posts=[],api={post:async(url,body)=>{posts.push({url,body:structuredClone(body)});return api.override?.(url,body)||{}}}
   // Native FormData is iterable; disabled fieldsets omit their fields.
-  const ctx=vm.createContext({api,esc,crypto:{randomUUID:()=>`request-fixture-${++id}`},window:{__me:{}},
+  const ctx=vm.createContext({...translator,fmtDate:x=>regionalDate(x,opts),fmtTime:x=>regionalTime(x,opts),api,esc,crypto:{randomUUID:()=>`request-fixture-${++id}`},window:{__me:{}},
     FormData:class {constructor(form){this.entries=form.fieldsDisabled?[]:[...form.controls].filter(([,c])=>c.type!=='checkbox'||c.checked).map(([k,c])=>[k,c.type==='checkbox'?'on':c.value])}[Symbol.iterator](){return this.entries[Symbol.iterator]()}}})
   vm.runInContext(source.replace(/^import[^\n]+\n/gm,'').replaceAll('export function ','function ').replaceAll('export async function ','async function ')+'\nglobalThis.mount=mountShipments;globalThis.rows=shipmentRows;',ctx)
   const element=new Element(),f={ctx,api,posts,element,Element,current:data(),load:async()=>structuredClone(f.current)}
@@ -107,4 +113,10 @@ test('manager can void a legacy record with no tracking value without inventing 
   assert.doesNotMatch(f.element.innerHTML.match(/<input\b[^>]*name="tracking_number"[^>]*>/)[0],/\brequired\b/)
   assert.equal(f.element.controls.get('void').focused,true)
   await f.submit();assert.equal(f.posts[0].url,'/api/shipping/4/void');assert.equal(f.posts[0].body.tracking_number,'');assert.equal(f.posts[0].body.reason,'Duplicate legacy entry')
+})
+
+test('Russian shipment form and history display localized labels and civil dates without translating notes or enum values',async()=>{
+ const f=fixture('ru');await f.mount();assert.match(f.element.html,/Добавить отправление или самовывоз/);assert.match(f.element.html,/Самовывоз/);assert.equal(f.element.controls.get('kind').value,'parcel');
+ const html=f.ctx.rows({records:[{id:2,job_id:1,kind:'pickup',carrier:'Customer <name>',tracking_number:'Ref',note:'English custom note',created_at:'2026-09-04T15:00:00Z',created_by:'Sam',status:'recorded',dispatched_on:'2026-09-05',history:[]}]})
+ assert.match(html,/Самовывоз/);assert.match(html,/04\.09\.2026 18:00/);assert.match(html,/05\.09\.2026/);assert.match(html,/English custom note/);assert.match(html,/Customer &lt;name&gt;/)
 })

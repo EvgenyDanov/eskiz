@@ -83,6 +83,9 @@ test('a follow-up card edits only its own email step and previews what the custo
     { id: 3, name: quote.starter, trigger: 'estimate.stale', actions: [{ key: 'email.customer', config: { subject: 'x', body: 'y' } }] },
   ]
   assert.equal(ruleFor(quote, rules).id, 3, 'the starter rule by name wins')
+  const ruStarter={...rules[2],id:4,name:'Напоминание о предложении через 3 дня'}
+  assert.equal(ruleFor(quote,[rules[0],rules[1],ruStarter]).id,4,'localized fresh-install starter wins over custom rule')
+  assert.equal(ruleFor(quote,[rules[1],{...ruStarter,trigger:'art.waiting'}]).id,2,'a matching name on a different trigger is not the starter')
   assert.equal(ruleFor(quote, rules.slice(0, 2)).id, 2, 'else the first rule on the trigger that emails the customer')
   assert.equal(ruleFor(quote, rules.slice(0, 1)), null, 'a staff-only rule is not a customer follow-up')
 

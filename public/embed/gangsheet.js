@@ -1,3 +1,4 @@
+import { unitsFor } from '/js/shared/units.js'
 import { nest, priceSheet, round2 } from '/js/shared/gangnest.js'
 import { moneyFormatter } from '/js/shared/format.js'
 
@@ -13,6 +14,7 @@ let money = moneyFormatter({}).money
 const PPI = 22 // canvas pixels per inch for the preview
 
 let cfg = { shop: tr("Print Shop","Печатное производство"), dtf: { sheetWidth: 22, pricePerInch: 0.95, minCharge: 10 }, checkout: 'quote' }
+const units = () => unitsFor({locale:cfg.locale,language:document.documentElement.lang})
 const designs = [] // { url, img, wIn, qty, name }
 // Which shop this widget belongs to (its embed key), read from the iframe URL.
 const SHOP = new URLSearchParams(location.search).get('shop') || ''
@@ -29,6 +31,26 @@ function httpMsg(status) {
   if (status === 429) return tr("Too many requests just now — wait a moment and try again.","Слишком много запросов. Подождите и повторите попытку.")
   if (!status) return tr("No connection to the shop’s server.","Нет соединения с сервером.")
   return tr(`Something went wrong (${status}).`,`Ошибка (${status}).`)
+}
+// The API retains its English error contract. Translate its known validation messages here,
+// including dimensional limits using the same view units as the inputs.
+function displayEmbedError(message) {
+  const msg=String(message || '')
+  if(msg.startsWith('A design size looks off')) return tr(`A design size looks off — width and height must be between 0 and ${units().show(120)}.`,`Проверьте размеры принта: ширина и высота должны быть больше 0 и не превышать ${units().show(120)}.`)
+  if(msg.startsWith('A design is wider than the ')) return tr(`A design is wider than the ${units().show(cfg.dtf.sheetWidth)} roll. Reduce its width.`,`Принт шире рулона (${units().show(cfg.dtf.sheetWidth)}). Уменьшите ширину.`)
+  const ru={
+    'Add at least one design':'Добавьте хотя бы один принт',
+    'That is more designs than a single sheet holds.':'Слишком много принтов для одной раскладки.',
+    'A design quantity looks off — it must be between 1 and 5000.':'Проверьте количество принтов: от 1 до 5000.',
+    'That is more than 5,000 transfers in one order. Split it into smaller orders, or contact the shop for a bulk quote.':'В одном заказе не более 5000 принтов. Разделите заказ или запросите расчёт большого тиража.',
+    'That email address does not look right. Check it and try again.':'Проверьте адрес электронной почты и повторите попытку.',
+    'Unknown shop':'Организация не найдена',
+    'Something went wrong.':'Произошла ошибка.',
+    'Too many orders from this connection. Try again shortly.':'Слишком много заказов. Подождите и повторите попытку.',
+    'Name and email are required':'Укажите имя и электронную почту',
+    'Please enter your name and email':'Укажите имя и электронную почту'
+  }
+  return tr(msg,Object.hasOwn(ru,msg)?ru[msg]:msg)
 }
 async function readJson(r) {
   const text = await r.text()
@@ -51,7 +73,7 @@ async function boot() {
     cfg = d
     money = moneyFormatter(d).money
   } catch (e) {
-    document.getElementById('gs-root').innerHTML = `<div class="gs"><div class="gs-done"><h2>${tr("Builder unavailable","Конструктор недоступен")}</h2><p>${esc(e.message)}</p></div></div>`
+    document.getElementById('gs-root').innerHTML = `<div class="gs"><div class="gs-done"><h2>${tr("Builder unavailable","Конструктор недоступен")}</h2><p>${esc(displayEmbedError(e.message))}</p></div></div>`
     return
   }
   render()
@@ -62,7 +84,7 @@ function render() {
   root.innerHTML = `
     <div class="gs">
       <div class="gs-head">
-        <div><div class="gs-title">${tr("DTF Gang Sheet Builder","Раскладка принтов DTF")}</div><div class="gs-sub">${esc(cfg.shop)} · ${cfg.dtf.sheetWidth}" ${tr("roll","ширина рулона")}</div></div>
+        <div><div class="gs-title">${tr("DTF Gang Sheet Builder","Раскладка принтов DTF")}</div><div class="gs-sub">${esc(cfg.shop)} · ${units().show(cfg.dtf.sheetWidth)} ${tr("roll","ширина рулона")}</div></div>
         <div class="gs-price" id="gs-price"></div>
       </div>
       <div class="gs-body">
@@ -113,13 +135,13 @@ function list() {
       <div class="gs-item-b">
         <div class="gs-item-n">${esc(d.name || tr("design","принт"))}</div>
         <div class="gs-item-ctl">
-          <label>${tr("Width ","Ширина ")}<input type="number" min="1" max="${cfg.dtf.sheetWidth}" step="0.5" value="${d.wIn}" data-w="${i}">${tr("in","дюйм")}</label>
+          <label>${tr("Width ","Ширина ")}<input type="number" min="${units().input(1)}" max="${units().input(cfg.dtf.sheetWidth)}" step="${units().input(0.5)}" value="${units().input(d.wIn)}" data-w="${i}">${units().unit()}</label>
           <label>${tr("Qty ","Количество ")}<input type="number" min="1" max="200" value="${d.qty}" data-q="${i}"></label>
           <button class="gs-del" data-del="${i}" aria-label="${tr("Remove","Удалить")} ${esc(d.name || tr("design","принт"))}">✕</button>
         </div>
       </div>
     </div>`).join('')
-  document.querySelectorAll('[data-w]').forEach((el) => el.oninput = () => { designs[+el.dataset.w].wIn = Math.max(0.5, +el.value || 1); draw() })
+  document.querySelectorAll('[data-w]').forEach((el) => el.oninput = () => { designs[+el.dataset.w].wIn = Math.max(0.5, Math.min(cfg.dtf.sheetWidth, Number(units().read(el.value,'length',designs[+el.dataset.w].wIn)) || 1)); draw() })
   document.querySelectorAll('[data-q]').forEach((el) => el.oninput = () => { designs[+el.dataset.q].qty = Math.max(1, +el.value || 1); draw() })
   document.querySelectorAll('[data-del]').forEach((el) => el.onclick = () => { designs.splice(+el.dataset.del, 1); draw(); list() })
 }
@@ -145,9 +167,9 @@ function draw() {
     const d = designs[p.i]
     if (d) ctx.drawImage(d.img, p.x * PPI, p.y * PPI, p.w * PPI, p.h * PPI)
   }
-  document.getElementById('gs-sheet-lbl').textContent = n.count ? tr(`${n.count} on sheet · ${Math.ceil(n.usedHeight)}" used`,`${n.count} на листе · ${Math.ceil(n.usedHeight)}" использовано`) : tr("Your sheet preview","Предпросмотр раскладки")
+  document.getElementById('gs-sheet-lbl').textContent = n.count ? tr(`${n.count} on sheet · ${units().show(Math.ceil(n.usedHeight))} used`,`${n.count} на листе · ${units().show(Math.ceil(n.usedHeight))} использовано`) : tr("Your sheet preview","Предпросмотр раскладки")
   document.getElementById('gs-price').innerHTML = designs.length
-    ? `<span class="gs-price-n">${money(price.subtotal)}</span><span class="gs-price-s">${price.inches}" · ${cfg.dtf.sheetWidth}" ${tr("roll","ширина рулона")}</span>` : ''
+    ? `<span class="gs-price-n">${money(price.subtotal)}</span><span class="gs-price-s">${units().show(price.inches)} · ${units().show(cfg.dtf.sheetWidth)} ${tr("roll","ширина рулона")}</span>` : ''
   foot(price)
 }
 
@@ -202,7 +224,7 @@ function gsError(msg) {
     box.setAttribute('role', 'alert')
     foot.appendChild(box)
   }
-  box.textContent = tr(msg, ({"Add at least one design":"Добавьте хотя бы один принт","Name and email are required":"Укажите имя и электронную почту","Please enter your name and email":"Укажите имя и электронную почту"})[msg] || msg)
+  box.textContent = displayEmbedError(msg)
 }
 
 function done(kind, d) {
