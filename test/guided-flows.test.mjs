@@ -47,6 +47,7 @@ test('workspace menus include every previous destination exactly once and keep e
  const {DESTINATIONS,destinationsFor,navigationModel,defaultWorkspace,setWorkspace,WORKSPACES}=await import('../public/js/shared/workspace-navigation.js')
  const old=['/','/cml-dispatch','/conversations','/contacts','/estimates','/board','/calendar','/studio','/run','/invoices','/admin','/admin/updates','/orders','/stores','/followups','/pipeline','/reorders','/autopilot','/art','/production','/to-order','/purchasing','/catalog','/storage','/inventory','/production-rules','/capacity','/scan','/dtf','/gangsheet','/job-statuses','/costing','/reports','/pricing','/profit-planner','/roi','/books','/auto-follow-ups','/automations','/receptionist','/tv','/products','/activity','/outbox','/developers','/billing','/support','/move-in','/setup','/settings']
  assert.ok(old.every(h=>DESTINATIONS.some(n=>n.href===h)))
+ assert.ok(DESTINATIONS.some(n=>n.href==='/warehouse-picks'))
  const roles=[{role:'owner',is_owner:true,is_admin:true,can_manage:true,slug:'nav-owner'},{role:'manager',is_admin:true,can_manage:true,slug:'nav-manager'},{role:'staff',is_admin:true,can_manage:false,slug:'nav-staff'}]
  assert.deepEqual(roles.map(defaultWorkspace),['lead','orders','floor'])
  for(const me of roles)for(const w of WORKSPACES){
@@ -58,7 +59,7 @@ test('workspace menus include every previous destination exactly once and keep e
   assert.ok(!m.pinned.some(x=>x.href==='/support'||x.href==='/billing'))
   assert.ok(!m.groups.find(g=>g.id==='production')?.items.some(x=>['/inventory','/catalog','/storage'].includes(x.href)))
   if(me.role!=='owner')assert.ok(!all.includes('/billing')&&!all.includes('/admin')&&!all.includes('/admin/updates'))
-  if(me.role==='staff')assert.ok(!all.includes('/production-rules')&&!all.includes('/production-stats')&&!all.includes('/handling-units'))
+  if(me.role==='staff')assert.ok(!all.includes('/production-rules')&&!all.includes('/production-stats')&&!all.includes('/handling-units')&&!all.includes('/roi'))
  }
  assert.ok(read('public/js/app.js').includes('aria-expanded="${expanded}" aria-controls='),'accessible disclosure control')
  assertLabel('nav.group.orders','Orders','Заказы')

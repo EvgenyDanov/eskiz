@@ -32,6 +32,7 @@ const TOOLS = [
   { href: '/purchasing', ico: 'cart', name: "Purchase orders", labelKey: 'nav.purchasing' },
   { href: '/catalog', ico: 'products', name: 'Catalog', labelKey: 'catalog.title' },
   { href: '/storage', ico: 'products', name: 'Storage locations', labelKey:'storage.title' },
+  { href: '/warehouse-picks', ico: 'cart', name:'Order picking', labelKey:'warehouse-picks.title' },
   { href: '/inventory', ico: 'products', name: 'Inventory', labelKey: 'inventory.title' },
   { href: '/production-execution/mine', ico:'board', name:'My tasks', labelKey:'nav.workspace.myTasks' },
   { href: '/handling-transfers/mine', ico:'scan', name:'My handoffs', labelKey:'nav.workspace.handoffs' },
@@ -51,7 +52,7 @@ const TOOLS = [
   { href: '/reports', ico: 'roi', name: "Reports", labelKey: 'nav.reports', manage: true },
   { href: '/pricing', ico: 'pricing', name: "Pricing", labelKey: 'nav.pricing' },
   { href: '/profit-planner', ico: 'roi', name: "Profit planner", labelKey: 'nav.profit_planner', manage: true },
-  { href: '/roi', ico: 'roi', name: "Profitability", labelKey: 'nav.roi' },
+  { href: '/roi', ico: 'roi', name: "Profitability", labelKey: 'nav.roi', manage:true },
   { href: '/books', ico: 'ledger', name: "Books & A/R", labelKey: 'nav.books' },
   { label: 'Automate', labelKey: 'nav.automate', section: true },
   { href: '/auto-follow-ups', ico: 'followups', name: "Auto follow-ups", labelKey: 'nav.auto_followups', manage: true },
@@ -82,7 +83,7 @@ export function destinationsFor(me={},operator=false){
 }
 export const WORKSPACES=Object.freeze([
  {id:'orders',label:'Order management',labelKey:'nav.workspace.orders',hrefs:['/board','/estimates','/contacts','/conversations']},
- {id:'warehouse',label:'Warehouse',labelKey:'nav.workspace.warehouse',hrefs:['/inventory','/storage','/catalog','/handling-transfers/mine']},
+ {id:'warehouse',label:'Warehouse',labelKey:'nav.workspace.warehouse',hrefs:['/warehouse-picks','/storage','/inventory','/catalog']},
  {id:'floor',label:'Production floor',labelKey:'nav.workspace.floor',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/scan']},
  {id:'lead',label:'Management',labelKey:'nav.workspace.lead',hrefs:['/cml-dispatch','/board','/production-stats','/reports']}
 ])
@@ -90,7 +91,7 @@ export const GROUPS=Object.freeze([
  {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/estimates','/calendar']},
  {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/conversations']},
  {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/cml-dispatch','/art','/production-stats','/scan']},
- {id:'warehouse',ico:'products',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/inventory','/storage','/catalog','/handling-units','/production-demands/stock','/purchasing']},
+ {id:'warehouse',ico:'products',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/warehouse-picks','/inventory','/storage','/catalog','/handling-units','/production-demands/stock','/purchasing']},
  {id:'finance',ico:'invoices',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/reports']},
  {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/production-rules','/production/workflows','/setup','/admin','/admin/updates']}
 ])

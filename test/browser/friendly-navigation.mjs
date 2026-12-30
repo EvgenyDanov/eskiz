@@ -51,7 +51,7 @@ try{
  await unique(p);await assertNoOverflow(p);await screenshot(p,'leader-home')
  await p.locator('#nav .nav-pinned a[href="#/production-stats"]').click();await p.waitForURL('**/#/production-stats');await active(p,'/production-stats')
  await navSelect(p).selectOption('warehouse');assert.equal(p.url().split('#')[1],'/production-stats');await active(p,'/production-stats');assert.equal(await p.locator('[data-nav-group="production"]').getAttribute('aria-expanded'),'true')
- assert.deepEqual(await pinned(p),['#/inventory','#/storage','#/catalog','#/handling-transfers/mine'])
+ assert.deepEqual(await pinned(p),['#/warehouse-picks','#/storage','#/inventory','#/catalog'])
  await p.locator('#nav .nav-pinned a[href="#/storage"]').click();await p.locator('.storage').waitFor();await p.locator('#sl-warehouse').selectOption(String(warehouse.id));await p.locator('#sl-addresses a[href="#/storage/'+cell.uid+'"]').click();await p.locator('.sl-qr').waitFor()
  await active(p,'/storage');await screenshot(p,'warehouse-cell')
  await p.locator('#new-trigger').click();await p.locator('.modal .daily-workspace').waitFor();assert.equal(await p.locator('.modal [data-workspace-action="/storage"]').count(),1);await p.locator('.modal .other-actions summary').click();await p.locator('.modal [data-task=newjob]').waitFor();await p.keyboard.press('Escape')

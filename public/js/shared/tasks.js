@@ -56,6 +56,7 @@ const DAILY_HINTS={
  '/contacts':['contacts','Find or add a customer'],
  '/conversations':['messages','Read and answer customer messages'],
  '/inventory':['inventory','Check balances and record stock movements'],
+ '/warehouse-picks':['picks','Reserve stock or open your picking tasks'],
  '/storage':['storage','Find stock by code or QR label'],
  '/catalog':['catalog','Find an item, variant or barcode'],
  '/handling-transfers/mine':['handoffs','Receive or confirm transfers'],
