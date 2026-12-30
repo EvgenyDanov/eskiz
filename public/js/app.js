@@ -41,6 +41,7 @@ import { onboardingView } from './views/onboarding.js'
 import { ordersView } from './views/orders.js'
 import { orderWorkspaceView } from './views/order-workspace.js'
 import { purchasingView } from './views/purchasing.js'
+import { transfersView } from './views/handling-custody.js'
 import { handlingUnitsView } from './views/handling-units.js'
 import { inventoryView } from './views/inventory.js'
 import { productionDemandsView } from './views/production-demands.js'
@@ -182,6 +183,8 @@ route(/^\/inventory$/, inventoryView)
 route(/^\/production-stats$/, productionStatsView)
 route(/^\/production-execution\/mine$/, assignedExecutionsView)
 route(/^\/production-execution\/([a-f0-9-]{36})$/, productionExecutionView)
+route(/^\/handling-transfers\/mine$/, transfersView)
+route(/^\/handling-transfers\/(\d+)$/, transfersView)
 route(/^\/handling-units(?:\?[^#]*)?$/, handlingUnitsView)
 route(/^\/handling-units\/([0-9a-f-]{36})$/, handlingUnitsView)
 route(/^\/production-demands\/(stock|detached)$/, productionDemandsView)
