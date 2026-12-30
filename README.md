@@ -142,6 +142,15 @@ docker run --name eskiz -p 127.0.0.1:3333:3333 -e PSC_AUTH=1 -e PSC_SECRET=$(ope
 
 ![Рабочее место менеджера](docs/img/workspace-orders.png)
 
+![Карточка индивидуального заказа: следующий шаг и компактные разделы](docs/img/order-workspace-overview.png)
+
+<details>
+<summary>Чек-лист подготовки производства</summary>
+
+![Проверка сохранённых настроек и записей](docs/img/setup-readiness.png)
+
+</details>
+
 ![Рабочее место склада и тестовая ячейка](docs/img/workspace-warehouse.png)
 
 <details>
