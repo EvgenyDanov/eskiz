@@ -48,11 +48,16 @@ try{
   return {p,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])}}
  }
  const warehouse=(await write('inventory/warehouses',{code:'WH-BROWSER',name:'Склад тест'})).warehouse
- await write('inventory/documents',{kind:'opening',request_id:'fixture-opening-stock',reason:'Fixture',lines:[{warehouse_id:warehouse.id,variant_id:variant.id,quantity_minor:5000,revision:0}]})
+ await write('inventory/documents',{kind:'opening',request_id:'fixture-opening-stock',reason:'Fixture',lines:[{warehouse_id:warehouse.id,variant_id:variant.id,quantity_minor:7000,revision:0}]})
  const bin1=(await write('storage/locations',{kind:'bin',warehouse_id:warehouse.id,parent_uid:null,code:'01',name:'Ячейка 01'})).location
  const bin2=(await write('storage/locations',{kind:'bin',warehouse_id:warehouse.id,parent_uid:null,code:'02',name:'Ячейка 02'})).location
  await write('storage/commands',{request_id:'fixture-place1',kind:'place',variant_id:variant.id,quantity_minor:2000,to_uid:bin1.uid,to_revision:0})
  await write('storage/commands',{request_id:'fixture-place2',kind:'place',variant_id:variant.id,quantity_minor:1500,to_uid:bin2.uid,to_revision:0})
+ const bin3=(await write('storage/locations',{kind:'bin',warehouse_id:warehouse.id,parent_uid:null,code:'03',name:'Ячейка 03'})).location
+ const bin4=(await write('storage/locations',{kind:'bin',warehouse_id:warehouse.id,parent_uid:null,code:'04',name:'Ячейка 04'})).location
+ await write('storage/commands',{request_id:'fixture-place3',kind:'place',variant_id:variant.id,quantity_minor:1000,to_uid:bin3.uid,to_revision:0})
+ await write('storage/commands',{request_id:'fixture-place4',kind:'place',variant_id:variant.id,quantity_minor:500,to_uid:bin4.uid,to_revision:0})
+
  const d=(await write('production-demands/job/'+job,{request_id:'fixture-demand-job',variant_id:variant.id,quantity_minor:4000,source:'from_stock',purpose:'Private job notes'})).demand
 
  const manager=await context(owner,false),page=manager.p
@@ -61,6 +66,10 @@ try{
  const form=page.locator('#pk-create form')
  await form.locator('[name=warehouse]').selectOption(String(warehouse.id))
  await form.locator('[name=assigned]').selectOption(String(staffId))
+ await form.locator('[data-pk-qty="3"]').waitFor()
+ await form.locator('[data-pk-qty="3"]').fill('0,5')
+ assert.match(await form.locator('#pk-total').innerText(),/0[.,]5/)
+ await form.locator('[data-pk-qty="3"]').fill('0')
  await form.locator('[data-pk-qty="0"]').fill('2')
  await form.locator('[data-pk-qty="1"]').fill('1')
  await form.locator('[name=reason]').fill('Резерв для заказа')
@@ -99,9 +108,9 @@ try{
  assert.equal(await phone.getByText('Private job notes').count(),0)
  assert(await phone.locator('.pk').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Mobile picking page overflows')
  await screenshot(phone,'picked-mobile')
- assert.equal(db.prepare('SELECT quantity_minor FROM inventory_positions WHERE warehouse_id=? AND variant_id=?').get(warehouse.id,variant.id).quantity_minor,5000)
+ assert.equal(db.prepare('SELECT quantity_minor FROM inventory_positions WHERE warehouse_id=? AND variant_id=?').get(warehouse.id,variant.id).quantity_minor,7000)
  assert.equal(db.prepare('SELECT sum(quantity_minor) n FROM handling_current WHERE demand_id=?').get(d.id).n,2000)
- assert.equal(db.prepare('SELECT sum(quantity_minor) n FROM storage_current WHERE variant_id=?').get(variant.id).n,1500)
+ assert.equal(db.prepare('SELECT sum(quantity_minor) n FROM storage_current WHERE variant_id=?').get(variant.id).n,3000)
  assert.equal(db.prepare('SELECT count(*) n FROM inventory_documents').get().n,1)
  await staff.end()
  const other=await context(otherToken,true)
