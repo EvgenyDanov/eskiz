@@ -19,7 +19,7 @@ const card=r=>`<article class="card card-b stats-row"><h3>${E(r.title)}</h3><p c
 export async function productionStatsView(){
  const tok=routeToken(),current=()=>routeIsCurrent(tok),root=$('#view')
  if(!$('#production-stats-css')){const el=document.createElement('link');el.id='production-stats-css';el.rel='stylesheet';el.href='/css/production-stats.css';document.head.append(el)}
- setPage(T('title'),`<a class="btn ghost" href="#/production">${H('back')}</a>`)
+ setPage(T('title'),`<a class="btn ghost" href="#/production">${H('back')}</a><a class="btn ghost" href="#/production-workload">${esc(t("production-stats.workload.title","Production planning"))}</a>`)
  root.innerHTML=`<section class="stack stats-page"><p>${H('intro')}</p><form id="stats-filter" class="card card-b stats-form" hidden><label for="stats-from">${H('from')}</label><input id="stats-from" class="input" type="date" required><label for="stats-to">${H('to')}</label><input id="stats-to" class="input" type="date" required><button class="btn" type="submit">${H('filter')}</button></form><p id="stats-message" role="status">${H('loading')}</p><div id="stats-results"></div></section>`
  const form=root.querySelector('#stats-filter'),message=root.querySelector('#stats-message'),results=root.querySelector('#stats-results')
  let generation=0

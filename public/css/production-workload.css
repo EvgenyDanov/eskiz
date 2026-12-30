@@ -1,0 +1,14 @@
+.workload-page{max-width:1180px;margin:auto;min-width:0}.workload-page *{box-sizing:border-box;min-width:0}
+.workload-page h2,.workload-page h3{margin:0 0 .45rem}.workload-page p{overflow-wrap:anywhere}
+.workload-notice{border-left:4px solid #d59d40;padding:12px;background:rgba(213,157,64,.1)}
+.workload-filters{display:flex;flex-wrap:wrap;gap:14px;align-items:end}.workload-filters[hidden]{display:none}
+.workload-filters fieldset{margin:0;border:1px solid var(--line,#d4d8df);border-radius:8px;padding:10px;display:flex;gap:8px;flex-wrap:wrap;flex:1 1 270px;max-width:100%}
+.workload-filters legend{font-weight:600;white-space:normal}.workload-field{display:grid;gap:5px;flex:1 1 110px;font-size:.86rem}.workload-field input{width:100%;max-width:100%}
+.workload-page .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.workload-badges{display:flex;flex-wrap:wrap;gap:6px;margin:.6rem 0}.workload-badge{border:1px solid var(--line,#d4d8df);border-radius:8px;padding:5px 8px;overflow-wrap:anywhere}.workload-ready{background:rgba(59,160,91,.12)}.workload-running{background:rgba(64,144,220,.13)}.workload-held,.workload-unverified{background:rgba(213,157,64,.14)}
+.workload-unreleased>div{display:flex;flex-wrap:wrap;gap:16px}.workload-dept{display:grid;gap:8px;margin-top:8px}.workload-dept-head,.workload-op-head{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}.workload-dept-head .workload-badges{flex-basis:100%}
+.workload-cal,.workload-remaining,.workload-pace{display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere}.workload-cal,.workload-remaining{padding:10px;border:1px solid var(--line,#d4d8df);border-radius:8px}.workload-remaining strong,.workload-cal strong{font-size:1.15rem}
+.workload-pace{border-left:3px solid #6f9fd3;padding:9px 12px;margin:12px 0;background:rgba(96,140,200,.08)}
+.workload-page summary{cursor:pointer;font-weight:600;padding:8px 0}
+.workload-tasks{display:grid;gap:8px}.workload-task{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;align-items:start;border-top:1px solid var(--line,#d4d8df);padding:10px 0;overflow-wrap:anywhere}.workload-task p{margin:4px 0}.workload-rush{color:#d67b28}
+@media(max-width:600px){.workload-task{grid-template-columns:1fr}.workload-cal,.workload-remaining{width:100%}.workload-filters fieldset{flex-basis:100%}.workload-page .card-b{padding:12px}}
