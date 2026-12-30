@@ -3,7 +3,7 @@ export const LANGUAGES = Object.freeze(['ru', 'en'])
 export const LANGUAGE_KEY = 'eskiz-interface-language'
 export const DEFAULT_LANGUAGE = 'ru'
 // Отдельный INI на каждый экран позволяет работать над переводами независимо.
-export const LANGUAGE_MODULES = Object.freeze(['auth','board','estimates','production','today','dashboard','onboarding','contacts','invoices','updates','misc','pricing','products','matrices','release210','sales-extra','prod-extra','settings-extra','tools-extra','shared-extra','api-errors','units','art-review','display-labels','profile','order-workspace','inventory','production-demands','production-rules'])
+export const LANGUAGE_MODULES = Object.freeze(['auth','board','estimates','production','today','dashboard','onboarding','contacts','invoices','updates','misc','pricing','products','matrices','release210','sales-extra','prod-extra','settings-extra','tools-extra','shared-extra','api-errors','units','art-review','display-labels','profile','order-workspace','inventory','production-demands','production-rules','production-execution'])
 const validLanguage = (lang) => LANGUAGES.includes(lang)
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key)
 

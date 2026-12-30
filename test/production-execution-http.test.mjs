@@ -1,0 +1,143 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync} from 'node:fs'
+import {randomUUID} from 'node:crypto'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {spawnSync} from 'node:child_process'
+import {createHttpTestServer} from './helpers/http-test-server.mjs'
+import {readDemoEmail} from './helpers/demo-credentials.mjs'
+
+test('explicit reviewed route release and employee execution do not rewrite legacy orders, payments or inventory',{timeout:120000},async()=>{
+ const temp=mkdtempSync(join(tmpdir(),'eskiz-exec-http-')),dest=join(temp,'demo'),server=await createHttpTestServer();let db,control
+ try{
+  const built=spawnSync(process.execPath,['bin/demo.mjs',dest,String(server.port)],{cwd:new URL('..',import.meta.url),encoding:'utf8',timeout:90000});assert.equal(built.status,0,built.stderr)
+  const env=JSON.parse(readFileSync(join(dest,'demo-env.json'),'utf8'));env.PSC_TICK_MS='3600000'
+  control=new DatabaseSync(join(dest,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
+  const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
+  // Existing database before this additive module.
+  db.exec('DROP TABLE production_execution_events;DROP TABLE production_execution_tasks;DROP TABLE production_execution_plans')
+  const member=control.prepare('SELECT * FROM members LIMIT 1').get()
+  const token=(tenant,role,name)=>{const id=Number(control.prepare('INSERT INTO members(tenant_id,name,email,password_hash,role,status) VALUES(?,?,?,?,?,?)').run(tenant,name,name+'@example.test',member.password_hash,role,'active').lastInsertRowid);const key='exec-test-'+name;control.prepare('INSERT INTO sessions(token,tenant_id,member_id,expires_at) VALUES(?,?,?,?)').run(key,tenant,id,new Date(Date.now()+3600000).toISOString().replace('T',' ').slice(0,19));return {id,cookie:'psc_session='+key}}
+  const worker=token(member.tenant_id,'staff','exec-worker'),other=token(member.tenant_id,'staff','exec-other-worker'),manager=token(member.tenant_id,'manager','exec-manager')
+  const tenant2=Number(control.prepare('INSERT INTO tenants(slug,shop_name,owner_email,password_hash,embed_key) VALUES(?,?,?,?,?)').run('exec-other','Other fixture','exec-other@example.test',member.password_hash,'exec-other-key').lastInsertRowid)
+  const foreign=token(tenant2,'owner','exec-other-owner');mkdirSync(join(dest,'data/tenants/exec-other'))
+  db.prepare('VACUUM INTO ?').run(join(dest,'data/tenants/exec-other/eskiz.db'))
+  const start=()=>server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs']});await start()
+  const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password:readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]})});assert.equal(login.status,200)
+  const owner=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
+  const req=async(path,body,cookie=owner)=>{const r=await fetch(server.base+'/api'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(10000)});return{status:r.status,headers:r.headers,body:await r.json()}}
+  const expect=async(status,...args)=>{const r=await req(...args);assert.equal(r.status,status,JSON.stringify(r.body));return r.body}
+  const contact=Number(db.prepare('INSERT INTO contacts(name) VALUES(?)').run('Execution test buyer').lastInsertRowid)
+  const makeJob=(number,lines)=>Number(db.prepare('INSERT INTO jobs(contact_id,job_number,title,status,stage,line_sizes,sizes) VALUES(?,?,?,?,?,?,?)').run(contact,number,'Execution fixture','active','production',JSON.stringify(lines),'{}').lastInsertRowid)
+  const job=makeJob('EXEC-1',[{description:'Custom tee',sku:'TEST-EXEC-A',sizes:{M:5}},{description:'Hoodie',sizes:{M:2,L:3}}])
+  const legacy=makeJob('EXEC-LEGACY',[{description:'Legacy',sizes:{M:5}}])
+  db.prepare('INSERT INTO production_jobs(job_id) VALUES(?)').run(legacy)
+  db.prepare("INSERT INTO production_tasks(job_id,title,department,stage,position,status) VALUES(?,?,?,?,?,?)").run(legacy,'Legacy task','Sewing','production',1,'pending')
+  const item=(await expect(201,'/inventory/items',{article:'TEST-EXEC',name:'Custom shirt',kind:'product',unit:'piece',precision:0,supply_mode:'mixed'})).item
+  const variant=(await expect(201,'/inventory/items/'+item.id+'/variants',{sku:'TEST-EXEC-A',parameters:{size:'M'}})).variant
+  const makeDemand=async(j,request_id,qty=5)=> (await expect(201,j?'/production-demands/job/'+j:'/production-demands/stock',{request_id,variant_id:variant.id,quantity_minor:qty,source:'manufactured',purpose:'Production fixture'})).demand
+  const demand=await makeDemand(job,'exec-demand-001')
+  const duplicate=await makeDemand(job,'exec-demand-002')
+  const old=await makeDemand(legacy,'exec-demand-legacy')
+  const stock=await makeDemand(null,'exec-demand-stock')
+  const base=d=>'/production-demands/'+d.uid+'/execution',specPath=j=>'/order-workspace/job/'+j+'/spec-revisions'
+  const capture=async j=>{const p=specPath(j),l=await expect(200,p);return (await expect(200,p,{base_id:l.latest_id,source_hash:l.source_hash,request_id:randomUUID()})).revision}
+  const approve=async(j,r)=>{
+    const p=specPath(j)+'/'+r.id+'/events'
+    await expect(200,p,{action:'submit',expected_status:'draft',hash:r.hash,request_id:randomUUID()})
+    return (await expect(200,p,{action:'approve',expected_status:'submitted',hash:r.hash,request_id:randomUUID(),source:'email',client_name:'Test client confidential',client_at:new Date().toISOString(),evidence:'PRIVATE APPROVAL'})).revision
+  }
+  const op=(id,requires=[])=>({id,title:id,department_id:'sewing',quantity:'line',requires})
+  await expect(201,'/production/route-rules',{expected_revision:0,request_id:'exec-rule-v1',reason:'Pilot',operations:[op('cut'),op('sew',[{operation_id:'cut',mode:'quantity'}]),op('pack',[{operation_id:'sew',mode:'full'}])]})
+  let rev=await capture(job)
+  const inputs={ruleset_revision:1,facts:{},spec_revision_id:rev.id,position_index:0}
+  await expect(401,base(demand),undefined,null)
+  await expect(403,base(demand)+'/inputs',undefined,worker.cookie)
+  await expect(404,base(demand),undefined,worker.cookie)
+  await expect(409,base(demand)+'/preview',inputs)
+  rev=await approve(job,rev)
+  await expect(409,base(old)+'/preview',{...inputs,spec_revision_id:(await approve(legacy,await capture(legacy))).id})
+  await expect(409,base(demand)+'/preview',{...inputs,position_index:1},manager.cookie)
+  await expect(404,base(demand)+'/preview',inputs,foreign.cookie)
+  const plan=await expect(200,base(demand)+'/preview',inputs,manager.cookie)
+  assert.equal(plan.plan.spec_sha256,rev.hash);assert.equal(plan.plan.nodes.length,3);assert.equal(plan.binding.position_index,0)
+  assert.equal(db.prepare('SELECT count(*) n FROM production_execution_plans').get().n,0)
+  const immutable=['jobs','estimates','invoices','payments','production_tasks','production_events','production_jobs','inventory_documents','inventory_positions','production_demands','production_demand_events']
+  const business=()=>JSON.stringify(immutable.map(t=>db.prepare('SELECT * FROM '+t+' ORDER BY rowid').all()))
+  const before=business()
+  const release={...inputs,review_sha256:plan.review_sha256,verified_release:true,release_note:'Manager verified product and release',request_id:'release-fixture-001'}
+  await expect(403,base(demand),release,worker.cookie)
+  await expect(400,base(demand),{...release,verified_release:false},manager.cookie)
+  await expect(409,base(demand),{...release,review_sha256:'0'.repeat(64)},manager.cookie)
+  const raced=await Promise.all([req(base(demand),release,manager.cookie),req(base(demand),release,manager.cookie)])
+  assert.deepEqual(raced.map(r=>r.status).sort(),[200,201]);assert.equal(raced[0].body.execution.uid,raced[1].body.execution.uid)
+  await expect(409,base(duplicate)+'/preview',inputs,manager.cookie)
+  assert.equal(db.prepare('SELECT count(*) n FROM production_execution_tasks').get().n,3)
+  await expect(409,'/production/jobs/'+job+'/tasks',{revision:0,title:'Duplicate legacy',department:'Sewing',stage:'production',gate:'',position:0})
+  const e=await expect(200,base(demand),undefined,manager.cookie)
+  const task=op=>e.tasks.find(t=>t.operation_id===op).task_id
+  const change=async(op,body,cookie,status=201)=>expect(status,base(demand)+'/tasks/'+task(op),{request_id:randomUUID(),...body},cookie)
+  let a=await change('cut',{action:'assign',assigned_id:worker.id,revision:0},manager.cookie)
+  await change('sew',{action:'assign',assigned_id:worker.id,revision:0},manager.cookie)
+  await change('pack',{action:'assign',assigned_id:foreign.id,revision:0},manager.cookie,400)
+  const mine=await expect(200,'/production/executions/mine',undefined,worker.cookie);assert.equal(mine.rows.length,1)
+  await expect(404,base(demand),undefined,other.cookie)
+  await expect(404,base(demand),undefined,foreign.cookie)
+  const w=await expect(200,base(demand),undefined,worker.cookie)
+  assert.equal(w.tasks.length,2);assert(!JSON.stringify(w).includes('PRIVATE APPROVAL'));assert(!JSON.stringify(w).includes('release_note'));assert(!Object.hasOwn(w,'members'))
+  const revision=(result,op)=>result.execution.tasks.find(t=>t.operation_id===op).revision
+  let cutRev=revision(a,'cut'),sewRev=w.tasks.find(t=>t.operation_id==='sew').revision
+  await change('cut',{action:'start',revision:cutRev},manager.cookie,403)
+  await change('sew',{action:'start',revision:sewRev},worker.cookie,409)
+  a=await change('cut',{action:'start',revision:cutRev},worker.cookie);cutRev=revision(a,'cut')
+  await change('cut',{action:'assign',assigned_id:other.id,revision:cutRev},manager.cookie,409)
+  const requestId='exec-report-partial-1'
+  a=await change('cut',{action:'finish',quantity_minor:3,revision:cutRev,request_id:requestId},worker.cookie)
+  await change('cut',{action:'finish',quantity_minor:3,revision:cutRev,request_id:requestId},worker.cookie,200)
+  await change('cut',{action:'finish',quantity_minor:4,revision:cutRev,request_id:requestId},worker.cookie,409)
+  cutRev=revision(a,'cut')
+  a=await change('sew',{action:'start',revision:sewRev},worker.cookie);sewRev=revision(a,'sew')
+  await change('sew',{action:'finish',quantity_minor:4,revision:sewRev},worker.cookie,409)
+  a=await change('sew',{action:'finish',quantity_minor:3,revision:sewRev},worker.cookie);sewRev=revision(a,'sew')
+  assert.equal(a.execution.tasks.find(t=>t.operation_id==='sew').readiness.remaining_minor,2)
+  await change('sew',{action:'start',revision:sewRev},worker.cookie,409)
+  a=await change('cut',{action:'start',revision:cutRev},worker.cookie);cutRev=revision(a,'cut')
+  assert.equal(business(),before,'Execution does not modify existing order, inventory or legacy production records')
+  db.prepare('UPDATE jobs SET title=? WHERE id=?').run('Changed specification',job)
+  let held=await expect(200,base(demand),undefined,worker.cookie);assert(held.held_reason)
+  await change('cut',{action:'finish',quantity_minor:2,revision:cutRev},worker.cookie,409)
+  a=await change('cut',{action:'pause',revision:cutRev},manager.cookie)
+  assert.equal(a.execution.tasks.find(t=>t.operation_id==='cut').running,false)
+  assert.equal(a.execution.tasks.find(t=>t.operation_id==='cut').events.at(-1).actor_id,manager.id)
+  assert.equal(a.execution.tasks.find(t=>t.operation_id==='cut').completed_minor,3)
+  const stockInputs={ruleset_revision:1,facts:{}}
+  const stockPreview=await expect(200,base(stock)+'/preview',stockInputs,manager.cookie)
+  const released=await expect(201,base(stock),{...stockInputs,review_sha256:stockPreview.review_sha256,verified_release:true,release_note:'Internal production authorized',request_id:'stock-release-1'},manager.cookie)
+  assert.equal(released.execution.spec_revision_id,null)
+  const stockAction=async(op,body,cookie,status=201)=>expect(status,base(stock)+'/tasks/'+released.execution.tasks.find(t=>t.operation_id===op).task_id,{...body,request_id:randomUUID()},cookie)
+  let stockRevs={}
+  for(const op of ['cut','sew','pack']){
+    const assigned=await stockAction(op,{action:'assign',assigned_id:worker.id,revision:0},manager.cookie)
+    stockRevs[op]=revision(assigned,op)
+  }
+  await stockAction('pack',{action:'start',revision:stockRevs.pack},worker.cookie,409)
+  for(const op of ['cut','sew','pack']){
+    const started=await stockAction(op,{action:'start',revision:stockRevs[op]},worker.cookie)
+    const done=await stockAction(op,{action:'finish',quantity_minor:5,revision:revision(started,op)},worker.cookie)
+    assert.equal(done.execution.tasks.find(t=>t.operation_id===op).readiness.status,'complete')
+    stockRevs[op]=revision(done,op)
+  }
+  await stockAction('pack',{action:'start',revision:stockRevs.pack},worker.cookie,409)
+  await expect(201,'/production-demands/'+stock.uid+'/cancel',{request_id:'execution-stock-cancel',revision:1,reason:'Close source demand'})
+  const stockHold=await expect(200,base(stock),undefined,worker.cookie);assert(stockHold.held_reason);assert(stockHold.tasks.every(t=>t.completed_minor===5))
+  assert.equal((await expect(200,base(demand),undefined,worker.cookie)).tasks.find(t=>t.operation_id==='cut').completed_minor,3)
+  assert.throws(()=>db.prepare('UPDATE production_execution_plans SET release_note=?').run('Tamper'),/immutable/)
+  assert.throws(()=>db.prepare('DELETE FROM production_execution_events').run(),/immutable/)
+  await server.stop();await start()
+  held=await expect(200,base(demand),undefined,worker.cookie)
+  assert.equal(held.tasks.find(t=>t.operation_id==='cut').completed_minor,3)
+  assert.equal(held.tasks.find(t=>t.operation_id==='sew').completed_minor,3)
+ }finally{db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}
+})

@@ -1,3 +1,4 @@
+import { productionExecutionView, assignedExecutionsView } from './views/production-execution.js'
 import { initLanguage, getLanguage, requestLanguageChange, t, th, tph } from './i18n.js'
 import { cmlDispatchView } from './views/cml-dispatch.js'
 import { mountDesktopNavigation } from './shared/desktop-navigation.js'
@@ -176,6 +177,8 @@ route(/^\/orders$/, ordersView)
 route(/^\/work-order\/(job|estimate)\/(\d+)$/, orderWorkspaceView)
 route(/^\/purchasing(?:\?.*)?$/, purchasingView)
 route(/^\/inventory$/, inventoryView)
+route(/^\/production-execution\/mine$/, assignedExecutionsView)
+route(/^\/production-execution\/([a-f0-9-]{36})$/, productionExecutionView)
 route(/^\/production-demands\/(stock|detached)$/, productionDemandsView)
 route(/^\/production-demands\/(job)\/(\d+)$/, productionDemandsView)
 route(/^\/products$/, productsView)
