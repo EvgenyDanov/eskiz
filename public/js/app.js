@@ -41,6 +41,7 @@ import { orderWorkspaceView } from './views/order-workspace.js'
 import { purchasingView } from './views/purchasing.js'
 import { inventoryView } from './views/inventory.js'
 import { productionDemandsView } from './views/production-demands.js'
+import { productionRulesView } from './views/production-rules.js'
 import { gangSheetView } from './views/gangsheet.js'
 import { billingView } from './views/billing.js'
 import { projectSupportView } from './views/project-support.js'
@@ -106,6 +107,7 @@ const TOOLS = [
   { href: '/to-order', ico: 'cart', name: "Blanks to order", labelKey: 'nav.to_order' },
   { href: '/purchasing', ico: 'cart', name: "Purchase orders", labelKey: 'nav.purchasing' },
   { href: '/inventory', ico: 'products', name: 'Inventory', labelKey: 'inventory.title' },
+  { href: '/production-rules', ico: 'settings', name: 'Production rules', labelKey: 'production-rules.title', manage: true },
   { href: '/capacity', ico: 'capacity', name: "Capacity", labelKey: 'nav.capacity' },
   { href: '/scan', ico: 'scan', name: "Floor Mode", labelKey: 'nav.scan' },
   { href: '/dtf', ico: 'dtf', name: "DTF Resize", labelKey: 'nav.dtf' },
@@ -182,6 +184,7 @@ route(/^\/pricing$/, pricingView)
 // упрощена (2026-08-24), это экран настройки, а не ежедневная работа.
 route(/^\/matrices$/, matricesView)
 route(/^\/matrices\/(\d+)$/, matrixEditor)
+route(/^\/production-rules$/, productionRulesView)
 route(/^\/production(?:\?.*)?$/, productionView)
 route(/^\/production\/workflows$/, workflowsView)
 route(/^\/production\/jobs\/(\d+)(?:\?.*)?$/, productionJobView)
@@ -295,7 +298,7 @@ function isActive(href, path) {
 const NAV_GROUPS = [
   { id: 'orders', ico: 'orders', labelKey:'nav.group.orders', name:'Orders', hrefs:['/orders','/estimates','/calendar','/pipeline','/stores','/reorders'] },
   { id: 'customers', ico: 'customers', labelKey:'nav.group.customers', name:'Customers', hrefs:['/contacts','/conversations','/followups','/auto-follow-ups','/autopilot','/outbox'] },
-  { id: 'production', ico: 'board', labelKey:'nav.group.production', name:'Production', hrefs:['/board','/cml-dispatch','/production','/art','/studio','/run','/to-order','/purchasing','/inventory','/capacity','/scan','/dtf','/gangsheet','/tv','/job-statuses'] },
+  { id: 'production', ico: 'board', labelKey:'nav.group.production', name:'Production', hrefs:['/board','/cml-dispatch','/production','/art','/studio','/run','/to-order','/purchasing','/inventory','/production-rules','/capacity','/scan','/dtf','/gangsheet','/tv','/job-statuses'] },
   { id: 'finance', ico: 'invoices', labelKey:'nav.group.finance', name:'Finance', hrefs:['/invoices','/books','/pricing','/reports','/roi','/profit-planner','/costing'] },
   { id: 'settings', ico: 'settings', labelKey:'nav.group.settings', name:'Settings', hrefs:['/settings','/products','/setup','/move-in','/automations','/receptionist','/activity','/developers','/billing','/admin','/admin/updates','/support'] },
 ]
