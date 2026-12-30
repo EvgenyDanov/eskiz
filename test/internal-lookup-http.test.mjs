@@ -50,11 +50,12 @@ test('internal lookup role-aware exact matches, tenant scope and read-only route
   const w2=(await ok('/inventory/warehouses',{code:'Z',name:'Warehouse two'})).warehouse
   const a=(await ok('/storage/locations',{kind:'bin',name:'Cell 01',code:'01',warehouse_id:w.id,parent_uid:null})).location
   const b=(await ok('/storage/locations',{kind:'bin',name:'Cell 01',code:'01',warehouse_id:w2.id,parent_uid:null})).location
-  await ok('/inventory/documents',{kind:'opening',request_id:'lookup-opening',reason:'Fixture',lines:[{warehouse_id:w.id,variant_id:v.id,quantity_minor:10,revision:0}]})
+  await ok('/inventory/documents',{kind:'opening',request_id:'lookup-opening',reason:'Fixture',lines:[{warehouse_id:w.id,variant_id:v.id,quantity_minor:10,revision:0},{warehouse_id:w2.id,variant_id:v.id,quantity_minor:0,revision:0}]})
   await ok('/storage/commands',{request_id:'lookup-place',kind:'place',variant_id:v.id,quantity_minor:5,to_uid:a.uid,to_revision:0})
   const d=(await ok('/production-demands/job/'+j,{request_id:'lookup-demand',variant_id:v.id,quantity_minor:5,source:'from_stock',purpose:'PRIVATE JOB NOTES'})).demand
   const hu=(await ok('/handling-commands',{request_id:'lookup-hu',kind:'create',reason:'Fixture',demand_uid:d.uid,warehouse_id:w.id})).units[0]
   const staffId=control.prepare("SELECT id FROM members WHERE email='hu-staff@example.test'").get().id
+  const transfer=(await ok('/warehouse-transfers',{request_id:'lookup-transfer',from_warehouse_id:w.id,to_warehouse_id:w2.id,variant_id:v.id,quantity_minor:1,from_revision:1,to_revision:1,receiver_id:staffId,reason:'PRIVATE TRANSFER'})).transfer
   const task=(await ok('/picking/tasks',{request_id:'lookup-pick',demand_uid:d.uid,warehouse_id:w.id,assigned_id:staffId,requested_minor:2,allow_partial:false,reason:'PRIVATE PICK NOTES',lines:[{location_uid:a.uid,quantity_minor:2,stock_revision:1}]})).task
   const defect=(await ok('/quarantine/reports',{request_id:'lookup-defect',warehouse_id:w.id,variant_id:v.id,quantity_minor:1,reason:'PRIVATE DEFECT NOTES'},'POST',staff)).report
   const ownerDefect=(await ok('/quarantine/reports',{request_id:'lookup-defect-owner',warehouse_id:w.id,variant_id:v.id,quantity_minor:1,reason:'OWNER PRIVATE DEFECT'})).report
@@ -72,6 +73,11 @@ test('internal lookup role-aware exact matches, tenant scope and read-only route
   assert.equal((await lookup('#/warehouse-picks/'+task.uid)).matches[0].href,'#/warehouse-picks/'+task.uid)
   assert.equal((await lookup('#/warehouse-picks/'+task.uid,otherCookie)).matches.length,0)
   assert.equal((await lookup('#/warehouse-picks/'+task.uid,manager)).matches.length,1)
+  assert.equal((await lookup(transfer.display_code)).matches[0].href,'#/warehouse-transfers/'+transfer.uid)
+  assert.equal((await lookup('#/warehouse-transfers/'+transfer.uid,manager)).matches.length,1)
+  assert.equal((await lookup(transfer.uid,otherCookie)).matches.length,0)
+  assert(!JSON.stringify(await lookup(transfer.display_code)).includes('PRIVATE'))
+
   assert.equal((await lookup('#/storage/'+b.uid)).matches.length,1)
   assert.equal((await lookup(a.uid,otherCookie)).matches.length,0)
   assert.equal((await lookup('JOB-LOOKUP',otherCookie)).matches.length,0)
