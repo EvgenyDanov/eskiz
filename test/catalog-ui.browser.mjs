@@ -9,6 +9,8 @@ import {spawnSync} from 'node:child_process'
 import {createHttpTestServer} from './helpers/http-test-server.mjs'
 import {readDemoEmail} from './helpers/demo-credentials.mjs'
 import {isolateBrowser,redact} from './browser/isolation.mjs'
+import {xlsxFixture,sampleRows} from './helpers/catalog-xlsx-fixture.mjs'
+import {readXlsxRows} from '../lib/catalog-xlsx-package.mjs'
 const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE||join(tmpdir(),'eskiz-browser-tools','node_modules','playwright','index.mjs')).href)
 const tmp=mkdtempSync(join(tmpdir(),'eskiz-catalog-ui-')),dest=join(tmp,'demo'),server=await createHttpTestServer()
 let browser,control
@@ -70,6 +72,21 @@ try{
   }
   await p.goto(server.base+'/#/catalog');await p.locator('.cat-table .cat-name a').first().waitFor();await shot(p,'catalog-list-desktop')
  }
+ // Confirm that both real Excel actions are wired through the manager's actual screen.
+ await p.goto(server.base+'/#/catalog');await p.locator('.cat-table .cat-name a').first().waitFor()
+ const bookDownloaded=p.waitForEvent('download')
+ await act('export').click()
+ const book=await bookDownloaded;assert.equal(book.suggestedFilename(),'eskiz-catalog.xlsx')
+ const sheet=readXlsxRows(readFileSync(await book.path()))
+ assert(sheet.rows[0].values.includes('ID ЭСКИЗ'));assert(sheet.rows.some(r=>r.values.includes('Переименованный тест')))
+ await act('xlsx').click()
+ await p.locator('#cat-xlsx-form input[name=file]').setInputFiles({name:'synthetic-moysklad.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:xlsxFixture(sampleRows)})
+ await p.locator('button[form=cat-xlsx-form]').click()
+ await p.locator('.cat-preview-counts').waitFor()
+ assert.match(await p.locator('.cat-preview-results').innerText(),/UUID/i)
+ assert.match(await p.locator('.cat-preview-results').innerText(),/не.*(записыва|доступ)/i)
+ await p.locator('.modal-bg [data-close]').first().click()
+ await p.locator('.cat-table').waitFor()
  await ru.end()
  const mob=await context(manager,'en',true)
  await mob.p.goto(server.base+'/#/catalog');await mob.p.locator('.catalog-page').waitFor()
