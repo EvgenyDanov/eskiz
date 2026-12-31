@@ -13,7 +13,7 @@ import {createHttpTestServer} from './helpers/http-test-server.mjs';
 import {readDemoEmail} from './helpers/demo-credentials.mjs';
 import {WebSocket} from 'ws';
 const old=process.argv[2]&&resolve(process.argv[2]);
-const base=resolve(fileURLToPath(new URL('..',import.meta.url))); 
+const base=resolve(fileURLToPath(new URL('..',import.meta.url)));
 assert(old&&old!==base,'Supply a different local baseline source checkout.');
 const root=mkdtempSync(join(tmpdir(),'eskiz-worker-independent-')); const demo=join(root,'new'), oldDemo=join(root,'old');
 const server=await createHttpTestServer(); let control;let n=0;
