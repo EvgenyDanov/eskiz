@@ -353,3 +353,28 @@ test('checkout recovery and receipt reads require manager access', {timeout:1800
   } finally {control.prepare("UPDATE members SET role='owner'").run();control.close()}
   assert.equal((await f.request('/api/payments/collections/'+c.reference)).status,200)
 })
+
+test('restricted finance invoice reads exact direct currency and actual verified local provider ledger',{timeout:120000},async t=>{
+ const f=await fixture(t)
+ const created=await f.ok('/api/invoices',{request_id:'custom-finance-provider-fixture-01',contact_id:1,currency:'USD',tax_mode:'none',tax_rate:0,basis:'SECRET_DIRECT_BASIS',due_date:'2030-01-01',verified:true,items:[{description:'SECRET_DIRECT_LINE',qty:1,unit:'piece',unit_price:100}]})
+ const role=(await f.ok('/api/custom-access/roles',{name:'Finance fixture',grants:[{id:'finance.invoices.read',scope:'all'}]})).role
+ const email='finance-provider-fixture@example.test',password='Synthetic-Finance-Provider-59'
+ await f.ok('/api/custom-access/accounts',{name:'Finance fixture',email,password,role_id:role.id,department_codes:[]})
+ const login=await fetch(f.server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})})
+ assert.equal(login.status,200);const cookie=login.headers.getSetCookie().find(c=>c.startsWith('psc_session=')).split(';')[0]
+ const read=async()=>{const r=await fetch(f.server.base+'/api/custom-workspace/finance/invoices/'+created.id+'?number='+created.invoice_number,{headers:{Cookie:cookie}});const data=await r.json();assert.equal(r.status,200,JSON.stringify(data));return data}
+ const invoice=await f.ok('/api/invoices/'+created.id,undefined,'GET'),inv={id:created.id,path:invoice.pay_link.replace(/^https?:\/\/[^/]+/,'')}
+ assert.equal((await read()).invoice.paid_minor,0)
+ const checkout=await f.checkout(inv);assert.equal(checkout.status,303,checkout.text)
+ const id=f.state().last.id
+ assert.equal((await read()).invoice.ledger_state,'review_required')
+ f.mutate(s=>{s.sessions[id].payment_status='paid';s.sessions[id].status='complete'})
+ assert.equal((await f.stripeHook(id)).status,200)
+ assert.equal(f.paid(inv).amount_paid,100)
+ const state=f.state(),payments=f.paymentRows(inv),receipts=await f.receipts(inv)
+ const actual=await read()
+ assert.equal(actual.invoice.currency,'USD');assert.equal(actual.invoice.ledger_state,'verified');assert.equal(actual.invoice.ledger_basis,'matched_processor');assert.equal(actual.invoice.paid_minor,10000);assert.equal(actual.invoice.outstanding_minor,0);assert.equal(actual.invoice.status,'paid')
+ assert.deepEqual(actual.payments.map(p=>[p.kind,p.amount_minor]),[['processor_payment',10000]])
+ assert(!JSON.stringify(actual).includes(id));assert(!JSON.stringify(actual).includes('SECRET'))
+ assert.deepEqual(f.state(),state);assert.deepEqual(f.paymentRows(inv),payments);assert.deepEqual(await f.receipts(inv),receipts)
+})
