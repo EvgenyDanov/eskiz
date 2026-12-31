@@ -1,0 +1,1 @@
+{"schema":1,"id":"paykeeper","version":"1.0.0","core_api":1,"adapter":{"protocol":"paykeeper-json-v1","freshness_ms":300000,"max_invoice_minor":100000000000,"service_name":"Оплата заказа ЭСКИЗ"}}
