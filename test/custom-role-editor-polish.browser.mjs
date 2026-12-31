@@ -16,11 +16,13 @@ try{
  const before=(await f.expect(200,'/custom-access')).roles
  const owner=await make(f.owner,false,'ru','light');await owner.goto(f.server.base+'/#/team/roles');await owner.locator('[data-ca-role-new]').click()
  const form=owner.locator('#ca-role-form'),search=form.locator('[data-permission-search]'),assigned=form.locator('[data-permission-assigned-only]'),toggle=form.locator('[data-permission-toggle]')
+ assert.match(await form.locator('[data-ca-save-status]').innerText(),/ещё не сохранена/);assert(await form.locator('[type=submit]').isDisabled())
  const expectedCount=(await f.expect(200,'/custom-access')).capabilities.length
  assert.equal(await form.locator('[data-capability]').count(),expectedCount)
  assert.equal(await form.locator('[data-capability]').evaluateAll(x=>x.filter(s=>s.value).length),0)
  assert.match(await form.locator('[data-permission-count]').innerText(),new RegExp('Назначено: 0 · Доступно: '+expectedCount))
  await form.locator('[name=name]').fill('Роль с фильтрами UI')
+ assert.match(await form.locator('[data-ca-save-status]').innerText(),/несохранённые изменения/)
  const writes=[];owner.on('request',r=>{if(r.url().includes('/api/custom-access/roles')&&r.method()!=='GET')writes.push(r.method())})
  await search.fill('закуп');await form.locator('[data-capability="procurement.requests.read"]').waitFor();await form.locator('[data-capability="procurement.requests.read"]').selectOption('all')
  assert.equal(await form.locator('[data-capability="warehouse.cells.read"]:visible').count(),0)
@@ -34,7 +36,19 @@ try{
  assert.equal(await owner.locator('[data-preview-cap="sales.orders.read"]').count(),1);assert.equal(await owner.locator('[data-preview-cap="procurement.requests.read"]').count(),1)
  await assigned.check();assert.equal(await form.locator('[data-capability]:visible').count(),4);await form.locator('[data-permission-count]').scrollIntoViewIfNeeded();await shot(owner,'roles-filtered-desktop-light')
  await search.fill('закуп');assert.equal(await form.locator('[data-capability]:visible').count(),1);assert.deepEqual(writes,[]);assert.deepEqual((await f.expect(200,'/custom-access')).roles,before)
- await form.locator('[type=submit]').click();await owner.locator('[data-ca-role]').filter({hasText:'Роль с фильтрами UI'}).waitFor()
+ let release,arrive
+ const pending=new Promise(r=>release=r),arrived=new Promise(r=>arrive=r)
+ const pattern='**/api/custom-access/roles'
+ await owner.route(pattern,async route=>{if(route.request().method()!=='POST')return route.fallback();arrive();await pending;await route.fallback()})
+ await form.locator('[type=submit]').click();await arrived
+ try{
+  assert.match(await form.locator('[data-ca-save-status]').innerText(),/Сохранение/)
+  assert.equal(await form.locator('[name=name]').isDisabled(),true)
+  assert.equal(await form.locator('[data-capability="procurement.requests.read"]').isDisabled(),true)
+  assert.equal(await owner.locator('[data-ca-role-new]').isDisabled(),true)
+ }finally{release()}
+ await owner.locator('[data-ca-role]').filter({hasText:'Роль с фильтрами UI'}).waitFor();await owner.unroute(pattern)
+ assert.match(await owner.locator('[data-ca-save-status]').innerText(),/Нет несохранённых изменений/);assert(await owner.locator('#ca-role-form [type=submit]').isDisabled())
  const data=await f.expect(200,'/custom-access'),role=data.roles.find(r=>r.name==='Роль с фильтрами UI')
  assert.deepEqual(role.grants.map(g=>g.id+':'+g.scope).sort(),['procurement.requests.read:all','sales.orders.read:own','sales.specifications.preview:own','sales.specifications.read:own'])
  assert.deepEqual(writes,['POST'])
@@ -43,7 +57,7 @@ try{
  const mobile=await make(f.owner,true,'en','dark');await mobile.goto(f.server.base+'/#/team/roles')
  const archived=mobile.locator('[data-ca-role]').filter({hasText:'Архивная роль'});await archived.waitFor();assert(await archived.isDisabled())
  await mobile.locator('[data-ca-role]').filter({hasText:'Роль с фильтрами UI'}).click();const mf=mobile.locator('#ca-role-form')
- await mf.getByText('Find a permission',{exact:true}).waitFor();await mf.locator('[data-permission-assigned-only]').check();await mf.locator('[data-permission-count]').scrollIntoViewIfNeeded();await shot(mobile,'roles-assigned-mobile-dark')
+ await mf.getByText('Find a permission',{exact:true}).waitFor();assert.match(await mf.locator('[data-ca-save-status]').innerText(),/No unsaved changes/);await mf.locator('[data-permission-assigned-only]').check();await mf.locator('[data-permission-count]').scrollIntoViewIfNeeded();await shot(mobile,'roles-assigned-mobile-dark')
  assert.equal(await mf.locator('[data-capability]:visible').count(),4)
  await mf.locator('[data-permission-search]').fill('current specification');await mf.locator('[data-capability="sales.specifications.preview"]').waitFor();assert.equal(await mf.locator('[data-capability]:visible').count(),1)
  await mf.locator('[data-permission-toggle]').click();assert.equal(await mf.locator('[data-capability]:visible').count(),0)

@@ -89,3 +89,12 @@
 .ca-permission-details>.ca-permission-group{border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px}
 .ca-permission-details[hidden],.ca-real-permission[hidden],[data-permission-no-match][hidden]{display:none!important}
 @media(max-width:600px){.ca-permission-tools{grid-template-columns:minmax(0,1fr)}.ca-permission-tools .ca-permission-check{min-height:30px}}
+/* Keep the only save/cancel pair at hand while editing a long permission list. */
+.ca-role-footer{position:sticky;bottom:0;z-index:2;padding:10px 0 6px;background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(0,0,0,.05)}
+.ca-role-footer-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ca-role-footer .ca-error{margin:0 0 8px;overflow-wrap:anywhere}
+.ca-role-save-status{font-size:13px;color:var(--txt-2);line-height:1.35}
+.ca-role-save-status[data-state=dirty],.ca-role-save-status[data-state=draft]{font-weight:650;color:var(--txt)}
+.ca-role-footer .btn{min-height:44px}
+#ca-role-form input,#ca-role-form select,#ca-role-form summary{scroll-margin-bottom:112px}
+@media(max-width:600px){.ca-role-footer-row{align-items:stretch}.ca-role-save-status{flex:1 0 100%}.ca-role-footer .ca-actions{flex:1 0 100%}.ca-role-footer .ca-actions .btn{flex:1}}
