@@ -4,6 +4,7 @@ import {makeStatsFixture} from './helpers/production-stats-fixture.mjs'
 import {isolateBrowser} from './browser/isolation.mjs'
 const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE).href)
 const f=await makeStatsFixture();let browser
+const included=process.env.PSC_TEST_INCLUDED==='1'
 try{
  const {db,server,manager,worker}=f
  const buyer=Number(db.prepare("INSERT INTO contacts(name,email) VALUES('Тестовый покупатель','invoice-browser@example.test')").run().lastInsertRowid)
@@ -22,7 +23,7 @@ try{
 
  const d=await open(manager,false,'ru'),p=d.page
  await p.goto(server.base+'/#/invoices/new?job='+job);await p.locator('#di-form').waitFor()
- await p.locator('[data-desc]').fill('Футболка с логотипом');await p.locator('[data-price]').fill('450');await p.locator('#di-mode').selectOption('none')
+ await p.locator('[data-desc]').fill('Футболка с логотипом');await p.locator('[data-price]').fill('450');await p.locator('#di-mode').selectOption(included?'included':'none');if(included)await p.locator('#di-rate').fill('5')
  await p.locator('#di-confirm').check()
  await p.locator('#view').getByRole('link',{name:'Отмена',exact:true}).click()
  await p.getByText('Покинуть страницу без сохранения счёта?',{exact:true}).waitFor()
@@ -48,10 +49,10 @@ try{
  const url=await p.locator('a[href*="/print-forms/"][target="_blank"]').first().getAttribute('href')
  const print=await p.context().newPage();await print.goto(server.base+url)
  assert.match(await print.locator('h1').innerText(),/Счёт на оплату №/)
- assert.match(await print.locator('body').innerText(),/Футболка с логотипом/);assert.match(await print.locator('body').innerText(),/Без НДС/)
+ assert.match(await print.locator('body').innerText(),/Футболка с логотипом/);assert.equal(await print.locator('[data-invoice-layout="modern"]').count(),1);assert.match(await print.locator('body').innerText(),included?/В том числе НДС 5%/:/Без НДС/);if(included){assert.match(await print.locator('body').innerText(),/107,14/);assert.match(await print.locator('body').innerText(),/2\s142,86/);assert.match(await print.locator('tbody').innerText(),/2\s250,00/)}
  assert.match(await print.locator('.total').innerText(),/2\s250,00/)
  if(process.env.PSC_FORM_SCREENSHOTS)await print.screenshot({path:process.env.PSC_FORM_SCREENSHOTS+'/direct-invoice-print.png',fullPage:true})
  const pdf=await print.pdf({format:'A4',printBackground:true});assert.equal(pdf.subarray(0,4).toString(),'%PDF');assert(pdf.length>12000)
  await d.end()
- console.log('PASS actual order invoice UI → Russian form → A4 PDF, one action, no external traffic')
+ console.log('PASS actual order invoice UI → modern Russian form → A4 PDF, one action, no external traffic, '+(included?'included VAT':'no VAT'))
 } finally {await browser?.close();await f.close()}
