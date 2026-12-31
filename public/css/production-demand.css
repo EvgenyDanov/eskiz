@@ -12,3 +12,7 @@
 /* Explicit physical dispatch confirmation in the shared custody dialog. */
 #custody-custom-confirm-label:not([hidden]){display:flex;align-items:flex-start;gap:.55rem;line-height:1.45}
 #custody-custom-confirm{width:auto;min-width:0;flex:none;margin:.2rem 0 0}
+#custody-location-controls[hidden],#custody-location-paging[hidden],#custody-custom-status[hidden],#custody-custom-confirm-label[hidden]{display:none!important}
+#custody-form label{font-size:.875rem;font-weight:600;color:var(--txt-2)}
+#custody-form .input{min-height:var(--tap,40px)}
+#custody-form textarea.input{min-height:80px;resize:vertical}

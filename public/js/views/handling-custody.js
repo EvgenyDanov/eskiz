@@ -88,25 +88,26 @@ function locationDialog(unit,current,done){
 }
 function dispatchDialog(kind,unit,c,current,done){
  const dispatch=kind==='dispatch',customOwner=dispatch&&window.__me?.is_owner===true&&window.__me?.custom_access_admin===true
- dialog(kind,`<p>${H(dispatch?'dispatchIntro':'placeIntro')}</p><p>${E(unit.display_code)} · ${E(q(unit.quantity_minor,unit.precision,unit.unit))}</p><label for="custody-location">${H('destination')}</label><select id="custody-location" required></select><p id="custody-location-paging" role="status"></p><div class="pd-buttons"><button type="button" class="btn ghost" id="custody-loc-prev">${H('previous')}</button><button type="button" class="btn ghost" id="custody-loc-next">${H('next')}</button></div>${dispatch?`<label for="custody-receiver">${H('recipient')}</label><select id="custody-receiver" required></select>${customOwner?`<p id="custody-custom-status" role="status"></p><label id="custody-custom-confirm-label" hidden><input type="checkbox" id="custody-custom-confirm"> ${H('customPhysical')}</label>`:''}`:''}<label for="custody-reason">${H('reason')}</label><textarea id="custody-reason" required maxlength="500" rows="3"></textarea>`,(f,b,e)=>{
+ dialog(kind,`<p>${H(dispatch?'dispatchIntro':'placeIntro')}</p><p>${E(unit.display_code)} · ${E(q(unit.quantity_minor,unit.precision,unit.unit))}</p><label for="custody-location">${H('destination')}</label><select class="input" id="custody-location" required></select><p id="custody-location-paging" role="status"></p><div class="pd-buttons" id="custody-location-controls"><button type="button" class="btn ghost" id="custody-loc-prev">${H('previous')}</button><button type="button" class="btn ghost" id="custody-loc-next">${H('next')}</button></div>${dispatch?`<label for="custody-receiver">${H('recipient')}</label><select class="input" id="custody-receiver" required></select>${customOwner?`<p id="custody-custom-status" role="status" hidden></p><label id="custody-custom-confirm-label" hidden><input type="checkbox" id="custody-custom-confirm"> ${H('customPhysical')}</label>`:''}`:''}<label for="custody-reason">${H('reason')}</label><textarea class="input" id="custody-reason" required maxlength="500" rows="3"></textarea>`,(f,b,e)=>{
   let page=1,ticket=0,locationsReady=false,membersReady=!dispatch
   const select=f.querySelector('#custody-location'),receiver=f.querySelector('#custody-receiver'),prev=f.querySelector('#custody-loc-prev'),next=f.querySelector('#custody-loc-next'),info=f.querySelector('#custody-location-paging')
   const customChoice=()=>customOwner&&receiver?.value.startsWith('custom:')
-  const check=f.querySelector('#custody-custom-confirm'),checkLabel=f.querySelector('#custody-custom-confirm-label')
+  if(dispatch)b.textContent=T('dispatchAction')
+  const controls=f.querySelector('#custody-location-controls'),check=f.querySelector('#custody-custom-confirm'),checkLabel=f.querySelector('#custody-custom-confirm-label')
   const update=()=>{if(checkLabel)checkLabel.hidden=!customChoice();b.disabled=!locationsReady||!membersReady||!select.value||(dispatch&&!receiver.value)||customChoice()&&!check.checked}
   const loadMembers=async()=>{try{
    const legacy=await api.get(P+'/recipients');let custom=[]
-   if(customOwner){try{const result=await api.get(CP+'/recipients');if(Array.isArray(result.members))custom=result.members}catch{if(f.isConnected&&current())f.querySelector('#custody-custom-status').textContent=T('customRecipientsUnavailable')}}
+   if(customOwner){try{const result=await api.get(CP+'/recipients');if(Array.isArray(result.members))custom=result.members}catch{if(f.isConnected&&current()){const status=f.querySelector('#custody-custom-status');status.textContent=T('customRecipientsUnavailable');status.hidden=false}}}
    if(!f.isConnected||!current())return
    receiver.innerHTML=option('',T('select'))+(customOwner&&custom.length?`<optgroup label="${H('legacyRecipients')}">${legacy.members.map(m=>option(m.id,m.name)).join('')}</optgroup><optgroup label="${H('customRecipients')}">${custom.filter(m=>Number.isSafeInteger(m.id)&&m.id>0).map(m=>option('custom:'+m.id,m.name)).join('')}</optgroup>`:legacy.members.map(m=>option(m.id,m.name)).join(''))
    membersReady=true;update()
   }catch(error){if(f.isConnected){e.textContent=errText(error);e.hidden=false}}}
 
-  const load=async()=>{const seq=++ticket;locationsReady=false;update();prev.disabled=next.disabled=true;select.innerHTML='';try{
+  const load=async()=>{const seq=++ticket;locationsReady=false;update();prev.disabled=next.disabled=true;select.innerHTML='';info.hidden=false;controls.hidden=false;try{
    const d=await api.get(P+'/locations?'+new URLSearchParams({warehouse_id:unit.warehouse_id,page,page_size:25}))
    if(!current()||!f.isConnected||seq!==ticket)return
    select.innerHTML=option('',T('select'))+d.rows.filter(l=>l.id!==c.location_id).map(l=>option(l.id,l.code+' · '+l.name)).join('')
-   info.textContent=T('page',{page:d.page,total:d.pages});prev.disabled=d.page<=1;next.disabled=d.page>=d.pages;locationsReady=true;update()
+   info.textContent=T('page',{page:d.page,total:d.pages});info.hidden=controls.hidden=d.pages<=1;prev.disabled=d.page<=1;next.disabled=d.page>=d.pages;locationsReady=true;update()
   }catch(error){if(f.isConnected){info.textContent=errText(error);update()}}}
   if(dispatch)loadMembers()
   select.onchange=()=>{if(check)check.checked=false;update()};if(receiver)receiver.onchange=()=>{if(check)check.checked=false;update()};if(check)check.onchange=update

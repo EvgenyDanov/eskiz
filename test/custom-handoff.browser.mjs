@@ -39,9 +39,9 @@ try{
  const protectedTables=['inventory_positions','inventory_documents','inventory_movements','handling_events','handling_commands','handling_units','jobs','estimates','invoices','payments','production_demands','sales_order_responsibility']
  const snap=()=>Object.fromEntries(protectedTables.map(t=>[t,f.db.prepare('SELECT * FROM '+t).all()])),before=snap(),events=()=>f.db.prepare('SELECT count(*) n FROM handling_custody_events').get().n
  const dispatchEndpoint=f.server.base+'/api/custom-access/handling-handoffs/dispatch'
- async function dispatch(unit,account,location,{loseAck=false}={}){
+ async function dispatch(unit,account,location,{loseAck=false,multiPage=false}={}){
   await owner.goto(f.server.base+'/#/handling-units/'+unit);await owner.locator('#hu-refresh').click();await owner.locator('[data-custody-kind=dispatch]').click();const modal=owner.locator('#custody-form'),send=owner.locator('button[form=custody-form]')
-  await modal.locator('#custody-location').selectOption(String(location.id));await modal.locator('#custody-receiver').selectOption('custom:'+account.id);assert.equal(await modal.locator('#custody-receiver option[value="custom:'+viewer.id+'"]').count(),0)
+  await modal.locator('#custody-location option[value="'+location.id+'"]').waitFor();if(multiPage){assert(await modal.locator('#custody-loc-next').isVisible());await modal.locator('#custody-loc-next').click();await modal.locator('#custody-location-paging').getByText(/2 из 2/).waitFor();await modal.locator('#custody-loc-prev').click();await modal.locator('#custody-location option[value="'+location.id+'"]').waitFor()}else{assert.equal(await modal.locator('#custody-location-controls:visible').count(),0);assert.equal(await modal.locator('#custody-location-paging:visible').count(),0)}await modal.locator('#custody-location').selectOption(String(location.id));await modal.locator('#custody-receiver').selectOption('custom:'+account.id);assert.equal(await modal.locator('#custody-receiver option[value="custom:'+viewer.id+'"]').count(),0)
   await modal.locator('#custody-reason').fill('Synthetic physical dispatch');assert(await send.isDisabled());await modal.locator('#custody-custom-confirm').check();await shot(owner,'handoff-owner-dispatch')
   if(loseAck){
    let frozen=null;await owner.context().route(dispatchEndpoint,async route=>{frozen=route.request().postDataJSON();const r=await route.fetch({maxRedirects:0});assert.equal(r.status(),201);await route.fulfill({status:504,contentType:'application/json',body:'{}'})},{times:1})
@@ -63,7 +63,8 @@ try{
  let replay=null;await custom.context().route(endpoint,async route=>{replay=route.request().postDataJSON();const r=await route.fetch({maxRedirects:0});assert.equal(r.status(),200);await route.fulfill({response:r})},{times:1});await custom.locator('[data-handoff-retry]').click();await custom.getByText('Приёмка подтверждена.',{exact:true}).waitFor();assert.deepEqual(replay,frozen);assert.equal(events(),n+1);assert.equal(await custom.evaluate(()=>sessionStorage.getItem('eskiz-custom-handoff-pending-v1')),null);assert.deepEqual(snap(),before)
  // The same container is dispatched again, to a different exact recipient. Former
  // recipient's QR only opens own historical receipt; never shows B's new transfer.
- const secondId=await dispatch(u,b,x)
+ for(let i=0;i<25;i++)await loc(w.id,'Z'+String(i).padStart(2,'0'))
+ const secondId=await dispatch(u,b,x,{multiPage:true})
  await custom.locator('[data-tab=my-handoffs]').click();await custom.locator('[data-handoff-scan] [name=ref]').fill(f.server.base+'/#/handling-units/'+u);await custom.locator('[data-handoff-scan] [type=submit]').click();await custom.getByText('Принята',{exact:true}).waitFor();assert.equal(await custom.locator('[data-handoff-form]').count(),0)
  assert.notEqual(id,secondId)
  const second=await login(b.email,{theme:'light',mobile:false,qr:u});await second.locator('[data-handoff-form]').waitFor();await shot(second,'handoff-receiver-desktop-light')
