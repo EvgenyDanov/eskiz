@@ -1,5 +1,5 @@
 """Optional independent browser-evidence decoder: PIL + system libzbar, no network."""
-import ctypes as C, sys, json
+import ctypes as C, sys, json, io
 from PIL import Image
 z=C.CDLL('libzbar.so.0')
 z.zbar_image_scanner_create.restype=C.c_void_p
@@ -14,7 +14,11 @@ z.zbar_symbol_get_data.argtypes=[C.c_void_p]; z.zbar_symbol_get_data.restype=C.c
 z.zbar_symbol_get_data_length.argtypes=[C.c_void_p];z.zbar_symbol_get_data_length.restype=C.c_uint
 z.zbar_symbol_get_type.argtypes=[C.c_void_p];z.zbar_symbol_get_type.restype=C.c_int
 z.zbar_image_destroy.argtypes=[C.c_void_p];z.zbar_image_scanner_destroy.argtypes=[C.c_void_p]
-p=Image.open(sys.argv[1]).convert('L');data=C.create_string_buffer(p.tobytes());sc=z.zbar_image_scanner_create();im=z.zbar_image_create()
+p=Image.open(sys.argv[1]).convert('L')
+if len(sys.argv)>2:
+    width=int(sys.argv[2]);height=round(p.height*width/p.width);p=p.resize((width,height),Image.Resampling.LANCZOS)
+    buf=io.BytesIO();p.save(buf,format='JPEG',quality=55);buf.seek(0);p=Image.open(buf).convert('L')
+data=C.create_string_buffer(p.tobytes());sc=z.zbar_image_scanner_create();im=z.zbar_image_create()
 try:
     z.zbar_image_set_format(im,int.from_bytes(b'Y800','little'));z.zbar_image_set_size(im,*p.size);z.zbar_image_set_data(im,C.cast(data,C.c_void_p),len(p.tobytes()),None)
     if z.zbar_scan_image(sc,im)<=0:raise ValueError('QR not decoded')

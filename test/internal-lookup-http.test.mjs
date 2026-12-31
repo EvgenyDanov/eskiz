@@ -17,7 +17,7 @@ import {parseInternalLookup} from '../public/js/shared/internal-lookup-code.js'
 
 test('canonical reference parser rejects unsafe URLs and unscoped numeric labels',()=>{
  const opts={origins:['https://eskiz.example'],tenant:'shop'}
- for(const code of ['https://evil.example/#/production/jobs/1?shop=shop','https://eskiz.example/p/order-status/abc#k=SECRET','javascript:alert(1)','https://eskiz.example/a/../#/production/jobs/1?shop=shop','#/production/jobs/1','#/production/jobs/1?shop=other','#/production/jobs/01?shop=shop','#/production/jobs/1?shop=shop&x=1'])assert(parseInternalLookup(code,opts).error,code)
+ for(const code of ['https://evil.example/#/production/jobs/1?shop=shop','https://eskiz.example/p/order-status/abc#k=SECRET','https://eskiz.example/p/o?s=shop#k=SECRET','javascript:alert(1)','https://eskiz.example/a/../#/production/jobs/1?shop=shop','#/production/jobs/1','#/production/jobs/1?shop=other','#/production/jobs/01?shop=shop','#/production/jobs/1?shop=shop&x=1'])assert(parseInternalLookup(code,opts).error,code)
  assert.deepEqual(parseInternalLookup('https://eskiz.example/#/production/jobs/1?shop=shop',opts),{type:'id',entity:'order',id:1,shop:'shop',canonical:'#/production/jobs/1?shop=shop'})
  assert.equal(parseInternalLookup('2026 / 001',opts).value,'2026 / 001')
 })

@@ -1,10 +1,11 @@
 /** Synthetic local browser smoke. Set PSC_PLAYWRIGHT_MODULE and optionally PSC_CHROMIUM_EXECUTABLE. */
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,rmSync,mkdirSync} from 'node:fs'
+import {mkdtempSync,readFileSync,rmSync,mkdirSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve,dirname} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {spawnSync} from 'node:child_process'
+import {DatabaseSync} from 'node:sqlite'
 import {createHttpTestServer} from './helpers/http-test-server.mjs'
 import {readDemoEmail} from './helpers/demo-credentials.mjs'
 import {isolateBrowser} from './browser/isolation.mjs'
@@ -54,6 +55,16 @@ try{
     const body=await customer.locator('body').innerText()
     assert(!body.includes('PRIVATE_BROWSER'));assert.match(body,/не подтверждает право на получение/)
     const key=new URLSearchParams(new URL(url).hash.slice(1)).get('k')
+    assert.equal(new URL(url).pathname,'/p/o')
+    // An older full-form URL for the same generation still runs the actual public
+    // browser script. Do not copy or infer any customer information into that path.
+    const db=new DatabaseSync(join(destination,'data/tenants',readdirSync(join(destination,'data/tenants'))[0],'eskiz.db'))
+    const publicId=db.prepare('SELECT public_id FROM order_tracking_links WHERE job_id=?').get(job.id).public_id;db.close()
+    const old=new URL(url);old.pathname='/p/order-status/'+publicId
+    const oldPage=await publicContext.newPage();await oldPage.goto(old.href);await oldPage.locator('#tracking-detail').waitFor({state:'visible'})
+    assert.match(await oldPage.locator('#tracking-number').innerText(),new RegExp(job.job_number))
+    await oldPage.close()
+
     assert(requests.every(r=>!r.url.includes(key)&&!r.referer.includes(key)&&!r.cookie))
     assert.equal(requests.filter(r=>r.method==='POST'&&r.body?.k===key).length,1)
     assert.equal(await customer.locator('.tracking-record').count(),1)

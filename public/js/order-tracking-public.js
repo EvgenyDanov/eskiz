@@ -14,7 +14,7 @@
   // Only an exact canonical route and one explicit tenant parameter are allowed.
   // Never resend an extra query parameter (e.g. a mistakenly pasted bearer).
   const readCapability=()=>/^#k=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1]??null
-  const readEndpoint=()=>{const tenant=/^\?s=([a-z0-9][a-z0-9-]{0,80})$/.exec(location.search),route=/^\/p\/order-status\/[a-f0-9]{32}$/.test(location.pathname);return route&&tenant?location.pathname+'?s='+tenant[1]:null}
+  const readEndpoint=()=>{const tenant=/^\?s=([a-z0-9][a-z0-9-]{0,80})$/.exec(location.search),route=/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(location.pathname);return route&&tenant?location.pathname+'?s='+tenant[1]:null}
   // Reissuing keeps the durable public path and changes only the fragment.
   // Same-tab navigation therefore must invalidate the old read without relying on a page reload.
   let capability=readCapability(),endpoint=readEndpoint(),readSeq=0

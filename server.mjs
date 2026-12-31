@@ -35,7 +35,7 @@ import { readFeePresets, createFeePreset, updateFeePreset } from './lib/fee-pres
 import { forgetMember } from './lib/member-cleanup.mjs'
 import { orderWorkspace } from './lib/order-workspace.mjs'
 import { lineEditorProjection,prepareLineMetadata,technicalLineFields } from './lib/job-line-metadata.mjs'
-import { orderTracking, changeOrderTracking, publicOrderStatus } from './lib/order-tracking.mjs'
+import { orderTracking, changeOrderTracking, publicOrderStatus, compactPublicOrderStatus } from './lib/order-tracking.mjs'
 import { configuredOrderTrackingOrigin, issueNewOrderStatus, orderIdentity } from './lib/order-identity.mjs'
 import {readPickup,verifyPickup,changePickup} from './lib/pickup-proof.mjs'
 import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent } from './lib/spec-revisions.mjs'
@@ -10562,9 +10562,10 @@ const trackingPublicHeaders=(req,res,next)=>{
   next()
 }
 const trackingUnavailable=res=>res.status(404).json({error:pt('Order status unavailable. Ask the shop for a new link.','Статус недоступен. Запросите новую ссылку у организации.')})
-const trackingRoute='/p/order-status/:publicId'
+const trackingRoute=['/p/order-status/:publicId','/p/o']
+const compactTrackingRoute=req=>req.path==='/p/o'
 app.get(trackingRoute,trackingPublicHeaders,wrap((req,res)=>{
-  if(!AUTH_ENABLED||!/^[a-f0-9]{32}$/.test(req.params.publicId))return trackingUnavailable(res)
+  if(!AUTH_ENABLED||!compactTrackingRoute(req)&&!/^[a-f0-9]{32}$/.test(req.params.publicId))return trackingUnavailable(res)
   res.send(page(pt('Order status','Статус заказа'),`<main class="wrap tracking-page"><section class="card tracking-card" aria-labelledby="tracking-title">
     <header class="tracking-header"><div><p class="tracking-eyebrow" data-track="eyebrow">${pt('Production status','Ход производства')}</p><h1 id="tracking-title" data-track="title">${pt('Order status','Статус заказа')}</h1></div><div class="tracking-language" role="group" aria-label="${pt('Language','Язык')}"><button type="button" data-tracking-lang="ru" aria-pressed="${customerLanguage()==='ru'}">RU</button><button type="button" data-tracking-lang="en" aria-pressed="${customerLanguage()==='en'}">EN</button></div></header>
     <p id="tracking-message" role="status">${pt('Loading status…','Загружаем статус…')}</p>
@@ -10580,10 +10581,10 @@ app.get(trackingRoute,trackingPublicHeaders,wrap((req,res)=>{
   </section></main><script src="/js/order-tracking-public.js" defer></script>`))
 }))
 app.post(trackingRoute,trackingPublicHeaders,rateLimit({windowMs:60_000,max:60,keyFn:clientIp,bucket:'public-order-status'}),wrap((req,res)=>{
-  if(!AUTH_ENABLED||!/^[a-f0-9]{32}$/.test(req.params.publicId)||typeof req.query.s!=='string'||Object.keys(req.query).length!==1||!/^[a-z0-9][a-z0-9-]{0,80}$/.test(req.query.s)||!req.body||Object.keys(req.body).length!==1||typeof req.body.k!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(req.body.k))return trackingUnavailable(res)
+  if(!AUTH_ENABLED||!compactTrackingRoute(req)&&!/^[a-f0-9]{32}$/.test(req.params.publicId)||typeof req.query.s!=='string'||Object.keys(req.query).length!==1||!/^[a-z0-9][a-z0-9-]{0,80}$/.test(req.query.s)||!req.body||Object.keys(req.body).length!==1||typeof req.body.k!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(req.body.k))return trackingUnavailable(res)
   const tenant=getTenantBySlug(req.query.s)
   if(!tenantOpen(tenant))return trackingUnavailable(res)
-  const result=withTenant(tenant.slug,()=>publicOrderStatus(req.params.publicId,req.body.k,{secret:SECRET,slug:tenant.slug}))
+  const result=withTenant(tenant.slug,()=>compactTrackingRoute(req)?compactPublicOrderStatus(req.body.k,{secret:SECRET,slug:tenant.slug}):publicOrderStatus(req.params.publicId,req.body.k,{secret:SECRET,slug:tenant.slug}))
   if(!result)return trackingUnavailable(res)
   res.json(result)
 }))

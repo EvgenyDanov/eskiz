@@ -9,10 +9,17 @@ test('public origin is explicit HTTPS, not office LAN/Host; graphic has real mat
  for(const o of ['', 'http://example.com','https://127.0.0.1','https://[::1]','https://192.168.0.128','https://eskiz.local','https://localhost','https://localhost.evil.test','https://user:pw@example.com','https://example.com/path','https://example.com/?k=1','https://example.com/#fragment'])assert.equal(configuredOrderTrackingOrigin(o),null,o)
  assert.equal(configuredOrderTrackingOrigin('https://eskiz.example.com/'),'https://eskiz.example.com')
  assert.equal(configuredOrderTrackingOrigin('http://127.0.0.1:3333',{demoLoopback:true}),'http://127.0.0.1:3333')
- const value='JOB-TEST<&',svg=qrLabelSvg(value,value),{size,runs}=qrRuns(value)
+ const value='JOB-TEST<&',svg=qrLabelSvg(value,value),medium=qrRuns(value),extra=qrRuns(value,{errorCorrectionLevel:'Q'}),{size,runs}=extra.size===medium.size?extra:medium
  assert.match(svg,/JOB-TEST&lt;&amp;<\/tspan>/);assert(!svg.includes('JOB-TEST<&'));assert.match(svg,new RegExp('width="'+(size+8)+'" height="'+(size+8)+'" fill="#fff"'))
  assert(svg.includes(runs.map(({row,col,len})=>`M${col+4} ${row+4}h${len}v1h-${len}z`).join('')))
  assert.match(qrLabelSvg(value,value,{publicStatus:true}),/СТАТУС ЗАКАЗА/)
+ const ordinary=qrLabelSvg('JOB-1009','JOB-1009');assert.match(ordinary,/font-size="40" font-weight="900"/)
+ const origin='https://maker.repost32.ru',key='A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1V'
+ const old=origin+'/p/order-status/'+'a'.repeat(32)+'?s=shop#k='+key,short=origin+'/p/o?s=shop#k='+key
+ assert.equal(old.length-short.length,44)
+ assert(qrRuns(short).size<qrRuns(old).size)
+ assert.equal(qrRuns('JOB-1009').size,21)
+
 })
 
 test('new manager order gets durable number and scoped customer QR exactly once; LAN and old/staff orders stay internal', {timeout:120000},async()=>{

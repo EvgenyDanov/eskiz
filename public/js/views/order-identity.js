@@ -5,7 +5,7 @@ const H=(k,f)=>esc(T(k,f))
 const elem=(tag,text='',cls='')=>{const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el}
 const button=(text,action,cls='btn ghost')=>{const el=elem('button',text,cls);el.type='button';el.onclick=action;return el}
 const validQr=q=>typeof q==='string'&&q.length<=200000&&/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(q)
-const validPublic=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&/^\/p\/order-status\/[a-f0-9]{32}$/.test(u.pathname)&&/^\?s=[a-z0-9][a-z0-9-]{0,80}$/.test(u.search)&&/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash)}catch{return false}}
+const validPublic=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(u.pathname)&&/^\?s=[a-z0-9][a-z0-9-]{0,80}$/.test(u.search)&&/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash)}catch{return false}}
 const fileName=(number,ext)=>'eskiz-'+number.replace(/[^\p{L}\p{N}._-]/gu,'_').slice(0,100)+'-qr.'+ext
 const pngImage=src=>new Promise((resolve,reject)=>{
  const img=new Image()

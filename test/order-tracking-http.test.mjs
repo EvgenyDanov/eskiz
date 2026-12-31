@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -65,11 +66,16 @@ test('order tracking is explicitly shared, scoped, read-only, revocable and tena
   assert.equal((await request('/api/jobs/'+noCustomer+'/order-tracking',{body:{action:'create',generation:0}})).status,409)
   assert.equal((await request(ep,{body:{action:'create',generation:0,customer:otherContact}})).status,400)
   assert.equal((await request(ep,{body:{action:'create',generation:0},headers:{'Sec-Fetch-Site':'cross-site'}})).status,403)
+  db.exec("CREATE TRIGGER fixture_fail_compact BEFORE INSERT ON order_tracking_compact_keys BEGIN SELECT RAISE(ABORT,'Synthetic index failure'); END;")
+  assert.equal((await change('create',0)).status,500)
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM order_tracking_links').get().n,0)
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM order_tracking_events').get().n,0)
+  db.exec('DROP TRIGGER fixture_fail_compact')
   const create=await change('create',0);assert.equal(create.status,200,await create.clone().text());let shared=await create.json()
   assert.equal(shared.state,'active');assert.equal(shared.generation,1);assert.equal(shared.number,'JOB-TRACK<&');assert.equal(shared.events[0].actor,'tracking-manager')
   assert.match(shared.qr,/^data:image\/svg\+xml;base64,/);assert.match(Buffer.from(shared.qr.split(',')[1],'base64').toString(),/<svg .*viewBox=/)
   const parse=url=>{const u=new URL(url);return {path:u.pathname+u.search,key:new URLSearchParams(u.hash.slice(1)).get('k'),url}}
-  let link=parse(shared.url);assert.match(link.path,/\/p\/order-status\/[a-f0-9]{32}\?s=/);assert.match(link.key,/^[A-Za-z0-9_-]{43}$/);assert(!link.path.includes(link.key))
+  let link=parse(shared.url);assert.match(link.path,/^\/p\/o\?s=/);assert.match(link.key,/^[A-Za-z0-9_-]{43}$/);assert(!link.path.includes(link.key))
   assert.equal((await json(ep)).url,shared.url)
   assert.equal((await change('create',0)).status,409);assert.equal((await change('create',1)).status,409)
   const lookup=(l,opts={})=>request(l.path,{cookie:null,body:{k:l.key},...opts})
@@ -77,7 +83,7 @@ test('order tracking is explicitly shared, scoped, read-only, revocable and tena
   const html=await shell.text();assert.match(html,/Статус заказа/);assert.match(html,/\/js\/order-tracking-public\.js/);assert(!html.includes('SECRET_'));assert(!html.includes(shared.number));assert(!html.includes(link.key))
   const status=await lookup(link);assert.equal(status.status,200);const initialJourney=await status.json();assert.equal(initialJourney.number,shared.number);assert.equal(initialJourney.stage,'production');assert.deepEqual(initialJourney.history.map(({kind,stage})=>({kind,stage})),[{kind:'observed',stage:'production'}]);assert.equal(initialJourney.history_truncated,false);assert.match(status.headers.get('cache-control'),/no-store/)
   const bad={...link,key:'A'.repeat(43)},badResult=await lookup(bad);assert.equal(badResult.status,404);const generic=await badResult.text()
-  for(const forged of [{...link,path:link.path.split('?')[0]},{...link,path:link.path+'&s='+slug},{...link,path:link.path+'&unexpected=1'},{...link,path:link.path.replace('s='+slug,'s=unknown-shop')},{...link,path:link.path.replace(/[a-f0-9]{32}/,'0'.repeat(32))},{...link,key:link.key+'x'}]){
+  for(const forged of [{...link,path:link.path.split('?')[0]},{...link,path:link.path+'&s='+slug},{...link,path:link.path+'&unexpected=1'},{...link,path:link.path.replace('s='+slug,'s=unknown-shop')},{...link,path:'/p/order-status/'+'0'.repeat(32)+'?s='+slug},{...link,key:link.key+'x'}]){
    const r=await lookup(forged);assert.equal(r.status,404);assert.equal(await r.text(),generic)
   }
   // Existing portal/job access is not obtainable with the capability, even when the secret is presented as a query parameter.
@@ -85,6 +91,10 @@ test('order tracking is explicitly shared, scoped, read-only, revocable and tena
   assert.equal((await request('/p/ticket/'+job+'?s='+slug+'&k='+link.key,{cookie:null})).status,403)
   assert.equal(jobRows(),orig)
   const stored=db.prepare('SELECT * FROM order_tracking_links WHERE job_id=?').get(job)
+  const digest=db.prepare('SELECT generation,digest FROM order_tracking_compact_keys WHERE link_id=?').get(stored.id)
+  assert.equal(digest.generation,stored.generation);assert.equal(digest.digest,createHash('sha256').update(link.key).digest('hex'));assert(!JSON.stringify(digest).includes(link.key))
+  const originalFull={...link,path:'/p/order-status/'+stored.public_id+'?s='+slug}
+  assert.equal((await lookup(originalFull)).status,200,'long format continues to authorize the same generation')
   assert(!JSON.stringify(stored).includes(link.key));assert(!JSON.stringify(db.prepare('SELECT * FROM order_tracking_events').all()).includes(link.key));assert(!JSON.stringify(db.prepare('SELECT * FROM order_tracking_stage_events').all()).includes(link.key))
   assert.throws(()=>db.prepare('UPDATE order_tracking_events SET actor=?').run('edited'),/immutable/)
   // Clone the exact link and job IDs to another shop: even a copied database does not permit the old bearer under that slug.
@@ -103,11 +113,17 @@ test('order tracking is explicitly shared, scoped, read-only, revocable and tena
   db.exec('DROP TRIGGER order_tracking_stage_first')
   db.prepare("INSERT INTO order_tracking_links(job_id,public_id,nonce,contact_id,generation,created_at,changed_at,expires_at) VALUES(?,?,?, ?,1,'2020-01-01 00:00:00','2020-01-01 00:00:00','2099-01-01 00:00:00')").run(legacyJob,'a'.repeat(32),'b'.repeat(64),contact)
   initOrderTrackingSchema(db)
-  const legacyLink=parse((await json('/api/jobs/'+legacyJob+'/order-tracking')).url)
+  const legacyEndpoint='/api/jobs/'+legacyJob+'/order-tracking'
+  const legacyLink=parse((await json(legacyEndpoint)).url)
+  assert.match(legacyLink.path,/^\/p\/order-status\/[a-f0-9]{32}\?s=/)
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM order_tracking_compact_keys k JOIN order_tracking_links l ON l.id=k.link_id WHERE l.job_id=?').get(legacyJob).n,0,'legacy GET does not backfill or issue links')
   assert.deepEqual(await (await lookup(legacyLink)).json(),{number:'OLD-LINK',stage:'logistics',history:[],history_truncated:false})
   db.prepare("UPDATE jobs SET stage='qc' WHERE id=?").run(legacyJob)
   const legacyChanged=await (await lookup(legacyLink)).json()
   assert.equal(legacyChanged.stage,'quality');assert.deepEqual(legacyChanged.history.map(({kind,stage})=>({kind,stage})),[{kind:'changed',stage:'quality'}])
+  const legacyReissued=parse((await json(legacyEndpoint,{cookie:manager,body:{action:'rotate',generation:1}})).url)
+  assert.match(legacyReissued.path,/^\/p\/o\?s=/);assert.notEqual(legacyLink.key,legacyReissued.key)
+  assert.equal((await lookup(legacyLink)).status,404);assert.equal((await lookup(legacyReissued)).status,200)
 
   // Only an allowlisted broad current phase is available. Internal labels or inconsistent status are never shown as progress.
   db.prepare('UPDATE jobs SET stage=? WHERE id=?').run('SECRET_PRIVATE_STAGE',job)
@@ -138,18 +154,18 @@ test('order tracking is explicitly shared, scoped, read-only, revocable and tena
 
   // Rotate, revoke, and expire. Old bearer cannot revive; copy persists across GET; no implicit changes.
   const rotated=await change('rotate',1);assert.equal(rotated.status,200);const secondLink=parse((await rotated.json()).url)
-  assert.notEqual(secondLink.key,link.key);assert.equal((await lookup(link)).status,404);const rotatedJourney=await (await lookup(secondLink)).json();assert.deepEqual(rotatedJourney.history.map(({kind,stage})=>({kind,stage})),[{kind:'observed',stage:'preparation'}]);assert.equal(rotatedJourney.history_truncated,false)
+  assert.notEqual(secondLink.key,link.key);assert.equal((await lookup(link)).status,404);assert.equal((await lookup(originalFull)).status,404);const rotatedJourney=await (await lookup(secondLink)).json();assert.deepEqual(rotatedJourney.history.map(({kind,stage})=>({kind,stage})),[{kind:'observed',stage:'preparation'}]);assert.equal(rotatedJourney.history_truncated,false)
   // Bounded response; the append-only journal remains complete.
   for(let i=0;i<55;i++)db.prepare('UPDATE jobs SET stage=? WHERE id=?').run(i%2?'qc':'production',job)
   const bounded=await (await lookup(secondLink)).json();assert.equal(bounded.history.length,50);assert.equal(bounded.history_truncated,true);assert.equal(bounded.history[0].stage,'production')
   assert.equal((await change('revoke',1)).status,409)
-  assert.equal((await change('revoke',2)).status,200);assert.equal((await lookup(secondLink)).status,404);assert.equal((await json(ep)).url,null)
+  assert.equal((await change('revoke',2)).status,200);assert.equal(db.prepare('SELECT COUNT(*) n FROM order_tracking_compact_keys WHERE link_id=?').get(stored.id).n,0);assert.equal((await lookup(secondLink)).status,404);assert.equal((await json(ep)).url,null)
   shared=await (await change('rotate',3)).json();link=parse(shared.url);assert.equal((await lookup(link)).status,200)
   db.prepare("UPDATE order_tracking_links SET expires_at='2001-01-01 00:00:00' WHERE job_id=?").run(job)
   assert.equal((await lookup(link)).status,404);assert.equal((await json(ep)).state,'expired')
   shared=await (await change('rotate',4)).json();link=parse(shared.url)
   db.prepare('UPDATE jobs SET contact_id=? WHERE id=?').run(otherContact,job)
-  assert.equal((await lookup(link)).status,404);assert.equal((await json(ep)).state,'revoked')
+  assert.equal((await lookup(link)).status,404);assert.equal((await json(ep)).state,'revoked');assert.equal(db.prepare('SELECT COUNT(*) n FROM order_tracking_compact_keys WHERE link_id=?').get(stored.id).n,0)
   db.prepare('UPDATE jobs SET contact_id=? WHERE id=?').run(contact,job)
   assert.equal((await lookup(link)).status,404,'switching back does not revive leaked access')
   const finalGeneration=(await json(ep)).generation

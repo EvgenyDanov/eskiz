@@ -8,9 +8,9 @@ import {isolateBrowser} from './browser/isolation.mjs'
 const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE).href)
 const f=await makeIdentityFixture('https://eskiz.example.com'),browser=await chromium.launch({executablePath:process.env.PSC_CHROMIUM_PATH||undefined,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})
 const screenshots=process.env.PSC_ORDER_IDENTITY_SCREENSHOTS;if(screenshots)mkdirSync(screenshots,{recursive:true})
-function decode(path,expected){
+function decode(path,expected,compressedWidth){
  if(!process.env.PSC_ORDER_QR_ZBAR)return
- const r=spawnSync(process.env.PSC_ORDER_QR_ZBAR,[fileURLToPath(new URL('./helpers/decode-order-qr.py',import.meta.url)),path],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout),expected)
+ const r=spawnSync(process.env.PSC_ORDER_QR_ZBAR,[fileURLToPath(new URL('./helpers/decode-order-qr.py',import.meta.url)),path,...(compressedWidth?[String(compressedWidth)]:[])],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout),expected)
 }
 try{
  for(const [lang,theme,mobile,publicExpected] of [['ru','light',false,true],['en','dark',true,true],['ru','dark',true,false]]){
@@ -21,7 +21,7 @@ try{
    await context.addCookies([{name:'psc_session',value:f.manager.split('=')[1],url:f.server.base,httpOnly:true,sameSite:'Lax'}])
    await page.addInitScript(({lang,theme})=>{localStorage.setItem('eskiz-interface-language',lang);localStorage.setItem('psc-theme',theme)},{lang,theme})
    await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:f.server.base})
-   await page.goto(f.server.base+'/#/do/job');await page.locator('#order-create').waitFor()
+   await page.goto(f.server.base+'/#/do/job');await page.locator('#order-create').waitFor().catch(async err=>{console.error('Order screen did not load:',new URL(page.url()).pathname,await page.locator('#page-title').textContent().catch(()=>''),errors,evidence.blockedRequests,evidence.networkErrors);throw err})
    await page.locator('#job-customer-search').fill('identity-client@example.test')
    await page.locator('#job-customer').selectOption(String(f.contact))
    const title='Synthetic QR '+lang+' '+theme+' '+String(publicExpected)
@@ -48,7 +48,7 @@ try{
    await page.getByText(lang==='ru'?'QR с номером скопирован. Вставьте в мессенджер.':'QR image copied. Paste it into your messenger.',{exact:true}).first().waitFor()
    const bytes=await page.evaluate(async()=>{const items=await navigator.clipboard.read(),item=items.find(i=>i.types.includes('image/png'));return Array.from(new Uint8Array(await (await item.getType('image/png')).arrayBuffer()))})
    const copied=Buffer.from(bytes);assert.equal(copied.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert(copied.length>10000)
-   const clipboardFile=join(f.dir,stem+'-copied.png');writeFileSync(clipboardFile,copied);decode(clipboardFile,expected)
+   const clipboardFile=join(f.dir,stem+'-copied.png');writeFileSync(clipboardFile,copied);decode(clipboardFile,expected);decode(clipboardFile,expected,240)
    const pngDownload=page.waitForEvent('download');await block.locator('[data-download-order-png]').click();const dl=await pngDownload,downloadFile=join(f.dir,stem+'-download.png');await dl.saveAs(downloadFile);decode(downloadFile,expected)
    const svgDownload=page.waitForEvent('download');await block.locator('[data-download-order-svg]').click();const sdl=await svgDownload,svgFile=join(f.dir,stem+'.svg');await sdl.saveAs(svgFile);assert(readFileSync(svgFile,'utf8').includes(job.job_number+'</tspan>'))
    // Full graphic copied/downloaded also contains readable order number visually below the QR.
