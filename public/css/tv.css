@@ -178,3 +178,11 @@ body.tv-on .app { visibility: hidden; }
  .tv.department .tv-stat:nth-child(n+5) .tv-stat-v{font-size:1.9em}
  .tv.department .tv-stat-l{font-size:.77em;letter-spacing:0;line-height:1.25;overflow-wrap:anywhere}
 }
+
+/* On a phone the identity and current department must remain identifiable.
+   Wallboards retain the compact single-line presentation on larger screens. */
+@media(max-width:760px){
+ .tv-brand>.tv-brand-text{overflow:visible;white-space:normal;flex:1}
+ .tv-shop-name,.tv-scope-title,.tv-scope-note{white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip}
+ .tv-ctl .tv-btn{min-height:44px}
+}

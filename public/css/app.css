@@ -2168,3 +2168,17 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
 
 /* Optional service modules are not installed in the core shell. */
 .eskiz-core-only #asst-trigger { display: none !important; }
+
+/* Page action menus may wrap onto the left-hand side on narrow screens. Anchor
+   the dropdown to the whole action row, not to the right edge of a short More
+   button: long translated entries must never begin off-screen. */
+@media(max-width:1100px){
+  #page-actions{position:relative}
+  #page-actions .more-menu{position:static}
+  #page-actions .more-menu-list{
+    inset-inline-start:0;inset-inline-end:auto;top:calc(100% + 6px);
+    min-width:min(190px,100%);max-width:100%;
+  }
+  #page-actions .more-menu-list > .btn,
+  #page-actions .more-menu-list > button{white-space:normal;overflow-wrap:anywhere;min-height:44px}
+}
