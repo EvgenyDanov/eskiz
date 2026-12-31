@@ -1,6 +1,7 @@
 /** Restricted desk. This module deliberately has no imports from the main SPA.
  * The server capability projection is the only source of displayed work areas. */
 const CATALOG=Object.freeze([
+ {id:'warehouse.picking.read',key:'picking',scopes:['all'],ru:'Заявки на отбор',en:'Picking requests'},
  {id:'sales.contacts.create',key:'new-contact',scopes:['own'],ru:'Новый контрагент',en:'New contact'},
  {id:'production.tasks.assign',key:'assign-tasks',scopes:['department','all'],ru:'Назначение заданий',en:'Task assignment'},
  {id:'warehouse.address.work',key:'address',scopes:['all'],ru:'Адресные операции',en:'Address operations'},
@@ -99,6 +100,8 @@ Object.assign(words.ru,{channels:'Каналы связи',channelEmail:'Эле�
 Object.assign(words.en,{channels:'Contact channels',channelEmail:'Email',channelPhone:'Phone',profiles:'Social networks and messengers',channelEdit:'Edit contact channels',channelAdd:'Add profile',channelProfile:'Profile',channelType:'Service',channelLabel:'Service name',channelId:'Username, ID or phone number',channelUrl:'Direct HTTPS link (optional)',channelPrimary:'Primary',channelRemove:'Remove profile',channelOther:'Other service',channelCancel:'Cancel',channelHelp:'Saving only changes contact channels. No messages are sent.',channelInvalid:'Check email, phone and profiles. Links must match their selected services; only one profile can be primary.',channelStale:'Contact channels changed. Your input remains on screen. Compare it with the current version before editing again.',channelUncertain:'Save was not confirmed. Refresh and check the result before editing again.',channelRefresh:'Load current data',channelDiscard:'Discard unsaved contact channel changes?',channelUnavailable:'Contact channels are not available for this contact.',channelSaved:'Contact channels saved.',channelNoProfiles:'No profiles recorded.'})
 Object.assign(words.ru,{draftHeader:'Данные черновика',draftHeaderEdit:'Редактировать черновик',draftHeaderHelp:'Можно исправить название, срок и комментарий. Позиции, ТЗ, статус, клиент и финансовые документы не изменяются.',draftHeaderClosed:'Редактирование черновика недоступно после согласования или появления связанных процессов.',draftHeaderStale:'Черновик изменился. Ваш ввод остался на экране. Загрузите актуальную версию перед повторным редактированием.',draftHeaderUncertain:'Сохранение не подтверждено. Обновите черновик и проверьте результат.',draftHeaderInvalid:'Проверьте название, срок и комментарий.',draftHeaderDiscard:'Отменить несохранённые изменения черновика?',draftHeaderSaved:'Данные черновика сохранены.',draftHeaderReload:'Загрузить актуальный черновик',draftHeaderCancel:'Отмена'})
 Object.assign(words.en,{draftHeader:'Draft details',draftHeaderEdit:'Edit draft',draftHeaderHelp:'You can change the title, due date and notes. Items, specification, status, customer and financial documents are not changed.',draftHeaderClosed:'Draft editing is unavailable after approval or once related processes exist.',draftHeaderStale:'The draft changed. Your input remains on screen. Load the current version before editing again.',draftHeaderUncertain:'Save was not confirmed. Refresh the draft and check the result.',draftHeaderInvalid:'Check the title, due date and notes.',draftHeaderDiscard:'Discard unsaved draft changes?',draftHeaderSaved:'Draft details saved.',draftHeaderReload:'Load current draft',draftHeaderCancel:'Cancel'})
+Object.assign(words.ru,{picking:'Заявки на отбор',pickingDetails:'Карточка заявки на отбор',pickingOpen:'Открытые',pickingClosed:'Закрытые',pickingAll:'Все',pickingOpenState:'Открыта',pickingClosedState:'Закрыта',pickingRequested:'Нужно',pickingReserved:'Осталось в резерве',pickingCollected:'Собрано',pickingReleased:'Резерв снят',pickingShortage:'Недостача',pickingUnallocated:'Не распределено при резервировании',pickingUnallocatedHint:'Входит в общую недостачу, не прибавляется повторно.',pickingSourceInactive:'Исходная потребность больше не активна. Заявка остаётся открытой до снятия оставшегося резерва.',pickingLines:'Адреса отбора',pickingContainer:'Тара при отборе',pickingContainerHint:'Историческая запись, не подтверждает текущее содержимое тары.',pickingReadOnly:'Здесь можно только просматривать заявки и фактический результат отбора. Сбор, выдача и снятие резерва недоступны.',pickingIntegrity:'Не удалось подтвердить целостность данных заявки. Обратитесь к администратору.',pickingOpenCell:'Открыть ячейку',pickingCreated:'Создана'})
+Object.assign(words.en,{picking:'Picking requests',pickingDetails:'Picking request details',pickingOpen:'Open',pickingClosed:'Closed',pickingAll:'All',pickingOpenState:'Open',pickingClosedState:'Closed',pickingRequested:'Requested',pickingReserved:'Remaining reserved',pickingCollected:'Picked',pickingReleased:'Reservation released',pickingShortage:'Shortage',pickingUnallocated:'Unallocated at reservation',pickingUnallocatedHint:'Included in the total shortage, not counted again.',pickingSourceInactive:'The source demand is no longer active. The request remains open until the remaining reservation is released.',pickingLines:'Picking locations',pickingContainer:'Container at picking',pickingContainerHint:'Historical record, not proof of current container contents.',pickingReadOnly:'View requests and actual picking results only. Picking, issuing and reservation release are unavailable.',pickingIntegrity:'The request data integrity could not be verified. Contact your administrator.',pickingOpenCell:'Open bin',pickingCreated:'Created'})
 const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const uid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)
 const A=v=>Array.isArray(v)?v:[]
@@ -117,7 +120,7 @@ async function request(path,{method='GET',body}={}){
  return data
 }
 export function mountDesk(root){
- let draftHeaderDirty=false,channelDirty=false,me=null,profile=null,lang='ru',theme='system',page=1,selected='profile',cell=null,workUid=null,workNotice='',orderUid=null,orderQuery='',orderNotice='',contactUid=null,contactQuery='',contactNotice='',contactDraft=null,contactPending=null,contactCreated=null,contactError='',contactRestored=false,contactReturn=false,createDraft=null,pendingCreate=null,createdOrder=null,createError='',createRestored=false,addressDraft=null,addressPending=null,addressReceipt=null,addressError='',addressRestored=false,assignment=null,assignmentNotice='',seq=0,busy=false
+ let pickingUid=null,pickingFilter='open',draftHeaderDirty=false,channelDirty=false,me=null,profile=null,lang='ru',theme='system',page=1,selected='profile',cell=null,workUid=null,workNotice='',orderUid=null,orderQuery='',orderNotice='',contactUid=null,contactQuery='',contactNotice='',contactDraft=null,contactPending=null,contactCreated=null,contactError='',contactRestored=false,contactReturn=false,createDraft=null,pendingCreate=null,createdOrder=null,createError='',createRestored=false,addressDraft=null,addressPending=null,addressReceipt=null,addressError='',addressRestored=false,assignment=null,assignmentNotice='',seq=0,busy=false
  const T=k=>words[lang][k]||words.ru[k]||k,H=k=>E(T(k)),name=()=>E(profile?.name||me?.member?.name||'')
  const system=matchMedia('(prefers-color-scheme: dark)'),applyTheme=()=>{document.documentElement.dataset.theme=theme==='system'?(system.matches?'dark':'light'):theme;document.documentElement.lang=lang}
  system.addEventListener?.('change',()=>{if(theme==='system')applyTheme()})
@@ -170,7 +173,7 @@ export function mountDesk(root){
  }
  window.addEventListener('hashchange',()=>{if(acceptCellHash()){header();render()}})
  function leaveChannels(){if(draftHeaderDirty&&!confirm(T('draftHeaderDiscard')))return false;if(channelDirty&&!confirm(T('channelDiscard')))return false;draftHeaderDirty=false;channelDirty=false;return true}
- function switchTo(tab){if(!leaveChannels())return;selected=tab;page=1;cell=null;workUid=null;workNotice='';orderUid=null;orderQuery='';orderNotice='';contactUid=null;contactQuery='';contactNotice='';assignment=null;assignmentNotice='';header();render()}
+ function switchTo(tab){if(!leaveChannels())return;pickingUid=null;pickingFilter='open';selected=tab;page=1;cell=null;workUid=null;workNotice='';orderUid=null;orderQuery='';orderNotice='';contactUid=null;contactQuery='';contactNotice='';assignment=null;assignmentNotice='';header();render()}
  function header(){
   const tabs=sections()
   root.innerHTML=`<header class="desk-header"><div class="desk-brand"><span class="desk-dot" aria-hidden="true"></span><strong>${H('brand')}</strong><span>${H('desk')}</span></div><div class="desk-person"><div><strong>${name()}</strong><small>${E(me.role_name||'')}</small></div><button type="button" class="desk-button" data-logout>${H('logout')}</button></div></header>
@@ -188,6 +191,7 @@ export function mountDesk(root){
   const current=()=>n===seq&&panel.isConnected&&selected===tab
   if(tab==='profile'){return renderProfile(panel,n)}
   if(tab==='my-tasks'&&section)return renderWork(panel,n,current)
+  if(tab==='picking'&&section)return renderPicking(panel,n,current,section)
   if(tab==='orders'&&section)return renderOrders(panel,n,current,section)
   if(tab==='contacts'&&section)return renderContacts(panel,n,current,section)
   if(tab==='new-contact'&&(section||contactPending&&canContactCreate()))return renderContactCreate(panel,n,current)
@@ -207,6 +211,32 @@ export function mountDesk(root){
    panel.innerHTML=intro(tab,section.scope)+`<section class="desk-card"><div class="desk-list">${rows||`<p>${H('empty')}</p>`}</div>${pagination(data)}</section>`;wirePages(panel)
    panel.querySelectorAll('[data-cell]').forEach(b=>b.onclick=()=>{if(uid(b.dataset.cell)){cell=b.dataset.cell;render()}})
   }catch(e){if(current())failed(panel,e)}
+ }
+ async function renderPicking(panel,n,current,section){
+  const base='/api/custom-workspace/picking/tasks',heading=intro(pickingUid?'pickingDetails':'picking',section.scope)
+  const amount=(t,k)=>quantity(t[k],t.precision,t.unit)
+  const metrics=(t,totals=t)=>`<dl class="desk-picking-metrics">${[['pickingRequested','requested_minor'],['pickingReserved','reserved_minor'],['pickingCollected','picked_minor'],['pickingShortage','shortage_minor'],['pickingReleased','released_minor']].map(([label,key])=>`<div><dt>${H(label)}</dt><dd>${quantity(totals[key==='requested_minor'&&totals!==t?'quantity_minor':key],t.precision,t.unit)}</dd></div>`).join('')}</dl>`
+  const valid=t=>uid(t?.uid)&&['open','closed'].includes(t.status)&&typeof t.source_open==='boolean'&&['requested_minor','reserved_minor','picked_minor','shortage_minor','released_minor'].every(k=>Number.isSafeInteger(t[k])&&t[k]>=0)
+  const title=t=>`<div class="desk-heading"><div><h2>${E(t.item_name||'—')}</h2><p>${E(t.sku||'—')} · ${H('warehouse')}: ${E(t.warehouse||'—')}</p><p>${H('order')}: ${E(t.job_number||'—')}</p></div><span class="desk-readonly">${H(t.status==='open'?'pickingOpenState':'pickingClosedState')}</span></div>`
+  const inactive=t=>t.status==='open'&&!t.source_open?`<p class="desk-picking-warning" role="status">${H('pickingSourceInactive')}</p>`:''
+  try{
+   if(pickingUid){
+    const d=await request(base+'/'+encodeURIComponent(pickingUid));if(!current())return;const t=d.task;if(!valid(t)||t.uid!==pickingUid||!Array.isArray(t.lines))throw Error('Picking mismatch')
+    const cellSection=sections().some(s=>s.key==='cells')
+    panel.innerHTML=`<div class="desk-order-buttons"><button class="desk-button" data-picking-back>← ${H('back')}</button><button class="desk-button" data-picking-refresh>${H('retry')}</button></div>`+heading+`<p class="desk-note">${H('pickingReadOnly')}</p><section class="desk-card">${title(t)}${inactive(t)}${metrics(t)}${t.unallocated_minor>0?`<p class="desk-note">${H('pickingUnallocated')}: <b>${amount(t,'unallocated_minor')}</b>. ${H('pickingUnallocatedHint')}</p>`:''}</section><section class="desk-card"><h2>${H('pickingLines')}</h2>${t.lines.length?t.lines.map(l=>`<article class="desk-picking-line"><div class="desk-heading"><div><b>${E(l.path||'—')}</b><p>${E(l.name||'')}</p></div>${cellSection&&uid(l.location_uid)?`<button class="desk-button" data-picking-cell="${E(l.location_uid)}">${H('pickingOpenCell')} →</button>`:''}</div>${metrics(t,l)}${l.unit_code?`<p><b>${H('pickingContainer')}:</b> ${E(l.unit_code)} · ${H('pickingContainerHint')}</p>`:''}</article>`).join(''):`<p>${H('empty')}</p>`}</section>`
+    panel.querySelector('[data-picking-back]').onclick=()=>{pickingUid=null;render()}
+    panel.querySelector('[data-picking-refresh]').onclick=()=>render()
+    panel.querySelectorAll('[data-picking-cell]').forEach(b=>b.onclick=()=>{if(uid(b.dataset.pickingCell)&&sections().some(s=>s.key==='cells')){selected='cells';cell=b.dataset.pickingCell;page=1;pickingUid=null;header();render()}})
+    return
+   }
+   const params=new URLSearchParams({page:String(page)});if(pickingFilter)params.set('status',pickingFilter)
+   const d=await request(base+'?'+params);if(!current())return;if(!Array.isArray(d.rows)||!d.rows.every(valid))throw Error('Picking list mismatch');page=allowedPage(d.page)
+   panel.innerHTML=heading+`<p class="desk-note">${H('pickingReadOnly')}</p><section class="desk-card desk-picking-filter"><div class="desk-form-actions">${[['open','pickingOpen'],['closed','pickingClosed'],['','pickingAll']].map(([v,k])=>`<button type="button" class="${pickingFilter===v?'desk-primary':'desk-button'}" data-picking-filter="${v}" aria-pressed="${pickingFilter===v}">${H(k)}</button>`).join('')}<button class="desk-button" data-picking-refresh>${H('retry')}</button></div></section>`+(d.rows.length?d.rows.map(t=>`<section class="desk-card desk-picking-card">${title(t)}${inactive(t)}${metrics(t)}<button class="desk-button" data-picking-open="${E(t.uid)}">${H('open')} →</button></section>`).join(''):`<section class="desk-card"><p>${H('empty')}</p></section>`)+pagination(d)
+   panel.querySelectorAll('[data-picking-filter]').forEach(b=>b.onclick=()=>{pickingFilter=b.dataset.pickingFilter;page=1;render()})
+   panel.querySelector('[data-picking-refresh]').onclick=()=>render()
+   panel.querySelectorAll('[data-picking-open]').forEach(b=>b.onclick=()=>{if(uid(b.dataset.pickingOpen)){pickingUid=b.dataset.pickingOpen;render()}})
+   wirePages(panel)
+  }catch(e){if(!current())return;if(e.status===401){unavailable();return}if(e.status===404&&pickingUid){panel.innerHTML=heading+`<p>${H('noAccess')}</p><button class="desk-button" data-picking-back>${H('back')}</button>`;panel.querySelector('[data-picking-back]').onclick=()=>{pickingUid=null;render()};return}if(e.status===409){panel.innerHTML=heading+`<p role="alert">${H('pickingIntegrity')}</p><button class="desk-button" data-picking-retry>${H('retry')}</button>`;panel.querySelector('[data-picking-retry]').onclick=()=>render();return}failed(panel,e)}
  }
  function orderCount(v){return Number.isSafeInteger(v)&&v>=0?E(new Intl.NumberFormat(lang==='ru'?'ru-RU':'en-GB').format(v)+' '+T('pieces')):H('orderNoData')}
  function orderHeader(o){return `<div class="desk-heading"><div><h2>${H('orderTitle')} ${E(/^JOB-[0-9]{1,15}$/.test(o.job_number||'')?o.job_number:T('orderNoData'))}</h2></div><span class="desk-readonly">${E(salesOrderState(o.status,'status',lang))}</span></div><div class="desk-order-meta"><span>${H('orderStage')}: <b>${E(salesOrderState(o.stage,'stage',lang))}</b></span><span>${H('dueDate')}: <b>${E(salesOrderDate(o.due_date,lang))}</b></span><span>${H('qty')}: <b>${orderCount(o.quantity)}</b></span></div>`}
@@ -606,7 +636,7 @@ export function mountDesk(root){
    if(!canContactCreate()||!scopeValid(me.draft_scope)){clearContactStorage();contactPending=null;contactDraft=null;contactCreated=null;contactReturn=false}else if(!contactPending)restoreContact();if(!canCreate()&&contactReturn){contactReturn=false;if(contactPending)persistContact()}
    const d=await request('/api/auth/profile').catch(()=>null);if(n!==seq)return
    if(d?.profile?.email===me.member.email){profile=d.profile;lang=profile.language==='en'?'en':'ru';theme=['system','light','dark'].includes(profile.theme)?profile.theme:'system'}
-   applyTheme();selected=deskLayout(me.capabilities,me.workspace_layout).startKey;page=1;cell=null;workUid=null;workNotice='';orderUid=null;orderQuery='';orderNotice='';acceptCellHash();header();render()
+   applyTheme();pickingUid=null;pickingFilter='open';selected=deskLayout(me.capabilities,me.workspace_layout).startKey;page=1;cell=null;workUid=null;workNotice='';orderUid=null;orderQuery='';orderNotice='';acceptCellHash();header();render()
   }catch{if(n===seq)unavailable()}
  }
  boot()
