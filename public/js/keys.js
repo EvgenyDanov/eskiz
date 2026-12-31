@@ -56,7 +56,7 @@ const isTyping = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.
 // `.asst` was missing. With focus on an Assistant chip or its send button, `n` navigated the page
 // out from under the open panel, `t` flipped the theme mid-conversation and `g b` jumped to the
 // board — the exact bug the comment below was written to fix, one overlay short of covering it.
-const dialogOpen = () => !!($('#modal-root')?.firstElementChild || $('.kbd-help') || $('.cmd-bg') || $('.asst') || $('#section-links .section-more[open]'))
+const dialogOpen = () => !!($('#modal-root')?.firstElementChild || $('.kbd-help') || $('.cmd-bg') || $('.asst') || $('#section-links .section-more[open]') || $('details.more-menu[open]'))
 const path = () => location.hash.replace(/^#/, '').split('?')[0] || '/'
 
 let awaitingG = false
