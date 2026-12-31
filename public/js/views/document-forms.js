@@ -19,46 +19,52 @@ function sellerOptions(v){
  ${select('type','Тип поставщика',opt('company','Юридическое лицо',v.type==='company')+opt('entrepreneur','Индивидуальный предприниматель',v.type==='entrepreneur'))}
  <div class="cols" style="gap:12px">${Object.keys(label).map(k=>field(k,label[k],v[k],k==='email'?'email':'text',limits[k])).join('')}</div>
  ${select('tax_label','Как обозначать сохранённый налог',opt('tax','Налог (не уточнять вид)',v.tax_label!=='vat')+opt('vat','НДС (если налог в ваших документах — НДС)',v.tax_label==='vat'))}
- <div class="field"><label for="seller-logo">Логотип PNG/JPEG, до 250 КБ</label><input class="input" type="file" id="seller-logo" accept="image/png,image/jpeg">${v.logo_data?'<label><input type="checkbox" name="clear_logo"> Удалить логотип из новой версии</label>':''}</div>
+ <div class="field"><label for="seller-logo">Логотип PNG/JPEG, до 250 КБ</label><input type="file" id="seller-logo" accept="image/png,image/jpeg" hidden><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" class="btn ghost" id="seller-logo-pick">Выбрать файл</button><span class="dim" id="seller-logo-name">${v.logo_data?'Логотип сохранён':'Файл не выбран'}</span></div>${v.logo_data?'<label><input type="checkbox" name="clear_logo"> Удалить логотип из новой версии</label>':''}</div>
  <button class="btn primary" type="submit">Сохранить реквизиты новой версией</button>
  <p class="dim">Проверяйте реквизиты перед выставлением. Форма печати не меняет налоги, оплаты и сумму счёта.</p></form>`
 }
-export async function documentFormsView(){
+export async function documentFormsView(selection={}){
  const nav=routeToken(),d=await api.get('/api/document-forms')
  if(!routeIsCurrent(nav))return
  setPage('Шаблоны и реквизиты',`<a class="btn" href="#/invoices">К счетам</a>`)
  $('#view').innerHTML=`<p class="dim">Оформление счёта на оплату. Существующие формы сохраняются в первоначальном виде; все изменения — новые версии.</p><div class="cols" style="gap:16px">
  ${frame('Поставщики',`<div class="field"><label for="seller-choice">Выберите реквизиты</label><select class="input" id="seller-choice">${opt('','Новые реквизиты')} ${d.sellers.map(s=>opt(s.id,s.value.name+' · версия '+s.version)).join('')}</select></div><div id="seller-editor"></div>`)}
  ${frame('Печатные шаблоны',`<div class="field"><label for="template-choice">Выберите шаблон или создать копию</label><select class="input" id="template-choice">${opt('','Новый на основе счёта на оплату')} ${d.templates.map(s=>opt(s.id,s.value.name+(s.builtin?' · встроенный':' · версия '+s.version))).join('')}</select></div><div id="template-editor"></div>`)}
- </div>`
+ </div>
+ <section class="card" style="padding:20px;margin-top:16px"><h2 style="margin-top:0">Другие встроенные документы</h2><p class="dim">Эти формы остаются доступны из своих разделов. Редактор пользовательских версий пока поддерживает счёт на оплату.</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><a class="btn ghost" href="#/estimates">КП · из коммерческого предложения</a><a class="btn ghost" href="#/board">Заказы · производственные документы</a></div></section>`
  const sellerPaint=()=>{
   const existing=d.sellers.find(x=>x.id===$('#seller-choice').value),v=existing?.value||{type:'company',tax_label:'tax'}
   $('#seller-editor').innerHTML=sellerOptions(v)
+  $('#seller-logo-pick').onclick=()=>$('#seller-logo').click()
+  $('#seller-logo').onchange=()=>{$('#seller-logo-name').textContent=$('#seller-logo').files[0]?.name||'Файл не выбран'}
   $('#seller-form').onsubmit=async ev=>{
-   ev.preventDefault();const button=ev.target.querySelector('button');button.disabled=true
+   ev.preventDefault();const button=ev.target.querySelector('button[type=submit]');button.disabled=true
    try{
     const vals=formValues(ev.target),input=Object.fromEntries(Object.keys(label).map(k=>[k,vals[k]||'']))
     input.type=vals.type;input.tax_label=vals.tax_label;input.logo_data=vals.clear_logo?'':v.logo_data||''
     const f=$('#seller-logo').files[0]
     if(f){if(f.size>250000||!['image/png','image/jpeg'].includes(f.type))throw Error('Логотип: PNG или JPEG до 250 КБ.');input.logo_data=await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=no;reader.readAsDataURL(f)})}
-    await api.post('/api/document-forms/sellers',{...(existing?{id:existing.id}:{}),expected_version:existing?.version||0,value:input})
-    toast('Реквизиты сохранены.');if(routeIsCurrent(nav))await documentFormsView()
+    const saved=await api.post('/api/document-forms/sellers',{...(existing?{id:existing.id}:{}),expected_version:existing?.version||0,value:input})
+    toast('Реквизиты сохранены.');if(routeIsCurrent(nav))await documentFormsView({seller:saved.id,template:$('#template-choice').value})
    }catch(err){toast(err.message||'Не удалось сохранить.',true);button.disabled=false}
   }
  }
  const templatePaint=()=>{
   const existing=d.templates.find(x=>x.id===$('#template-choice').value),v=existing?.value||{...d.templates[0].value,name:'Мой счёт на оплату'}
-  $('#template-editor').innerHTML=(existing?`<p><a class="btn" target="_blank" rel="noopener" href="/api/document-forms/templates/${existing.id}/${existing.version}/preview">Предпросмотр на примере</a></p>`:'')+templateOptions(existing?.builtin?{...v,name:'Мой счёт на оплату'}:v)
+  const sample=existing||d.templates[0]
+  $('#template-editor').innerHTML=`<p><a class="btn ghost" target="_blank" rel="noopener" href="/api/document-forms/templates/${sample.id}/${sample.version}/preview">Предпросмотр на примере</a></p>`+templateOptions(existing?.builtin?{...v,name:'Мой счёт на оплату'}:v)
   $('#template-form').onsubmit=async ev=>{
-   ev.preventDefault();const button=ev.target.querySelector('button');button.disabled=true
+   ev.preventDefault();const button=ev.target.querySelector('button[type=submit]');button.disabled=true
    try{
     const vals=formValues(ev.target),value={name:vals.name,note:vals.note,columns:['number','description',...(vals.details?['details']:[]),'qty','unit','price','amount'],...Object.fromEntries(Object.keys(flags).map(k=>[k,!!vals[k]]))}
-    await api.post('/api/document-forms/templates',{...(existing&&!existing.builtin?{id:existing.id}:{}),expected_version:existing&&!existing.builtin?existing.version:0,value})
-    toast('Версия шаблона сохранена.');if(routeIsCurrent(nav))await documentFormsView()
+    const saved=await api.post('/api/document-forms/templates',{...(existing&&!existing.builtin?{id:existing.id}:{}),expected_version:existing&&!existing.builtin?existing.version:0,value})
+    toast('Версия шаблона сохранена.');if(routeIsCurrent(nav))await documentFormsView({template:saved.id,seller:$('#seller-choice').value})
    }catch(err){toast(err.message,true);button.disabled=false}
   }
  }
  $('#seller-choice').onchange=sellerPaint;$('#template-choice').onchange=templatePaint
+ if(selection.seller)$('#seller-choice').value=selection.seller
+ if(selection.template)$('#template-choice').value=selection.template
  sellerPaint();templatePaint()
 }
 export async function invoiceFormsView(id){
@@ -67,21 +73,22 @@ export async function invoiceFormsView(id){
  if(!routeIsCurrent(nav))return
  setPage('Печатные формы счёта',`<a class="btn" href="#/invoices/${id}">К счёту</a><a class="btn" href="#/document-forms">Шаблоны и реквизиты</a>`)
  const b=r.buyer
+ const issuers=r.issuer?[{id:r.issuer.id,version:r.issuer.version,value:{name:r.issuer.name}}]:d.sellers
  const pairs=[['ИНН',b.inn],['КПП',b.kpp],['Адрес',b.address]].filter(x=>x[1]).map(x=>e(x[0])+': '+e(x[1])).join(' · ')
  $('#view').innerHTML=`<div class="stack">
  ${frame('Подготовить счёт на оплату',`<p><b>Покупатель:</b> ${e(b.name)} <span class="dim">${pairs}</span></p>${b.requisites_source!=='counterparty'?'<p class="dim">В карточке нет импортированных юридических реквизитов. Проверьте покупателя до сохранения.</p>':''}
- <p class="dim">Сумма и позиции берутся из счёта. Выбранные реквизиты, шаблон и данные покупателя сохраняются вместе с формой. ${r.currency_source==='configured_at_save'?'Для старого счёта валюта берётся из настроек организации на момент сохранения.':''}</p>
- ${!r.can_create?`<p role="status">${e(r.issue)}</p>`:!d.sellers.length?'<p>Сначала добавьте реквизиты поставщика.</p><a class="btn primary" href="#/document-forms">Добавить реквизиты</a>':`<form class="stack" id="new-print-form">
- ${select('seller','Поставщик',d.sellers.map(s=>opt(s.id,s.value.name+' · v'+s.version)).join(''))}
- ${select('template','Шаблон',d.templates.map(s=>opt(s.id,s.value.name+' · v'+s.version)).join(''))}
- <button class="btn primary" type="submit">Сохранить форму счёта</button></form>`}`)}
+ <p class="dim">Сумма и позиции берутся из счёта. Первая сохранённая форма закрепляет реквизиты поставщика, покупателя и позиции за этим счётом. В следующих формах можно менять только шаблон. ${r.currency_source==='configured_at_save'?'Для старого счёта валюта берётся из настроек организации на момент сохранения.':''}</p>
+ ${!r.can_create?`<p role="status">${e(r.issue)}</p>`:!issuers.length?'<p>Сначала добавьте реквизиты поставщика.</p><a class="btn primary" href="#/document-forms">Добавить реквизиты</a>':`<form class="stack" id="new-print-form" style="margin-top:16px"><div class="grid2">
+ ${select('seller','Поставщик',issuers.map(s=>opt(s.id,s.value.name+' · v'+s.version)).join(''))}
+ ${select('template','Шаблон',d.templates.map(s=>opt(s.id,s.value.name+' · v'+s.version)).join(''))}</div>
+ <div><button class="btn primary" type="submit">Сохранить форму счёта</button></div></form>`}`)}
  ${frame('Сохранённые формы',r.forms.length?`<div style="overflow:auto"><table class="tbl"><thead><tr><th>Название / версия</th><th>Поставщик</th><th>Дата</th><th></th></tr></thead><tbody>${r.forms.map(f=>`<tr><td>${e(f.template)} · v${f.template_version}</td><td>${e(f.seller)} · v${f.seller_version}</td><td>${e(new Date(f.created_at).toLocaleString('ru-RU'))}</td><td><a class="btn" target="_blank" rel="noopener" href="/api/invoices/${id}/print-forms/${e(f.id)}/print">Открыть / печать / PDF</a></td></tr>`).join('')}</tbody></table></div>`:'<p class="dim">Печатных форм пока нет.</p>')}
  <p class="dim">Обычный PDF из карточки счёта остаётся доступен. Для новой русской формы используйте печать браузера или «Сохранить как PDF».</p></div>`
  const form=$('#new-print-form')
  if(form)form.onsubmit=async ev=>{
-  ev.preventDefault();const button=ev.target.querySelector('button');button.disabled=true
+  ev.preventDefault();const button=ev.target.querySelector('button[type=submit]');button.disabled=true
   try{
-   const v=formValues(form),s=d.sellers.find(x=>x.id===v.seller),t=d.templates.find(x=>x.id===v.template)
+   const v=formValues(form),s=issuers.find(x=>x.id===v.seller),t=d.templates.find(x=>x.id===v.template)
    await api.post('/api/invoices/'+id+'/print-forms',{seller_id:s.id,seller_version:s.version,template_id:t.id,template_version:t.version})
    toast('Форма сохранена.');if(routeIsCurrent(nav))await invoiceFormsView(id)
   }catch(err){toast(err.message,true);button.disabled=false}
