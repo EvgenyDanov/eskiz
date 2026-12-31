@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {initCustomAccessControl,createCustomAccess} from '../lib/custom-access-control.mjs'
+
+test('own work authorization holds control write lock until command returns; changed grant and stale session fail closed',()=>{
+ const root=mkdtempSync(join(tmpdir(),'eskiz-work-lock-')),file=join(root,'control.db')
+ const db=new DatabaseSync(file),second=new DatabaseSync(file),prior=process.env.ESKIZ_CUSTOM_ACCESS_PILOT
+ try{
+  db.exec(`PRAGMA journal_mode=WAL;CREATE TABLE tenants(id INTEGER PRIMARY KEY);
+  CREATE TABLE members(id INTEGER PRIMARY KEY,tenant_id INTEGER REFERENCES tenants(id),role TEXT,status TEXT,password_hash TEXT,scoped_epoch INTEGER DEFAULT 0,name TEXT,email TEXT);
+  CREATE TABLE member_profiles(member_id INTEGER PRIMARY KEY REFERENCES members(id));
+  CREATE TABLE sessions(member_id INTEGER,tenant_id INTEGER);
+  CREATE TABLE password_resets(member_id INTEGER,used_at TEXT);
+  INSERT INTO tenants VALUES(1);
+  INSERT INTO members(id,tenant_id,role,status,password_hash,name,email) VALUES(1,1,'owner','active','dummy','Owner','owner@test');
+  INSERT INTO members(id,tenant_id,role,status,password_hash,name,email) VALUES(2,1,'custom','custom_active','dummy','Worker','worker@test');`)
+  second.exec('PRAGMA busy_timeout=0')
+  initCustomAccessControl(db)
+  process.env.ESKIZ_CUSTOM_ACCESS_PILOT='1'
+  const first=createCustomAccess(db),other=createCustomAccess(second),actor={id:1}
+  const role=first.createRole(1,actor,{name:'Work',grants:[{id:'production.tasks.work',scope:'own'}]}).role
+  first.bindNew(1,actor,2,{role_id:role.id,department_codes:[]},[])
+  let ran=0
+  const revoke=()=>other.updateRole(1,actor,role.id,{revision:role.revision,name:'No work',grants:[]})
+  const result=first.withWorkAccess(1,2,()=>true,identity=>{
+   assert.match(identity,/^[a-f0-9]{32}$/)
+   assert.throws(revoke,/database is locked/)
+   ran++
+   return 'committed canonical command'
+  })
+  assert.equal(result,'committed canonical command')
+  assert.throws(()=>first.withWorkAccess(1,2,()=>false,()=>ran++),e=>e.code==='custom_access_forbidden')
+  revoke()
+  assert.throws(()=>first.withWorkAccess(1,2,()=>true,()=>ran++),e=>e.code==='custom_access_forbidden')
+  assert.equal(ran,1)
+  assert.equal(first.workIdentity(1,2),null)
+ }finally{if(prior===undefined)delete process.env.ESKIZ_CUSTOM_ACCESS_PILOT;else process.env.ESKIZ_CUSTOM_ACCESS_PILOT=prior;second.close();db.close();rmSync(root,{recursive:true,force:true})}
+})

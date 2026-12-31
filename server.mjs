@@ -6793,7 +6793,7 @@ registerHandlingCustodyRoutes(app,{requireRole,hasRole,listMembers})
 registerRouteRuleRoutes(app,{requireRole,listMembers})
 registerProductionDemandRoutes(app,{requireRole,hasRole})
 registerProcurementRoutes(app,{requireRole,broadcast:rtBroadcast})
-registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,scopedWorkerIdentity,uploads:UPLOADS})
+registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,scopedWorkerIdentity,customAccess,uploads:UPLOADS})
 registerShiftSummaryRoutes(app,{hasRole})
 registerProductionStatsRoutes(app,{requireRole,uploads:UPLOADS})
 registerCatalogImportPreviewRoutes(app,{requireRole})
@@ -10054,7 +10054,10 @@ const staffGuard = (req, res) => {
 const touchesOwner = (req, targetRole, existing) =>
   (targetRole === 'owner' || existing?.role === 'owner') && !hasRole(req, 'owner')
 
-registerCustomAccessRoutes(app,{access:customAccess,addCustomMember,isOwner:req=>req.role==='owner'&&genuineProfile(req),token:req=>parseCookies(req).psc_session,securedMember:genuineProfile})
+registerCustomAccessRoutes(app,{access:customAccess,addCustomMember,isOwner:req=>req.role==='owner'&&genuineProfile(req),token:req=>parseCookies(req).psc_session,securedMember:genuineProfile,uploads:UPLOADS,freshWorker:req=>{
+ const token=parseCookies(req).psc_session,s=getSession(token)
+ return s?.member?.role==='custom'&&s.member.id===req.member.id&&s.tenant.id===req.tenant.id&&usage.sessionSource(token)==='member'
+}})
 
 app.get('/api/members', wrap((req, res) => {
   if (!staffGuard(req, res)) return
