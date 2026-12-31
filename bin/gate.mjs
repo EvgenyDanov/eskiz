@@ -12587,24 +12587,17 @@ await t('an attachment that is not an image says so instead of showing an empty 
 section('four small things that were quietly wrong')
 
 await t('a carriage return inside an exported field does not start a new record', async () => {
-  const { DatabaseSync } = await import('node:sqlite')
-  const dbm = await import('../lib/db.mjs')
-  const db = new DatabaseSync(':memory:')
-  dbm.initDb(db); dbm.setDefaultDb(db)
+  const { csvCell } = await import('../lib/spreadsheet-csv.mjs')
+  // Exercise the shared encoder used by the server, reports and accounting routes.
+  // A lone CR is a record delimiter to spreadsheets. It must remain inside a quoted field.
+  assert.equal(csvCell('customer\rnotes'), '"customer\rnotes"')
+  assert.equal(csvCell('customer\nnotes'), '"customer\nnotes"')
+  assert.equal(csvCell('customer,notes'), '"customer,notes"')
+  assert.equal(csvCell('customer "notes"'), '"customer ""notes"""')
   const { readFileSync } = await import('node:fs')
-  const { join, dirname } = await import('node:path')
-  const { fileURLToPath } = await import('node:url')
-  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'server.mjs'), 'utf8')
-  // Excel and Google Sheets both treat a LONE \r as a record terminator. Free text reaches the
-  // exports unfiltered — str() passes control characters through — and a CR whose LF was stripped
-  // is an ordinary paste out of an older tool or a Windows field. Unquoted, that customer's row
-  // ends mid-notes and every remaining column starts a NEW row shifted left, so from there down
-  // the bookkeeper reads email addresses under "phone".
-  const fn = src.slice(src.indexOf('const csvCell = (v) =>'), src.indexOf('const csvCell = (v) =>') + 1400)
-  const test = fn.slice(fn.indexOf('return /'), fn.indexOf('return /') + 40)
-  assert.ok(test.includes('\\r'),
-    `csvCell quotes on newline but not carriage return: ${test.split('\n')[0]}`)
-  assert.ok(test.includes('\\n') && test.includes('","'.slice(0, 1)), 'and it still quotes the two it always did')
+  const src = readFileSync(new URL('../server.mjs', import.meta.url), 'utf8')
+  assert.match(src, /import \{ csvCell \} from '\.\/lib\/spreadsheet-csv\.mjs'/)
+  assert.match(src, /cols\.map\(\(c\) => csvCell\(row\[c\]\)\)/)
 })
 
 await t('the receptionist bills a screen setup the way every other quoting path does', async () => {
