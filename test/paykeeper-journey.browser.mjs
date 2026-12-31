@@ -45,7 +45,13 @@ try{
  await fill(f.secrets[1]);await form.locator('[data-paykeeper-config-save]').click();await owner.getByText('Реквизиты сохранены. Логин, пароль и секрет не показываются; при изменении введите их заново.',{exact:true}).waitFor()
  assert.equal(mock().calls.length,0);assert.equal(await form.locator('[name=merchant_login]').inputValue(),'');assert.equal(await form.locator('[name=merchant_password]').inputValue(),'');assert.equal(await form.locator('[name=notification_secret]').inputValue(),'')
  await owner.locator('[data-mod-action=test]').click();await owner.getByText('Подключение подтверждено.',{exact:true}).waitFor();await owner.locator('[data-mod-action=enable]').click();await modal.locator('#yes').click();await owner.locator('[data-mod-action=disable]').waitFor();await shot(owner,'provider-modules-connected')
- if(previous){await f.restart(true);const old=(await api(200,'GET','/api/modules')).data.modules[0];assert.equal(old.enabled,false);assert.equal(old.configured,false);await f.restart();assert.equal((await api(200,'GET','/api/modules')).data.modules[0].enabled,true)}
+ if(previous){
+  // Let both nested module panels finish their async reads before deliberately
+  // stopping the server. Navigate away while the rollback probe runs.
+  await contexts[0].iso.waitForIdle();await owner.goto('about:blank');await contexts[0].iso.waitForIdle()
+  await f.restart(true);const old=(await api(200,'GET','/api/modules')).data.modules[0];assert.equal(old.enabled,false);assert.equal(old.configured,false);await f.restart();assert.equal((await api(200,'GET','/api/modules')).data.modules[0].enabled,true)
+  await owner.goto(f.server.base+'/#/modules');await owner.locator('[data-mod-action=disable]').waitFor();await contexts[0].iso.waitForIdle()
+ }
  assert.equal(await owner.getByText('test-password',{exact:true}).count(),0)
  const grants=[{id:'finance.paykeeper.links',scope:'own'},{id:'sales.orders.read',scope:'own'},{id:'sales.contacts.read',scope:'all'},{id:'finance.invoices.issue',scope:'own'},{id:'sales.orders.create',scope:'own'}]
  const role=(await api(201,'POST','/api/custom-access/roles',{name:'Менеджер ссылок',grants})).data.role,email='provider-ui@example.test',password='Synthetic-Paykeeper-Browser-73'
@@ -65,7 +71,11 @@ try{
  // Simulate a verified payment at PayKeeper. A process restart clears only
  // short in-memory throttles, not local durable intent/history. Signed
  // callback corroborates invoice and payment via the mocked provider.
- const fixture=mock();fixture.invoices[remote.id].status='paid';fixture.invoices[remote.id].paymentid='7788';fixture.payments['7788']={id:'7788',pay_amount:'375.00',refund_amount:'0.00',clientid:remote.clientid,orderid:remote.orderid,status:'success'};writeFileSync(file,JSON.stringify(fixture));await f.restart()
+ const fixture=mock();fixture.invoices[remote.id].status='paid';fixture.invoices[remote.id].paymentid='7788';fixture.payments['7788']={id:'7788',pay_amount:'375.00',refund_amount:'0.00',clientid:remote.clientid,orderid:remote.orderid,status:'success'};writeFileSync(file,JSON.stringify(fixture))
+ // Keep the manager's actual order open across restart, but drain all
+ // outstanding browser requests first. Never suppress socket errors.
+ for(const {iso} of contexts)await iso.waitForIdle()
+ await f.restart()
  const n={id:'7788',sum:'375.00',clientid:remote.clientid,orderid:remote.orderid},key=createHash('md5').update(n.id+n.sum+n.clientid+n.orderid+webhookSecret).digest('hex')
  const callback=await fetch(f.server.base+'/paykeeper/notify',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({...n,key})});assert.equal(callback.status,200)
  // Leave the actual order open; trigger its scheduled local status refresh
@@ -73,7 +83,7 @@ try{
  await manager.clock.fastForward(31000);await panel.locator('[data-pk-state="paid"]').waitFor();assert.equal(await panel.locator('[data-pk-copy]').count(),0);await shot(manager,'provider-mobile-paid')
  assert.deepEqual(frozen(),before);assert.equal(Object.keys(mock().invoices).length,1)
  assert.equal(JSON.stringify(mock()).includes('PRIVATE-BUYER'),false);assert.equal(JSON.stringify(mock()).includes('private@example.test'),false)
- await owner.locator('[data-mod-action=disable]').click();await modal.locator('#yes').click();await form.waitFor();assert.equal((await api(200,'GET','/api/modules')).data.modules[0].enabled,false)
+ await owner.locator('[data-mod-action=disable]').click();await modal.locator('#yes').click();await form.waitFor({state:'attached'});if(!await form.isVisible())await owner.locator('[data-mod-config] summary').click();await form.waitFor();assert.equal((await api(200,'GET','/api/modules')).data.modules[0].enabled,false)
  await manager.locator('[data-order-refresh]').click();await panel.locator('[data-pk-state="paid"]').waitFor();await panel.locator('[data-pk-refresh]').waitFor({state:'detached'})
  assert.equal((await api(200,'GET',base+'/paykeeper',undefined,cookie)).data.enabled,false)
  await form.locator('[name=current_password]').fill(f.secrets[1]);await form.locator('[data-paykeeper-config-clear]').click();await modal.locator('#yes').click();await owner.getByText('Реквизиты ещё не сохранены.',{exact:true}).waitFor()
