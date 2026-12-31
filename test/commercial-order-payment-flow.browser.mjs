@@ -24,9 +24,23 @@ try{
  await p.goto(server.base+'/#/invoices/new?job='+job);await p.locator('#di-form').waitFor()
  await p.locator('[data-desc]').fill('Футболка с логотипом');await p.locator('[data-price]').fill('450');await p.locator('#di-mode').selectOption('none')
  await p.locator('#di-confirm').check()
+ await p.locator('#view').getByRole('link',{name:'Отмена',exact:true}).click()
+ await p.getByText('Покинуть страницу без сохранения счёта?',{exact:true}).waitFor()
+ await p.locator('.modal-f [data-close]').click()
+ assert.equal(await p.locator('[data-price]').inputValue(),'450')
+ assert.equal(await p.locator('#di-confirm').isChecked(),true)
  assert.match(await p.locator('#di-date-preview').innerText(),/\d{2}\.\d{2}\.\d{4}/)
  if(process.env.PSC_FORM_SCREENSHOTS){await p.evaluate(()=>scrollTo(0,0));await p.screenshot({path:process.env.PSC_FORM_SCREENSHOTS+'/direct-invoice-create.png'});await p.locator('#di-total').scrollIntoViewIfNeeded();await p.screenshot({path:process.env.PSC_FORM_SCREENSHOTS+'/direct-invoice-totals.png'})}
- await p.locator('#di-save').click();await p.waitForURL(/#\/invoices\/\d+$/);await p.getByText('Футболка с логотипом',{exact:true}).waitFor()
+ let attempts=0
+ await p.route('**/api/invoices',async route=>{
+  if(route.request().method()!=='POST')return route.continue()
+  attempts++;if(attempts===1){const real=await route.fetch();assert.equal(real.status(),201);return route.fulfill({status:502,contentType:'application/json',body:JSON.stringify({error:'Synthetic lost acknowledgment'})})}
+  return route.continue()
+ })
+ await p.locator('#di-save').click();await p.locator('#di-error').waitFor({state:'visible'})
+ assert.equal(db.prepare('SELECT count(*) n FROM invoices WHERE direct_commercial IS NOT NULL').get().n,1)
+ await p.locator('#di-save').click();await p.waitForURL(/#\/invoices\/\d+$/)
+ assert.equal(attempts,2);assert.equal(db.prepare('SELECT count(*) n FROM invoices WHERE direct_commercial IS NOT NULL').get().n,1);await p.getByText('Футболка с логотипом',{exact:true}).waitFor()
  const href=await p.locator('a[href$="/print-forms"]').getAttribute('href')
  assert.equal(await p.locator('a[href$="/print-forms"]').count(),1)
  await p.locator('a[href="'+href+'"]').click();await p.locator('#new-print-form').waitFor()
