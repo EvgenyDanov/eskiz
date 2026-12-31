@@ -36,7 +36,7 @@ import { forgetMember } from './lib/member-cleanup.mjs'
 import { orderWorkspace } from './lib/order-workspace.mjs'
 import { lineEditorProjection,prepareLineMetadata,technicalLineFields } from './lib/job-line-metadata.mjs'
 import { orderTracking, changeOrderTracking, publicOrderStatus, compactPublicOrderStatus, unifiedPublicOrderStatus } from './lib/order-tracking.mjs'
-import {allocateOrderCode,orderCode,validOrderCode,orderCodeLocator,lookupOrderCode} from './lib/order-code.mjs'
+import {allocateOrderCode,orderCode,validOrderCode,orderCodeLocator,lookupOrderCode,normalizeOrderSuffix,lookupOrderSuffix} from './lib/order-code.mjs'
 import { configuredOrderTrackingOrigin, issueNewOrderStatus, orderIdentity } from './lib/order-identity.mjs'
 import {readPickup,verifyPickup,changePickup} from './lib/pickup-proof.mjs'
 import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent } from './lib/spec-revisions.mjs'
@@ -5388,6 +5388,14 @@ app.post('/api/internal-lookup/code',requireRole('manager'),wrap((req,res)=>{
  const found=lookupOrderCode(req.body.code,{secret:SECRET,slug:tenant.slug})
  res.json({matches:found?[{kind:'order',code:found.code,label:String(found.title||'').slice(0,200),href:'#/work-order/job/'+found.id}]:[],truncated:false})
 }))
+// Last four characters are a search hint, never a public credential or a
+// collection proof. The actual tenant comes only from the authenticated session.
+app.post('/api/internal-lookup/suffix',requireRole('manager'),rateLimit({windowMs:60_000,max:30,keyFn:req=>String(req.tenant?.id||'local')+':'+String(req.member?.id||'anonymous'),bucket:'order-suffix-member'}),rateLimit({windowMs:60_000,max:120,keyFn:clientIp,bucket:'order-suffix-ip'}),wrap((req,res)=>{
+ res.set('Cache-Control','private, no-store');res.set('Referrer-Policy','no-referrer')
+ if(!AUTH_ENABLED||!req.member||!req.tenant||!internalLookupContext(req).active)return res.status(403).json({error:'Staff sign-in required.'})
+ if(Object.keys(req.query).length||!req.body||Object.keys(req.body).length!==1||!normalizeOrderSuffix(req.body.suffix))return res.status(400).json({error:'Enter the last four characters of the order code.',code:'lookup_invalid'})
+ res.json(lookupOrderSuffix(req.body.suffix,trackingContext(req)))
+}))
 app.get('/api/scan/:code',requireRole('staff'),wrap((req,res)=>{
   res.set('Cache-Control','private, no-store')
   try{const j=legacyFloorJob(req.params.code,internalLookupContext(req))
@@ -10605,7 +10613,7 @@ app.get([...trackingRoute,unifiedRootPath],trackingPublicHeaders,wrap((req,res)=
     <header class="tracking-header"><div><p class="tracking-eyebrow" data-track="eyebrow">${pt('Production status','Ход производства')}</p><h1 id="tracking-title" data-track="title">${pt('Order status','Статус заказа')}</h1></div><div class="tracking-language" role="group" aria-label="${pt('Language','Язык')}"><button type="button" data-tracking-lang="ru" aria-pressed="${customerLanguage()==='ru'}">RU</button><button type="button" data-tracking-lang="en" aria-pressed="${customerLanguage()==='en'}">EN</button></div></header>
     <p id="tracking-message" role="status">${pt('Loading status…','Загружаем статус…')}</p>
     <div id="tracking-detail" hidden>
-      <section class="tracking-current" aria-labelledby="tracking-state"><div class="tracking-number" id="tracking-number"></div><span class="tracking-caption" data-track="current">${pt('Current stage','Текущий этап')}</span><h2 id="tracking-state" aria-live="polite"></h2><p id="tracking-state-note"></p></section>
+      <section class="tracking-current" aria-labelledby="tracking-state"><div class="tracking-number" id="tracking-number"></div><p id="tracking-short-hint" class="tracking-short-hint" hidden></p><span class="tracking-caption" data-track="current">${pt('Current stage','Текущий этап')}</span><h2 id="tracking-state" aria-live="polite"></h2><p id="tracking-state-note"></p></section>
       <section class="tracking-phases" aria-label="${pt('Production phases','Этапы производства')}"><h3 data-track="phases">${pt('Production phases','Этапы производства')}</h3><ol id="tracking-stages" class="tracking-milestones" aria-label="${pt('Production progress','Ход производства')}"></ol><p class="tracking-muted" data-track="phaseNote">${pt('Only the current stage is highlighted. Other phases are not marked as completed.','Выделен только текущий этап. Остальные этапы не отмечаются как выполненные.')}</p></section>
       <section class="tracking-work" id="tracking-work" aria-labelledby="tracking-work-title" hidden><h3 id="tracking-work-title" data-track="workTitle">${pt('Recorded work events','Записи о ходе работ')}</h3><p class="tracking-muted" data-track="workNote">${pt('First recorded work events since this link was issued. They may refer only to part of the order and do not establish readiness of the whole order.','Первые записанные события работы после выдачи этой ссылки. Они могут относиться только к части заказа и не подтверждают готовность заказа целиком.')}</p><p id="tracking-work-empty" hidden></p><ol id="tracking-work-list"></ol></section>
       <section class="tracking-history" aria-labelledby="tracking-history-title"><h3 id="tracking-history-title" data-track="history">${pt('Status history','История статуса')}</h3><p class="tracking-muted" data-track="historyNote">${pt('Recorded changes for this link, most recent first.','Зафиксированные изменения по этой ссылке, сначала последние.')}</p><p id="tracking-history-empty" hidden></p><ol id="tracking-history-list"></ol><p id="tracking-history-truncated" class="tracking-muted" hidden></p></section>

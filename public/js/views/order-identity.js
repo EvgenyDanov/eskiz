@@ -1,4 +1,4 @@
-import {groupUnifiedOrderCode} from '../shared/order-code-format.js'
+import {groupUnifiedOrderCode,unifiedOrderCodeGroups} from '../shared/order-code-format.js'
 import {api,esc,copyText,copyPng,toast,fmtDate} from '../core.js'
 import {t} from '../i18n.js'
 const T=(k,f,p)=>t('order-workspace.identity.'+k,f,p)
@@ -33,7 +33,12 @@ export function mountOrderIdentity(root,d,current,manage){
   const meta=elem('div','','ow-code-meta'),header=elem('div','','ow-code-top')
   header.append(elem('span',data?.unified?T('code','Order code'):T('number','Order number'),'ow-code-label'))
   const copyNum=button(data?.unified?T('copyCode','Copy code'):T('copyNumber','Copy number'),()=>copyText(number,data?.unified?T('codeCopied','Order code copied.'):T('numberCopied','Order number copied.')),'btn ghost ow-code-copy-number');copyNum.dataset.copyOrderNumber='1';header.append(copyNum)
-  meta.append(header,elem('strong',display,'ow-code-number mono'+(data?.unified?' is-unified':'')))
+  const codeText=elem('strong','','ow-code-number mono'+(data?.unified?' is-unified':''))
+  if(data?.unified){const groups=unifiedOrderCodeGroups(number);codeText.append(document.createTextNode(groups.slice(0,-1).join(' ')+' '),elem('span',groups.at(-1),'ow-code-suffix'))}
+  else codeText.textContent=display
+  meta.append(header,codeText)
+  if(data?.unified){const hint=elem('a',T('suffixHint','For order lookup, ask for the last 4 characters.'),'ow-code-suffix-help');hint.href='#/lookup?last4=1';meta.append(hint)}
+
   if(data?.unified){const top=root.querySelector('.ow-overline .mono');if(top)top.textContent=display}
   if(!data){const note=elem('p',problem?T('unavailable','QR unavailable. The order number is valid.'):T('loading','Preparing QR…'),'ow-muted');meta.append(note);if(problem)meta.append(button(T('retry','Retry'),load));target.append(meta);return}
   const isPublic=data.kind==='public'&&validPublic(data.public_url),imgUrl=(data.kind==='internal'||isPublic)&&validQr(data.qr)?data.qr:null
