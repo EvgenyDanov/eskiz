@@ -68,10 +68,12 @@ export async function doJobView(){
  const page=$('#order-create'),form=$('#order-create-form'),fieldset=$('#oc-fields'),select=$('#job-customer'),search=$('#job-customer-search'),ship=$('#job-shipping-address'),error=$('#oc-error'),details=$('#job-new-customer'),contactFields=['name','company','email','phone'].map(k=>$('#job-customer-'+k)),contactMsg=$('#job-customer-message')
  const rows=[blank()]
  let dirty=false,busy=false,contactBusy=false,pending=null,uncertainLegacy=false,saved=false,lastAddress=''
- const alive=()=>page.isConnected&&location.hash.split('?')[0]==='#/do/job'
+ // During a refused hash change, the hash may briefly point elsewhere although this page
+ // is still mounted and owns the in-flight response. Trust the actual page lifetime.
+ const alive=()=>page.isConnected
  const hasWork=()=>dirty||busy||contactBusy||pending!==null||uncertainLegacy
  activePage={alive,hasWork}
- function message(text=''){error.textContent=text;error.hidden=!text}
+ function message(text=''){error.textContent=text;error.hidden=!text;if(text)toast(text,true)}
  function updateControls(){
   fieldset.disabled=busy||pending!==null||uncertainLegacy||contactBusy
   const label=pending?n('retry','Retry the same save'):!manager||rows.some(meaningful)?T('board.save','Save'):n('saveDraft','Create without exact items')
@@ -176,6 +178,8 @@ export async function doJobView(){
  page.addEventListener('input',evt=>{if(evt.target===search||evt.target.closest('[data-picker]'))return;syncRows();mark()})
  page.addEventListener('change',evt=>{if(evt.target===search||evt.target.closest('[data-picker]'))return;syncRows();mark()})
  guardLeave(to=>{
+  // Reopening Create on the same page must not disarm the dirty guard or discard a draft.
+  if(String(to).split('?')[0]==='#/do/job')return false
   if(saved||!hasWork())return true
   if(busy||contactBusy){toast(n('wait','Wait for the current save to finish.'),true);return false}
   confirmModal(n('leave','Leave without saving?'),pending||uncertainLegacy?n('pendingLeave','The save was not confirmed. Before creating another order, check whether this one already exists.'):n('discard','The draft has not been saved. Leaving will discard your changes.'),()=>{dirty=false;pending=null;uncertainLegacy=false;activePage=null;go(to)},n('discardButton','Leave page'))

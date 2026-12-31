@@ -77,6 +77,8 @@ try{
    // Guards: a manual realtime-style repaint and cancelled navigation keep every field.
    await p.evaluate(async()=>{const {runRouter}=await import('/js/core.js');await runRouter()})
    assert.equal(await p.locator('[name=title]').inputValue(),title)
+   await p.evaluate(()=>{const a=document.createElement('a');a.href='#/do/job';document.body.append(a);a.click();a.remove()})
+   assert.equal(await p.locator('[name=title]').inputValue(),title)
    assert.equal(await second.locator('[data-size-count]').last().inputValue(),mobile?'10':'4')
    await p.locator('.oc-top-actions a').click();await p.getByRole('dialog').waitFor()
    await p.getByRole('dialog').locator('.modal-f [data-close]').click()
