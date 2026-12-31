@@ -35,7 +35,11 @@ test('installed old addon credentials and queued records remain inert while core
  const paths=['/api/stripe/connect/status','/api/payments/setup','/api/payments/collections','/api/slack-setup','/api/sms-setup','/api/ai/providers','/api/agent/config','/api/qbo/status','/api/xero/invoices.csv','/api/gdrive/status','/api/stores','/api/embed/config','/api/automations','/api/billing','/api/shipping/labels/setup','/api/suppliers/lookup?style=fixture','/api/suppliers/promo','/api/stock?garment=fixture','/api/developers','/api/v1/jobs','/store/fixture','/p/checkout/fixture']
  for(const path of paths){const r=await fetch(server.base+path,{headers:{Cookie:manager.cookie}});assert.equal(r.status,410,path);assert.equal((await r.json()).code,'optional_module_disabled')}
  for(const path of ['/webhooks/stripe','/webhooks/payments/fixture/stripe','/api/slack/fixture/events','/api/sms/fixture/incoming','/api/capture'])assert.equal((await fetch(server.base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,410,path)
- const settings=await expect(200,'/settings',undefined,manager.cookie);assert.equal(settings.settings.stripe_secret,undefined);assert.equal(settings.settings.twilio_token_set,undefined)
+ for(const member of [manager,worker]){
+ const me=await expect(200,'/auth/me',undefined,member.cookie);assert.equal(me.embed_key,undefined)
+ }
+ const onboarding=await expect(200,'/onboarding',undefined,manager.cookie);assert.equal(onboarding.embed_key,undefined);assert.deepEqual(onboarding.checklist,[])
+ const settings=await expect(200,'/settings',undefined,manager.cookie);assert.equal(settings.settings.payment_callback_key_set,undefined);assert.equal(settings.settings.stripe_secret,undefined);assert.equal(settings.settings.twilio_token_set,undefined)
  const save=await fetch(server.base+'/api/settings',{method:'PUT',headers:{Cookie:manager.cookie,'Content-Type':'application/json'},body:JSON.stringify({stripe_secret:'sk_live_changed'})});assert.equal(save.status,410)
  await expect(410,'/settings/disconnect/stripe',{},manager.cookie)
  const notify=await expect(200,'/notify/status',undefined,manager.cookie);assert.equal(notify.sms,false)

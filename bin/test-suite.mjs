@@ -5,19 +5,21 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const preload = fileURLToPath(new URL('../test/helpers/legacy-addons-test.mjs', import.meta.url))
-const env = { ...process.env }
-delete env.NODE_OPTIONS
+const env = {}
+for(const [key,value] of Object.entries(process.env)) {
+  if(/^(path|systemroot|windir|comspec|pathext|temp|tmp|tmpdir|ld_library_path|lang|lc_all|tz)$/i.test(key))env[key]=value
+}
 const legacy = new Set([
   // External shipping, inventory, supplier, project services, and generic connector API.
   'addresses','agent-access-http','art-production-http','catalog-http','catalog',
-  'constructor-connector-http','customer-language-http','dates-lifecycle-http','demo',
+  'constructor-connector-http','customer-language-http','dates-lifecycle-http','demo-provider-legacy',
   'eskiz-brand-compat','eskiz-brand-http','eskiz-nurture-config','export-security-http',
   'guided-flows','mockup-compositions-http','project-support-http','proof-approvals-http',
   'proof-decision-boundaries-http','purchase-order-confirmation','purchase-order-http',
   'release-210-http','scoped-worker-http','shipping-labels-http','slack-operator-http',
   'stage-idempotency-http','stock-http','stock',
   // Historical payment providers, subscription/hosted billing and online stores.
-  'billing-recipients','hosting-checkouts-http','hosting-deletion-http','merch-stores',
+  'billing-recipients','hosting-checkouts-http','hosting-deletion-http','hosting-deletion','merch-stores',
   'money-correctness-http','payment-collection-http','payments','platform-subscription-events',
   'quickbooks-connect-http','store-payments-http'
 ].map(n=>n+'.test.mjs'))

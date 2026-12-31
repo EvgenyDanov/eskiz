@@ -2143,7 +2143,7 @@ app.get('/api/auth/me', wrap((req, res) => {
   }
   const onboarding = parse(req.tenant.onboarding, {})
   res.json({
-    authed: true, shop_name: req.tenant.shop_name, slug: req.tenant.slug, embed_key: req.tenant.embed_key,
+    authed: true, shop_name: req.tenant.shop_name, slug: req.tenant.slug, ...(!coreOnly?{embed_key:req.tenant.embed_key}:{}),
     onboarding_done: coreOnly || !!onboarding.done, is_admin: isAdminEmail(req.tenant.owner_email),
     billing: billingState(req.tenant),
     // Who's signed in + what they may do — the client hides controls it isn't allowed to use.
@@ -2181,6 +2181,7 @@ app.get('/signup', (_req, res) => publicSignupEnabled ? res.type('html').send(au
 /** The welcome screen's state: shop name, guided-setup steps + progress, and the embed snippet key. */
 app.get('/api/onboarding', wrap((req, res) => {
   const s = getSettings()
+  if(coreOnly)return res.json({shop_name:s.shop_name,checklist:[],onboarding:[],service_defaults:SERVICE_DEFAULTS,service_pricing:parse(s.service_pricing,{}),settings:publicSettings()})
   const ctx = {
     stripeOn: paymentsReady(s),
     // The 'cli' provider runs on the platform's own OAuth'd Claude binary, so lib/ai.mjs only

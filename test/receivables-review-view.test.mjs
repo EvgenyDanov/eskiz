@@ -11,11 +11,11 @@ const escape = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll(
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
 const invoice = (extra = {}) => ({ id: 7, number: 'INV-REVIEW', contact_id: 3, company: 'Synthetic shop', contact_name: 'Customer', balance: 20, amount_due: 30, amount_paid: 10, credit_total: 5, payment_review: 'Credit changed; verify first', due_date: null, ...extra })
 const data = () => ({ as_of: '2026-10-11', totals: { current: 20, d30: 0, d60: 0, d90: 0, d90p: 0, due: 20 }, customers: [], collection_review: { due: 20, unpaused_due: 0, count: 1, no_balance_count: 0, overpaid: 0, invoices: [invoice()] } })
-function fixture() {
+function fixture(coreOnly=false) {
   let loading, html = '', get = async path => path.includes('ar-aging') ? data() : { forbidden: true }
   const view = { set innerHTML(value) { if (loading) loading.isConnected = false; html = value; loading = { isConnected: true, innerHTML: '' } }, get innerHTML() { return html } }
   const retry = {}, location = { hash: '#/books' }, window = { __me: { id: 1 } }
-  const context = vm.createContext({ settingT, settingH, api: { get: (...args) => get(...args) }, $: selector => selector === '#view' ? view : selector === '#books-loading' ? loading : selector === '#books-retry' ? retry : null,
+  const context = vm.createContext({ coreOnlyUI:()=>coreOnly, settingT, settingH, api: { get: (...args) => get(...args) }, $: selector => selector === '#view' ? view : selector === '#books-loading' ? loading : selector === '#books-retry' ? retry : null,
     esc: escape, fmtDate: d => String(d), money: n => '$' + Number(n).toFixed(2), setPage() {}, onOnce() {}, empty: (_icon, title, detail) => title + detail, toast() {}, location, window })
   vm.runInContext(source + '\nglobalThis.open=booksView;globalThis.render=render;', context)
   return { context, view, retry, location, window, setGet: fn => get = fn, loading: () => loading }
@@ -82,4 +82,13 @@ test('an active report failure has a retry and a stale failure leaves the curren
   const pending = f.context.open(); f.view.innerHTML = 'New page'
   late.reject(Error('Old error')); await pending
   assert.equal(f.view.innerHTML, 'New page')
+})
+
+test('core Books retains payment review but never fetches or shows external accounting queue', async()=>{
+ const f=fixture(true);const calls=[]
+ f.setGet(async path=>{calls.push(path);return data()})
+ await f.context.open()
+ assert.deepEqual(calls,['/api/reports/ar-aging'])
+ assert.match(f.view.innerHTML,/Review before collecting/)
+ assert(!f.view.innerHTML.includes('qbo-card'))
 })

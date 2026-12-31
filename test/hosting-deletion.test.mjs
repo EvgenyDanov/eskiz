@@ -252,7 +252,7 @@ test('actual tenant module preserves billed data and verifies terminal hosting b
       phase('terminal-deletion-complete');const before=calls;assert.deepEqual(await t.deleteTenantWithHostingCheck(shop.id),result);assert.equal(calls,before);
       phase('retry-verified');const other=await t.createTenant({shop_name:'Never billed',owner_email:'unbilled@example.test',password:'fixture-password-123'});assert.equal(t.deleteTenantFully(other.id).dataRemoved,true);assert.equal(calls,before);phase('all-assertions-complete');
     `
-    const child = spawnSync(process.execPath,['--no-warnings','--input-type=module','-e',script],{cwd:new URL('..',import.meta.url),env:{...process.env,PSC_DB:join(directory,'printshop.db'),PSC_CONTROL_DB:join(directory,'control.db'),PSC_AUTH:'1',PSC_DEMO:'1'},encoding:'utf8',timeout:30000})
+    const child = spawnSync(process.execPath,['--import',new URL('./helpers/legacy-addons-test.mjs',import.meta.url).href,'--no-warnings','--input-type=module','-e',script],{cwd:new URL('..',import.meta.url),env:{...process.env,PSC_DB:join(directory,'printshop.db'),PSC_CONTROL_DB:join(directory,'control.db'),PSC_AUTH:'1',PSC_DEMO:'1'},encoding:'utf8',timeout:30000})
     assert.equal(child.status,0,`Subprocess status=${child.status} signal=${child.signal} error=${child.error?.code || 'none'}\n${child.stderr}\n${child.stdout}`)
   } finally { rmSync(directory,{recursive:true,force:true}) }
 })

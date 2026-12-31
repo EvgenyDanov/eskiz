@@ -669,7 +669,7 @@ export async function runRouter() {
   // Сопоставляем только путь: параметры ?query (например ?new=1 или ?sep=1) не ломают
   // маршруты с $. Обработчики читают полный location.hash самостоятельно.
   const path = (location.hash.replace(/^#/, '') || '/').split('?')[0] || '/'
-  if(disabledCorePath(path)){setPage(t('core.modules.disabled','Optional integration unavailable'));$('#view').innerHTML=`<div class="card card-b"><p>${esc(t('core.modules.explanation','This optional integration is not installed. Your existing records are retained.'))}</p><a class="btn" href="#/settings">${esc(t('nav.settings','Settings'))}</a></div>`;return}
+  if(disabledCorePath(path)){lastHandler=null;setPage(t('core.modules.disabled','Optional integration unavailable'));$('#view').innerHTML=`<div class="card card-b"><p>${esc(t('core.modules.explanation','This optional integration is not installed. Your existing records are retained.'))}</p><a class="btn" href="#/settings">${esc(t('nav.settings','Settings'))}</a></div>`;return}
   // Панель ошибки назначает #view областью alert. Снимаем это при каждом
   // переходе, иначе всё приложение стало бы живой областью и
   // полностью озвучивало каждый экран при навигации.

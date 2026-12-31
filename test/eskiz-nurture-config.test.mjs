@@ -49,6 +49,6 @@ test('nurture requires explicit opt-in, validated HTTPS public origin and sender
     assert.equal(dueNurture(now,DRIP.map(x=>x.day)).length,1,'second lead remains pending until normal operation resumes')
   `
   const clean=Object.fromEntries(Object.entries(process.env).filter(([k])=>!(/^(PSC_|GHL_|SMTP_|TWILIO_|ESKIZ_|STRIPE_)/.test(k))))
-  const result=spawnSync(process.execPath,['--no-warnings','--input-type=module','-e',code],{cwd:new URL('..',import.meta.url),env:{...clean,PSC_DB:join(temp,'eskiz.db'),PSC_CONTROL_DB:join(temp,'control.db')},encoding:'utf8',timeout:30000})
+  const result=spawnSync(process.execPath,['--import',new URL('./helpers/legacy-addons-test.mjs',import.meta.url).href,'--no-warnings','--input-type=module','-e',code],{cwd:new URL('..',import.meta.url),env:{...clean,PSC_DB:join(temp,'eskiz.db'),PSC_CONTROL_DB:join(temp,'control.db')},encoding:'utf8',timeout:30000})
   assert.equal(result.status,0,result.stderr||result.stdout)
 })

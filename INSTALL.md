@@ -648,7 +648,7 @@ sudo systemctl stop eskiz \
 Перед рабочим обновлением проверяйте код в отдельной копии проекта на вымышленных данных:
 
 ```bash
-node bin/gate.mjs
+node --import ./test/helpers/legacy-addons-test.mjs bin/gate.mjs
 ```
 
 <a id="confirming-the-server-runs-what-the-repo-says"></a>

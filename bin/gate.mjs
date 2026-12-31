@@ -2855,7 +2855,7 @@ section('the app does not discard what the shop has typed')
     // The stale chrome has to go with the view it belonged to.
     assert.match(router, /setPage\(t\('error\.view_failed','Something broke'\)\)/,
       "a failed view's header buttons must not survive the view that wired them")
-    assert.ok(router.indexOf("setPage(t('error.view_failed','Something broke'))") < router.indexOf("$('#view').innerHTML"),
+    assert.ok(router.indexOf("setPage(t('error.view_failed','Something broke'))") < router.indexOf("$('#view').innerHTML", router.indexOf("catch (e)")),
       'clear the chrome before painting the panel, so a throw in empty() still leaves no stale buttons')
     // And the panel needs the one control that gets the shop off it.
     assert.match(router, /id="route-retry"/, 'the error panel needs a Try again button')
@@ -4564,6 +4564,11 @@ await t('the recovery tool loads the .env the server uses, and does not lie abou
     // The gates themselves are the exception, deliberately: they must run against a throwaway
     // database with no shop's configuration anywhere near them.
     if (/bin\/gate(-e2e)?\.mjs/.test(cmd)) continue
+    if (name==='test' && cmd==='node bin/test-suite.mjs') {
+      const suite=readFileSync(join(root,'bin/test-suite.mjs'),'utf8')
+      assert.match(suite,/const env = \{\}/);assert.match(suite,/Object.entries\(process.env\)/)
+      continue
+    }
     // Demo provisioning builds an exclusive install with a clean environment; loading the
     // operator's .env would violate that isolation. test/demo.test.mjs checks this boundary.
     if (name === 'demo' && cmd === 'node bin/demo.mjs') continue
@@ -7722,7 +7727,7 @@ await t('a Stripe session is only accepted for the shop that created it', async 
   const { fileURLToPath } = await import('node:url')
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const src = readFileSync(join(root, 'server.mjs'), 'utf8')
-  const i = src.indexOf('if (req.query.session_id)')
+  const i = src.indexOf('if (!coreOnly && req.query.session_id)')
   assert.ok(i > 0, 'the pay-return confirm should still be there')
   const block = src.slice(i, src.indexOf('const fresh = get(', i))
   assert.match(block, /metadata\?\.slug/, 'the return must read back the slug checkout stamped')
@@ -11045,6 +11050,7 @@ section('a backup can actually be put back')
       const script = join(dir, 'bin', 'eskiz-backup')
       writeFileSync(script, readFileSync(join(ROOT, 'deploy/backup.sh'), 'utf8'), { mode: 0o755 })
       const data = join(dir, 'data'); mkdirSync(data, { recursive: true })
+      execFileSync('sqlite3',[join(data,'control.db'),'CREATE TABLE t(a);'])
       let out = ''
       try {
         out = execFileSync('bash', [script], {

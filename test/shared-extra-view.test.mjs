@@ -17,7 +17,7 @@ test('shipping dialog uses the selected dictionary for actual rate and tracking 
   const calls=[]
   const element={isConnected:true,dataset:{},innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[]}
   const data={setup:{connected:true,ship_from_ready:true,manager:true,key_mode:'test',parcel_default:{}},ship_to:{},can_buy:true,labels:[{id:7,status:'bought',carrier:'Test <Carrier>',service:'Sample',test:true,box:1,parcel:{weight_oz:16,length:10,width:5,height:2},price_cents:100,currency:'USD',tracking_code:'ABC',tracking:{status:'delivered',events:[{message:'<unsafe>'}]}},{id:8,status:'rated',box:2,rates:[{id:'one',carrier:'Test',service:'Sample',price_cents:100,currency:'USD',days:2,cheapest:true}],messages:[],parcel:{weight_oz:16,length:10,width:5,height:2}}]}
-  const context=vm.createContext({...translator,parcelEditor,parcelError,getLanguage:()=>language,localizeErrorMessage:x=>x,api:{get:async(path)=>{calls.push(path);return data},post:()=>assert.fail('unexpected external action')},esc:escape,shopLocale:()=>language==='ru'?'ru-RU':'en-US',fmtDate:x=>x,Intl})
+  const context=vm.createContext({coreOnlyUI:()=>false,...translator,parcelEditor,parcelError,getLanguage:()=>language,localizeErrorMessage:x=>x,api:{get:async(path)=>{calls.push(path);return data},post:()=>assert.fail('unexpected external action')},esc:escape,shopLocale:()=>language==='ru'?'ru-RU':'en-US',fmtDate:x=>x,Intl})
   vm.runInContext(source+'\nglobalThis.mount=mountLabels;',context)
   await context.mount(element,{jobId:42})
   assert.deepEqual(calls,['/api/production/jobs/42/labels'])

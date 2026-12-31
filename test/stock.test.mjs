@@ -50,7 +50,7 @@ function child(code, env = {}) {
     const SS_SHOP = { ss_account: '111', ss_api_key: 'key-one' }
     { const s0 = await lib('suppliers.mjs'); const d0 = await lib('db.mjs'); s0.initSuppliers(d0.getDb()) } // the garments and blank_cache tables, as every shop database has
   `
-  const run = spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', prelude + code], {
+  const run = spawnSync(process.execPath, ['--import',new URL('./helpers/legacy-addons-test.mjs',import.meta.url).href,'--no-warnings', '--input-type=module', '-e', prelude + code], {
     env: { ...process.env, PSC_DB: ':memory:', TZ: 'UTC', SS_ACCOUNT: '', SS_API_KEY: '', SANMAR_USER: '', SANMAR_PASS: '', ALPHA_ACCOUNT: '', ALPHA_PASS: '', SSACTIVEWEAR_API_BASE: '', SANMAR_INV_URL: '', ...env },
     encoding: 'utf8', timeout: 30000,
   })
