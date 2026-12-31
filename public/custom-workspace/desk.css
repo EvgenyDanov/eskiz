@@ -125,3 +125,6 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 [data-proc-confirm-form]{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 [data-proc-confirm-form] .desk-channel-primary{align-items:flex-start;cursor:pointer;line-height:1.45}
 [data-proc-confirm-form] .desk-channel-primary input{width:19px!important;height:19px;flex:none;margin:.1rem 0 0;cursor:pointer}
+[data-proc-receive-form]{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+[data-proc-receive-form] .desk-channel-primary{align-items:flex-start;cursor:pointer;line-height:1.45}
+[data-proc-receive-form] .desk-channel-primary input{width:19px!important;height:19px;flex:none;margin:.1rem 0 0;cursor:pointer}
