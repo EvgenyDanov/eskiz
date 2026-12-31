@@ -2963,7 +2963,7 @@ app.get('/api/contacts', wrap((req, res) => {
   // twice. .toLowerCase() on an array threw, and this list — Customers — is one of the three
   // busiest screens in the app. Every /api/v1 twin has done this all along.
   let filter
-  try { filter = contactSearchFilter(req.query) } catch (e) { return res.status(400).json({ error: e.message }) }
+  try { filter = contactSearchFilter(req.query, getDb()) } catch (e) { return res.status(400).json({ error: e.message }) }
   let sql = `SELECT c.*,
       (SELECT COUNT(*) FROM jobs j WHERE j.contact_id = c.id) AS job_count,
       (SELECT COALESCE(SUM(i.amount_paid),0) FROM invoices i WHERE i.contact_id = c.id) AS lifetime_value,
@@ -9264,7 +9264,7 @@ app.get('/api/export/:table.csv', requireRole('manager'), wrap(async (req, res) 
   // Validate before attachment headers; malformed filters must never download a partial CSV.
   let filter = null
   if (req.params.table === 'contacts' && ['q','tag','tag_mode','exclude_tag'].some(key => Object.hasOwn(req.query,key))) {
-    try { filter = contactSearchFilter(req.query) } catch (e) { return res.status(400).json({error:e.message}) }
+    try { filter = contactSearchFilter(req.query, getDb()) } catch (e) { return res.status(400).json({error:e.message}) }
   }
   const rows = filter ? iterate(`SELECT c.* FROM contacts c WHERE ${filter.sql} ORDER BY c.name, c.id`, ...filter.params) : fn()
   res.setHeader('Cache-Control', 'private, no-store')

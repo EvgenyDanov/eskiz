@@ -126,3 +126,21 @@
 .cat-write-modal .modal{display:flex;flex-direction:column;max-height:calc(100dvh - 2 * clamp(10px,2vh,24px))}
 .cat-write-modal .modal-h,.cat-write-modal .modal-f{flex:none}
 .cat-write-modal .modal-b{min-height:0;overflow:auto;overscroll-behavior:contain}
+/* Explicit result context and filter controls; mobile uses a compact select instead of the tree. */
+.cat-filter-summary{margin:5px 0 0;color:var(--txt-2);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.cat-list-heading{min-width:0}
+.cat-filter #cat-reset{align-self:end}
+.cat-filter .btn:disabled{opacity:.55}
+@media(max-width:680px){
+ .cat-filter :is(.btn,input,select),.catalog .cat-actions .btn{min-height:44px}
+ .cat-filter label{flex:1 1 130px}
+ .cat-filter #cat-reset{flex:1 1 100%}
+ .cat-name a{display:inline-flex;align-items:center;min-height:44px}
+}
+@media(max-width:680px){
+ .catalog-page .cat-header .cat-eyebrow,.catalog-page .cat-header h2{display:none}
+ .catalog-page .cat-header .cat-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:100%}
+ .catalog-page .cat-header [data-cat-action=add]{grid-column:1/-1;grid-row:1}
+ .catalog-page .cat-header .cat-actions .btn{width:100%;padding-inline:7px;white-space:normal}
+ .catalog-page .cat-filter #cat-reset:disabled{display:none}
+}

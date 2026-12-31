@@ -21,8 +21,18 @@ const btn=(k,a,extra='',primary=false)=>'<button type="button" class="btn '+(pri
 const attrs=x=>Object.entries(x||{}).map(([k,v])=>'<span class="cat-tag"><b>'+E(k)+'</b>: '+E(v)+'</span>').join('')
 const barcodeText=x=>arr(x).map(b=>'<span class="cat-tag cat-code">'+E(b.code)+' <small>'+E(b.type)+'</small></span>').join('')
 const price=(x,k)=>{if(!x||!Number.isSafeInteger(x[k]))return T('noPrice');try{return new Intl.NumberFormat(shopLocale(),{style:'currency',currency:x.currency}).format(x[k]/10**currencyDigits(x.currency))}catch{return minorText(x[k],2)+' '+String(x.currency||'')}}
-const pageState={q:'',group_id:'all',status:'active',page:1};let seq=0
+const defaultPageState=()=>({q:'',group_id:'all',status:'active',type:'all',page:1})
+let pageState=defaultPageState(),seq=0,account
 const collapsedGroups=new Set()
+function checkAccount(){const who=globalThis.window?.__me;if(account!==who){account=who;pageState=defaultPageState();collapsedGroups.clear();detailPage=1;detailId=0}return who}
+const hasFilters=()=>!!(pageState.q||pageState.group_id!=='all'||pageState.status!=='active'||pageState.type!=='all')
+function listQuery(){
+ const {q,group_id,status,type}=pageState
+ return {q,group_id,status,...(type==='service'?{product_type:'service'}:type!=='all'?{product_type:'stock',kind:type}:{})}
+}
+const typeOptions=()=>[option('all',T('allTypes'),pageState.type),option('service',T('service'),pageState.type),...kinds.map(k=>option(k,T(k),pageState.type))].join('')
+Object.assign(en,{allTypes:'All types',resetFilters:'Reset filters',noResults:'No matching items',filterActive:'Filters applied',activeOnly:'Active items',filterSearch:'Search: {q}',filterType:'Type: {type}',filterStatus:'Status: {status}',showAllStatuses:'Show all statuses',filterExport:'Download matching Excel',notActive:'No active items',filterRange:'Showing {start}–{end} of {total}'})
+
 function styles(){if(!$('#catalog-css')){const el=document.createElement('link');el.id='catalog-css';el.rel='stylesheet';el.href='/css/catalog.css';document.head.append(el)}}
 function pager(page,pages){return '<div class="cat-pagination">'+btn('previous','page','data-page="'+(page-1)+'" '+(page<=1?'disabled':''))+'<span>'+H('page',{page,total:pages})+'</span>'+btn('next','page','data-page="'+(page+1)+'" '+(page>=pages?'disabled':''))+'</div>'}
 function groupTree(groups){
@@ -35,29 +45,36 @@ function listTable(rows,manage){
  const fields=['name','code','kind','unit','variants','status']
  return '<div class="cat-table-wrap"><table class="cat-table"><thead><tr>'+fields.map(k=>'<th scope="col">'+H(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(x=>'<tr><td class="cat-name" data-label="'+H('name')+'"><a href="'+itemUrl(x.id)+'">'+E(x.name)+'<span aria-hidden="true" class="cat-open-arrow">›</span></a>'+(x.group_path?'<small>'+E(x.group_path)+'</small>':'')+(x.catalog_article?'<small>'+H('article')+': '+E(x.catalog_article)+'</small>':'')+'</td><td class="cat-code" data-label="'+H('code')+'">'+E(x.article)+'</td><td data-label="'+H('kind')+'">'+E(kindLabel(x))+'</td><td data-label="'+H('unit')+'">'+(x.product_type==='service'?'—':E(unitLabel(x.unit)))+'</td><td data-label="'+H('variants')+'">'+(x.product_type==='service'?'—':E(x.variant_count??0))+'</td><td data-label="'+H('status')+'">'+badge(x)+'</td></tr>').join('')+'</tbody></table></div>'
 }
-export async function catalogView(){
- styles();const tok=routeToken(),visit=++seq,current=()=>routeIsCurrent(tok)&&visit===seq,root=$('#view')
+export async function catalogView(focusSelector=''){
+ styles();const who=checkAccount(),tok=routeToken(),visit=++seq,current=()=>routeIsCurrent(tok)&&visit===seq&&globalThis.window?.__me===who,root=$('#view')
+ const restoreFocus=()=>{if(!focusSelector||!current())return;const active=document.activeElement;if(active===document.body||!active||root.contains(active)) (root.querySelector(focusSelector)||root.querySelector('#cat-q'))?.focus?.({preventScroll:true})}
  setPage(T('title'),'<a class="btn ghost" href="#/inventory">'+H('inventory')+'</a>')
  root.innerHTML='<section class="catalog"><p role="status">'+H('loading')+'</p></section>'
  try{
-  const result=await api.get(P+'?'+query({...pageState,page_size:30}));if(!current())return
-  const rows=arr(result.rows),groups=arr(result.groups),manage=manageable(result),selected=groups.find(g=>String(g.id)===String(pageState.group_id))
+  let result=await api.get(P+'?'+query({...listQuery(),page:pageState.page,page_size:30}));if(!current())return
+  // A concurrent archive or edit can remove the last page. Never claim an empty catalog in that case.
+  if(result.total>0&&result.pages<pageState.page){pageState.page=result.pages;result=await api.get(P+'?'+query({...listQuery(),page:pageState.page,page_size:30}));if(!current())return}
+  const rows=arr(result.rows),groups=arr(result.groups),manage=manageable(result),selected=groups.find(g=>String(g.id)===String(pageState.group_id)),filtered=hasFilters()
+  const details=[pageState.q?H('filterSearch',{q:pageState.q}):'',pageState.type!=='all'?H('filterType',{type:T(pageState.type)}):'',pageState.status!=='active'?H('filterStatus',{status:T(pageState.status==='all'?'allStatuses':'archived')}):''].filter(Boolean)
+  const pageNumber=result.page??pageState.page,total=result.total??rows.length
+  const range=total&&rows.length?H('filterRange',{start:(pageNumber-1)*30+1,end:(pageNumber-1)*30+rows.length,total}):H('count',{count:total})
   setPage(T('title'),'<a class="btn ghost" href="#/inventory">'+H('inventory')+'</a>')
-  root.innerHTML='<section class="catalog catalog-page"><div class="cat-header"><div><p class="cat-eyebrow">'+H('inventory')+' / '+H('title')+'</p><h2>'+H('title')+'</h2><p>'+H('intro')+'</p></div><div class="cat-actions">'+(manage?btn('export','export')+btn('xlsx','xlsx')+btn('add','add','',true):'')+'</div></div>'+
+  root.innerHTML='<section class="catalog catalog-page"><div class="cat-header"><div><p class="cat-eyebrow">'+H('inventory')+' / '+H('title')+'</p><h2>'+H('title')+'</h2><p>'+H('intro')+'</p></div><div class="cat-actions">'+(manage?btn('filterExport','export')+btn('xlsx','xlsx')+btn('add','add','',true):'')+'</div></div>'+
   '<div class="cat-layout"><aside class="cat-sidebar card" aria-label="'+H('groups')+'"><div class="cat-panel-head"><h3>'+H('groups')+'</h3>'+(manage?btn('addGroup','add-group'):'')+'</div>'+groupTree(groups)+(manage&&selected?btn('renameGroup','rename-group'):'')+'</aside>'+
-  '<div class="cat-main"><form id="cat-filter" class="cat-filter card"><label class="cat-search" for="cat-q"><span>'+H('search')+'</span><div><input id="cat-q" class="input" type="search" name="q" maxlength="120" value="'+E(pageState.q)+'" autocomplete="off"><button type="submit" class="btn">'+H('find')+'</button></div></label><label class="cat-mobile-groups" for="cat-group-select"><span>'+H('group')+'</span><select id="cat-group-select" class="input" name="group_id">'+groupOptions(groups,pageState.group_id,true)+'</select></label><label for="cat-status"><span>'+H('status')+'</span><select id="cat-status" class="input" name="status">'+option('active',T('active'),pageState.status)+option('all',T('allStatuses'),pageState.status)+option('archived',T('archived'),pageState.status)+'</select></label>'+
-  (pageState.q?btn('clear','clear'):'')+'</form><section class="card cat-list"><div class="cat-panel-head"><div><h3>'+E(selected?groupText(selected):pageState.group_id==='none'?T('ungrouped'):T('all'))+'</h3><span class="cat-muted" role="status">'+H('count',{count:result.total??rows.length})+'</span></div>'+btn('refresh','refresh')+'</div>'+
-  (rows.length?listTable(rows,manage):'<div class="cat-empty"><h3>'+H('empty')+'</h3><p>'+H(!pageState.q&&pageState.group_id==='all'? 'emptyInitial':'emptyHelp')+'</p>'+(manage&&!pageState.q?btn('add','add','',true):'')+'</div>')+pager(result.page??pageState.page,result.pages??Math.max(1,Math.ceil((result.total??0)/30)))+'</section>'+(!manage?'<p class="cat-muted">'+H('readOnly')+'</p>':'')+'</div></div></section>'
+  '<div class="cat-main"><form id="cat-filter" class="cat-filter card"><label class="cat-search" for="cat-q"><span>'+H('search')+'</span><div><input id="cat-q" class="input" type="search" name="q" maxlength="120" value="'+E(pageState.q)+'" autocomplete="off"><button type="submit" class="btn">'+H('find')+'</button></div></label><label class="cat-mobile-groups" for="cat-group-select"><span>'+H('group')+'</span><select id="cat-group-select" class="input" name="group_id">'+groupOptions(groups,pageState.group_id,true)+'</select></label><label for="cat-type"><span>'+H('kind')+'</span><select id="cat-type" class="input" name="type">'+typeOptions()+'</select></label><label for="cat-status"><span>'+H('status')+'</span><select id="cat-status" class="input" name="status">'+option('active',T('active'),pageState.status)+option('all',T('allStatuses'),pageState.status)+option('archived',T('archived'),pageState.status)+'</select></label>'+
+  btn('resetFilters','reset','id="cat-reset" '+(filtered?'':'disabled'))+'</form><section class="card cat-list"><div class="cat-panel-head"><div class="cat-list-heading"><h3>'+E(selected?groupText(selected):pageState.group_id==='none'?T('ungrouped'):T('all'))+'</h3><span class="cat-muted" role="status">'+range+'</span>'+(filtered?'<p class="cat-filter-summary"><strong>'+H('filterActive')+'</strong>'+(details.length?' · '+details.join(' · '):'')+'</p>':'')+'</div>'+btn('refresh','refresh')+'</div>'+
+  (rows.length?listTable(rows,manage):'<div class="cat-empty"><h3>'+H(filtered?'noResults':'notActive')+'</h3><p>'+H(filtered?'emptyHelp':manage?'emptyInitial':'readOnly')+'</p><div class="cat-actions">'+(filtered?btn('resetFilters','reset'):((manage?btn('add','add','',true):'')+btn('showAllStatuses','all-statuses')))+'</div></div>')+(rows.length&&result.pages>1?pager(pageNumber,result.pages):'')+'</section>'+(!manage?'<p class="cat-muted">'+H('readOnly')+'</p>':'')+'</div></div></section>'
   const page=root.querySelector('.catalog-page'), form=page.querySelector('#cat-filter')
-  const refresh=()=>catalogView(), doFilter=()=>{pageState.q=form.q.value.trim();pageState.status=form.status.value;pageState.group_id=form.group_id.value;pageState.page=1;refresh()}
-  form.onsubmit=e=>{e.preventDefault();doFilter()};form.status.onchange=doFilter;form.group_id.onchange=doFilter
-
+  const refresh=(selector='')=>catalogView(typeof selector==='string'?selector:''), doFilter=(selector)=>{pageState.q=form.q.value.trim();pageState.status=form.status.value;pageState.type=form.type.value;pageState.group_id=form.group_id.value;pageState.page=1;refresh(selector)}
+  form.onsubmit=e=>{e.preventDefault();doFilter('#cat-q')};form.status.onchange=()=>doFilter('#cat-status');form.type.onchange=()=>doFilter('#cat-type');form.group_id.onchange=()=>doFilter('#cat-group-select')
+  form.q.addEventListener('input',()=>{form.querySelector('#cat-reset').disabled=!hasFilters()&&!form.q.value})
   page.addEventListener('click',e=>{const b=e.target.closest('[data-cat-action]');if(!b||!current())return;const a=b.dataset.catAction
    if(a==='toggle-group'){const key=id(b.dataset.group);const ul=page.querySelector('#cat-subgroups-'+key);if(!ul)return;const open=ul.hidden;ul.hidden=!open;b.setAttribute('aria-expanded',String(open));if(open)collapsedGroups.delete(key);else collapsedGroups.add(key)}
-   else if(a==='group'){pageState.group_id=b.dataset.group;pageState.page=1;refresh()}
-   else if(a==='page'){pageState.page=n(b.dataset.page);refresh()}
-   else if(a==='clear'){pageState.q='';pageState.page=1;refresh()}
-   else if(a==='refresh')refresh()
+   else if(a==='group'){pageState.group_id=b.dataset.group;pageState.q=form.q.value.trim();pageState.page=1;refresh('[data-cat-action="group"][data-group="'+b.dataset.group+'"]')}
+   else if(a==='page'){pageState.page=n(b.dataset.page);refresh('[data-cat-action="page"]:not([disabled])')}
+   else if(a==='reset'){pageState=defaultPageState();refresh('#cat-q')}
+   else if(a==='all-statuses'){pageState.status='all';pageState.page=1;refresh('#cat-status')}
+   else if(a==='refresh')refresh('[data-cat-action="refresh"]')
    else if(manage&&a==='add')itemDialog(null,groups,current,x=>{location.hash=itemUrl(x.id)},selected?.id??null)
    else if(manage&&a==='add-group')groupDialog(null,groups,current,refresh,selected?.id??null)
    else if(manage&&a==='rename-group'&&selected)groupDialog(selected,groups,current,refresh)
@@ -69,7 +86,8 @@ export async function catalogView(){
    history.replaceState(null,'','#/catalog')
    if(manage)itemDialog(null,groups,current,x=>{location.hash=itemUrl(x.id)},selected?.id??null)
   }
- }catch(e){if(current()){root.innerHTML='<section class="catalog"><div class="card cat-empty" role="alert">'+H(e.status===403?'errorAccess':'errorLoad')+btn('retry','retry')+'</div></section>';root.querySelector('[data-cat-action=retry]').onclick=catalogView}}
+  restoreFocus()
+ }catch(e){if(current()){root.innerHTML='<section class="catalog"><div class="card cat-empty" role="alert">'+H(e.status===403?'errorAccess':'errorLoad')+btn('retry','retry')+btn('resetFilters','reset')+'</div></section>';root.querySelector('[data-cat-action=retry]').onclick=()=>catalogView();root.querySelector('[data-cat-action=reset]').onclick=()=>{pageState=defaultPageState();catalogView('#cat-q')}}}
 }
 let detailPage=1,detailId=0
 const pair=(k,v)=>v===undefined||v===null||v===''?'':'<div><dt>'+H(k)+'</dt><dd>'+E(v)+'</dd></div>'
@@ -81,7 +99,7 @@ function variantRow(v,manage,archived){
  return '<article class="cat-variant"><div class="cat-variant-head"><div><h4 class="cat-code">'+E(v.sku)+'</h4><div class="cat-tags">'+attrs(v.parameters)+'</div></div><div class="cat-actions">'+badge(v)+(!v.archived&&!archived?'<button type="button" class="btn ghost" data-cat-action="stock-lookup" data-id="'+id(v.id)+'">'+esc(t('storage.lookupChoose','Show locations'))+'</button>':'')+(manage?btn('edit','edit-variant','data-id="'+id(v.id)+'"'):'')+'</div></div><details><summary>'+H('more')+'</summary>'+metadataRead(v,manage)+'</details>'+(manage&&v.has_import_source?sourceDetailsMarkup('variant',v.id):'')+'</article>'
 }
 export async function catalogItemView(raw){
- styles();const tok=routeToken(),visit=++seq,current=()=>routeIsCurrent(tok)&&visit===seq,root=$('#view'),key=id(raw)
+ styles();const who=checkAccount(),tok=routeToken(),visit=++seq,current=()=>routeIsCurrent(tok)&&visit===seq&&globalThis.window?.__me===who,root=$('#view'),key=id(raw)
  if(detailId!==key){detailPage=1;detailId=key}
  setPage(T('item'),'<a class="btn ghost" href="'+C+'">'+H('back')+'</a>')
  root.innerHTML='<section class="catalog"><p role="status">'+H('loading')+'</p></section>'
@@ -222,7 +240,7 @@ function groupDialog(g,groups,current,done,parent=null){
 async function downloadCatalog(button,current){
  button.disabled=true
  try{
-  const {q,group_id,status}=pageState,r=await fetch(P+'/export.xlsx?'+query({q,group_id,status}))
+  const filters=listQuery(),r=await fetch(P+'/export.xlsx?'+query(filters))
   if(!r.ok){const e=await r.json().catch(()=>({}));if(e.code==='catalog_export_limit')throw Error(T('exportLimit'));throw Error(T('exportFailed'))}
   // A sign-in HTML response must not be offered as a fabricated workbook.
   if(!(r.headers.get('content-type')||'').includes('spreadsheetml'))throw Error(T('exportFailed'))

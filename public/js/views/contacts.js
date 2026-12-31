@@ -55,103 +55,142 @@ function mappingEditor(bg, prefix, kind) {
 }
 
 
+// Keep only UI filter preferences in this browser session and for this exact account object.
+const contactListStates = new WeakMap()
+const defaultContactState = () => ({q:'',included:new Set(),excluded:new Set(),tagMode:'all',expanded:false,sort:'name',dir:'asc',shown:50,tagQuery:''})
+const contactPageSize = 50
+const columns = {name:c=>c.name, contact:c=>c.email||c.phone||'', tags:c=>c.tags.join(', '), orders:c=>Number(c.job_count)||0, lifetime:c=>Number(c.lifetime_value)||0, balance:c=>Number(c.balance)||0}
+function contactSortTh(key,label,state,numeric=false) {
+  const active=state.sort===key
+  return `<th scope="col" ${numeric?'class="num"':''} ${active?`aria-sort="${state.dir==='asc'?'ascending':'descending'}"`:''}><button type="button" class="th-sort" data-contact-sort="${key}">${esc(label)}<span aria-hidden="true" class="th-sort-dir"> ${active?(state.dir==='asc'?'▲':'▼'):'↕'}</span></button></th>`
+}
+function contactListStyle(){
+  if(!document.getElementById?.('contact-list-css') && document.createElement && document.head) {
+    const link=document.createElement('link');link.id='contact-list-css';link.rel='stylesheet';link.href='/css/contact-list.css';document.head.append(link)
+  }
+}
 export async function contactsView() {
-  setPage(tr("contacts.title", "Customers"), `${window.__me?.can_manage === false ? '' : `<button class="btn ghost" id="import-cp-xlsx">${htr("contacts.counterparty.button","Import counterparties (XLSX)")}</button>`}<button class="btn ghost" id="import-c">${htr("contacts.import.csv", "Import CSV")}</button><button class="btn ghost" id="import-o">${htr("contacts.import.history", "Import order history")}</button><button class="btn" id="new-c">${htr("contacts.new.button", "+ New customer")}</button>`)
-  const included = new Set(), excluded = new Set()
-  const account = window.__me, route = location.hash.split('?')[0]
-  let sequence = 0, listRoot
-  const exportLink = () => $('#export-customers')
-  const disableExport = () => {
-    const link = exportLink()
-    if (link) { link.removeAttribute('href'); link.setAttribute('aria-disabled','true'); link.tabIndex = -1 }
+  contactListStyle()
+  const account=window.__me, route=location.hash.split('?')[0], nav=routeToken()
+  const manage=account?.can_manage!==false
+  const state=account&&contactListStates.has(account)?contactListStates.get(account):defaultContactState()
+  if(account&&typeof account==='object')contactListStates.set(account,state)
+  const {included,excluded}=state
+  const imports=manage?`<details class="more-menu"><summary class="btn ghost" aria-label="${htr("contacts.import.menu","Import")}">${htr("contacts.import.menu","Import")} <span aria-hidden="true">▾</span></summary><div class="more-menu-list" role="group"><button class="btn ghost" id="import-cp-xlsx">${htr("contacts.counterparty.button","Import counterparties (XLSX)")}</button><button class="btn ghost" id="import-c">${htr("contacts.import.csv","Import CSV")}</button><button class="btn ghost" id="import-o">${htr("contacts.import.history","Import order history")}</button></div></details>`:''
+  setPage(tr("contacts.title", "Customers"), `<button class="btn" id="new-c">${htr("contacts.new.button", "+ New customer")}</button>${imports}`)
+  let sequence=0, listRoot, rows=[], availableTags=[], ready=false, loadedQuery=''
+  const exportLink=()=>$('#export-customers')
+  const sameView=()=>listRoot?.isConnected&&window.__me===account&&location.hash.split('?')[0]===route&&routeIsCurrent(nav)
+  const disableExport=()=>{ const link=exportLink(); if(link){link.removeAttribute('href');link.setAttribute('aria-disabled','true');link.tabIndex=-1} }
+  const filtersActive=()=>!!(state.q||included.size||excluded.size)
+  const byTag=(tag)=>included.has(tag)
+  const renderTags=()=>{
+    const label=state.tagQuery.trim().toLowerCase()
+    const activeTags=[...included,...excluded]
+    const matching=[...new Set([...availableTags,...activeTags])].filter(tag=>activeTags.includes(tag)||tag.toLowerCase().includes(label))
+    const wasTag=document.activeElement?.dataset?.tag
+    $('#tags').innerHTML=['',...matching].map(tag=>`<button type="button" class="${(tag?byTag(tag):!included.size&&!excluded.size)?'on':''}" data-tag="${esc(tag)}" aria-pressed="${tag?byTag(tag):!included.size&&!excluded.size}">${tag?esc(tag):htr("contacts.filter.all-label","All")}</button>`).join('')
+    $('#excluded-tags').innerHTML=[...excluded].map(tag=>`<button class="btn ghost sm" type="button" data-excluded="${esc(tag)}" aria-label="${htr("contacts.filter.stop-exclude","Stop excluding {tag}",{tag})}">${htr("contacts.filter.excluded","Exclude: {tag} ×",{tag})}</button>`).join('')
+    $('#exclude-tag').innerHTML=`<option value="">${htr("contacts.filter.exclude-choice","Choose a tag to exclude")}</option>`+availableTags.filter(tag=>!excluded.has(tag)).map(tag=>`<option value="${esc(tag)}">${esc(tag)}</option>`).join('')
+    if(wasTag!==undefined)$(`#tags [data-tag="${CSS.escape(wasTag)}"]`)?.focus?.()
   }
-  const render = async (q = '') => {
-    const request = ++sequence, root = listRoot
-    const active = () => root?.isConnected && window.__me === account && location.hash.split('?')[0] === route && request === sequence
-    if (!active()) return
-    const query = new URLSearchParams({q, tag_mode: $('#tag-mode').value})
-    for (const tag of included) query.append('tag', tag)
-    for (const tag of excluded) query.append('exclude_tag', tag)
-    disableExport()
-    $('#customer-filter-status').textContent = tr("contacts.loading", "Loading customers…")
+  const paint=()=>{
+    if(!sameView()||!ready)return
+    const sort=columns[state.sort],sign=state.dir==='asc'?1:-1
+    const sorted=rows.map((c,i)=>[c,i,sort(c)]).sort((a,b)=>{
+      const x=a[2],y=b[2],cmp=typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??''),undefined,{numeric:true,sensitivity:'base'})
+      return cmp?cmp*sign:a[1]-b[1]
+    }).map(entry=>entry[0])
+    const visible=sorted.slice(0,state.shown), wasSort=document.activeElement?.dataset?.contactSort
+    const wasMore=document.activeElement?.id==='contact-more'
+    rootBody(visible.length?`<table class="tbl stack contact-table">
+      <thead><tr>${contactSortTh('name',tr("contacts.list.customer","Customer"),state)}${contactSortTh('contact',tr("contacts.list.contact","Contact"),state)}${contactSortTh('tags',tr("contacts.list.tags","Tags"),state)}${contactSortTh('orders',tr("contacts.list.orders","Orders"),state,true)}${contactSortTh('lifetime',tr("contacts.list.lifetime","Lifetime"),state,true)}${contactSortTh('balance',tr("contacts.list.balance","Balance"),state,true)}</tr></thead>
+      <tbody>${visible.map(c=>`<tr class="click" data-id="${Number(c.id)}">
+        <td data-label="${htr("contacts.list.customer","Customer")}"><div class="row"><div class="avatar" aria-hidden="true">${esc(initials(c.name))}</div><div class="contact-identity">
+          <a class="contact-name" href="#/contacts/${Number(c.id)}">${esc(c.name)} <span aria-hidden="true">›</span></a>
+          <div class="dim contact-company">${esc(c.company||'—')}</div></div></div></td>
+        <td data-label="${htr("contacts.list.contact","Contact")}"><div class="contact-email">${esc(c.email||'—')}</div><div class="dim contact-phone">${esc(c.phone||'')}</div></td>
+        <td data-label="${htr("contacts.list.tags","Tags")}"><div class="contact-row-tags">${c.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join(' ')||'<span class="dim">—</span>'}</div></td>
+        <td class="num" data-label="${htr("contacts.list.orders","Orders")}">${c.job_count}</td>
+        <td class="num" data-label="${htr("contacts.list.lifetime","Lifetime")}"><strong>${money0(c.lifetime_value)}</strong></td>
+        <td class="num" data-label="${htr("contacts.list.balance","Balance")}">${c.balance>0?`<span style="color:var(--amber);font-weight:600">${money0(c.balance)}</span>`:'<span class="dim">—</span>'}</td>
+      </tr>`).join('')}</tbody></table><div class="contact-list-foot" tabindex="-1"><span role="status">${htr("contacts.list.showing","Showing {shown} of {total}",{shown:visible.length,total:rows.length})}</span>${visible.length<rows.length?`<button type="button" class="btn ghost" id="contact-more">${htr("contacts.list.more","Show {count} more",{count:Math.min(contactPageSize,rows.length-visible.length)})}</button>`:''}</div>`
+      :empty('◉',tr("contacts.empty.title","No customers found"),filtersActive()?tr("contacts.empty.filtered","Try a different search or clear the tag filter."):tr("contacts.empty.initial","Add your first customer to get started."),filtersActive()?`<button class="btn ghost" type="button" id="contact-empty-reset">${htr("contacts.filter.reset","Reset all filters")}</button>`:`<a class="btn" href="#/contacts?new=1">${htr("contacts.empty.add","Add a customer")}</a>`))
+    if(wasSort)$('[data-contact-sort="'+wasSort+'"]')?.focus?.()
+    if(wasMore)($('#contact-more')||$('.contact-list-foot'))?.focus?.()
+    // Select on mobile duplicates the sortable headings hidden by the stacked-row presentation.
+    const sortPicker=$('#contact-sort-picker')
+    if(sortPicker)sortPicker.value=state.sort+':'+state.dir
+  }
+  const rootBody=html=>{listRoot.innerHTML=html}
+  const updateSummary=(value)=>{
+    $('#customer-filter-status').textContent=value
+    $('#contact-reset').disabled=!filtersActive()
+    $('#contact-tag-count').textContent=included.size+excluded.size?tr("contacts.filter.active","{count} tags selected",{count:included.size+excluded.size}):tr("contacts.filter.none","No tag filters")
+    $('#contact-active-tags').textContent=[included.size?tr("contacts.filter.includedSummary","Include ({mode}): {tags}",{mode:state.tagMode==='all'?tr("contacts.filter.all","All selected tags"):tr("contacts.filter.any","Any selected tag"),tags:[...included].join(', ')}):'',excluded.size?tr("contacts.filter.excludedSummary","Exclude: {tags}",{tags:[...excluded].join(', ')}):''].filter(Boolean).join(' · ')
+  }
+  const render=async(q=state.q)=>{
+    const request=++sequence, active=()=>sameView()&&request===sequence
+    if(!active())return
+    state.q=q;state.tagMode=$('#tag-mode').value
+    const query=new URLSearchParams({q,tag_mode:state.tagMode})
+    for(const tag of included)query.append('tag',tag)
+    for(const tag of excluded)query.append('exclude_tag',tag)
+    disableExport();ready=false;listRoot.setAttribute('aria-busy','true')
+    updateSummary(tr("contacts.loading","Loading customers…"))
+    rootBody(`<div class="contact-list-loading" role="status">${htr("contacts.loading","Loading customers…")}</div>`)
     let d
-    try { d = await api.get('/api/contacts?' + query) }
-    catch (e) { if (active()) { root.innerHTML = ''; $('#customer-filter-status').textContent = tr("contacts.load-error", "Could not load customers: {error}. Change a filter or search to retry.", {error:e.message}) }; return }
-    if (!active()) return
-    const filtered = included.size || excluded.size
-
-    const body = d.contacts.length ? `<table class="tbl stack">
-      <thead><tr><th>${htr("contacts.list.customer", "Customer")}</th><th>${htr("contacts.list.contact", "Contact")}</th><th>${htr("contacts.list.tags", "Tags")}</th><th class="num">${htr("contacts.list.orders", "Orders")}</th><th class="num">${htr("contacts.list.lifetime", "Lifetime")}</th><th class="num">${htr("contacts.list.balance", "Balance")}</th></tr></thead>
-      <tbody>${d.contacts.map((c) => `<tr class="click" data-id="${c.id}">
-        <td data-label="${htr("contacts.list.customer", "Customer")}"><div class="row"><div class="avatar">${esc(initials(c.name))}</div><div>
-          <div style="font-weight:600">${esc(c.name)}</div>
-          <div class="dim" style="font-size:12px">${esc(c.company || '—')}</div></div></div></td>
-        <td data-label="${htr("contacts.list.contact", "Contact")}"><div style="font-size:12.5px">${esc(c.email || '—')}</div><div class="dim" style="font-size:12px">${esc(c.phone || '')}</div></td>
-        <td data-label="${htr("contacts.list.tags", "Tags")}">${c.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join(' ') || '<span class="dim">—</span>'}</td>
-        <td class="num" data-label="${htr("contacts.list.orders", "Orders")}">${c.job_count}</td>
-        <td class="num" data-label="${htr("contacts.list.lifetime", "Lifetime")}"><strong>${money0(c.lifetime_value)}</strong></td>
-        <td class="num" data-label="${htr("contacts.list.balance", "Balance")}">${c.balance > 0 ? `<span style="color:var(--amber);font-weight:600">${money0(c.balance)}</span>` : '<span class="dim">—</span>'}</td>
-      </tr>`).join('')}</tbody></table>`
-      : empty('◉', tr("contacts.empty.title", "No customers found"), q || filtered ? tr("contacts.empty.filtered", "Try a different search or clear the tag filter.") : tr("contacts.empty.initial", "Add your first customer to get started."), q || filtered ? '' : `<a class="btn" href="#/contacts?new=1">${htr("contacts.empty.add", "Add a customer")}</a>`)
-
-    // Only the innerHTML is replaced here. The delegated listeners are bound ONCE below, on the
-    // persistent #list and #tags elements — binding them inside render() added a new listener on
-    // every render, and since the tag handler calls render(), one tag click fired 1→2→4→8… fetches.
-    // Ten clicks meant a thousand concurrent GET /api/contacts and a locked tab.
-    // The tag chips are inside the node their own click replaces, so pressing one destroyed the
-    // button that was pressed and dropped focus on <body> — back to the top of the document, past
-    // the skip link and the whole sidebar. board.js carries this rule for the board's filter chips
-    // and the gate asserts it there; this is the same control one screen over.
-    const wasTag = document.activeElement?.dataset?.tag
-    $('#list').innerHTML = body
-    $('#tags').innerHTML = ['', ...d.tags].map((t) => `<button type="button" class="${(t ? included.has(t) : !filtered) ? 'on' : ''}" data-tag="${esc(t)}" aria-pressed="${t ? included.has(t) : !filtered}">${t ? esc(t) : htr("contacts.filter.all-label", "All")}</button>`).join('')
-    $('#excluded-tags').innerHTML = [...excluded].map(tag => `<button class="btn ghost sm" type="button" data-excluded="${esc(tag)}" aria-label="${htr("contacts.filter.stop-exclude", "Stop excluding {tag}", {tag})}">${htr("contacts.filter.excluded", "Exclude: {tag} ×", {tag})}</button>`).join('')
-    $('#exclude-tag').innerHTML = `<option value="">${htr("contacts.filter.exclude-choice", "Choose a tag to exclude")}</option>` + d.tags.filter(tag => !excluded.has(tag)).map(tag => `<option value="${esc(tag)}">${esc(tag)}</option>`).join('')
-    $('#customer-filter-status').textContent = ptr("contacts.filter.count", d.contacts.length, {one:"{count} customer", other:"{count} customers"}) + (filtered ? " " + tr("contacts.filter.summary", " · matching {mode} included tags · {count} excluded", {mode:$('#tag-mode').value==='all'?tr("contacts.filter.all","All selected tags"):tr("contacts.filter.any","Any selected tag"),count:excluded.size}) : '')
-    const link = exportLink()
-    if (link && d.contacts.length) {
-      link.href = '/api/export/contacts.csv?' + query
-      link.setAttribute('aria-disabled','false'); link.tabIndex = 0
-    }
-    if (wasTag !== undefined) $(`#tags [data-tag="${CSS.escape(wasTag)}"]`)?.focus?.()
+    try{d=await api.get('/api/contacts?'+query)}
+    catch(e){if(active()){listRoot.setAttribute('aria-busy','false');rootBody(`<div class="contact-list-loading" role="alert"><p>${htr("contacts.load-error","Could not load customers: {error}. Change a filter or search to retry.",{error:e.message})}</p><button class="btn ghost" type="button" id="contact-retry">${htr("contacts.filter.retry","Retry")}</button></div>`);updateSummary(tr("contacts.filter.unavailable","Results unavailable"))};return}
+    if(!active())return
+    rows=d.contacts;availableTags=d.tags;loadedQuery=query.toString();ready=true;listRoot.setAttribute('aria-busy','false')
+    renderTags();paint()
+    updateSummary(ptr("contacts.filter.count",rows.length,{one:"{count} customer",other:"{count} customers"}))
+    const link=exportLink()
+    if(link&&rows.length){link.href='/api/export/contacts.csv?'+loadedQuery;link.setAttribute('aria-disabled','false');link.tabIndex=0}
   }
-
-  $('#view').innerHTML = `<div class="searchbar">
-      <input class="input" id="q" type="search" aria-label="${htr("contacts.search.label", "Search customers")}" placeholder="${htr("contacts.search.placeholder", "Search name, company, email…")}" autocomplete="off">
-      <div class="tabs" id="tags" role="group" aria-label="${htr("contacts.filter.by-tag", "Filter customers by tag")}"></div>
-    </div><details class="card" id="tag-filter" style="margin-bottom:12px"><summary class="card-h fold-sum"><h3 style="font-size:13px">${htr("contacts.filter.title", "Filter")}</h3><span class="dim" id="customer-filter-status" role="status" aria-live="polite" style="font-size:12px;margin-left:8px"></span></summary><div class="card-b"><div class="wrap-row">
-      <label for="tag-mode">${htr("contacts.filter.match", "Included tags must match")}</label><select class="input" id="tag-mode" style="width:auto"><option value="all">${htr("contacts.filter.all", "All selected tags")}</option><option value="any">${htr("contacts.filter.any", "Any selected tag")}</option></select>
-      <label for="exclude-tag">${htr("contacts.filter.exclude", "Exclude customers tagged")}</label><select class="input" id="exclude-tag" style="width:auto"><option value="">${htr("contacts.filter.exclude-choice", "Choose a tag to exclude")}</option></select>
-      <button class="btn ghost" id="clear-tags" type="button">${htr("contacts.filter.clear", "Clear tags")}</button>
-      ${window.__me?.can_manage === false ? '' : `<a class="btn ghost" id="export-customers" aria-disabled="true" tabindex="-1" target="_blank" rel="noopener" download="eskiz-contacts.csv">${htr("contacts.export.matching", "Export matching CSV")}</a>`}
-    </div><div class="wrap-row" id="excluded-tags" style="margin-top:8px"></div></div></details><div class="card" id="list"></div>`
-
-  listRoot = $('#list')
-
-  // Bound once, on elements that outlive every render.
-  on($('#list'), '[data-id]', (_e, t) => go(`/contacts/${t.dataset.id}`))
-  on($('#tags'), '[data-tag]', (_e, t) => {
-    const tag = t.dataset.tag
-    if (!tag) { included.clear(); excluded.clear() }
-    else { if (!included.has(tag) && included.size >= 20) { $('#customer-filter-status').textContent = tr("contacts.filter.max-included", "Choose at most 20 included tags."); return }; excluded.delete(tag); included.has(tag) ? included.delete(tag) : included.add(tag) }
-    render($('#q').value)
+  const sortOptions=Object.entries({name:tr("contacts.list.customer","Customer"),contact:tr("contacts.list.contact","Contact"),tags:tr("contacts.list.tags","Tags"),orders:tr("contacts.list.orders","Orders"),lifetime:tr("contacts.list.lifetime","Lifetime"),balance:tr("contacts.list.balance","Balance")}).flatMap(([k,label])=>['asc','desc'].map(dir=>`<option value="${k}:${dir}" ${k===state.sort&&dir===state.dir?'selected':''}>${esc(label)} · ${htr("contacts.list."+dir,dir==='asc'?'Ascending':'Descending')}</option>`)).join('')
+  $('#view').innerHTML=`<section class="contact-list-page"><div class="card contact-toolbar"><div class="contact-tools-main">
+    <label class="contact-search-label" for="q"><span>${htr("contacts.search.label","Search customers")}</span><input class="input" id="q" type="search" value="${esc(state.q)}" maxlength="200" placeholder="${htr("contacts.search.placeholder","Search name, company, email or phone")}" autocomplete="off"></label>
+    <div class="contact-tool-actions"><button class="btn ghost" id="contact-reset" type="button" ${filtersActive()?'':'disabled'}>${htr("contacts.filter.reset","Reset all filters")}</button>${manage?`<a class="btn ghost" id="export-customers" aria-disabled="true" tabindex="-1" target="_blank" rel="noopener" download="eskiz-contacts.csv">${htr("contacts.export.matching","Export matching CSV")}</a>`:''}</div></div>
+    <div class="contact-tools-status"><span id="customer-filter-status" role="status" aria-live="polite"></span><label class="contact-sort-mobile" for="contact-sort-picker">${htr("contacts.list.sort","Sort by")} <select class="input" id="contact-sort-picker">${sortOptions}</select></label></div>
+    <details id="tag-filter" ${state.expanded?'open':''}><summary class="contact-filter-summary"><strong>${htr("contacts.filter.title","Filter")}</strong> <span class="dim" id="contact-tag-count"></span><span class="dim contact-active-tags" id="contact-active-tags"></span></summary>
+    <div class="contact-filter-body"><label class="contact-tag-search" for="contact-tag-search">${htr("contacts.filter.findTag","Find a tag")}<input class="input" id="contact-tag-search" type="search" autocomplete="off" value="${esc(state.tagQuery)}"></label>
+    <div class="tabs contact-tags" id="tags" role="group" aria-label="${htr("contacts.filter.by-tag","Filter customers by tag")}"></div>
+    <div class="contact-filter-selects"><label for="tag-mode">${htr("contacts.filter.match","Included tags must match")}<select class="input" id="tag-mode"><option value="all" ${state.tagMode==='all'?'selected':''}>${htr("contacts.filter.all","All selected tags")}</option><option value="any" ${state.tagMode==='any'?'selected':''}>${htr("contacts.filter.any","Any selected tag")}</option></select></label>
+    <label for="exclude-tag">${htr("contacts.filter.exclude","Exclude customers tagged")}<select class="input" id="exclude-tag"><option value="">${htr("contacts.filter.exclude-choice","Choose a tag to exclude")}</option></select></label>
+    <button class="btn ghost" id="clear-tags" type="button">${htr("contacts.filter.clear","Clear tags")}</button></div><div class="wrap-row" id="excluded-tags"></div></div></details></div><div class="card contact-results" id="list"></div></section>`
+  listRoot=$('#list')
+  let timer
+  const filterNow=()=>{clearTimeout(timer);state.shown=contactPageSize;return render($('#q').value)}
+  const reset=()=>{included.clear();excluded.clear();state.tagQuery='';state.expanded=false;$('#tag-filter').open=false;$('#contact-tag-search').value='';$('#q').value='';$('#tag-mode').value='all';$('#q').focus?.();return filterNow()}
+  on(listRoot,'[data-id]',(e,t)=>{if(!e.target.closest('a,button'))go(`/contacts/${t.dataset.id}`)})
+  on(listRoot,'[data-contact-sort]',(_e,t)=>{const key=t.dataset.contactSort;if(!Object.hasOwn(columns,key))return;state.dir=state.sort===key?(state.dir==='asc'?'desc':'asc'):['orders','lifetime','balance'].includes(key)?'desc':'asc';state.sort=key;state.shown=contactPageSize;paint()})
+  on(listRoot,'#contact-more',()=>{state.shown+=contactPageSize;paint()})
+  on(listRoot,'#contact-empty-reset',reset)
+  on(listRoot,'#contact-retry',filterNow)
+  on($('#tags'),'[data-tag]',(_e,t)=>{
+    const tag=t.dataset.tag
+    if(!tag){included.clear();excluded.clear()}
+    else{if(!included.has(tag)&&included.size>=20){updateSummary(tr("contacts.filter.max-included","Choose at most 20 included tags."));return};excluded.delete(tag);included.has(tag)?included.delete(tag):included.add(tag)}
+    return filterNow()
   })
-  $('#tag-mode').onchange = () => render($('#q').value)
-  $('#exclude-tag').onchange = e => { const tag = e.target.value; if (tag) { if (excluded.size >= 20) { $('#customer-filter-status').textContent = tr("contacts.filter.max-excluded", "Choose at most 20 excluded tags."); e.target.value = ''; return }; included.delete(tag); excluded.add(tag); render($('#q').value) } }
-  on($('#excluded-tags'), '[data-excluded]', (_e, button) => { excluded.delete(button.dataset.excluded); render($('#q').value); $('#exclude-tag').focus() })
-  $('#clear-tags').onclick = () => { included.clear(); excluded.clear(); render($('#q').value) }
-
-  if (exportLink()) exportLink().onclick = e => {
-    if (!listRoot?.isConnected || window.__me !== account || location.hash.split('?')[0] !== route || exportLink().getAttribute('aria-disabled') === 'true') e.preventDefault()
-  }
-  let t
-  $('#q').oninput = (e) => { ++sequence; disableExport(); clearTimeout(t); t = setTimeout(() => render(e.target.value), 180) }
-  $('#new-c').onclick = () => contactForm(null, (saved) => { render($('#q').value); offerNext(saved) })
-  $('#import-c').onclick = () => importContacts(() => render($('#q').value))
-  const cpButton = $('#import-cp-xlsx'); if (cpButton) cpButton.onclick = () => importCounterpartiesXlsx(() => render($('#q')?.value || ''))
-  $('#import-o').onclick = () => importOrders(() => render($('#q').value))
-  if (new URLSearchParams(location.hash.split('?')[1] || '').get('new')) { history.replaceState(null, '', location.hash.split('?')[0]); contactForm(null, (saved) => { render($('#q').value); offerNext(saved) }) }
-  await render()
+  $('#tag-mode').onchange=filterNow
+  $('#exclude-tag').onchange=e=>{const tag=e.target.value;if(tag){if(excluded.size>=20){updateSummary(tr("contacts.filter.max-excluded","Choose at most 20 excluded tags."));e.target.value='';return};included.delete(tag);excluded.add(tag);return filterNow()}}
+  on($('#excluded-tags'),'[data-excluded]',(_e,button)=>{excluded.delete(button.dataset.excluded);filterNow();$('#exclude-tag').focus?.()})
+  $('#clear-tags').onclick=()=>{included.clear();excluded.clear();return filterNow()}
+  $('#contact-reset').onclick=reset
+  $('#contact-tag-search').oninput=e=>{state.tagQuery=e.target.value;renderTags()}
+  $('#tag-filter').ontoggle=e=>{state.expanded=e.target.open}
+  $('#contact-sort-picker').onchange=e=>{const [key,dir]=e.target.value.split(':');if(Object.hasOwn(columns,key)&&['asc','desc'].includes(dir)){state.sort=key;state.dir=dir;state.shown=contactPageSize;paint()}}
+  if(exportLink())exportLink().onclick=e=>{if(!sameView()||!ready||exportLink().getAttribute('aria-disabled')==='true')e.preventDefault()}
+  $('#q').oninput=e=>{++sequence;disableExport();ready=false;state.q=e.target.value;listRoot.setAttribute('aria-busy','true');rootBody(`<div class="contact-list-loading" role="status">${htr("contacts.loading","Loading customers…")}</div>`);updateSummary(tr("contacts.loading","Loading customers…"));clearTimeout(timer);timer=setTimeout(filterNow,180)}
+  $('#new-c').onclick=()=>contactForm(null,saved=>{if(sameView()){filterNow();offerNext(saved)}})
+  if($('#import-c'))$('#import-c').onclick=()=>importContacts(()=>{if(sameView())filterNow()})
+  if($('#import-cp-xlsx'))$('#import-cp-xlsx').onclick=()=>importCounterpartiesXlsx(()=>{if(sameView())filterNow()})
+  if($('#import-o'))$('#import-o').onclick=()=>importOrders(()=>{if(sameView())filterNow()})
+  if(new URLSearchParams(location.hash.split('?')[1]||'').get('new')){history.replaceState(null,'',route);contactForm(null,saved=>{if(sameView()){filterNow();offerNext(saved)}})}
+  await render(state.q)
 }
 
 /** Import a customer list from a CSV export of the shop's old tool — preview first, then import. */
@@ -349,6 +388,7 @@ export function contactForm(c, after) {
 }
 
 export async function contactDetailView(id) {
+  contactListStyle()
   const token=routeToken()
   const d = await api.get(`/api/contacts/${id}`)
   const c = d.contact
@@ -357,7 +397,7 @@ export async function contactDetailView(id) {
   // One primary (a new estimate for them), the everyday two beside it, the rest under More — and
   // Delete no longer sits a thumb-width from the button people press all day.
   const item = 'style="justify-content:flex-start;text-align:left"'
-  setPage(c.name, `<button class="btn ghost" id="edit">${htr("contacts.edit", "Edit")}</button>${d.jobs.length || d.estimates.length ? `<button class="btn ghost" id="same-again">${htr("contacts.detail.reorder", "↻ Same as last time")}</button>` : ''}<button class="btn" id="new-est">${htr("contacts.detail.new-estimate", "+ New estimate")}</button>${moreMenu(`<button class="btn ghost" id="portal-copy" ${item} title="${htr("contacts.detail.portal-title", "Copy this customer's portal link: every estimate, proof, invoice and job in one place")}">${htr("contacts.detail.portal-copy", "Copy portal link")}</button><a class="btn ghost" id="portal-open" target="_blank" rel="noopener" aria-disabled="true" ${item}>${htr("contacts.detail.open-portal", "Open portal ↗")}</a><a class="btn ghost" href="/api/contacts/${id}/statement.pdf" target="_blank" ${item}>${htr("contacts.detail.statement", "Statement (PDF)")}</a><button class="btn ghost" id="del-contact" style="justify-content:flex-start;text-align:left;color:var(--red)">${htr("contacts.detail.delete", "Delete customer")}</button>`)}`,
+  setPage(c.name, `<button class="btn ghost" id="edit">${htr("contacts.edit", "Edit")}</button>${d.jobs.length || d.estimates.length ? `<button class="btn ghost" id="same-again">${htr("contacts.detail.reorder", "↻ Same as last time")}</button>` : ''}<button class="btn" id="new-est">${htr("contacts.detail.new-estimate", "+ New estimate")}</button>${moreMenu(`<button class="btn ghost" id="portal-copy" ${item} title="${htr("contacts.detail.portal-title", "Copy this customer's portal link: every estimate, proof, invoice and job in one place")}">${htr("contacts.detail.portal-copy", "Copy portal link")}</button><a class="btn ghost" id="portal-open" target="_blank" rel="noopener" aria-disabled="true" ${item}>${htr("contacts.detail.open-portal", "Open portal ↗")}</a><a class="btn ghost" href="/api/contacts/${id}/statement.pdf" target="_blank" ${item}>${htr("contacts.detail.statement", "Statement (PDF)")}</a>${window.__me?.can_manage===false?'':`<button class="btn ghost" id="del-contact" style="justify-content:flex-start;text-align:left;color:var(--red)">${htr("contacts.detail.delete", "Delete customer")}</button>`}`)}`,
     `<a href="#/contacts">${htr("contacts.title", "Customers")}</a> /`)
 
   const docRow = (rows, kind) => rows.length ? `<table class="tbl"><tbody>${rows.map((r) => `
@@ -367,7 +407,7 @@ export async function contactDetailView(id) {
       <td class="num"><strong>${money(kind === 'estimate' ? r.total : r.amount_due)}</strong></td>
     </tr>`).join('')}</tbody></table>` : `<div class="card-b dim">${kind==='estimate' ? htr("contacts.detail.no-estimates", "No estimates yet.") : htr("contacts.detail.no-invoices", "No invoices yet.")}</div>`
 
-  $('#view').innerHTML = `<div class="cols">
+  $('#view').innerHTML = `<a class="btn ghost contact-back-mobile" id="contact-back" href="#/contacts">← ${htr("contacts.detail.back","Back to customers")}</a><div class="cols">
     <div class="stack">
       <div class="card"><div class="card-b">
         <div class="row" style="gap:14px;margin-bottom:16px">
@@ -432,10 +472,13 @@ export async function contactDetailView(id) {
   /* One link for everything this customer holds — estimates, proofs, invoices, jobs — instead of a
    * separate /p/ link per document. Fetched once per view so Copy and Open hand out the same URL;
    * a failure leaves Open inert and Copy says why rather than copying nothing. */
-  const portalLink = api.get(`/api/contacts/${id}/portal-link`).then((r) => r.url)
-  portalLink.then((url) => { const a = $('#portal-open'); if (a) { a.href = url; a.removeAttribute('aria-disabled') } }, () => {})
-  $('#portal-copy').onclick = async () => {
-    try { await copyText(await portalLink, tr("contacts.detail.link-copied", "Customer portal link copied")) } catch (e) { toast(e.message, true) }
+  const portalOpen=$('#portal-open'),portalCopy=$('#portal-copy'),portalAccount=window.__me
+  const portalCurrent=()=>routeIsCurrent(token)&&window.__me===portalAccount&&portalOpen?.isConnected&&portalCopy?.isConnected
+  const portalLink=api.get(`/api/contacts/${id}/portal-link`).then(r=>r.url)
+  portalLink.then(url=>{if(portalCurrent()){portalOpen.href=url;portalOpen.removeAttribute('aria-disabled')}},()=>{})
+  portalCopy.onclick=async()=>{
+    try{const url=await portalLink;if(portalCurrent())await copyText(url,tr("contacts.detail.link-copied","Customer portal link copied"))}
+    catch(e){if(portalCurrent())toast(e.message,true)}
   }
   $('#new-est').onclick = () => go(`/do/estimate?contact=${id}`)
   /* DELETE /api/contacts/:id has been fully built and carefully guarded since v10 — it refuses a
@@ -447,7 +490,7 @@ export async function contactDetailView(id) {
    *
    * The catch is not optional: without it a 409 throws uncaught inside confirmModal and the dialog
    * just sits there, which is the dead end the route's own wording exists to avoid. */
-  $('#del-contact').onclick = () => confirmModal(tr("contacts.detail.delete-title", "Delete {name}?", {name:c.name}),
+  if ($('#del-contact')) $('#del-contact').onclick = () => confirmModal(tr("contacts.detail.delete-title", "Delete {name}?", {name:c.name}),
     tr("contacts.detail.delete-help", "Their quotes, jobs, proofs and history are deleted with them. A customer who has been invoiced or has paid cannot be deleted — you will be told what is in the way."),
     async () => {
       try {

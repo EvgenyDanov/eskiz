@@ -20,6 +20,7 @@ test('customer tag filtering preserves records, authentication and tenant bounda
     db = new DatabaseSync(join(dest, 'data/tenants', readdirSync(join(dest, 'data/tenants'))[0], 'eskiz.db'))
     db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON')
     db.exec("INSERT INTO contacts(name,tags) VALUES('Filter Alpha','school,repeat'),('Filter Beta','school'),('Filter Gamma','repeat,overdue'),('Filter Untagged',''),('Filter Wildcard','100%,a_b')")
+    db.prepare('INSERT INTO contacts(name,company,phone,tags) VALUES(?,?,?,?)').run('Ёлка ФУТБОЛКИ','ООО ВАСИЛЁК','+7 (921) 555-23-45','Важный')
     control = new DatabaseSync(join(dest,'data/control.db')); control.exec('PRAGMA busy_timeout=5000')
     const owner = control.prepare('SELECT * FROM members LIMIT 1').get()
     const staff = Number(control.prepare("INSERT INTO members(tenant_id,name,email,password_hash,role,status) VALUES(?,'Staff','today-staff@example.test',?,'staff','active')").run(owner.tenant_id,owner.password_hash).lastInsertRowid)
@@ -57,6 +58,15 @@ test('customer tag filtering preserves records, authentication and tenant bounda
       const expected=(await request(query)).body.contacts.map(c=>c.id).sort((a,b)=>a-b)
       assert.deepEqual(parseCsv(exported.text).map(c=>Number(c.id)).sort((a,b)=>a-b),expected)
     }
+    for (const q of ['ёлка футболки','ЁЛКА','василёк','9215552345','555-23-45','+7 (921) 555-23-45']) {
+      const suffix='?q='+encodeURIComponent(q)
+      const list=await fetch(server.base+'/api/contacts'+suffix,{headers:{cookie}})
+      assert.equal(list.status,200);assert.deepEqual((await list.json()).contacts.map(c=>c.name),['Ёлка ФУТБОЛКИ'])
+      const exported=await fetch(server.base+'/api/export/contacts.csv'+suffix,{headers:{cookie}})
+      assert.equal(exported.status,200);assert.deepEqual(parseCsv(await exported.text()).map(c=>c.name),['Ёлка ФУТБОЛКИ'])
+    }
+    const cyrillicTag=await fetch(server.base+'/api/contacts?'+new URLSearchParams({tag:'важный'}),{headers:{cookie}})
+    assert.equal(cyrillicTag.status,200);assert.deepEqual((await cyrillicTag.json()).contacts.map(c=>c.name),['Ёлка ФУТБОЛКИ'])
     const alpha=parseCsv((await csv('tag=school&tag=repeat')).text)[0]
     assert.equal(alpha.notes,"'=1+1",'Formula text must stay literal');assert.equal(alpha.company,'Print, "Studio"\nWest')
     assert.equal((await csv('',staffCookie)).status,403);assert.equal((await csv('',null)).status,401)
