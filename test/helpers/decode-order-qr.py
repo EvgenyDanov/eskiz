@@ -1,6 +1,6 @@
 """Optional independent browser-evidence decoder: PIL + system libzbar, no network."""
 import ctypes as C, sys, json, io
-from PIL import Image
+from PIL import Image, ImageDraw
 z=C.CDLL('libzbar.so.0')
 z.zbar_image_scanner_create.restype=C.c_void_p
 z.zbar_image_create.restype=C.c_void_p
@@ -17,6 +17,11 @@ z.zbar_image_destroy.argtypes=[C.c_void_p];z.zbar_image_scanner_destroy.argtypes
 p=Image.open(sys.argv[1]).convert('L')
 if len(sys.argv)>2:
     width=int(sys.argv[2]);height=round(p.height*width/p.width);p=p.resize((width,height),Image.Resampling.LANCZOS)
+    if len(sys.argv)>3 and sys.argv[3]=='occlude':
+        # A small central scratch (~1–2 data cells), away from the three corner finders.
+        # This is deliberately a test-only image alteration, never a production overlay.
+        x=round(width*.54);y=round(height*.43);side=max(3,round(width*.03))
+        ImageDraw.Draw(p).rectangle((x,y,x+side-1,y+side-1),fill=255)
     buf=io.BytesIO();p.save(buf,format='JPEG',quality=55);buf.seek(0);p=Image.open(buf).convert('L')
 data=C.create_string_buffer(p.tobytes());sc=z.zbar_image_scanner_create();im=z.zbar_image_create()
 try:

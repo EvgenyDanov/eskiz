@@ -6,7 +6,7 @@ const elem=(tag,text='',cls='')=>{const el=document.createElement(tag);if(text)e
 const button=(text,action,cls='btn ghost')=>{const el=elem('button',text,cls);el.type='button';el.onclick=action;return el}
 const validQr=q=>typeof q==='string'&&q.length<=200000&&/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(q)
 const validPublic=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(u.pathname)&&/^\?s=[a-z0-9][a-z0-9-]{0,80}$/.test(u.search)&&/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash)}catch{return false}}
-const fileName=(number,ext)=>'eskiz-'+number.replace(/[^\p{L}\p{N}._-]/gu,'_').slice(0,100)+'-qr.'+ext
+const fileName=(number,ext,publicStatus)=>'eskiz-'+number.replace(/[^\p{L}\p{N}._-]/gu,'_').slice(0,100)+(publicStatus?'-qr.':'-service-qr.')+ext
 const pngImage=src=>new Promise((resolve,reject)=>{
  const img=new Image()
  img.onload=()=>{
@@ -35,23 +35,23 @@ export function mountOrderIdentity(root,d,current,manage){
   if(!data){const note=elem('p',problem?T('unavailable','QR unavailable. The order number is valid.'):T('loading','Preparing QR…'),'ow-muted');meta.append(note);if(problem)meta.append(button(T('retry','Retry'),load));target.append(meta);return}
   const isPublic=data.kind==='public'&&validPublic(data.public_url),imgUrl=(data.kind==='internal'||isPublic)&&validQr(data.qr)?data.qr:null
   if(!imgUrl){meta.append(elem('p',T('unavailable','QR unavailable. The order number is valid.'),'ow-muted'));target.append(meta);return}
-  const scope=elem('span',isPublic?T('public','Customer QR · status'):T('internal','Internal QR'),'ow-code-badge '+(isPublic?'is-public':'is-internal'))
+  const scope=elem('span',isPublic?T('public','Customer QR · status'):T('internal','Service QR · Eskiz only'),'ow-code-badge '+(isPublic?'is-public':'is-internal'))
   scope.dataset.qrScope=isPublic?'public':'internal';meta.append(scope)
   if(isPublic){meta.append(elem('p',data.show_work_activity?T('publicWork','Customer link: status and enabled work events.'):T('publicHelp','Customer link: order status only.'),'ow-muted'));if(data.expires_at)meta.append(elem('small',T('expires','Valid until {date}',{date:fmtDate(data.expires_at)}),'ow-muted'))}
-  else meta.append(elem('p',T('internalHelp','Scan or enter this number in Eskiz. Not a customer status link.'),'ow-muted'))
+  else meta.append(elem('p',T('internalHelp','Use this code to find the order inside Eskiz. Do not send it to the customer.'),'ow-muted'))
   const actions=elem('div','','ow-code-actions'),message=elem('small','','ow-code-message ow-muted');message.setAttribute('role','status')
   let pngPromise=null;const png=()=>{if(!pngPromise){pngPromise=pngImage(imgUrl).catch(err=>{pngPromise=null;throw err});pngPromise.catch(()=>{})}return pngPromise}
-  const copyQR=button(T('copyQr','Copy QR image'),async()=>{
+  const copyQR=button(isPublic?T('copyQr','Copy QR image'):T('copyInternalQr','Copy service QR'),async()=>{
     copyQR.disabled=true;message.textContent=''
     try{
      if(!await copyPng(png))throw Error('unavailable')
-     if(current())toast(T('imageCopied','QR image copied. Paste it into your messenger.'))
+     if(current())toast(isPublic?T('imageCopied','QR image copied. Paste it into your messenger.'):T('internalCopied','Service QR copied. Use it inside Eskiz only.'))
     }catch{if(current())message.textContent=T('copyImageFallback','Image copying is unavailable here. Right-click or long-press the QR image and choose Copy image, or download PNG.')}
     finally{if(current())copyQR.disabled=false}
    },'btn primary');copyQR.dataset.copyOrderQr='1';actions.append(copyQR)
   if(isPublic){const copyLink=button(T('copyLink','Copy link'),()=>copyText(data.public_url,T('linkCopied','Status link copied.')));copyLink.dataset.copyOrderLink='1';actions.append(copyLink)}
-  const pngBtn=button('PNG',async()=>{pngBtn.disabled=true;try{saveBlob(await png(),fileName(number,'png'))}catch{message.textContent=T('pngFailed','PNG export failed; download SVG instead.')}finally{if(current())pngBtn.disabled=false}});pngBtn.setAttribute('aria-label',T('downloadPng','Download QR as PNG'));pngBtn.dataset.downloadOrderPng='1';actions.append(pngBtn)
-  const svg=elem('a','SVG','btn ghost');svg.href=imgUrl;svg.download=fileName(number,'svg');svg.setAttribute('aria-label',T('downloadSvg','Download QR as SVG'));svg.dataset.downloadOrderSvg='1';actions.append(svg)
+  const pngBtn=button('PNG',async()=>{pngBtn.disabled=true;try{saveBlob(await png(),fileName(number,'png',isPublic))}catch{message.textContent=T('pngFailed','PNG export failed; download SVG instead.')}finally{if(current())pngBtn.disabled=false}});pngBtn.setAttribute('aria-label',T('downloadPng','Download QR as PNG'));pngBtn.dataset.downloadOrderPng='1';actions.append(pngBtn)
+  const svg=elem('a','SVG','btn ghost');svg.href=imgUrl;svg.download=fileName(number,'svg',isPublic);svg.setAttribute('aria-label',T('downloadSvg','Download QR as SVG'));svg.dataset.downloadOrderSvg='1';actions.append(svg)
   if(Object.hasOwn(data,'public_state')){
     if(!data.public_available)meta.append(elem('small',T('origin','Set the public HTTPS address to create customer links.'),'ow-muted'))
     if(data.public_available||data.public_state!=='absent'){const b=button(T('manage','Manage customer link'),manage,'ow-code-manage');b.dataset.manageOrderTracking='1';actions.append(b)}
