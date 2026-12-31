@@ -2073,7 +2073,8 @@ await t('the invoice list total excludes void as well as paid', async () => {
   assert.equal(owes({ status: 'void' }), false, 'a CANCELLED invoice is not owed')
   // …and the header total and the per-row balance must use the same rule, or the rows sum to
   // something other than the total printed above them.
-  assert.match(src, /rows\.filter\(owes\)/, 'the header total must use that predicate')
+  assert.match(src, /const matches=applyList\(rows,\{\.\.\.ls,sort:'',shown:Infinity\},cols,text\)\.rows/, 'the header uses all matching records, not just the visible page')
+  assert.match(src, /matches\.filter\(owes\)/, 'the header total must use that predicate on the searched records')
   assert.match(src, /const late = owes\(i\)/, 'and so must the per-row "late" flag')
 })
 
@@ -2571,7 +2572,9 @@ for (const [tz, stored, want, why] of [
       const m = await import(${asSpecifier(join(root, 'public/js/core.js'))})
       process.stdout.write(m.fmtDate(${JSON.stringify(stored)}))
     `], { env: { ...process.env, TZ: tz }, encoding: 'utf8' })
-    assert.equal(out.trim(), want)
+    // The formatter includes the document year for dates outside the current local year.
+    const localYear = new Intl.DateTimeFormat('en-US', {timeZone:tz,year:'numeric'}).format(new Date())
+    assert.equal(out.trim(), localYear === '2026' ? want : want + ', 2026')
   })
 }
 /* ---------- Floor Mode is the one screen that never adopted the date helpers ----------
@@ -3449,7 +3452,7 @@ await t('a decoration outside the eight built-ins survives an edit', async () =>
   assert.ok(!decoOptions('<img src=x onerror=alert(1)>').includes('<img'), 'the stored value is escaped')
 
   // And the form really uses it.
-  assert.match(src, /name="decoration">\s*\$\{decoOptions\(job\?\.decoration\)\}/,
+  assert.match(src, /name="decoration">\s*\$\{decoOptions\(job(?:\?)?\.decoration\)\}/,
     'the select must be built from the helper')
 })
 
@@ -4102,7 +4105,8 @@ await t('an unparseable date comes back escaped, not verbatim', async () => {
 })
 await t('…while real dates are unchanged', async () => {
   const core = await import('../public/js/core.js')
-  assert.equal(core.fmtDate('2026-08-28'), 'Aug 28')
+  const localYear = new Intl.DateTimeFormat('en-US', {timeZone:core.shopTimezone(),year:'numeric'}).format(new Date())
+  assert.equal(core.fmtDate('2026-08-28'), localYear === '2026' ? 'Aug 28' : 'Aug 28, 2026')
   assert.match(core.relTime(new Date(Date.now() - 60000).toISOString().slice(0, 19).replace('T', ' ')), /m ago$/)
 })
 
