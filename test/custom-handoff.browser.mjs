@@ -49,7 +49,7 @@ try{
    await owner.context().route(dispatchEndpoint,async route=>{assert.deepEqual(route.request().postDataJSON(),frozen);const r=await route.fetch({maxRedirects:0});assert.equal(r.status(),200);await route.fulfill({response:r})},{times:1});await send.click();await modal.waitFor({state:'detached'});assert.equal(events(),n)
   }else{await send.click();await modal.waitFor({state:'detached'})}
   await owner.locator('[data-custody-kind=return]').waitFor()
-  return f.db.prepare('SELECT active_transfer_id FROM handling_custody_current WHERE unit_id=?').get(unit).active_transfer_id
+  return f.db.prepare("SELECT id FROM handling_custody_events WHERE unit_id=? AND kind='dispatch' ORDER BY id DESC LIMIT 1").get(unit).id
  }
  const id=await dispatch(u,a,y,{loseAck:true}),n=events()
  const login=async(email,{theme='dark',mobile=true,qr=null}={})=>{const p=await make(null,mobile,'ru',theme);await p.context().route(f.server.base+'/',async route=>{assert(appRequestAllowed(route.request().url(),f.server.base));const response=await route.fetch({maxRedirects:0});if(response.status()===302)assert.equal(response.headers().location,'/custom-workspace');else assert.equal(response.status(),200);await route.fulfill({response})});await p.goto(f.server.base+(qr?'/#/handling-units/'+qr:'/login'));await p.locator('#f-email').fill(email);await p.locator('#f-password').fill(password);await p.locator('button[type=submit]').click();await p.locator('#custom-desk .desk-nav').waitFor();return p}
