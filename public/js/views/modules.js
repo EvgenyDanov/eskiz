@@ -1,4 +1,4 @@
-import {api,$,esc,setPage,routeToken,routeIsCurrent} from '../core.js'
+import {api,$,esc,setPage,routeToken,routeIsCurrent,confirmModal} from '../core.js'
 import {validPaykeeperUrl} from '../../custom-workspace/paykeeper-links.js'
 const words={
  ru:{
@@ -43,14 +43,19 @@ export async function modulesView(){
    ${m.installed?`<p class="dim">${H('disableWarning')}</p><details data-mod-config${configOpen||!m.configured?' open':''}><summary>${H('setup')}</summary><div class="stack" style="margin-top:10px;overflow-wrap:anywhere"><p>${H('setupIntro')}</p><dl class="stack">${keys.map(([env,k])=>`<div><dt><code>${env}</code></dt><dd class="dim" style="margin:3px 0 0">${H(k)}${k==='tenant'&&Number.isSafeInteger(m.tenant_id)?': <b>'+esc(m.tenant_id)+'</b>':k==='slug'&&typeof m.tenant_slug==='string'?': <b>'+esc(m.tenant_slug)+'</b>':''}</dd></div>`).join('')}</dl><p>${H('restart')}</p><p>${H('webhook')}</p><a href="https://docs.paykeeper.ru/" target="_blank" rel="noopener noreferrer">${H('docs')} ↗</a></div></details><p>${H('rights')} <a href="#/team/roles">${H('roles')}</a></p>`:''}
   </div></section>`:`<section class="card card-b"><p>${H('unknown')}</p></section>`}</div>`
   const config=root.querySelector('[data-mod-config]');if(config){configOpen=config.open;config.ontoggle=()=>{configOpen=config.open}}
-  root.querySelectorAll('[data-mod-action]').forEach(b=>b.onclick=async()=>{
+  root.querySelectorAll('[data-mod-action]').forEach(b=>b.onclick=()=>{
    if(!current()||busy)return
    const action=b.dataset.modAction,confirmKey={install:'confirmInstall',enable:'confirmEnable',disable:'confirmDisable',uninstall:'confirmUninstall'}[action]
-   if(!actions.includes(action)||confirmKey&&!window.confirm(w[confirmKey]))return
-   busy=true;refresh.disabled=true;root.querySelectorAll('button').forEach(x=>x.disabled=true)
-   try{const next=await api.post('/api/modules/paykeeper',{revision:m.revision,action,confirmed:true});if(!current())return;if(!validModules(next)||action==='test'&&typeof next.connection_ok!=='boolean')throw Error('Unconfirmed module action');paint(next,w[action==='test'?(next.connection_ok?'connectionOk':'connectionFail'):'saveOk'],action==='test'&&!next.connection_ok)}
-   catch(e){if(!current())return;if([401,403].includes(e.status)){unavailable(e);return}const note=root.querySelector('[data-mod-notice]');if(note){note.hidden=false;note.setAttribute('role','alert');note.textContent=w.error}}
-   finally{busy=false;if(current())refresh.disabled=false}
+   if(!actions.includes(action))return
+   const run=async()=>{
+    if(!current()||busy||!b.isConnected||b.disabled)return
+    busy=true;refresh.disabled=true;root.querySelectorAll('button').forEach(x=>x.disabled=true)
+    try{const next=await api.post('/api/modules/paykeeper',{revision:m.revision,action,confirmed:true});if(!current())return;if(!validModules(next)||action==='test'&&typeof next.connection_ok!=='boolean')throw Error('Unconfirmed module action');paint(next,w[action==='test'?(next.connection_ok?'connectionOk':'connectionFail'):'saveOk'],action==='test'&&!next.connection_ok)}
+    catch(e){if(!current())return;if([401,403].includes(e.status)){unavailable(e);return}const note=root.querySelector('[data-mod-notice]');if(note){note.hidden=false;note.setAttribute('role','alert');note.textContent=w.error}}
+    finally{busy=false;if(current())refresh.disabled=false}
+   }
+   if(confirmKey)confirmModal(w[action],w[confirmKey],run,w[action])
+   else void run()
   })
  }
  if(refresh)refresh.onclick=load

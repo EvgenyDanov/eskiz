@@ -36,7 +36,7 @@ const setupPaymentRoutes=async(p,endpoint)=>{
  })
 }
 try{
- const owner=await make(f.owner);owner.on('dialog',d=>d.accept())
+ const owner=await make(f.owner)
  await owner.context().route(f.server.base+'/api/modules',route=>reply(route,{modules:[moduleState]}))
  await owner.context().route(f.server.base+'/api/modules/paykeeper',async route=>{
   const b=route.request().postDataJSON();assert.equal(b.revision,moduleState.revision);assert.equal(b.confirmed,true)
@@ -48,13 +48,13 @@ try{
   await reply(route,{modules:[moduleState],...(action==='test'?{connection_ok:true}:{})})
  })
  await owner.goto(f.server.base+'/#/settings');await owner.locator('.settings-jumps a[href="#/modules"]').click()
- await owner.getByRole('heading',{name:'PayKeeper',exact:true}).waitFor();await owner.locator('[data-mod-action=install]').click();await owner.locator('[data-mod-config]').waitFor()
+ await owner.getByRole('heading',{name:'PayKeeper',exact:true}).waitFor();await owner.locator('[data-mod-action=install]').click();await owner.locator('#modal-root [data-close]').last().click();assert.equal(moduleState.installed,false);await owner.locator('[data-mod-action=install]').click();await owner.locator('#modal-root #yes').click();await owner.locator('[data-mod-config]').waitFor()
  assert.equal(await owner.locator('[data-mod-action=enable]').isDisabled(),true)
  await owner.getByText('ESKIZ_PAYKEEPER_PASSWORD',{exact:true}).waitFor();await owner.getByText('ESKIZ_PAYKEEPER_SLUG',{exact:true}).waitFor()
  moduleState={...moduleState,configured:true,origin};await owner.locator('[data-mod-refresh]').click();await owner.locator('[data-mod-action=test]').waitFor();await owner.locator('[data-mod-action=test]').click();await owner.getByText('Подключение подтверждено.',{exact:true}).waitFor()
- await owner.locator('[data-mod-action=enable]').click();await owner.locator('[data-mod-action=disable]').waitFor();await shot(owner,'modules-owner')
- await owner.locator('[data-mod-action=disable]').click();await owner.locator('[data-mod-action=uninstall]').waitFor()
- await owner.locator('[data-mod-action=uninstall]').click();await owner.locator('[data-mod-action=install]').waitFor()
+ await owner.locator('[data-mod-action=enable]').click();await owner.locator('#modal-root #yes').click();await owner.locator('[data-mod-action=disable]').waitFor();await shot(owner,'modules-owner')
+ await owner.locator('[data-mod-action=disable]').click();await owner.locator('#modal-root #yes').click();await owner.locator('[data-mod-action=uninstall]').waitFor()
+ await owner.locator('[data-mod-action=uninstall]').click();await owner.locator('#modal-root #yes').click();await owner.locator('[data-mod-action=install]').waitFor()
  // The actual role editor must label the nested permission and surface prerequisites.
  await owner.goto(f.server.base+'/#/team/roles');await owner.locator('[data-ca-role-new]').click()
  const form=owner.locator('#ca-role-form');await form.locator('[name=name]').fill('PayKeeper manager UI')

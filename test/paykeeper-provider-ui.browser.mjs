@@ -24,8 +24,8 @@ try{
  }
  const api=async(status,method,path,body,cookie=f.owner)=>{const r=await fetch(f.server.base+path,{method,headers:{'Content-Type':'application/json',Cookie:cookie},redirect:'manual',...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(10000)}),raw=await r.text();assert.equal(r.status,status,method+' '+path+' '+raw.slice(0,200));return {data:JSON.parse(raw),headers:r.headers}}
  const mock=()=>JSON.parse(readFileSync(file,'utf8'))
- const owner=await make(f.owner);owner.on('dialog',d=>d.accept());await owner.goto(f.server.base+'/#/settings');await owner.locator('.settings-jumps a[href="#/modules"]').click()
- await owner.locator('[data-mod-action=install]').click();await owner.locator('[data-mod-action=test]').click();await owner.getByText('Подключение подтверждено.',{exact:true}).waitFor();await owner.locator('[data-mod-action=enable]').click();await owner.locator('[data-mod-action=disable]').waitFor();await shot(owner,'provider-modules-connected')
+ const owner=await make(f.owner);await owner.goto(f.server.base+'/#/settings');await owner.locator('.settings-jumps a[href="#/modules"]').click()
+ await owner.locator('[data-mod-action=install]').click();await owner.locator('#modal-root #yes').click();await owner.locator('[data-mod-action=test]').click();await owner.getByText('Подключение подтверждено.',{exact:true}).waitFor();await owner.locator('[data-mod-action=enable]').click();await owner.locator('#modal-root #yes').click();await owner.locator('[data-mod-action=disable]').waitFor();await shot(owner,'provider-modules-connected')
  assert.equal(await owner.getByText('test-password',{exact:true}).count(),0)
  const grants=[{id:'finance.paykeeper.links',scope:'own'},{id:'sales.orders.read',scope:'own'},{id:'sales.contacts.read',scope:'all'},{id:'finance.invoices.issue',scope:'own'},{id:'sales.orders.create',scope:'own'}]
  const role=(await api(201,'POST','/api/custom-access/roles',{name:'Менеджер ссылок',grants})).data.role,email='provider-ui@example.test',password='Synthetic-Paykeeper-Browser-73'
