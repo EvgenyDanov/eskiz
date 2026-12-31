@@ -28,6 +28,7 @@ test('custom accounts immutable while tenant exists; operator-only whole tenant 
    const {shop}=(await request(200,'POST','/api/admin/shops',{shop_name:'Synthetic deletion '+n,owner_name:'Owner',owner_email,password:pass},operator)).data
    const owner=await login(owner_email,pass)
    const {role}=(await request(201,'POST','/api/custom-access/roles',{name:'Warehouse',grants:[{id:'warehouse.cells.read',scope:'all'}]},owner)).data
+   await request(200,'PATCH','/api/custom-access/roles/'+role.id+'/workspace',{revision:0,role_revision:role.revision,order:['warehouse.cells.read'],hidden:[],start:'profile'},owner)
    const {account}=(await request(201,'POST','/api/custom-access/accounts',{name:'Restricted',email:'custom-account-'+n+'@example.test',password:pass,role_id:role.id,department_codes:[]},owner)).data
    const cookie=await login(account.email,pass)
    await request(200,'PATCH','/api/auth/profile',{name:'Own profile',phone:'+12345'},cookie)
@@ -39,7 +40,7 @@ test('custom accounts immutable while tenant exists; operator-only whole tenant 
   await request(200,'PATCH','/api/auth/profile',{phone:'+67890'},activeCookie)
   db.prepare("INSERT INTO password_resets(member_id,token_hash,expires_at) VALUES(?,?,?)").run(active.id,'a'.repeat(64),new Date(Date.now()+3600000).toISOString().replace('T',' ').slice(0,19))
   const paths=shop=>join(dest,'data/tenants',shop.slug)
-  const tableNames=['tenants','members','sessions','custom_access_roles','custom_access_accounts','custom_access_events','member_profiles','password_resets']
+  const tableNames=['tenants','members','sessions','custom_access_roles','custom_access_layouts','custom_access_accounts','custom_access_events','member_profiles','password_resets']
   const snapshot=(x)=>Object.fromEntries(tableNames.map(table=>[table,db.prepare('SELECT * FROM '+table+' WHERE '+(table==='tenants'?'id':table==='member_profiles'||table==='password_resets'?'member_id IN (SELECT id FROM members WHERE tenant_id=?)':'tenant_id')+(table==='member_profiles'||table==='password_resets'?'':'=?')+' ORDER BY rowid').all(x.shop.id)]))
   const before=snapshot(a),other=snapshot(b),del='/api/admin/shops/'+a.shop.id
   await request(403,'DELETE',del,undefined,a.owner)

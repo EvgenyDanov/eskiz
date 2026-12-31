@@ -2145,7 +2145,7 @@ app.get('/api/auth/me', wrap((req, res) => {
     res.set('Cache-Control','private, no-store')
     const effective=effectiveWorkspaceAccess(customAccess,req.tenant.id,req.member.id)
     if(!effective||!genuineProfile(req))return res.status(403).json({code:'custom_access_forbidden'})
-    return res.json({authed:true,role:'custom',member:{name:req.member.name,email:req.member.email,role:'custom'},role_name:effective.role_name,capabilities:effective.capabilities,workspace:'/custom-workspace',can_manage:false,is_owner:false,can_edit_profile:true})
+    return res.json({authed:true,role:'custom',member:{name:req.member.name,email:req.member.email,role:'custom'},role_name:effective.role_name,capabilities:effective.capabilities,workspace_layout:effective.workspace_layout,workspace:'/custom-workspace',can_manage:false,is_owner:false,can_edit_profile:true})
   }
   if(req.role==='worker') {
     res.set('Cache-Control','private, no-store')
@@ -10054,7 +10054,10 @@ const staffGuard = (req, res) => {
 const touchesOwner = (req, targetRole, existing) =>
   (targetRole === 'owner' || existing?.role === 'owner') && !hasRole(req, 'owner')
 
-registerCustomAccessRoutes(app,{access:customAccess,addCustomMember,isOwner:req=>req.role==='owner'&&genuineProfile(req),token:req=>parseCookies(req).psc_session,securedMember:genuineProfile,uploads:UPLOADS,freshWorker:req=>{
+registerCustomAccessRoutes(app,{access:customAccess,addCustomMember,isOwner:req=>req.role==='owner'&&genuineProfile(req),token:req=>parseCookies(req).psc_session,securedMember:genuineProfile,uploads:UPLOADS,freshOwner:req=>{
+ const token=parseCookies(req).psc_session,s=getSession(token)
+ return s?.member?.role==='owner'&&s.member.id===req.member.id&&s.tenant.id===req.tenant.id&&usage.sessionSource(token)==='member'
+},freshWorker:req=>{
  const token=parseCookies(req).psc_session,s=getSession(token)
  return s?.member?.role==='custom'&&s.member.id===req.member.id&&s.tenant.id===req.tenant.id&&usage.sessionSource(token)==='member'
 }})
