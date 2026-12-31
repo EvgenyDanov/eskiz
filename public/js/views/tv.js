@@ -19,6 +19,7 @@ const stageLabel=(key,fallback)=>Object.hasOwn(stageLabels,key)?px(...stageLabel
 const decorationLabels={'Screen Print':'board.press','DTF Transfer':'board.dtf','DTF':'board.dtf','Embroidery':'board.embroidery','UV DTF':'board.uvdtf','Vinyl':'board.vinyl','Patch':'board.patch','Laser':'board.laser','Promo':'board.promo','Sublimation':'prod-extra.cml-dispatch.sublimation'}
 const decorationLabel=value=>Object.hasOwn(decorationLabels,value)?px(decorationLabels[value],value):value
 const POLL_MS = 20000
+const CYCLE_MS = 10000
 let state = null // One wallboard instance, including its scope and independent request sequence.
 const T=(k,f,p)=>px('prod-extra.tv.'+k,f,p), H=(k,f,p)=>pxh('prod-extra.tv.'+k,f,p)
 const sourceLabel=d=>d.source==='route'?T('route-source','Route operations'):T('legacy-source','Order tasks')
@@ -95,11 +96,17 @@ function paint(current,d) {
     money ? `<div class="tv-stat money"><div class="tv-stat-v">${money0(money.revenue_mtd)}</div><div class="tv-stat-l">${pxh("prod-extra.tv.collected-this-month","Collected this month")}</div><div class="tv-stat-s">${pxh("prod-extra.tv.money-today","{money} today",{money:money0(money.revenue_today)})}</div>${spark(money.daily)}</div>` : '',
   ].join('')
 
+  // Updating the snapshot must not jump an operator back to the first card.
+  const priorLanes=new Map([...root.querySelectorAll('.tv-lane')].map(l=>[l.dataset.stage,{top:l.querySelector('.tv-lane-b').scrollTop,focused:l.querySelector('.tv-lane-b')===document.activeElement}]))
   root.querySelector('.tv-lanes').innerHTML = d.columns.map((c) => `<section class="tv-lane" data-stage="${esc(c.key)}">
       <header><span class="tv-lane-nm">${esc(scoped&&Object.hasOwn(scopedStageLabels,c.key)?T(...scopedStageLabels[c.key]):stageLabel(c.key,c.label))}</span><span class="tv-lane-ct">${c.count}</span>${!scoped&&c.pieces ? `<span class="tv-lane-pcs">${pxh("prod-extra.tv.pieces","{count} pcs",{count:n(c.pieces)})}</span>` : ''}${c.late ? `<span class="tv-lane-late">${pxh("prod-extra.tv.lane-late","{count} late",{count:c.late})}</span>` : ''}</header>
-      <div class="tv-lane-b">${c.jobs.length ? c.jobs.map((j) => card(j, d.today, moved(j), scoped)).join('') : ("<div class=\"tv-empty\">" + pxh("prod-extra.tv.clear","Clear") + "</div>")}
+      <div class="tv-lane-b" tabindex="0" role="region" aria-label="${esc(scoped&&Object.hasOwn(scopedStageLabels,c.key)?T(...scopedStageLabels[c.key]):stageLabel(c.key,c.label))}">${c.jobs.length ? c.jobs.map((j) => card(j, d.today, moved(j), scoped)).join('') : ("<div class=\"tv-empty\">" + pxh("prod-extra.tv.clear","Clear") + "</div>")}
       ${c.more ? `<div class="tv-more">${pxh("prod-extra.tv.more","+{count} more",{count:c.more})}</div>` : ''}</div>
     </section>`).join('')
+  for(const lane of root.querySelectorAll('.tv-lane')){
+    const prior=priorLanes.get(lane.dataset.stage), body=lane.querySelector('.tv-lane-b')
+    if(prior){body.scrollTop=prior.top;if(prior.focused)body.focus({preventScroll:true})}
+  }
 
   const items = scoped ? '<span class="tv-tick">'+H('scope-task-only','Showing only tasks available in this department')+'</span>' : d.recent.length ? d.recent.map((a) => `<span class="tv-tick tv-t-${esc(a.type)}">${esc(a.description)}</span>`).join('') : ("<span class=\"tv-tick\">" + pxh("prod-extra.tv.waiting-for-the-first-move-of-the-day","Waiting for the first move of the day") + "</span>")
   // Doubled so the marquee loops seamlessly; the duration scales with length so it reads at the same pace.
@@ -192,6 +199,36 @@ async function refresh(current=state) {
     }
   }
 }
+function updateScreenURL(current){
+  const p=new URLSearchParams()
+  if(current.department)p.set('department',current.department)
+  if(current.hideMoney)p.set('money','0')
+  if(current.cycle)p.set('cycle','1')
+  const h='#/tv'+(p.size?'?'+p.toString():'')
+  history.replaceState(history.state,'',h)
+  acceptRoute(h)
+}
+function updateCycleButton(current){
+  const b=current.root.querySelector('[data-cycle]')
+  b.setAttribute('aria-pressed',String(current.cycle))
+  b.textContent=current.cycle?T('cycle-on','Cards cycling'):T('cycle-off','Cycle cards')
+}
+function advanceCards(current){
+  if(state!==current||!current.cycle||!current.hasSnapshot||!current.root.classList.contains('idle')||current.root.classList.contains('stale')||matchMedia('(max-width: 760px)').matches||document.hidden)return
+  for(const body of current.root.querySelectorAll('.tv-lane-b')){
+    if(body===document.activeElement)continue
+    const end=Math.max(0,body.scrollHeight-body.clientHeight)
+    if(end<2)continue
+    // Leave one row of context where possible. No animated motion on reduced-motion displays.
+    body.scrollTop=body.scrollTop>=end-2?0:Math.min(end,body.scrollTop+Math.max(1,body.clientHeight*0.8))
+  }
+}
+function toggleCycle(current){
+  if(state!==current)return
+  current.cycle=!current.cycle
+  updateCycleButton(current)
+  updateScreenURL(current)
+}
 function selectDepartment(current,department){
   if(current!==state||current.department===department)return
   // Only choices provided by the server can be selected here, plus the general screen.
@@ -199,14 +236,8 @@ function selectDepartment(current,department){
   current.department=department
   current.generation++
   current.queued=false
-  const p=new URLSearchParams()
-  if(department)p.set('department',department)
-  if(current.hideMoney)p.set('money','0')
-  const h='#/tv'+(p.size?'?'+p.toString():'')
-  // Replace this screen's URL rather than creating one history entry per filter.
-  // This preserves the fullscreen element and makes a copied URL reproducible.
-  history.replaceState(history.state,'',h)
-  acceptRoute(h)
+  // Replace the filter in this screen's URL, retaining the fullscreen element.
+  updateScreenURL(current)
   clearSnapshot(current)
   current.root.classList.add('loading')
   current.root.classList.remove('stale')
@@ -226,7 +257,7 @@ function tick() {
 
 function teardown() {
   if (!state) return
-  clearInterval(state.timer); clearInterval(state.clock); clearTimeout(state.idle)
+  clearInterval(state.timer); clearInterval(state.clock); clearInterval(state.cycleTimer); clearTimeout(state.idle)
   removeEventListener('hashchange', state.onHash)
   removeEventListener('keydown', state.onKey)
   removeEventListener('mousemove', state.onMove)
@@ -257,7 +288,7 @@ export async function tvView() {
     <header class="tv-head">
       <div class="tv-brand">${logo && !logo.hidden && logo.src ? `<img src="${esc(logo.src)}" alt="">` : '<span class="tv-mark"></span>'}<span class="tv-brand-text"><span class="tv-shop-name">${esc(shop)}</span><span class="tv-scope-title"></span><span class="tv-scope-note"></span></span><span class="tv-live"><i></i><span class="tv-live-label">${H('updating','UPDATING')}</span></span></div>
       <div class="tv-clock"><div class="tv-time"></div><div class="tv-date"></div></div>
-      <div class="tv-ctl"><select class="tv-btn tv-select" data-department aria-label="${H('select-department','Choose department')}" disabled><option>${H('loading-departments','Loading departments…')}</option></select><button type="button" class="tv-btn" data-fs>${pxh("prod-extra.tv.full-screen","Full screen")}</button><button type="button" class="tv-btn" data-exit>${pxh("prod-extra.tv.exit","Exit")} <kbd>Esc</kbd></button></div>
+      <div class="tv-ctl"><select class="tv-btn tv-select" data-department aria-label="${H('select-department','Choose department')}" disabled><option>${H('loading-departments','Loading departments…')}</option></select><button type="button" class="tv-btn tv-cycle" data-cycle aria-pressed="false" title="${H('cycle-help','Cycle the cards shown on the board; pause when using the controls')}">${H('cycle-off','Cycle cards')}</button><button type="button" class="tv-btn" data-fs>${pxh("prod-extra.tv.full-screen","Full screen")}</button><button type="button" class="tv-btn" data-exit>${pxh("prod-extra.tv.exit","Exit")} <kbd>Esc</kbd></button></div>
     </header>
     <div class="tv-stats"></div>
     <div class="tv-content"><div class="tv-lanes"></div><div class="tv-status" role="status" hidden></div></div>
@@ -266,10 +297,13 @@ export async function tvView() {
   document.body.appendChild(root)
   document.body.classList.add('tv-on')
 
-  const current=state = { root, prev: new Map(), theme: document.documentElement.getAttribute('data-theme') || 'dark', department:scopeFromHash(), hideMoney:new URLSearchParams(location.hash.split('?')[1]||'').get('money')==='0', departments:[],generation:0,pending:null,queued:false,hasSnapshot:false }
+  const current=state = { root, prev: new Map(), theme: document.documentElement.getAttribute('data-theme') || 'dark', department:scopeFromHash(), hideMoney:new URLSearchParams(location.hash.split('?')[1]||'').get('money')==='0', cycle:new URLSearchParams(location.hash.split('?')[1]||'').get('cycle')==='1', departments:[],generation:0,pending:null,queued:false,hasSnapshot:false }
   paintScope(current)
   setStatus(current,T('loading-scope','Updating board…'))
   root.querySelector('[data-department]').onchange=e=>selectDepartment(current,e.target.value)
+  root.querySelector('[data-cycle]').onclick=e=>{toggleCycle(current);if(e.detail>0)e.currentTarget.blur();current.onMove()}
+  root.addEventListener('wheel',()=>current.onMove(),{passive:true})
+  updateCycleButton(current)
   // A wall screen reads best dark whatever the desk theme is; the desk theme comes back on exit.
   document.documentElement.setAttribute('data-theme', 'dark')
   syncThemeColor()
@@ -295,5 +329,6 @@ export async function tvView() {
   tick()
   state.clock = setInterval(tick, 15000)
   state.timer = setInterval(() => {void refreshDepartments(current);void refresh(current)}, POLL_MS)
+  state.cycleTimer=setInterval(()=>advanceCards(current),CYCLE_MS)
   await Promise.all([refreshDepartments(current),refresh(current)])
 }

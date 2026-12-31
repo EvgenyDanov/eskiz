@@ -69,8 +69,9 @@ body.tv-on .app { visibility: hidden; }
 .tv-lane-ct { background: var(--panel-2); color: var(--txt); font-weight: 700; font-size: .8em; padding: .1em .6em; border-radius: var(--r-full); font-variant-numeric: tabular-nums; }
 .tv-lane-pcs { color: var(--txt-3); font-size: .8em; margin-left: auto; font-variant-numeric: tabular-nums; }
 .tv-lane-late { color: var(--red); font-size: .75em; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
-.tv-lane-b { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .6em; padding: .7em;
-  mask-image: linear-gradient(to bottom, #000 88%, transparent); }
+.tv-lane-b { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; display: flex; flex-direction: column; gap: .6em; padding: .7em; }
+.tv-lane-b:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tv-cycle[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .tv-empty { color: var(--txt-3); text-align: center; padding: 2em 0; font-size: .9em; letter-spacing: .1em; text-transform: uppercase; }
 .tv-more { color: var(--txt-3); font-size: .85em; text-align: center; padding: .3em; }
 
@@ -160,6 +161,7 @@ body.tv-on .app { visibility: hidden; }
 @media (max-width: 760px) {
   .tv-head { grid-template-columns: minmax(0, 1fr); gap: .7em; }
   .tv-ctl { justify-content: flex-start; }
+  .tv-cycle { display: none; }
   .tv-ctl .tv-select { flex: 1 1 100%; max-width: 100%; }
   .tv.idle .tv-ctl { opacity: 1; pointer-events: auto; }
   .tv.idle { cursor: auto; }
