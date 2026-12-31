@@ -38,5 +38,15 @@ test('own work authorization holds control write lock until command returns; cha
   assert.throws(()=>first.withWorkAccess(1,2,()=>true,()=>ran++),e=>e.code==='custom_access_forbidden')
   assert.equal(ran,1)
   assert.equal(first.workIdentity(1,2),null)
+  const readRole=first.updateRole(1,actor,role.id,{revision:role.revision+1,name:'Cells only',grants:[{id:'warehouse.cells.read',scope:'all'}]}).role
+  assert.deepEqual(first.withWarehouseAccess(1,2,()=>true,'read',x=>x),{work:false})
+  assert.throws(()=>first.withWarehouseAccess(1,2,()=>true,'work',()=>ran++),e=>e.code==='custom_access_forbidden')
+  const workRole=first.updateRole(1,actor,role.id,{revision:readRole.revision,name:'Address work',grants:[{id:'warehouse.address.work',scope:'all'}]}).role
+  const stop=()=>other.updateRole(1,actor,workRole.id,{revision:workRole.revision,name:'No address work',grants:[]})
+  assert.deepEqual(first.withWarehouseAccess(1,2,()=>true,'work',x=>{assert.throws(stop,/database is locked/);return x}),{work:true})
+  stop()
+  assert.throws(()=>first.withWarehouseAccess(1,2,()=>true,'work',()=>ran++),e=>e.code==='custom_access_forbidden')
+  assert.throws(()=>first.withWarehouseAccess(1,2,()=>false,'read',()=>ran++),e=>e.code==='custom_access_forbidden')
+  assert.equal(ran,1)
  }finally{if(prior===undefined)delete process.env.ESKIZ_CUSTOM_ACCESS_PILOT;else process.env.ESKIZ_CUSTOM_ACCESS_PILOT=prior;second.close();db.close();rmSync(root,{recursive:true,force:true})}
 })
