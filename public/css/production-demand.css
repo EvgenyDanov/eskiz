@@ -8,3 +8,7 @@
 .pd-pagination{justify-content:center;align-items:center}.pd-form fieldset{border:0;padding:0;display:grid;gap:.6rem;min-width:0}.pd-form input,.pd-form select,.pd-form textarea{width:100%;min-width:0}
 .pd-form label{margin:.35rem 0 0}.pd-form p{margin:.35rem 0}.pd-form .pd-buttons{flex-wrap:nowrap}.pd-form .pd-buttons input{flex:1}.pd-form .pd-pagination{padding:.25rem;border:0}
 .pd-error{color:var(--red,#d44)}@media(max-width:600px){.pd-row{display:block}.pd-result{text-align:left;margin-top:.7rem}.pd-head{display:block}.pd-head .pd-buttons{justify-content:flex-start}.pd-pagination{gap:.4rem;padding:.5rem}.pd-form .pd-pagination .btn{padding:.4rem}}
+
+/* Explicit physical dispatch confirmation in the shared custody dialog. */
+#custody-custom-confirm-label:not([hidden]){display:flex;align-items:flex-start;gap:.55rem;line-height:1.45}
+#custody-custom-confirm{width:auto;min-width:0;flex:none;margin:.2rem 0 0}
