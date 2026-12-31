@@ -29,7 +29,7 @@ try{
  const warehouse=editor.locator('[data-capability="warehouse.cells.read"]'),production=editor.locator('[data-capability="production.tasks.read"]')
  assert.equal(await warehouse.locator('option[value=department]').count(),0)
  assert.equal(await production.locator('option[value=own]').count(),0)
- assert.equal(await editor.locator('.ca-not-supported').count(),8)
+ assert.equal(await editor.locator('.ca-permission-row').count(),3);assert.equal(await editor.locator('.ca-not-supported').count(),12);assert.equal(await editor.locator('[data-capability="production.tasks.work"]').count(),1)
  await warehouse.selectOption('all');await production.selectOption('department')
  assert.equal(await owner.locator('.ca-preview article').count(),3)
  await shot(owner,'roles-owner-matrix-light')
