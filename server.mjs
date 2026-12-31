@@ -2148,7 +2148,7 @@ app.get('/api/auth/me', wrap((req, res) => {
     // Non-authorizing browser draft namespace; never a token or a raw account UID.
     // Key rotation or a different immutable account/tenant gives another namespace.
     // UI uses separate feature storage keys and clears each if its own effective grant disappears.
-    const draftIdentity=effective.capabilities.some(g=>(g.id==='sales.orders.create'&&g.scope==='own')||(g.id==='warehouse.address.work'&&g.scope==='all'))?customAccess.accountIdentity(req.tenant.id,req.member.id):null
+    const draftIdentity=effective.capabilities.some(g=>(['sales.orders.create','sales.contacts.create'].includes(g.id)&&g.scope==='own')||(g.id==='warehouse.address.work'&&g.scope==='all'))?customAccess.accountIdentity(req.tenant.id,req.member.id):null
     const draft_scope=draftIdentity?crypto.createHmac('sha256',SECRET).update(JSON.stringify(['eskiz-private-order-draft-v1',req.tenant.id,req.tenant.slug,draftIdentity])).digest('base64url'):null
     return res.json({authed:true,role:'custom',member:{name:req.member.name,email:req.member.email,role:'custom'},role_name:effective.role_name,capabilities:effective.capabilities,...(draft_scope?{draft_scope}:{}),workspace_layout:effective.workspace_layout,workspace:'/custom-workspace',can_manage:false,is_owner:false,can_edit_profile:true})
   }
