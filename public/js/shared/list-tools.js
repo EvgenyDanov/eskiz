@@ -42,7 +42,7 @@ const escAttr = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;
 /** A sortable column heading. The button is the control; aria-sort on the th says the state. */
 export function sortTh(label, key, state, cls = '') {
   const on = state.sort === key
-  return `<th${cls ? ` class="${cls}"` : ''}${on ? ` aria-sort="${state.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="${escAttr(key)}" title="Sort by ${escAttr(label.toLowerCase())}" class="th-sort">${escAttr(label)}<span aria-hidden="true" class="th-sort-dir"> ${on ? (state.dir === 'asc' ? '▲' : '▼') : '↕'}</span></button></th>`
+  return `<th${cls ? ` class="${cls}"` : ''}${on ? ` aria-sort="${state.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="${escAttr(key)}" aria-label="${escAttr(label)}" class="th-sort">${escAttr(label)}<span aria-hidden="true" class="th-sort-dir"> ${on ? (state.dir === 'asc' ? '▲' : '▼') : '↕'}</span></button></th>`
 }
 
 /** Clicking the heading that is already sorted flips it; a new heading starts where it reads best. */
@@ -53,10 +53,15 @@ export function toggleSort(state, key, firstDir = 'asc') {
 }
 
 /** The row under the table: how many are showing, and the way to the rest. */
-export function listFoot(r, noun) {
-  if (r.matched <= r.rows.length) return r.matched !== r.total ? `<div class="dim" style="padding:12px 16px;font-size:12px">${r.matched} of ${r.total} ${noun}s match</div>` : ''
+export function listFoot(r, labels) {
+  if (r.matched <= r.rows.length && r.matched === r.total) return ''
   const more = Math.min(PAGE, r.matched - r.rows.length)
-  return `<div style="padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-    <span class="dim" style="font-size:12px">Showing ${r.rows.length} of ${r.matched}${r.matched !== r.total ? ` matching (${r.total} in all)` : ''}</span>
-    <button type="button" class="btn ghost sm" data-more-rows>Show ${more} more</button></div>`
+  return `<div class="doc-list-foot">
+    <span class="dim">${escAttr(labels.count(r.rows.length, r.matched, r.total))}</span>
+    ${more > 0 ? `<button type="button" class="btn ghost sm" data-more-rows>${escAttr(labels.more(more))}</button>` : ''}</div>`
+}
+
+/** Keep the accessible mobile sort control and desktop column buttons in sync. */
+export function mobileSort(options, state, label, serverOrder) {
+  return `<label class="doc-list-mobile-sort"><span>${escAttr(label)}</span><select class="input" id="list-sort"><option value="">${escAttr(serverOrder)}</option>${options.map(([key, title])=>['asc','desc'].map(dir=>`<option value="${escAttr(key+':'+dir)}" ${state.sort===key&&state.dir===dir?'selected':''}>${escAttr(title)} ${dir==='asc'?'↑':'↓'}</option>`).join('')).join('')}</select></label>`
 }

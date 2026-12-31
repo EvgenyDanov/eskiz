@@ -2,12 +2,12 @@ import {updRegisterTitle} from './upd-register.js'
 import {coreOnlyUI} from '../shared/core-mode.js'
 import {invoiceUnitLabel} from './direct-invoice.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
-import { api, $, $$, esc, money, money0, fmtDate, pill, setPage, empty, toast, go, on, onOnce, modal, closeModal, confirmModal, formData, daysOut, copyText, onceClick, moreMenu, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
+import { api, $, $$, esc, money, fmtDate, pill, setPage, empty, toast, go, on, onOnce, modal, closeModal, confirmModal, formData, daysOut, copyText, onceClick, moreMenu, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
 import { plainPrintSpec } from '../shared/plain-words.js'
 import { lineQty, lineAmount, lineUpcharge, sizeTotal, sizeSummary } from '../shared/pricing.js'
 import { recipientsPanel, bindRecipientEditor } from '../shared/billing-recipients.js'
 import { mountCollections } from '../shared/payment-collections.js'
-import { PAGE, listState, applyList, sortTh, toggleSort, listFoot } from '../shared/list-tools.js'
+import { PAGE, listState, applyList, sortTh, toggleSort, listFoot, mobileSort } from '../shared/list-tools.js'
 import { invoiceTermsChanges, invoiceTermsExpected } from '../shared/invoice-terms.js'
 
 let filter = 'all'
@@ -15,7 +15,9 @@ let filter = 'all'
 export async function invoicesView() {
   setPage(tr("invoices.title", "Invoices"), `${window.__me?.role==='owner'&&window.__me?.can_edit_profile===true?`<a class="btn ghost" href="#/invoices/upd-register">${esc(updRegisterTitle())}</a>`: ''}<a class="btn primary" href="#/invoices/new">${htr("invoices.new", "＋ New invoice")}</a>`)
   const ls = listState()
-  let rows = []
+  let rows = [], state = 'loading'
+  const L = (key,en,params) => tr('invoices.list.ui.'+key,en,params)
+  const labels = {count:(shown,matched,total)=>L('count','Showing {shown} of {matched} results ({total} in selected status)',{shown,matched,total}),more:n=>L('more','Show {count} more',{count:n})}
   // A voided invoice is a cancelled demand, not money owed — and the void dialog's own copy
   // promises "it stops counting toward money owed". Every balance query on the server was
   // taught that; this one client-side sum was missed, so the list header read $14,154.10 over
@@ -26,13 +28,19 @@ export async function invoicesView() {
   const cols = { number: (i) => i.invoice_number, customer: (i) => i.contact_name || '', status: (i) => i.status, total: (i) => Number(i.amount_due) || 0,
     paid: (i) => Number(i.amount_paid) || 0, balance: balOf, due: (i) => i.due_date || '' }
   const text = (i) => `${i.invoice_number} ${i.contact_name || ''} ${i.company || ''} ${i.estimate_number || ''}`
+  const sortOptions = [['number',tr('invoices.list.invoice','Invoice')],['customer',tr('invoices.list.customer','Customer')],['status',tr('invoices.list.status','Status')],['total',tr('invoices.list.total','Total')],['paid',tr('invoices.list.paid','Paid')],['balance',tr('invoices.list.balance','Balance')],['due',tr('invoices.list.due','Due')]]
   const paint = () => {
-    const totalOpen = rows.filter(owes).reduce((s, r) => s + r.amount_due - r.amount_paid, 0)
-    $('#sum').innerHTML = rows.length ? `<span class="dim">${phtr("invoices.list.count", rows.length, {one:"{count} invoice", other:"{count} invoices"})} · <strong style="color:var(--amber)">${money0(totalOpen)}</strong> ${htr("invoices.list.outstanding", "outstanding")}</span>` : ''
+    const reset = $('#list-reset'); if(reset) reset.hidden=!ls.q
+    if (state !== 'ready') return
+    const sort = $('#list-sort'); if(sort) sort.value=ls.sort?ls.sort+':'+ls.dir:''
+    const matches=applyList(rows,{...ls,sort:'',shown:Infinity},cols,text).rows
+    const totalOpen = matches.filter(owes).reduce((s, r) => s + r.amount_due - r.amount_paid, 0)
+    $('#sum').innerHTML = matches.length ? `<span class="dim">${phtr("invoices.list.count", matches.length, {one:"{count} invoice", other:"{count} invoices"})} · <strong style="color:var(--amber)">${money(totalOpen)}</strong> ${htr("invoices.list.outstanding", "outstanding")}</span>` : ''
     const r = applyList(rows, ls, cols, text)
+    $('#list').setAttribute("aria-busy","false")
     $('#list').innerHTML = !rows.length
-      ? empty('invoices', tr("invoices.empty.title", "No invoices"), tr("invoices.empty.help", "Create an invoice directly or from a quote."), `<a class="btn" href="#/invoices/new">${htr("invoices.direct.title", "New invoice")}</a>`)
-      : !r.matched ? empty('invoices', tr("invoices.empty.match", "Nothing matches"), tr("invoices.empty.search", "No invoice matches \"{query}\". Try a customer name or an invoice number.", {query:ls.q}))
+      ? (filter!=='all'?empty('invoices',L('status-empty','No records with this status'),L('status-help','Select another status or show all records.'),`<button type="button" class="btn ghost" data-reset-status>${esc(L('all','Show all'))}</button>`):empty('invoices', tr("invoices.empty.title", "No invoices"), tr("invoices.empty.help", "Create an invoice directly or from a quote."), `<a class="btn" href="#/invoices/new">${htr("invoices.direct.title", "New invoice")}</a>`))
+      : !r.matched ? empty('invoices', tr("invoices.empty.match", "Nothing matches"), tr("invoices.empty.search", "No invoice matches \"{query}\". Try a customer name or an invoice number.", {query:ls.q}),`<button type="button" class="btn ghost" data-reset-search>${esc(L("clear","Clear search"))}</button>`)
       : `<table class="tbl stack doc-list">
       <thead><tr>${sortTh(tr("invoices.list.invoice", "Invoice"), 'number', ls)}${sortTh(tr("invoices.list.customer", "Customer"), 'customer', ls)}${sortTh(tr("invoices.list.status", "Status"), 'status', ls)}${sortTh(tr("invoices.list.total", "Total"), 'total', ls, 'num')}${sortTh(tr("invoices.list.paid", "Paid"), 'paid', ls, 'num')}${sortTh(tr("invoices.list.balance", "Balance"), 'balance', ls, 'num')}${sortTh(tr("invoices.list.due", "Due"), 'due', ls, 'num')}</tr></thead>
       <tbody>${r.rows.map((i) => {
@@ -40,31 +48,52 @@ export async function invoicesView() {
         const bal = balOf(i)
         const late = owes(i) && daysOut(i.due_date) < 0
         return `<tr class="click" data-id="${i.id}" data-owes="${bal > 0 ? 1 : 0}">
-          <td class="mono" data-label="${htr("invoices.list.invoice", "Invoice")}" style="color:var(--txt)">${esc(i.invoice_number)}</td>
-          <td data-label="${htr("invoices.list.customer", "Customer")}"><div style="font-weight:600">${esc(i.contact_name || '—')}</div><div class="dim" style="font-size:12px">${esc(i.company || '')}</div></td>
-          <td data-label="${htr("invoices.list.status", "Status")}">${i.payment_review ? `<span class="pill amber">${htr("invoices.list.review", "Review payment")}</span>` : pill(late ? 'overdue' : i.status)}</td>
-          <td class="num" data-label="${htr("invoices.list.total", "Total")}">${money(i.amount_due)}</td>
-          <td class="num muted" data-label="${htr("invoices.list.paid", "Paid")}">${money(i.amount_paid)}</td>
-          <td class="num" data-label="${htr("invoices.list.balance", "Balance")}"><strong style="${bal > 0 ? 'color:var(--amber)' : 'color:var(--txt-3)'}">${money(bal)}</strong></td>
-          <td class="num" data-label="${htr("invoices.list.due", "Due")}" style="font-size:12px"><span class="${late ? '' : 'dim'}" style="${late ? 'color:var(--red);font-weight:600' : ''}">${fmtDate(i.due_date)}</span></td>
+          <td class="mono" data-col="number" data-label="${htr("invoices.list.invoice", "Invoice")}" style="color:var(--txt)"><a class="doc-no-link" href="#/invoices/${i.id}">${esc(i.invoice_number)}</a></td>
+          <td data-col="customer" data-label="${htr("invoices.list.customer", "Customer")}"><div style="font-weight:600">${esc(i.contact_name || '—')}</div><div class="dim" style="font-size:12px">${esc(i.company || '')}</div></td>
+          <td data-col="status" data-label="${htr("invoices.list.status", "Status")}">${i.payment_review ? `<span class="pill amber">${htr("invoices.list.review", "Review payment")}</span>` : pill(late ? 'overdue' : i.status)}</td>
+          <td class="num" data-col="total" data-label="${htr("invoices.list.total", "Total")}">${money(i.amount_due)}</td>
+          <td class="num muted" data-col="paid" data-label="${htr("invoices.list.paid", "Paid")}">${money(i.amount_paid)}</td>
+          <td class="num" data-col="balance" data-label="${htr("invoices.list.balance", "Balance")}"><strong style="${bal > 0 ? 'color:var(--amber)' : 'color:var(--txt-3)'}">${money(bal)}</strong></td>
+          <td class="num" data-col="due" data-label="${htr("invoices.list.due", "Due")}" style="font-size:12px"><span class="${late ? '' : 'dim'}" style="${late ? 'color:var(--red);font-weight:600' : ''}">${fmtDate(i.due_date)}</span></td>
         </tr>`
-      }).join('')}</tbody></table>${listFoot(r, 'invoice')}`
+      }).join('')}</tbody></table>${listFoot(r, labels)}`
   }
   const nav = routeToken(); let seq = 0 // newest tab click wins; a late answer never paints another screen
-  const render = async () => { const mine = ++seq; const got = await api.get(`/api/invoices?status=${filter}`); if (mine !== seq || !routeIsCurrent(nav)) return; rows = got; ls.shown = PAGE; paint() }
+  const render = async () => {
+    const mine=++seq; state='loading'
+    $('#list').setAttribute('aria-busy','true')
+    $('#list').innerHTML=`<div class="card-b dim" role="status">${esc(L('loading','Loading…'))}</div>`
+    $('#sum').textContent=''
+    try {
+      const got=await api.get(`/api/invoices?status=${filter}`)
+      if(mine!==seq||!routeIsCurrent(nav)) return
+      rows=got; ls.shown=PAGE; state='ready';paint()
+    } catch {
+      if(mine!==seq||!routeIsCurrent(nav)) return
+      state='error'; $('#list').setAttribute('aria-busy','false')
+      $('#list').innerHTML=`<div class="card-b" role="alert"><p>${esc(L('load-error','Could not load records. Try again.'))}</p><button class="btn ghost" type="button" data-list-retry>${esc(L('retry','Retry'))}</button></div>`
+    }
+  }
 
   $('#view').innerHTML = `<div class="searchbar">
       <div class="tabs" id="tabs" role="group" aria-label="${htr("invoices.filter.label", "Filter invoices by status")}">${['all', 'unpaid', 'overdue', 'partial', 'paid', 'void'].map((s) => `<button type="button" data-s="${s}" class="${filter === s ? 'on' : ''}" aria-pressed="${filter === s}">${htr('invoices.filter.'+s,s[0].toUpperCase() + s.slice(1))}</button>`).join('')}</div>
-      <input class="input" id="list-q" type="search" placeholder="${htr("invoices.search.placeholder", "Search invoices or customers")}" aria-label="${htr("invoices.search.label", "Search invoices")}" autocomplete="off">
-      <div class="sp"></div><div id="sum" style="align-self:center"></div>
+      <input class="input" id="list-q" type="search" placeholder="${htr("invoices.search.placeholder", "Search invoices or customers")}" aria-label="${htr("invoices.search.label", "Search invoices")}" autocomplete="off"><button type="button" id="list-reset" class="btn ghost" hidden>${esc(L("clear","Clear search"))}</button>${mobileSort(sortOptions,ls,L("sort","Sort by"),L("default-sort","Default order"))}
+      <div class="sp"></div><div id="sum" role="status" style="align-self:center"></div>
     </div><div class="card" id="list"></div>`
   // #list is created ONCE per visit and only its innerHTML is repainted, so this binding used to
   // sit inside render() and stacked one more listener on every tab switch: by the sixth tab a
   // single click on a row ran go() six times. onOnce is keyed on (root, event, selector).
-  onOnce($('#list'), '[data-id]', (_e, t) => go(`/invoices/${t.dataset.id}`))
-  onOnce($('#list'), '[data-sort]', (e, t) => { e.stopPropagation(); toggleSort(ls, t.dataset.sort, ['number', 'customer', 'status', 'due'].includes(t.dataset.sort) ? 'asc' : 'desc'); paint() })
+  onOnce($('#list'), '[data-id]', (e, t) => {if(!e.target.closest('a,button')) go(`/invoices/${t.dataset.id}`)})
+  onOnce($('#list'), '[data-sort]', (e, t) => { e.stopPropagation(); toggleSort(ls, t.dataset.sort, ['number', 'customer', 'status', 'due'].includes(t.dataset.sort) ? 'asc' : 'desc'); paint(); $$('#list [data-sort]').find(b=>b.dataset.sort===t.dataset.sort)?.focus() })
   onOnce($('#list'), '[data-more-rows]', () => { ls.shown += PAGE; paint() })
   $('#list-q').oninput = (e) => { ls.q = e.target.value; ls.shown = PAGE; paint() }
+  const clearSearch=()=>{ $('#list-q').value='';ls.q='';ls.shown=PAGE;paint();$('#list-q').focus() }
+  $('#list-reset').onclick=clearSearch
+  on($('#list'),'[data-reset-search]',clearSearch)
+  on($('#list'),'[data-reset-status]',()=>$('#tabs [data-s=all]').click())
+  on($('#list'),'[data-list-retry]',render)
+  $('#list-sort').onchange=e=>{const [key,dir]=e.target.value.split(':');ls.sort=key;ls.dir=dir||'desc';ls.shown=PAGE;paint()}
+
   on($('#tabs'), '[data-s]', (_e, t) => {
     filter = t.dataset.s
     $$('#tabs button').forEach((b) => { const on = b.dataset.s === filter; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)) })

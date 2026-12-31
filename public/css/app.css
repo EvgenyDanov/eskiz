@@ -1360,15 +1360,19 @@ select:focus-visible, textarea:focus-visible, .chip:focus-visible, [tabindex]:fo
   table.tbl.stack.doc-list td, table.tbl.stack.doc-list td:first-child { display: block; width: auto; margin: 0; padding: 0; border: 0; font-size: var(--fs-sm); font-weight: 400; }
   table.tbl.stack.doc-list td::before { display: none; }
   table.tbl.stack.doc-list td.num { text-align: right; width: auto; }
-  .doc-list td[data-label="Customer"] { grid-area: 1 / 1; } .doc-list td[data-label="Customer"] > div:first-child { font-size: var(--fs-md); }
-  .doc-list td[data-label="Total"] { grid-area: 1 / 2; font-size: var(--fs-md) !important; font-weight: 650 !important; }
-  .doc-list td[data-label="Estimate"], .doc-list td[data-label="Invoice"] { grid-area: 2 / 1; color: var(--txt-2) !important; }
-  .doc-list td[data-label="Status"] { grid-area: 2 / 2; justify-self: end; }
-  .doc-list td[data-label="Items"] { grid-area: 3 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .doc-list td[data-label="Created"], .doc-list td[data-label="Due"] { grid-area: 3 / 2; }
-  .doc-list td[data-label="Balance"] { grid-area: 3 / 1; text-align: left !important; } .doc-list td[data-label="Balance"] strong::before { content: 'Owes '; }
-  .doc-list tr[data-owes="0"] td[data-label="Balance"], .doc-list td[data-label="Paid"] { display: none !important; }
-  .doc-list td[data-label="Due"] span::before { content: 'Due '; }
+  .doc-list td[data-col="customer"] { grid-area: 1 / 1; min-width: 0; overflow-wrap: anywhere; } .doc-list td[data-col="customer"] > div:first-child { font-size: var(--fs-md); }
+  .doc-list td[data-col="total"] { grid-area: 1 / 2; font-size: var(--fs-md) !important; font-weight: 650 !important; }
+  .doc-list td[data-col="number"] { grid-area: 2 / 1; color: var(--txt-2) !important; }
+  .doc-list td[data-col="status"] { grid-area: 2 / 2; justify-self: end; }
+  .doc-list td[data-col="items"] { grid-area: 3 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc-list td[data-col="created"], .doc-list td[data-col="due"] { grid-area: 3 / 2; }
+  .doc-list td[data-col="balance"] { grid-area: 3 / 1; text-align: left !important; }
+  table.tbl.stack.doc-list td[data-col="balance"]::before, table.tbl.stack.doc-list td[data-col="due"]::before { display:inline; content:attr(data-label) ": "; }
+  .doc-list tr[data-owes="0"] td[data-col="balance"], .doc-list td[data-col="paid"] { display: none !important; }
+  .doc-list-mobile-sort { display:flex !important; flex-direction:column; gap:4px; flex:1 1 100%; color:var(--txt-2); font-size:var(--fs-sm); }
+  .doc-list-mobile-sort .input { min-height:44px; }
+  .doc-list .doc-no-link { display:inline-flex; min-height:24px; align-items:center; overflow-wrap:anywhere; }
+
 }
 
 /* Pricing matrix: horizontal-scroll the grid rather than crushing it on small screens. */
@@ -2184,3 +2188,14 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
 }
 /* Explicit, non-issuing proposed-price transfer inside the ordinary invoice form. */
 .di-proposal{display:grid;justify-items:start;gap:8px;padding:12px;margin:0 0 16px;border:1px solid var(--line);border-radius:var(--r-md,10px);background:var(--panel-2);min-width:0}.di-proposal p{margin:0;line-height:1.55}.di-proposal [role=status]{font-size:var(--fs-sm);font-weight:600;overflow-wrap:anywhere}
+
+/* Finance registry controls keep labels and layout consistent across interface languages. */
+.doc-list-mobile-sort { display:none; }
+.doc-no-link { color:var(--accent); text-decoration:underline; text-underline-offset:2px; }
+.doc-no-link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:3px; }
+.doc-list-foot { padding:12px 16px; display:flex; align-items:center; flex-wrap:wrap; gap:12px; font-size:var(--fs-sm); }
+#list-reset[hidden] { display:none; }
+.di-readiness{padding:10px 12px;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:12px;background:var(--bg)}
+.di-readiness p{margin:0;flex:1 1 200px;color:var(--txt);font-weight:500;overflow-wrap:anywhere}
+.di-field-error{color:var(--red);font-size:var(--fs-sm);display:block;margin-top:5px;line-height:1.35}
+.di-page [aria-invalid=true]{border-color:var(--red)}

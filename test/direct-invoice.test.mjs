@@ -17,7 +17,11 @@ test('direct invoices use immutable commercial terms, exact job binding, tenant 
   const r=await req('/invoices',{...body,...bad,request_id:randomUUID()},manager.cookie);assert.ok([400,409].includes(r.status),JSON.stringify(r.body))
  }
  assert.equal(count('invoices'),baseline.invoices)
- const before=(await expect(200,`/reports?from=${f.today}&to=${f.today}`,undefined,manager.cookie)).sales_tax.at(-1)?.tax||0
+ // The fixture uses UTC dates, but the report groups invoices by the shop's local date.
+ // Include adjacent shop dates and sum all months, including the New Year boundary.
+ const tomorrow=new Date(Date.parse(f.today+'T00:00:00Z')+86400000).toISOString().slice(0,10)
+ const reportTax=async()=> (await expect(200,`/reports?from=${f.yesterday}&to=${tomorrow}`,undefined,manager.cookie)).sales_tax.reduce((sum,m)=>sum+m.tax,0)
+ const before=await reportTax()
  const issued=await expect(201,'/invoices',body,manager.cookie)
  assert.deepEqual(await expect(201,'/invoices',body,manager.cookie),issued)
  await expect(409,'/invoices',{...body,basis:'Changed'},manager.cookie)
@@ -33,7 +37,7 @@ test('direct invoices use immutable commercial terms, exact job binding, tenant 
  const legacyId=db.prepare('SELECT id FROM invoices WHERE direct_commercial IS NULL LIMIT 1').get().id
  const legacyPdf=await fetchDoc(`/api/invoices/${legacyId}/pdf`,manager.cookie);assert.equal(legacyPdf.status,200);assert.equal(Buffer.from(await legacyPdf.arrayBuffer()).subarray(0,4).toString(),'%PDF')
  const publicInvoice=await fetchDoc(detail.pay_link);assert.equal(publicInvoice.status,200);const html=await publicInvoice.text();for(const x of ['Synthetic 12 shirts','Synthetic service','Test agreement'])assert.ok(html.includes(x),x)
- const after=(await expect(200,`/reports?from=${f.today}&to=${f.today}`,undefined,manager.cookie)).sales_tax.at(-1).tax
+ const after=await reportTax()
  assert.equal(after-before,126)
  const payment=await req(`/invoices/${issued.id}/payments`,{amount:200,method:'cash'},manager.cookie);assert.equal(payment.status,200,JSON.stringify(payment.body))
  let state=await expect(200,`/invoices/${issued.id}`,undefined,manager.cookie);assert.equal(state.amount_paid,200);assert.equal(state.amount_due,1386)

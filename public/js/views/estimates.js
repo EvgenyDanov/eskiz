@@ -9,7 +9,7 @@ import { COMMON_SIZES, SIZES, sizeTotal, sizeSummary, lineUpcharges, lineAmount,
 import { quoteModal } from './quote.js'
 import { plainPrintSpec } from '../shared/plain-words.js'
 import { fetchStock, knownStock, paintStock, stampSkus, stockLineText } from '../shared/stock.js'
-import { PAGE, listState, applyList, sortTh, toggleSort, listFoot } from '../shared/list-tools.js'
+import { PAGE, listState, applyList, sortTh, toggleSort, listFoot, mobileSort } from '../shared/list-tools.js'
 import { intakeModal } from './intake.js'
 import { matrixPickerModal } from './matrices.js'
 import { takeEstimatePrefill } from './assistant.js'
@@ -22,41 +22,68 @@ const DECORATIONS = ['Screen Print', 'DTF Transfer', 'Embroidery', 'UV DTF', 'Vi
 export async function estimatesView() {
   setPage(tr("estimates.estimates","Estimates"), `<button class="btn" id="new">${trh("estimates.newEstimateButton","+ New estimate")}</button>`)
   const ls = listState()
-  let rows = []
+  let rows = [], state = 'loading'
+  const L = (key,en,params) => tr('estimates.list.ui.'+key,en,params)
+  const labels = {count:(shown,matched,total)=>L('count','Showing {shown} of {matched} results ({total} in selected status)',{shown,matched,total}),more:n=>L('more','Show {count} more',{count:n})}
   const cols = { number: (e) => e.estimate_number, customer: (e) => e.contact_name || '', status: (e) => e.status, total: (e) => Number(e.total) || 0, created: (e) => e.created_at || '' }
   const text = (e) => `${e.estimate_number} ${e.contact_name || ''} ${e.company || ''} ${e.items[0]?.description || ''}`
   // Отделяем отрисовку от загрузки данных: ввод в поиск, клик по заголовку и показ
   // дополнительных строк перерисовывают уже полученные записи.
+  const sortOptions = [['number',tr('estimates.estimate','Estimate')],['customer',tr('estimates.customer','Customer')],['status',tr('estimates.status','Status')],['total',tr('estimates.total','Total')],['created',tr('estimates.created','Created')]]
   const paint = () => {
+    const reset = $('#list-reset'); if(reset) reset.hidden=!ls.q
+    if (state !== 'ready') return
+    const sort = $('#list-sort'); if(sort) sort.value=ls.sort?ls.sort+':'+ls.dir:''
     const r = applyList(rows, ls, cols, text)
+    $('#list').setAttribute("aria-busy","false")
     $('#list').innerHTML = !rows.length
-      ? empty('▤', tr("estimates.noEstimates","No estimates"), tr("estimates.noEstimatesHint","Quote a job and it shows up here."), ("<a class=\"btn\" href=\"#/do/estimate\">" + trh("estimates.makeEstimate","Make an estimate") + "</a>"))
-      : !r.matched ? empty('▤', tr("estimates.nothingMatches","Nothing matches"), tr("estimates.noMatch","No estimate matches “{v0}”. Try a customer name or an estimate number.",{v0:ls.q}))
+      ? (listFilter!=='all'?empty('invoices',L('status-empty','No records with this status'),L('status-help','Select another status or show all records.'),`<button type="button" class="btn ghost" data-reset-status>${esc(L('all','Show all'))}</button>`):empty('▤', tr("estimates.noEstimates","No estimates"), tr("estimates.noEstimatesHint","Quote a job and it shows up here."), ("<a class=\"btn\" href=\"#/do/estimate\">" + trh("estimates.makeEstimate","Make an estimate") + "</a>")))
+      : !r.matched ? empty('▤', tr("estimates.nothingMatches","Nothing matches"), tr("estimates.noMatch","No estimate matches “{v0}”. Try a customer name or an estimate number.",{v0:ls.q}),`<button type="button" class="btn ghost" data-reset-search>${esc(L("clear","Clear search"))}</button>`)
       : `<table class="tbl stack doc-list">
       <thead><tr>${sortTh(tr("estimates.estimate","Estimate"), 'number', ls)}${sortTh(tr("estimates.customer","Customer"), 'customer', ls)}<th>${trh("estimates.items","Items")}</th>${sortTh(tr("estimates.status","Status"), 'status', ls)}${sortTh(tr("estimates.total","Total"), 'total', ls, 'num')}${sortTh(tr("estimates.created","Created"), 'created', ls, 'num')}</tr></thead>
       <tbody>${r.rows.map((e) => `<tr class="click" data-id="${e.id}">
-        <td class="mono" data-label="${trh("estimates.estimate","Estimate")}" style="color:var(--txt)">${esc(e.estimate_number)}</td>
-        <td data-label="${trh("estimates.customer","Customer")}"><div style="font-weight:600">${esc(e.contact_name || '—')}</div><div class="dim" style="font-size:12px">${esc(e.company || '')}</div></td>
-        <td class="muted" data-label="${trh("estimates.items","Items")}" style="font-size:12.5px">${esc(plainPrintSpec(e.items[0]?.description || '—'))}${e.items.length > 1 ? ` <span class="dim">+${e.items.length - 1}</span>` : ''}</td>
-        <td data-label="${trh("estimates.status","Status")}">${pill(e.status)}</td>
-        <td class="num" data-label="${trh("estimates.total","Total")}"><strong>${money(e.total)}</strong></td>
-        <td class="num dim" data-label="${trh("estimates.created","Created")}" style="font-size:12px">${fmtDate(e.created_at)}</td>
-      </tr>`).join('')}</tbody></table>${listFoot(r, 'estimate')}`
+        <td class="mono" data-col="number" data-label="${trh("estimates.estimate","Estimate")}" style="color:var(--txt)"><a class="doc-no-link" href="#/estimates/${e.id}">${esc(e.estimate_number)}</a></td>
+        <td data-col="customer" data-label="${trh("estimates.customer","Customer")}"><div style="font-weight:600">${esc(e.contact_name || '—')}</div><div class="dim" style="font-size:12px">${esc(e.company || '')}</div></td>
+        <td class="muted" data-col="items" data-label="${trh("estimates.items","Items")}" style="font-size:12.5px">${esc(plainPrintSpec(e.items[0]?.description || '—'))}${e.items.length > 1 ? ` <span class="dim">+${e.items.length - 1}</span>` : ''}</td>
+        <td data-col="status" data-label="${trh("estimates.status","Status")}">${pill(e.status)}</td>
+        <td class="num" data-col="total" data-label="${trh("estimates.total","Total")}"><strong>${money(e.total)}</strong></td>
+        <td class="num dim" data-col="created" data-label="${trh("estimates.created","Created")}" style="font-size:12px">${fmtDate(e.created_at)}</td>
+      </tr>`).join('')}</tbody></table>${listFoot(r, labels)}`
   }
   // Две защиты одного запроса: побеждает последний выбор вкладки, медленный ответ Sent не рисуется
   // под Approved; ответ после ухода пользователя не меняет #list следующего экрана.
   const nav = routeToken(); let seq = 0
-  const render = async () => { const mine = ++seq; const got = await api.get(`/api/estimates?status=${listFilter}`); if (mine !== seq || !routeIsCurrent(nav)) return; rows = got; ls.shown = PAGE; paint() }
+  const render = async () => {
+    const mine=++seq; state='loading'
+    $('#list').setAttribute('aria-busy','true')
+    $('#list').innerHTML=`<div class="card-b dim" role="status">${esc(L('loading','Loading…'))}</div>`
+    try {
+      const got=await api.get(`/api/estimates?status=${listFilter}`)
+      if(mine!==seq||!routeIsCurrent(nav)) return
+      rows=got; ls.shown=PAGE; state='ready';paint()
+    } catch {
+      if(mine!==seq||!routeIsCurrent(nav)) return
+      state='error'; $('#list').setAttribute('aria-busy','false')
+      $('#list').innerHTML=`<div class="card-b" role="alert"><p>${esc(L('load-error','Could not load records. Try again.'))}</p><button class="btn ghost" type="button" data-list-retry>${esc(L('retry','Retry'))}</button></div>`
+    }
+  }
 
   $('#view').innerHTML = `<div class="searchbar"><div class="tabs" id="tabs" role="group" aria-label="${trh("estimates.filterEstimates","Filter estimates by status")}">
       ${['all', 'draft', 'sent', 'approved', 'declined'].map((s) => `<button type="button" data-s="${s}" class="${listFilter === s ? 'on' : ''}" aria-pressed="${listFilter === s}">${trh('estimates.'+s,s[0].toUpperCase()+s.slice(1))}</button>`).join('')}
-    </div><div class="sp"></div><input class="input" id="list-q" type="search" placeholder="${trh("estimates.searchPlaceholder","Search estimates or customers")}" aria-label="${trh("estimates.searchEstimates","Search estimates")}" autocomplete="off"></div><div class="card" id="list"></div>`
+    </div><div class="sp"></div><input class="input" id="list-q" type="search" placeholder="${trh("estimates.searchPlaceholder","Search estimates or customers")}" aria-label="${trh("estimates.searchEstimates","Search estimates")}" autocomplete="off"><button type="button" id="list-reset" class="btn ghost" hidden>${esc(L("clear","Clear search"))}</button>${mobileSort(sortOptions,ls,L("sort","Sort by"),L("default-sort","Default order"))}</div><div class="card" id="list"></div>`
   // Привязываем один раз. paint() заменяет лишь innerHTML #list; привязка внутри него
   // добавляла слушателя при каждом переключении вкладок, как и в списке клиентов.
-  on($('#list'), '[data-id]', (_e, t) => go(`/estimates/${t.dataset.id}`))
-  on($('#list'), '[data-sort]', (e, t) => { e.stopPropagation(); toggleSort(ls, t.dataset.sort, ['total', 'created'].includes(t.dataset.sort) ? 'desc' : 'asc'); paint() })
+  on($('#list'), '[data-id]', (e, t) => {if(!e.target.closest('a,button')) go(`/estimates/${t.dataset.id}`)})
+  on($('#list'), '[data-sort]', (e, t) => { e.stopPropagation(); toggleSort(ls, t.dataset.sort, ['total', 'created'].includes(t.dataset.sort) ? 'desc' : 'asc'); paint(); $$('#list [data-sort]').find(b=>b.dataset.sort===t.dataset.sort)?.focus() })
   on($('#list'), '[data-more-rows]', () => { ls.shown += PAGE; paint() })
   $('#list-q').oninput = (e) => { ls.q = e.target.value; ls.shown = PAGE; paint() }
+  const clearSearch=()=>{ $('#list-q').value='';ls.q='';ls.shown=PAGE;paint();$('#list-q').focus() }
+  $('#list-reset').onclick=clearSearch
+  on($('#list'),'[data-reset-search]',clearSearch)
+  on($('#list'),'[data-reset-status]',()=>$('#tabs [data-s=all]').click())
+  on($('#list'),'[data-list-retry]',render)
+  $('#list-sort').onchange=e=>{const [key,dir]=e.target.value.split(':');ls.sort=key;ls.dir=dir||'desc';ls.shown=PAGE;paint()}
+
   on($('#tabs'), '[data-s]', (_e, t) => {
     listFilter = t.dataset.s
     // Класс сохраняется: это оформление и, в шести группах, хранилище

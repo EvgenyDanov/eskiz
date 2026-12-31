@@ -3,7 +3,7 @@ import {t,th} from '../i18n.js'
 import {api,$,esc,go,setPage,today,money,toast,routeToken,routeIsCurrent,guardLeave,fmtDate,shopLocale,setShopFormat,confirmModal} from '../core.js'
 import {computeTotals,lineAmount} from '../shared/pricing.js'
 
-const T=(k,en)=>t('invoices.direct.'+k,en), H=(k,en)=>th('invoices.direct.'+k,en)
+const T=(k,en,params)=>t('invoices.direct.'+k,en,params), H=(k,en,params)=>th('invoices.direct.'+k,en,params)
 const UNITS={piece:'pc',service:'service',hour:'h',meter:'m',square_meter:'m²',kg:'kg',set:'set'}
 export const invoiceUnitLabel=(unit)=>T('unit-'+unit,UNITS[unit]||unit)
 const amount=(el,digits)=>{const s=el.value.trim().replace(',','.');return /^\d+(?:\.\d+)?$/.test(s)&&(s.split('.')[1]?.length||0)<=digits?Number(s):NaN}
@@ -49,22 +49,38 @@ export async function directInvoiceView(){
  </div><p class="dim">${H('supplier-note','Choose the legal supplier and bank details when preparing the print form. This record is not a ready payment form.')} ${H('today-number','The invoice date and number are assigned on issue. Currency')}: <strong>${esc(currency)}</strong>. ${job?H('exact','Order quantities are fixed. Confirm the invoice name and full price for every position.'):''}</p></section>
  <section class="card card-b"><div class="di-head"><h2>${H('positions','Invoice positions')}</h2>${job?'':`<button type="button" class="btn" id="di-add">+ ${H('add','Add position')}</button>`}</div>${job&&pricePreload?`<div class="di-proposal"><p class="dim">${H('proposal-help','Copy a reviewed internal price proposal only after verifying the current order. Proposed prices are not commercially approved; tax and legal details must be reviewed separately.')}</p><button type="button" class="btn ghost" id="di-proposal-copy">${H('proposal-copy','Copy proposed prices')}</button><p id="di-proposal-status" role="status" hidden></p></div>`:''}<div id="di-lines"></div></section>
  <section class="card card-b"><div class="di-grid"><div><h2>${H('tax','Tax treatment')}</h2>${box(H('tax-mode','Choose how tax is calculated'),'di-mode',`<select id="di-mode" class="input"><option value="">${H('choose','Choose explicitly')}</option><option value="none">${H('none','No tax')}</option><option value="exclusive">${H('exclusive','Tax added to unit prices')}</option><option value="included">${H('included','Tax included in unit prices')}</option></select>`)}<div id="di-tax-field" hidden>${box(H('rate','Tax rate (%)'),'di-rate',input('di-rate','type="text" inputmode="decimal" autocomplete="off"'))}</div><p class="dim">${H('tax-note','Tax is not inferred. Confirm the applicable treatment and rate. In included mode, the entered unit price already contains tax; it is not added again.')}</p></div><div><h2>${H('totals','Total')}</h2><div class="totbox" id="di-total" role="status">—</div></div></div>
- <label class="di-confirm"><input id="di-confirm" type="checkbox"> ${H('verify','I confirm the buyer, positions, prices and tax. Issue this invoice without sending it or recording a payment.')}</label><p class="dim">${H('issued','Issued prices and positions are immutable. If the invoice is wrong, use the existing credit or void workflow.')}</p><p id="di-error" role="alert" hidden></p><div class="di-head"><button type="submit" class="btn primary" id="di-save" disabled>${H('issue','Issue invoice')}</button>${button('#/invoices',H('cancel','Cancel'))}</div></section></form>`
+ <label class="di-confirm"><input id="di-confirm" type="checkbox"> ${H('verify','I confirm the buyer, positions, prices and tax. Issue this invoice without sending it or recording a payment.')}</label><p class="dim">${H('issued','Issued prices and positions are immutable. If the invoice is wrong, use the existing credit or void workflow.')}</p><div id="di-readiness" class="di-readiness" aria-live="polite"></div><p id="di-error" role="alert" hidden></p><div class="di-head"><button type="submit" class="btn primary" id="di-save" disabled>${H('issue','Issue invoice')}</button>${button('#/invoices',H('cancel','Cancel'))}</div></section></form>`
  $('#view').innerHTML=form
  const root=$('#di-form'),lines=$('#di-lines'), mode=$('#di-mode'),rate=$('#di-rate'),save=$('#di-save'),verify=$('#di-confirm'),error=$('#di-error'),buyer=$('#di-buyer')
  const alive=()=>root.isConnected;activeInvoiceDraft={hash:location.hash,alive,hasWork:()=>dirty||busy||!!submitted}
  const readRaw=()=>[...lines.querySelectorAll('.di-line')].map(r=>({description:r.querySelector('[data-desc]').value,unit:r.querySelector('[data-unit]').value,qty:r.querySelector('[data-qty]').value,unit_price:r.querySelector('[data-price]').value}))
  const addRow=(r,i)=>`<article class="di-line"><div class="field di-description"><label for="di-desc-${i}">${H('description','Description')}</label><input id="di-desc-${i}" class="input" data-desc maxlength="300" value="${esc(r.description)}">${r.detail?`<p class="dim">${esc(r.source_description||'')} · ${esc(r.detail)}</p>`:''}</div><div class="field"><label for="di-unit-${i}">${H('unit','Unit')}</label><select class="input" id="di-unit-${i}" data-unit ${job?'disabled':''}>${Object.keys(UNITS).map(u=>`<option value="${u}" ${r.unit===u?'selected':''}>${esc(invoiceUnitLabel(u))}</option>`).join('')}</select></div><div class="field"><label for="di-qty-${i}">${H('qty','Quantity')}</label><input class="input" id="di-qty-${i}" inputmode="decimal" data-qty value="${esc(r.qty)}" ${job?'readonly':''}></div><div class="field"><label for="di-price-${i}">${H('price','Unit price')}</label><input class="input" id="di-price-${i}" data-price inputmode="decimal" autocomplete="off" value="${esc(r.unit_price)}"></div><div class="field"><span class="dim">${H('line-total','Amount')}</span><strong data-line-total class="di-static">—</strong></div>${job?'':`<button type="button" class="btn ghost" data-remove="${i}" aria-label="${H('remove','Remove position')}">×</button>`}</article>`
  const paint=(rows)=>{lines.innerHTML=rows.map(addRow).join('');lines.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{const r=readRaw();r.splice(Number(b.dataset.remove),1);paint(r.length?r:[{description:'',unit:'piece',qty:'1',unit_price:''}]);changed()})}
+ const checkedFields=new WeakSet()
+ const issue=(id,message)=>({id,message})
+ const issues=[]
  function values(){
+  issues.length=0
   const elements=[...lines.querySelectorAll('.di-line')]
   const items=elements.map(r=>({description:r.querySelector('[data-desc]').value.trim(),unit:r.querySelector('[data-unit]').value,qty:amount(r.querySelector('[data-qty]'),3),unit_price:amount(r.querySelector('[data-price]'),2),taxable:mode.value!=='none'}))
   const valid=it=>!!it.description && Number.isFinite(it.qty)&&it.qty>0&&it.qty<=100000&&(!['piece','set'].includes(it.unit)||Number.isInteger(it.qty))&&Number.isFinite(it.unit_price)&&it.unit_price>=0&&it.unit_price<=1e8
-  items.forEach((it,i)=>{let line='—';try{if(valid(it))line=money(mode.value==='included'?includedLineGross(it):lineAmount(it,{}))}catch{}elements[i].querySelector('[data-line-total]').textContent=line})
   const tax_rate=mode.value==='none'?0:amount(rate,2),c=contacts.find(c=>c.id===Number(buyer.value))
-  if(digits!==2||!items.length||items.some(it=>!valid(it))||!c||!mode.value||!Number.isFinite(tax_rate)||tax_rate<0||tax_rate>100||mode.value!=='none'&&(tax_rate===0||c.tax_exempt)||!$('#di-due').value)return null
-  let total;try{total=mode.value==='included'?includedTaxTotals(items,tax_rate):computeTotals(items,tax_rate,{})}catch{return null}
-  if(total.total<=0||total.total>1e9)return null
+  if(digits!==2)issues.push(issue(null,T('check-currency','This form requires a currency with two decimal places.')))
+  if(!c)issues.push(issue('di-buyer',T('check-buyer','Choose the buyer.')))
+  if(!$('#di-due').value)issues.push(issue('di-due',T('check-date','Choose the payment deadline.')))
+  items.forEach((it,i)=>{
+   let line='—';try{if(valid(it))line=money(mode.value==='included'?includedLineGross(it):lineAmount(it,{}))}catch{}elements[i].querySelector('[data-line-total]').textContent=line
+   const prefix=T('check-row','Position {number}:',{number:i+1})
+   if(!it.description)issues.push(issue('di-desc-'+i,prefix+' '+T('check-name','enter a description.')))
+   if(!Number.isFinite(it.qty)||it.qty<=0||it.qty>100000||(['piece','set'].includes(it.unit)&&!Number.isInteger(it.qty)))issues.push(issue('di-qty-'+i,prefix+' '+T('check-quantity','enter a positive quantity (whole pieces/sets, up to 100,000).')))
+   if(!Number.isFinite(it.unit_price)||it.unit_price<0||it.unit_price>1e8)issues.push(issue('di-price-'+i,prefix+' '+T('check-price','enter a nonnegative price with up to two decimal places.')))
+  })
+  if(!mode.value)issues.push(issue('di-mode',T('check-mode','Choose how tax is calculated.')))
+  else if(mode.value!=='none'&&c?.tax_exempt)issues.push(issue('di-mode',T('check-exempt','The buyer is marked tax-exempt. Check the buyer and tax treatment.')))
+  else if(!Number.isFinite(tax_rate)||tax_rate<0||tax_rate>100||mode.value!=='none'&&tax_rate===0)issues.push(issue('di-rate',T('check-rate','Enter a positive tax rate, up to 100%.')))
+  if(!items.length||issues.length)return null
+  let total;try{total=mode.value==='included'?includedTaxTotals(items,tax_rate):computeTotals(items,tax_rate,{})}catch{issues.push(issue(null,T('check-total','Check the quantities, prices and tax; the total could not be calculated.')));return null}
+  if(total.total<=0||total.total>1e9){issues.push(issue(null,T('check-amount','The invoice total must be positive and within the supported maximum.')));return null}
   return {items,tax_rate,total,contact_id:c.id}
  }
  function draw(){
@@ -75,7 +91,28 @@ export async function directInvoiceView(){
   lines.querySelectorAll('[data-line-total]').forEach(el=>el.previousElementSibling.textContent=included?T('gross-amount','Amount incl. tax'):T('line-total','Amount'))
   const v=values();save.disabled=busy||!v||!verify.checked;const transfer=$('#di-proposal-copy');if(transfer)transfer.disabled=busy||!!submitted
   $('#di-total').innerHTML=v?`<div><span>${included?H('net-subtotal','Total excluding tax'):H('subtotal','Subtotal')}</span><span>${money(v.total.subtotal)}</span></div><div><span>${included?H('included-tax','Tax included'):H('tax-amount','Tax amount')}</span><span>${money(v.total.tax)}</span></div><div class="g"><span>${H('total-due','Total due')}</span><strong>${money(v.total.total)}</strong></div>`:H('complete','Complete buyer, prices, quantities and tax to review totals.')
+  // The disabled issue button now has an actionable explanation. Field errors are
+  // shown after leaving the field (or deliberately jumping to it), not on every untouched input.
+  root.querySelectorAll('input,select').forEach(el=>{
+   const problem=issues.find(x=>x.id===el.id)
+   const old=el.parentElement.querySelector('[data-di-field-error]')
+   const show=problem&&checkedFields.has(el)
+   if(show){
+    const note=old||document.createElement('small');note.dataset.diFieldError='';note.id=el.id+'-error';note.className='di-field-error';note.textContent=problem.message
+    if(!old)el.insertAdjacentElement('afterend',note)
+    el.setAttribute('aria-invalid','true');el.setAttribute('aria-describedby',note.id)
+   }else if(old){old.remove();el.removeAttribute('aria-invalid');el.removeAttribute('aria-describedby')}
+  })
+  const readiness=$('#di-readiness')
+  const first=issues[0]
+  const message=first?first.message:!verify.checked?T('check-confirm','Review the total and confirm the invoice above.'):T('check-ready','The invoice is ready to issue.')
+  const action=first?.id?'<button class="btn ghost sm" type="button" data-di-go="'+esc(first.id)+'">'+H('check-go','Go to field')+'</button>':''
+  const extra=issues.length>1?'<span class="dim">'+H('check-more','More fields need attention: {count}',{count:issues.length-1})+'</span>':''
+  const html='<p>'+esc(message)+'</p>'+action+extra
+  if(readiness.innerHTML!==html)readiness.innerHTML=html
+
  }
+
  function changed(){dirty=true;verify.checked=false;draw()}
  paint(initial);draw()
  const copyButton=$('#di-proposal-copy'),copyStatus=$('#di-proposal-status')
@@ -101,6 +138,8 @@ export async function directInvoiceView(){
    finally{busy=false;if(alive()){locked.forEach(el=>el.disabled=false);draw()}}
   },T('proposal-copy','Copy proposed prices'))
  }
+ root.addEventListener('focusout',e=>{if(e.target.matches('input:not([type=checkbox]),select')&&e.target.id!=='di-order'){checkedFields.add(e.target);draw()}})
+ root.addEventListener('click',e=>{const target=e.target.closest('[data-di-go]');if(!target)return;const field=document.getElementById(target.dataset.diGo);if(field&&root.contains(field)){checkedFields.add(field);draw();field.focus()}})
  root.addEventListener('input',e=>{if(e.target===verify){draw();return}if(e.target.id!=='di-order')changed()})
  root.addEventListener('change',e=>{if(e.target===verify){draw();return}if(e.target.id!=='di-order')changed()})
  $('#di-order').onchange=e=>{const target=Number(e.target.value);e.target.value=String(jobId);go('/invoices/new'+(target?`?job=${target}`:''))}
