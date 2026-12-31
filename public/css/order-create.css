@@ -62,3 +62,43 @@
   .oc-customer{grid-template-columns:repeat(2,minmax(0,1fr))}
   .oc-customer h2,.oc-customer .oc-contact-meta,.oc-customer .oc-disclosure{grid-column:1/-1}
 }
+/* Feedback stays on the form, with actionable field anchors, not a transient toast. */
+.order-form-feedback{padding:14px 18px;border:1px solid var(--red);border-inline-start-width:4px;background:var(--panel);color:var(--txt);border-radius:var(--r-md);scroll-margin-top:135px;min-width:0;overflow-wrap:anywhere}
+.order-form-feedback[hidden],.oc-customer-search-state[hidden],#oc-contact-clear[hidden],.oc-validation-status[hidden]{display:none}
+.order-form-feedback:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.order-form-feedback-title{display:block;color:var(--red);font-size:15px;margin-bottom:8px}
+.order-form-feedback ul{display:grid;gap:7px;margin:0;padding-inline-start:20px;line-height:1.55;font-size:13px}
+.order-form-feedback-link{font:inherit;text-decoration:underline;text-underline-offset:2px;color:var(--txt);border:0;background:none;text-align:start;padding:2px 0;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.order-form-feedback-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+.order-form-field-error{display:block;color:var(--red);font-size:12px;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.order-create [aria-invalid=true].input,.order-header-edit [aria-invalid=true].input,.jle [aria-invalid=true].input{border:2px solid var(--red);background:color-mix(in srgb,var(--red) 5%,var(--panel))}
+.order-create [aria-invalid=true],.order-header-edit [aria-invalid=true],.jle [aria-invalid=true]{scroll-margin:130px 0}
+.oc-validation-status{color:var(--red);font-weight:600;font-size:12px}
+.oc-customer-search-state{grid-column:1/-1;display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.oc-customer-search-state small{flex:1}
+.oc-customer-search-state .btn{min-height:32px}
+.oc-line-head button{font-size:12px;min-height:32px}
+@media(max-width:560px){
+ .order-create .input{min-height:44px;font-size:16px}
+ .order-create .btn.ghost.sm{min-height:44px}
+ .oc-size-row{align-items:start}
+ .oc-size-row>[data-action=remove-size]{margin-top:22px}
+ .order-form-feedback-link{min-height:32px}
+ .oc-footer{position:static}
+}
+.modal.order-header-edit{max-width:980px;display:flex;flex-direction:column;max-height:90vh;max-height:90dvh;overflow:hidden}
+.order-header-edit .modal-h,.order-header-edit .modal-f{flex:none;background:var(--panel)}
+.order-header-edit .modal-b{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:12px}
+.order-header-edit [aria-invalid=true],.order-header-edit .order-form-feedback{scroll-margin:12px 0}
+.order-header-edit .modal-f .btn{min-height:44px}
+.order-header-fields{display:grid;gap:14px;min-width:0}
+.order-header-fields>.dim{font-size:13px;line-height:1.55}
+.order-header-fields .oc-card{background:var(--bg-2)}
+@media(max-width:600px){
+ .modal-bg:has(.order-header-edit){padding:0}
+ .modal.order-header-edit{width:100%;max-height:100vh;max-height:100dvh;border-radius:0}
+ .order-header-edit .modal-h,.order-header-edit .modal-b,.order-header-edit .modal-f{padding:12px}
+ .order-header-edit .modal-h .x,.order-header-edit .input{min-height:44px}
+ .order-header-edit .input{font-size:16px}
+ .order-header-edit .modal-h .x{min-width:44px}
+}

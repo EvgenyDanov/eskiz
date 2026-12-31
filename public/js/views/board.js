@@ -1,10 +1,11 @@
 import { enumText, enumHtml } from '../shared/display-labels.js'
 import { gateText } from './run-next.js'
-import { t as tr, th as trh, tp as trp, tph as trph } from '../i18n.js'
+import { t as tr, th as trh, tp as trp, tph as trph, localizeErrorMessage } from '../i18n.js'
 import { api, store, $, $$, el, esc, icon, money, fmtDate, relTime, pill, setPage, empty, toast, undoable, go, on, modal, closeModal, confirmModal, formData, dueClass, dueLabel, daysOut, initials, onceClick, routeToken, routeIsCurrent } from '../core.js'
 import { SIZES, sizeSummary, sizeKeys } from '../shared/pricing.js'
 import { changedJobFields } from '../shared/job-edit-delta.js'
 import {openJobLineEditor} from './job-line-editor.js'
+import {addressIssue,mountOrderFeedback,orderFeedbackT} from './order-form-feedback.js'
 import { mountArtProduction } from '../art-production.js'
 import { statusOptions, statusChip, statusValue, stageOfChoice, saveJobStatus } from '../shared/job-status.js'
 
@@ -292,130 +293,79 @@ export const recount = () => $$('.col').forEach((c) => {
 export async function jobForm(job, after) {
   if(!job)return go("/do/job")
   const nav = routeToken()
-  const { contacts } = await api.get('/api/contacts')
-  // В заказе поставщику закупается конкретная модель одежды. У созданного прямо на доске заказа
-  // не было поля модели, поэтому закупочный заказ не получал SKU и себестоимость и не мог
-  // быть отправлен. datalist использует собственный каталог мастерской. Артикул модели
-  // должен оставаться до первого длинного тире: его читает costFor().
-  const { garments = [] } = await api.get('/api/products').catch(() => ({ garments: [] }))
+  const [{ contacts },{ garments=[] }] = await Promise.all([api.get('/api/contacts'),api.get('/api/products').catch(()=>({garments:[]}))])
   if (!routeIsCurrent(nav)) return
-  const guidedNew=!job&&window.__me?.can_manage===true
-  const legacyFields=`<div class="grid2">
-        <div class="field"><label for="job-decoration">${trh("board.decoration","Decoration")}</label><select class="input" id="job-decoration" name="decoration">
-          ${decoOptions(job?.decoration)}</select></div>
-        <div class="field"><label for="job-quantities">${trh("board.quantityLong","Quantities")}</label><input class="input" id="job-quantities" name="quantities" value="${esc(job?.quantities || '')}" placeholder="${trh("board.quantityExample","24 S / 60 M / 80 L / 36 XL")}"></div>
-      </div>
-      <div class="field"><label for="job-garment">${trh("board.garment","Garment")}</label>
-        <input class="input" id="job-garment" name="garment" list="garment-styles" value="${esc(job?.garment || '')}"
-               placeholder="${trh("board.garmentExample","Gildan 5000 Heavy Cotton Tee — Black")}">
-        <datalist id="garment-styles">${garments.map((g) => `<option value="${esc([g.brand, g.style, g.name].filter(Boolean).join(' '))}">`).join('')}</datalist>
-        <div class="dim" style="font-size:11.5px;margin-top:4px">${trh("board.garmentHint","What the purchase order buys. Keep the style number first.")}</div></div>`
+  const label=(k,f)=>trh('board.'+k,f),heading=(k,f)=>esc(orderFeedbackT(k,f))
   modal({
-    title: job ? tr("board.editJob","Edit {v0}",{v0:job.job_number}) : tr("board.newJob","New job"),
-    body: `<div class="field"><label for="job-customer">${trh("board.customerRequired","Customer *")}</label>
-      <select class="input" id="job-customer" name="contact_id" ${job ? 'disabled' : ''}>
-        ${job ? '' : ("<option value=\"\">" + trh("board.customerChoose","Choose a customer…") + "</option>")}
-        ${contacts.map((c) => `<option value="${c.id}" ${c.id === job?.contact_id ? 'selected' : ''}>${esc(c.name)}${c.company ? ` — ${esc(c.company)}` : ''}</option>`).join('')}</select>
-      ${!job?`<details id="job-new-customer" class="card card-b" style="margin-top:8px" ${contacts.length?'':'open'}>
-        <summary style="cursor:pointer;font-weight:600">${trh("board.addNewCustomer","Add a new customer")}</summary>
-        <p class="dim" style="font-size:12px;margin:9px 0">${trh("board.customerInlineHint","Save a customer here without losing your order details. Their other details can be edited later.")}</p>
-        <div class="grid2"><div class="field"><label for="job-customer-name">${trh("contacts.form.name","Name *")}</label><input class="input" id="job-customer-name" autocomplete="off"></div>
-        <div class="field"><label for="job-customer-company">${trh("contacts.form.company","Company")}</label><input class="input" id="job-customer-company" autocomplete="off"></div>
-        <div class="field"><label for="job-customer-email">${trh("contacts.form.email","Email")}</label><input class="input" id="job-customer-email" type="email" autocomplete="off"></div>
-        <div class="field"><label for="job-customer-phone">${trh("contacts.form.phone","Phone")}</label><input class="input" id="job-customer-phone" type="tel" autocomplete="off"></div></div>
-        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="add-contact">${trh("board.saveNewCustomer","Save and select customer")}</button><button type="button" class="btn ghost" id="cancel-new-customer">${trh("board.cancel","Cancel")}</button></div>
-        <p id="job-customer-message" class="dim" role="status" aria-live="polite"></p>
-        </details>`:''}</div>
-      <div class="field"><label for="job-title">${trh("board.jobTitleRequired","Job title *")}</label><input class="input" id="job-title" name="title" value="${esc(job?.title || '')}" placeholder="${trh("board.jobPlaceholder","200 tees — 2 color front")}"></div>
-      ${guidedNew?`<details class="card job-legacy-fields" id="job-legacy-fields"><summary><span>${trh("board.legacyFields","Optional product details")}</span><small id="job-legacy-summary"></small></summary><p class="dim job-legacy-hint">${trh("board.legacyFieldsHint","The exact variants and sizes are entered in the item editor. These optional general values are saved even when this section is collapsed.")}</p>${legacyFields}</details>`:legacyFields}
-      <div class="grid2">
-        <div class="field"><label for="job-due-date">${trh("board.dueDate","Due date")}</label><input class="input" id="job-due-date" name="due_date" type="date" value="${esc(job?.due_date || '')}"></div>
-        <div class="field"><label for="job-assigned-to">${trh("board.assignedTo","Assigned to")}</label><input class="input" id="job-assigned-to" name="assigned_to" value="${esc(job?.assigned_to || '')}" placeholder="${trh("board.assigneePlaceholder","Press 1 / Marco")}"></div>
-      </div>
-      <div class="field"><label for="job-shipping-address">${trh("board.shippingAddress","Shipping address")}</label><textarea class="input" id="job-shipping-address" name="shipping_address" rows="4" maxlength="600">${esc(job?.shipping_address || '')}</textarea>
-        <div class="dim" style="font-size:12px;margin-top:4px">${trh("board.shippingHint","Up to 8 lines. Prints on the packing slip. Saved for this job; invoice addresses are edited separately.")}</div></div>
-      <div class="field"><label for="job-notes">${trh("board.notes","Notes")}</label><textarea class="input" id="job-notes" name="notes" placeholder="${trh("board.notesPlaceholder","Ink colors, placement, packing…")}">${esc(job?.notes || '')}</textarea></div>
-      <label class="row" style="gap:7px;cursor:pointer"><input type="checkbox" name="rush" ${job?.rush ? 'checked' : ''}> <span style="font-size:13px">${trh("board.rushJob","Rush job")}</span></label>`,
-    footer: `<button class="btn ghost" data-close>${trh("board.cancel","Cancel")}</button><button class="btn ${guidedNew?'ghost':''}" id="save">${job ? trh("board.save","Save") : guidedNew?trh("board.createWithoutEditor","Create & fill later"):trh("board.createJob","Create job")}</button>${guidedNew?`<button class="btn primary" id="save-and-fill">${trh("board.createAndFill","Create order and fill items")}</button>`:''}`,
+    title: tr("board.editJob","Edit {v0}",{v0:job.job_number}),wide:true,
+    body: `<section class="order-header-fields">
+      <p class="dim">${heading('legacyIntro','Only edited fields will change. Review item lines separately.')}</p>
+      <section id="job-header-error" class="order-form-feedback" role="alert" tabindex="-1" hidden></section>
+      <section class="oc-card"><h2>${trh('board.createPage.orderDetails','Order details')}</h2>
+       <div class="oc-inline-fields">
+        <label class="oc-field" for="job-customer"><span>${label('customerRequired','Customer *')}</span>
+         <select class="input" id="job-customer" name="contact_id" disabled>
+          ${contacts.map(c=>`<option value="${c.id}" ${c.id===job.contact_id?'selected':''}>${esc(c.name)}${c.company?' — '+esc(c.company):''}</option>`).join('')}
+         </select><small class="dim">${heading('legacyCustomerLocked','This customer is already assigned to the order.')}</small></label>
+        <label class="oc-field" for="job-title"><span>${label('jobTitleRequired','Job title *')}</span><input class="input" id="job-title" name="title" value="${esc(job.title||'')}" placeholder="${label('jobPlaceholder','200 tees — 2 color front')}"></label>
+        <label class="oc-field" for="job-due-date"><span>${label('dueDate','Due date')}</span><input class="input" id="job-due-date" name="due_date" type="date" value="${esc(job.due_date||'')}"></label>
+        <label class="oc-field" for="job-assigned-to"><span>${label('assignedTo','Assigned to')}</span><input class="input" id="job-assigned-to" name="assigned_to" value="${esc(job.assigned_to||'')}"></label>
+       </div><label class="oc-rush"><input type="checkbox" name="rush" ${job.rush?'checked':''}> ${label('rushJob','Rush job')}</label>
+      </section>
+      <section class="oc-card"><h2>${heading('legacyItems','Items and decoration')}</h2>
+       <div class="oc-inline-fields">
+        <label class="oc-field" for="job-decoration"><span>${label('decoration','Decoration')}</span><select class="input" id="job-decoration" name="decoration">${decoOptions(job.decoration)}</select></label>
+        <label class="oc-field" for="job-quantities"><span>${label('quantityLong','Quantities')}</span><input class="input" id="job-quantities" name="quantities" value="${esc(job.quantities||'')}" placeholder="${label('quantityExample','24 S / 60 M / 80 L / 36 XL')}"></label>
+       </div>
+       <label class="oc-field" for="job-garment"><span>${label('garment','Garment')}</span><input class="input" id="job-garment" name="garment" list="garment-styles" value="${esc(job.garment||'')}" placeholder="${label('garmentExample','Gildan 5000 Heavy Cotton Tee — Black')}">
+        <small class="dim">${label('garmentHint','What the purchase order buys. Keep the style number first.')}</small></label>
+       <datalist id="garment-styles">${garments.map(g=>`<option value="${esc([g.brand,g.style,g.name].filter(Boolean).join(' '))}"></option>`).join('')}</datalist>
+      </section>
+      <section class="oc-card"><h2>${trh('board.createPage.deliveryNotes','Delivery and notes')}</h2>
+       <div class="oc-inline-fields">
+        <label class="oc-field" for="job-shipping-address"><span>${label('shippingAddress','Shipping address')}</span><textarea class="input" id="job-shipping-address" name="shipping_address" rows="4" maxlength="600">${esc(job.shipping_address||'')}</textarea><small class="dim">${label('shippingHint','Up to 8 lines. Saved for this job.')}</small></label>
+        <label class="oc-field" for="job-notes"><span>${label('notes','Notes')}</span><textarea class="input" id="job-notes" name="notes" rows="4" placeholder="${label('notesPlaceholder','Ink colors, placement, packing…')}">${esc(job.notes||'')}</textarea></label>
+       </div>
+      </section></section>`,
+    footer: `<button class="btn ghost" data-close>${label('cancel','Cancel')}</button><button type="button" class="btn primary" id="save">${label('save','Save')}</button>`,
     onMount: (bg) => {
-      // Board realtime refreshes may increment the route token without closing the modal.
-      // Keep the draft and accept results while this specific modal and URL are still live.
-      const hash=location.hash, live=()=>bg.isConnected&&location.hash===hash
-      if(guidedNew){
-        bg.querySelector('.modal')?.classList.add('job-create-simple')
-        const fold=$('#job-legacy-fields',bg),summary=$('#job-legacy-summary',bg),decoration=$('#job-decoration',bg),quantities=$('#job-quantities',bg),garment=$('#job-garment',bg)
-        const update=()=>{summary.textContent=tr('board.legacyFieldsSaved','Saved with the order: {decoration} · quantity: {quantity} · model: {model}',{decoration:decoration.selectedOptions[0]?.textContent||'',quantity:quantities.value.trim()||tr('board.legacyNotSet','not entered'),model:garment.value.trim()||tr('board.legacyNotSet','not entered')})}
-        fold.addEventListener('input',update);fold.addEventListener('change',update);update()
+      // The order header remains a focused editing dialog, with the original field-delta save.
+      // Realtime board refreshes do not replace this modal or its local values.
+      bg.querySelector('.modal')?.classList.add('order-header-edit')
+      const hash=location.hash,live=()=>bg.isConnected&&location.hash===hash
+      const feedback=mountOrderFeedback(bg,$('#job-header-error',bg))
+      const inputs=Array.from(bg.querySelectorAll('.order-header-fields input,.order-header-fields select,.order-header-fields textarea')).filter(n=>!n.disabled)
+      let saving=false,validationActive=false
+      const collect=()=>{
+        const d=formData(bg),payload=changedJobFields(job,d),issues=[]
+        if(!d.title?.trim())issues.push({field:'job-title',message:tr("board.titleNeeded","Job title is required")})
+        if(Object.hasOwn(payload,'shipping_address')){const addr=addressIssue(d.shipping_address);if(addr)issues.push({field:'job-shipping-address',message:addr})}
+        return {payload,issues}
       }
-      if (!job) {
-        const select = $('#job-customer', bg), shipping = $('#job-shipping-address', bg)
-        let defaultAddress = ''
-        select.addEventListener('change', () => {
-          const contact = contacts.find(c => c.id === +select.value)
-          const address = contact?.shipping_address || contact?.billing_address || ''
-          // Keep the address if the manager already typed a separate delivery destination.
-          if (!shipping.value || shipping.value === defaultAddress) shipping.value = address
-          defaultAddress = address
-        })
-        const details = $('#job-new-customer', bg), add = $('#add-contact', bg), cancel = $('#cancel-new-customer', bg), save = $('#save', bg)
-        const fields = ['name','company','email','phone'].map(k => $('#job-customer-'+k, bg))
-        const msg = $('#job-customer-message', bg)
-        cancel.onclick = () => { details.open = false; select.focus() }
-        onceClick(add, tr("contacts.creating","Creating…"), async () => {
-          if (save.disabled || $('#save-and-fill',bg)?.disabled) return
-          const payload = Object.fromEntries(fields.map(f => [f.id.slice('job-customer-'.length),f.value.trim()]))
-          if (!payload.name) { msg.textContent = tr("contacts.form.name-required","Name is required"); fields[0].focus(); return }
-          save.disabled = true; const fill=$('#save-and-fill',bg); if(fill)fill.disabled=true; cancel.disabled = true; fields.forEach(f=>f.disabled=true); msg.textContent=''
-          try {
-            const saved = await api.post('/api/contacts',payload)
-            if (!live()) return
-            contacts.push(saved)
-            const option = document.createElement('option')
-            option.value = String(saved.id); option.textContent = saved.name+(saved.company?' — '+saved.company:'')
-            select.add(option); select.value = String(saved.id); select.dispatchEvent(new Event('change'))
-            fields.forEach(f=>f.value=''); details.open=false; select.focus()
-            toast(tr("contacts.form.created","Customer created"))
-          } catch(e) { if(live()) msg.textContent=e.message }
-          finally { save.disabled=false; if(fill)fill.disabled=false; cancel.disabled=false; fields.forEach(f=>f.disabled=false) }
-        })
+      bg.querySelector('.order-header-fields').addEventListener('input',()=>{
+        if(validationActive)feedback.show(collect().issues);else feedback.clear()
+      })
+      const saveJob=async()=>{
+        if(saving||!live())return
+        const {payload,issues}=collect()
+        if(issues.length){validationActive=true;feedback.show(issues,{focus:true});return}
+        validationActive=false;feedback.clear()
+        if(!Object.keys(payload).length){closeModal();toast(tr('board.noChanges','No changes to save'));after?.();return}
+        saving=true;inputs.forEach(n=>n.disabled=true)
+        try{
+          const saved=await api.put(`/api/jobs/${job.id}`,payload)
+          if(!live())return
+          closeModal();toast(tr("board.jobSaved","Job saved"));after?.(saved,false)
+        }catch(e){
+          if(!live())return
+          // The server still owns the version and metadata guards. Keep all existing recovery routes.
+          if(e.data?.code==='multi_garment_quantities')return splitForm(job,e.data.lines||[],payload,after)
+          if(e.data?.code==='line_metadata_review'&&window.__me?.can_manage===true)return openJobLineEditor(job.id,{rest:payload,after})
+          const field=({invalid_address:'job-shipping-address',invalid_date:'job-due-date'})[e.data?.code]
+          feedback.show([{field,message:localizeErrorMessage(e.message)}],{focus:true,...(!field?{headingText:orderFeedbackT('saveProblem','Saving was not completed')}: {})})
+        }finally{saving=false;inputs.forEach(n=>n.disabled=false)}
       }
-      let saving=false
-      const saveJob=async guided=>{
-        if(saving)return
-        if (!job && $('#job-new-customer', bg).open && ['name','company','email','phone'].some(k=>$('#job-customer-'+k,bg).value.trim())) {
-          return toast(tr('board.finishNewCustomer','Save the new customer or cancel customer creation first.'), true)
-        }
-        const d = formData(bg)
-        if (!d.title?.trim()) return toast(tr("board.titleNeeded","Job title is required"), true)
-        if (!job && !d.contact_id) return toast(contacts.length ? tr("board.chooseCustomer","Choose a customer for this job first") : tr("board.addCustomer","Add a customer first"), true)
-        const payload = job ? changedJobFields(job, d) : d
-        if (job && !Object.keys(payload).length) {
-          closeModal()
-          toast(tr('board.noChanges','No changes to save'))
-          after?.()
-          return
-        }
-        saving=true;const buttons=[$('#save',bg),$('#save-and-fill',bg),$('#add-contact',bg)].filter(Boolean);buttons.forEach(b=>b.disabled=true)
-        try {
-          const saved = job ? await api.put(`/api/jobs/${job.id}`, payload) : await api.post('/api/jobs', payload)
-          if (!live()) return
-          closeModal()
-          toast(job ? tr("board.jobSaved","Job saved") : tr("board.jobCreated","Job {v0} created",{v0:saved.job_number}))
-          after?.(saved,guided)
-        } catch (e) {
-          if (!live()) return
-          // Общие 24 S / 60 M невозможно восстановить по двум моделям, а предположение отнесло бы
-          // количество не к той одежде в реальном заказе поставщику. Сервер отклоняет такую запись и
-          // возвращает разбивку по моделям. Совет редактировать предложение не работает после
-          // выставления счёта, а это обычная ситуация. Поэтому этот экран действительно позволяет
-          // исправить данные, а не отправляет пользователя в недоступную форму.
-          if (e.data?.code === 'multi_garment_quantities') return splitForm(job, e.data.lines || [], payload, after)
-          if(job&&e.data?.code==='line_metadata_review'&&window.__me?.can_manage===true)return openJobLineEditor(job.id,{rest:payload,after})
-          toast(e.message, true)
-        } finally { saving=false;buttons.forEach(b=>b.disabled=false) }
-      }
-      onceClick($('#save',bg),job?tr('board.saveBusy','Saving…'):tr('board.createBusy','Creating…'),()=>saveJob(false))
-      onceClick($('#save-and-fill',bg),tr('board.createBusy','Creating…'),()=>saveJob(true))
+      onceClick($('#save',bg),tr('board.saveBusy','Saving…'),saveJob)
     },
   })
 }
