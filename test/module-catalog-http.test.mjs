@@ -52,7 +52,7 @@ test('independent catalog real owner API installs and updates verified adapter w
   assert.equal((await request(200,linkPath,{action:'create',proof:ready2.proof,confirmed:true},cookie)).state,'awaiting_payment')
   assert.equal(JSON.parse(readFileSync(provider,'utf8')).calls.find(x=>x.path==='/change/invoice/preview/').body.service_name,'Оплата ЭСКИЗ')
   await request(409,path,doCat('remove',{id,revision:3}))
-  publish(3,'1.2.0',third,[{id,version:'1.0.0'}]);await new Promise(r=>setTimeout(r,350));p=await request(200,path,doCat('refresh'));assert.equal(p.adapter_ready,false)
+  publish(3,'1.2.0',third,[{id,version:'1.0.0'}]);await new Promise(r=>setTimeout(r,350));p=await request(200,path,doCat('refresh'));assert.equal(p.adapter_ready,false);assert.equal(p.active_revoked,true)
   assert.equal((await request(200,linkPath,undefined,cookie)).enabled,false)
   await new Promise(r=>setTimeout(r,350));await request(409,path,doCat('install',{id,version:'1.2.0',sequence:3,revision:3}))
   await request(200,'/modules/paykeeper',{revision:2,action:'disable',confirmed:true})

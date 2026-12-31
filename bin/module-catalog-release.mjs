@@ -2,7 +2,7 @@
 // Run offline as the publisher; NEVER use the private key on the ESKIZ server.
 import {createPrivateKey,createPublicKey,createHash,sign,randomBytes} from 'node:crypto'
 import {readFileSync,writeFileSync,mkdirSync,renameSync,existsSync,realpathSync} from 'node:fs'
-import {join,resolve,relative,isAbsolute} from 'node:path'
+import {join,resolve,relative,isAbsolute,sep} from 'node:path'
 import {verifyModuleArtifact,verifyCatalogEnvelope,compareModuleVersion} from '../lib/module-catalog.mjs'
 const args=process.argv.slice(2)
 const die=msg=>{console.error(msg);process.exit(1)}
@@ -18,7 +18,7 @@ try{
  verifyModuleArtifact(bytes,target)
  const out=resolve(opts['--out']);mkdirSync(out,{recursive:true})
  const keyReal=realpathSync(opts['--key']),outReal=realpathSync(out),rel=relative(outReal,keyReal)
- if(!rel||!rel.startsWith('..')&&!isAbsolute(rel))throw Error('Закрытый ключ находится внутри каталога публикации')
+ if(!rel||rel!=='..'&&!rel.startsWith('..'+sep)&&!isAbsolute(rel))throw Error('Закрытый ключ находится внутри каталога публикации')
  const final=join(out,'catalog.json'),publisher={mode:'signed',key:createPublicKey(key)}
  let prev=null
  if(existsSync(final)){

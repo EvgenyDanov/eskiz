@@ -14,7 +14,7 @@ const makeEnvelope=(p,key=privateKey)=>j({payload:p.toString('base64'),signature
 const manifest=(seq,targets,revoked=[],expiry=new Date(now+86400000).toISOString())=>({schema:1,sequence:seq,issued_at:new Date(now-60000).toISOString(),expires_at:expiry,targets,revoked})
 const cat=(...p)=>makeEnvelope(j(manifest(...p)))
 test('signed catalog rejects tampering, duplicate keys, expiry, unsafe URLs and arbitrary JS',()=>{
- assert.equal(trust.mode,'signed');assert.equal(catalogTrust({}).mode,'builtin');assert.equal(catalogTrust({...env,PSC_AUTH:'0'}).mode,'invalid');assert.equal(catalogTrust({...env,ESKIZ_MODULE_CATALOG_URL:'https://127.0.0.1/catalog.json'}).mode,'invalid')
+ assert.equal(trust.mode,'signed');assert.equal(catalogTrust({}).mode,'builtin');assert.equal(catalogTrust({...env,ESKIZ_PAYKEEPER_RECEIPTS_EXTERNAL:'1'}).mode,'invalid');assert.equal(catalogTrust({...env,PSC_AUTH:'0'}).mode,'invalid');assert.equal(catalogTrust({...env,ESKIZ_MODULE_CATALOG_URL:'https://127.0.0.1/catalog.json'}).mode,'invalid')
  assert.equal(targetUrl(trust,target('1.0.0',v1)),'https://catalog.example.test/project/modules/paykeeper/1.0.0.json')
  const m=cat(1,[target('1.0.0',v1)]);assert.equal(verifyCatalogEnvelope(m,trust,now).metadata.sequence,1)
  const wrong=generateKeyPairSync('ed25519').privateKey;assert.throws(()=>verifyCatalogEnvelope(makeEnvelope(j(manifest(1,[])),wrong),trust,now))
