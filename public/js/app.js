@@ -1,3 +1,4 @@
+import {updRegisterView} from './views/upd-register.js'
 import {modulesView} from './views/modules.js'
 import { productionExecutionView, assignedExecutionsView } from './views/production-execution.js'
 import { productionWorkloadView } from './views/production-workload.js'
@@ -177,6 +178,7 @@ route(/^\/stores\/(\d+)$/, storeDetailView)
 route(/^\/document-forms$/, documentFormsView)
 route(/^\/invoices\/(\d+)\/print-forms$/, invoiceFormsView)
 route(/^\/invoices$/, invoicesView)
+route(/^\/invoices\/upd-register$/, updRegisterView)
 route(/^\/invoices\/new$/, directInvoiceView)
 route(/^\/invoices\/(\d+)$/, invoiceDetailView)
 route(/^\/roi$/, roiView)

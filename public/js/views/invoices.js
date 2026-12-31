@@ -1,3 +1,4 @@
+import {updRegisterTitle} from './upd-register.js'
 import {coreOnlyUI} from '../shared/core-mode.js'
 import {invoiceUnitLabel} from './direct-invoice.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
@@ -12,7 +13,7 @@ import { invoiceTermsChanges, invoiceTermsExpected } from '../shared/invoice-ter
 let filter = 'all'
 
 export async function invoicesView() {
-  setPage(tr("invoices.title", "Invoices"), `<a class="btn primary" href="#/invoices/new">${htr("invoices.new", "＋ New invoice")}</a>`)
+  setPage(tr("invoices.title", "Invoices"), `${window.__me?.role==='owner'&&window.__me?.can_edit_profile===true?`<a class="btn ghost" href="#/invoices/upd-register">${esc(updRegisterTitle())}</a>`: ''}<a class="btn primary" href="#/invoices/new">${htr("invoices.new", "＋ New invoice")}</a>`)
   const ls = listState()
   let rows = []
   // A voided invoice is a cancelled demand, not money owed — and the void dialog's own copy
@@ -104,6 +105,7 @@ export async function invoiceDetailView(id) {
     ${chaseable && !coreOnlyUI() ? `<button class="btn" id="reqpay">${htr("invoices.pay.request", "Request payment")}</button>` : ''}
     ${chaseable ? `<button class="btn ghost" id="pay">${htr("invoices.pay.record", "Record payment")}</button>` : ''}
     ${i.status === 'void' || i.payment_review ? '' : `<button class="btn ghost" id="send">${htr("invoices.send.action", "Email invoice")}</button>`}
+    ${manager&&Number.isSafeInteger(direct?.job_id)&&direct.job_id>0?`<a class="btn ghost" href="#/work-order/job/${direct.job_id}?tab=documents&focus=upd">${htr('invoices.upd-from-order','UPD from order')}</a>`:''}
     ${manager ? `<a class="btn ${direct?'primary':''}" href="#/invoices/${id}/print-forms">${htr("invoices.ru-print","Russian payment invoice / print")}</a>` : ''}
     ${moreMenu(moreItems)}`,
     `<a href="#/invoices">${htr("invoices.title", "Invoices")}</a> /`)
