@@ -66,6 +66,8 @@ try {
       if(mobile) assert(lb.height>=44 && tb.height>=44,'Mobile touch targets')
       const previousTheme=await page.locator('html').getAttribute('data-theme')
       await theme.click()
+      // Personal appearance is persisted by the authenticated PATCH before applying the palette.
+      await page.waitForFunction(previous=>document.documentElement.dataset.theme!==previous,previousTheme)
       const newTheme=await page.locator('html').getAttribute('data-theme')
       assert.notEqual(newTheme,previousTheme)
       assert.equal(await lang.inputValue(),'ru')
