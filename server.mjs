@@ -75,10 +75,10 @@ import {
   openTenantDb, withTenant, getTenantByEmbedKey, getTenantBySlug, tenantOpen, saveOnboarding, tenantPublic,
   billingState, setSubscription, getTenantById, getTenantByStripeCustomer,
   getPlatformConfig, setPlatformConfig, isAdminEmail,
-  listMembers, addMember, updateMember, deleteMember, getMemberById, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
+  listMembers, addMember, updateMember, deleteMember, getMemberById, scopedWorkerIdentity, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
   activeTenantSlugs, automationTenantSlugs, purgeExpiredSessions, enrollNurture, stopNurtureByToken,
   listTenantsAdmin, setTenantStatus, deleteTenantWithHostingCheck,
-  verifyMemberPassword, setMemberPassword, setPassword, MIN_PASSWORD,
+  verifyMemberPassword, setMemberPassword, setWorkerPassword, setPassword, MIN_PASSWORD,
   createPasswordReset, checkPasswordReset, consumePasswordReset,
   getTenantByApiKey, rotateApiKey, revokeApiKey, brokenTenants, agentAccess,
   firstOwnerId, hostingCheckouts, usage,
@@ -1821,6 +1821,13 @@ app.post('/api/auth/password', rateLimit({ max: 10 }), wrap(async (req, res) => 
   if (typeof cur !== 'string' || typeof next !== 'string' || !cur || !next) return res.status(400).json({ error: 'Enter your current password and a new one.', code: 'profile_password_missing' })
   if (next.length < MIN_PASSWORD || next.length > 256) return res.status(400).json({ error: 'Your new password must be between '+MIN_PASSWORD+' and 256 characters.', code: 'profile_password_length', min_password:MIN_PASSWORD })
   if (!await verifyMemberPassword(req.member.id, cur)) return res.status(401).json({ error: "That current password isn't right.", code: 'profile_password_wrong' })
+  if(req.role==='worker'){
+    try{
+      const changed=await setWorkerPassword(req.member.id,next,{sessionToken:parseCookies(req).psc_session})
+      setSessionCookie(res,createSession(req.member.tenant_id,req.member.id,'member',changed.workerEpoch),req)
+      clearRateLimit(req);return res.json({ok:true})
+    }catch(e){if(e.code==='worker_session_revoked')return res.status(403).json({error:'Worker access changed. Sign in again.',code:e.code});throw e}
+  }
   await setMemberPassword(req.member.id, next)
   // Owners also carry a legacy hash on the tenant row; leaving it stale would keep the old
   // password working through authTenant.
@@ -1920,10 +1927,10 @@ app.post('/api/auth/reset', ipLimit(10), wrap(async (req, res) => {
   try {
     // Awaited: unawaited, this returned before the password was written and the detached write then
     // deleted the session minted two lines below, bouncing every reset back to the login form.
-    const { member } = await consumePasswordReset(String(req.body?.token || ''), String(req.body?.password || ''))
+    const { member, workerEpoch } = await consumePasswordReset(String(req.body?.token || ''), String(req.body?.password || ''))
     // Every old session for this member was just dropped, so sign them straight into a new one
     // rather than bouncing them to a login form with a password they only typed a second ago.
-    setSessionCookie(res, createSession(member.tenant_id, member.id, 'member'), req)
+    setSessionCookie(res, createSession(member.tenant_id, member.id, 'member', workerEpoch), req)
     clearLoginFails(member.email) // the reset is proof enough; don't leave them in a backoff window
     res.json({ ok: true })
   } catch (e) {
@@ -2103,7 +2110,8 @@ app.post('/api/auth/login', loginIpLimit, rateLimit({ max: 12 }), wrap(async (re
   }
   clearRateLimit(req) // a correct login shouldn't count against the window
   clearLoginFails(b.email)
-  setSessionCookie(res, createSession(r.tenant.id, r.member.id, 'member'), req)
+  try{setSessionCookie(res,createSession(r.tenant.id,r.member.id,'member',r.workerEpoch),req)}
+  catch(e){if(e.code==='worker_session_revoked')return res.status(403).json({error:'Worker access changed. Sign in again.',code:e.code});throw e}
   res.json({ ok: true, slug: r.tenant.slug, shop_name: r.tenant.shop_name, role: r.member.role })
 }))
 
@@ -6622,7 +6630,7 @@ registerHandlingCustodyRoutes(app,{requireRole,hasRole,listMembers})
 registerRouteRuleRoutes(app,{requireRole,listMembers})
 registerProductionDemandRoutes(app,{requireRole,hasRole})
 registerProcurementRoutes(app,{requireRole,broadcast:rtBroadcast})
-registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,uploads:UPLOADS})
+registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,scopedWorkerIdentity,uploads:UPLOADS})
 registerShiftSummaryRoutes(app,{hasRole})
 registerProductionStatsRoutes(app,{requireRole,uploads:UPLOADS})
 registerCatalogImportPreviewRoutes(app,{requireRole})
@@ -11284,7 +11292,7 @@ const PUBLIC = join(ROOT, 'public')
  */
 // The worker screen never boots the broad SPA or its realtime room. The only two assets
 // contain no tenant data and the dedicated APIs above are themselves role-checked.
-registerScopedWorkerRoutes(app,{uploads:UPLOADS})
+registerScopedWorkerRoutes(app,{uploads:UPLOADS,scopedWorkerIdentity})
 app.get('/worker',(req,res)=>{
   if(req.role!=='worker')return res.redirect(302,req.tenant?'/':'/login')
   return res.set('Cache-Control','private, no-store').type('html').send(workerShellHtml(sourceFooterHtml()))

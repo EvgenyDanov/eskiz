@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync} from 'node:fs'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,createHash} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
@@ -18,7 +18,8 @@ test('isolated worker login, immutable role, only assigned route projection and 
   control=new DatabaseSync(join(dest,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
   const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
   // Rehearse additive migration from the preceding schema, keeping the previous owner account.
-  control.exec('DROP TRIGGER scoped_member_insert_guard; DROP TRIGGER scoped_member_update_guard')
+  control.exec('DROP TRIGGER scoped_member_insert_guard; DROP TRIGGER scoped_member_update_guard; DROP TRIGGER scoped_member_revoke_on_disable; DROP TRIGGER scoped_member_revoke_on_password; DROP TRIGGER scoped_session_insert_guard; DROP TRIGGER scoped_member_identity_insert; DROP TRIGGER scoped_member_identity_update; DROP INDEX scoped_member_identity; ALTER TABLE members DROP COLUMN scoped_epoch; ALTER TABLE members DROP COLUMN scoped_uid')
+  db.exec('DROP TABLE production_worker_assignment_proofs')
   const earlier=control.prepare('SELECT id,email,role,status,password_hash FROM members ORDER BY id').all()
   const start=()=>server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs']});await start()
   const ownPassword=readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/^Password: (.+)$/m)[1].trim()
@@ -83,6 +84,38 @@ test('isolated worker login, immutable role, only assigned route projection and 
   own=(await post(path+'/'+cut,report,201,worker.cookie)).execution;assert.equal(own.tasks[0].completed_minor,2)
   assert.equal((await post(path+'/'+cut,report,200,worker.cookie)).replayed,true)
   await expect(409,'POST',path+'/'+cut,{...report,quantity_minor:3},worker.cookie)
+  // Legacy orphan integer IDs (from before the member high-water migration) are not worker proof.
+  const ghost=await add('staff','scope-deleted-staff'),ghostPlan=await make(),ghostTask=ghostPlan.plan.tasks[0].task_id
+  await post(ghostPlan.path+'/tasks/'+ghostTask,{action:'assign',assigned_id:ghost.id,revision:0,request_id:randomUUID()},201,owner)
+  await expect(200,'DELETE','/api/members/'+ghost.id,undefined,owner)
+  const orphanId=control.prepare('SELECT last_id+1 AS id FROM member_identity_sequence').get().id,orphanTask=b.plan.tasks[1].task_id
+  const oldRequest={action:'assign',assigned_id:orphanId,revision:0,request_id:randomUUID()}
+  const signed={key:b.d.uid,taskId:orphanTask,...oldRequest,actor:earlier[0].id}
+  const historicSignature=createHash('sha256').update(JSON.stringify(Object.fromEntries(Object.keys(signed).sort().map(k=>[k,signed[k]])))).digest('hex')
+  const historic=db.prepare('INSERT INTO production_execution_events(task_id,action,assignee_id,reported_minor,actor_id,actor,created_at,request_id,request_hash) VALUES(?,?,?,?,?,?,?,?,?)').run(orphanTask,'assign',orphanId,0,earlier[0].id,'Old historic manager',new Date().toISOString(),oldRequest.request_id,historicSignature)
+  const orphan=await add('worker','scope-orphan-test');assert.equal(orphan.id,orphanId);assert(orphan.id>ghost.id)
+  assert.equal((await expect(200,'GET','/api/worker/tasks',undefined,orphan.cookie)).data.rows.length,0)
+  const orphanPath='/api/worker/tasks/'+b.d.uid
+  await expect(404,'GET',orphanPath,undefined,orphan.cookie)
+  assert.equal((await post(b.path+'/tasks/'+orphanTask,oldRequest,200,owner)).replayed,true)
+  await expect(404,'GET',orphanPath,undefined,orphan.cookie)
+  await expect(404,'GET','/api/worker/tasks/'+ghostPlan.d.uid,undefined,orphan.cookie)
+  await expect(404,'POST',orphanPath+'/'+orphanTask,{action:'start',revision:Number(historic.lastInsertRowid),request_id:randomUUID()},orphan.cookie)
+  const beforeConfirmation=(await expect(200,'GET',b.path,undefined,owner)).data.tasks.find(t=>t.task_id===orphanTask)
+  assert.equal(beforeConfirmation.assignment_needs_confirmation,true)
+  // Manager explicitly confirms the same visible integer, which creates a NEW assignment event.
+  const assigned=await post(b.path+'/tasks/'+orphanTask,{action:'assign',assigned_id:orphan.id,revision:beforeConfirmation.revision,request_id:randomUUID()},201,manager.cookie)
+  assert.equal(assigned.execution.tasks.find(t=>t.task_id===orphanTask).assignment_needs_confirmation,false)
+  const confirmed=(await expect(200,'GET',orphanPath,undefined,orphan.cookie)).data
+  assert.deepEqual(confirmed.tasks.map(t=>t.task_id),[orphanTask])
+  const secretUid=control.prepare('SELECT scoped_uid FROM members WHERE id=?').get(orphan.id).scoped_uid
+  assert(!JSON.stringify(confirmed).includes(secretUid));assert(!JSON.stringify(assigned).includes(secretUid))
+  assert.equal(db.prepare('SELECT count(*) n FROM production_worker_assignment_proofs WHERE member_id=? AND worker_uid=?').get(orphan.id,secretUid).n,1)
+  await expect(200,'DELETE','/api/members/'+orphan.id,undefined,owner)
+  await expect(401,'GET','/api/worker/tasks',undefined,orphan.cookie)
+  const next=await add('worker','scope-orphan-test');assert(next.id>orphan.id);assert.notEqual(control.prepare('SELECT scoped_uid FROM members WHERE id=?').get(next.id).scoped_uid,secretUid)
+  assert.equal((await expect(200,'GET','/api/worker/tasks',undefined,next.cookie)).data.rows.length,0)
+  await expect(404,'GET',orphanPath,undefined,next.cookie)
   // Duplicate IDs/UUIDs in another tenant do not make a task accessible to that tenant's worker.
   const baseMember=control.prepare('SELECT * FROM members WHERE id=?').get(earlier[0].id),tenant2=Number(control.prepare('INSERT INTO tenants(slug,shop_name,owner_email,password_hash,embed_key) VALUES(?,?,?,?,?)').run('scope-foreign','Foreign fixture','scope-foreign-owner@example.test',baseMember.password_hash,'scope-foreign-key').lastInsertRowid)
   control.prepare('INSERT INTO members(tenant_id,name,email,password_hash,role,status) VALUES(?,?,?,?,?,?)').run(tenant2,'Foreign owner','scope-foreign-owner@example.test',baseMember.password_hash,'owner','active')
@@ -93,8 +126,13 @@ test('isolated worker login, immutable role, only assigned route projection and 
   const changed=await expect(200,'POST','/api/auth/password',{current_password:key,new_password:newPassword},worker.cookie)
   const changedCookie=changed.headers.getSetCookie().find(c=>c.startsWith('psc_session=')).split(';')[0]
   await expect(401,'GET','/api/worker/tasks',undefined,worker.cookie);await expect(200,'GET','/api/worker/tasks',undefined,changedCookie)
+  const resetToken='scope-fixture-'+randomUUID()
+  control.prepare('INSERT INTO password_resets(member_id,token_hash,expires_at) VALUES(?,?,?)').run(worker.id,createHash('sha256').update(resetToken).digest('hex'),new Date(Date.now()+3600000).toISOString().replace('T',' ').slice(0,19))
+  assert.equal((await expect(200,'GET','/api/auth/reset?token='+resetToken)).data.valid,true)
   await expect(200,'PATCH','/api/members/'+worker.id,{status:'disabled'},owner);await expect(401,'GET','/api/worker/tasks',undefined,changedCookie);await expect(403,'POST','/api/auth/login',{email:worker.email,password:newPassword})
   await expect(200,'PATCH','/api/members/'+worker.id,{status:'active'},owner);await expect(401,'GET','/api/worker/tasks',undefined,changedCookie)
+  assert.equal((await expect(200,'GET','/api/auth/reset?token='+resetToken)).data.valid,false)
+  assert.equal(control.prepare('SELECT count(*) n FROM password_resets WHERE member_id=? AND used_at IS NULL').get(worker.id).n,0)
   const fresh=await signin(worker.email,newPassword);await expect(200,'GET','/api/worker/tasks',undefined,fresh)
   assert.equal(control.prepare('SELECT count(*) n FROM members WHERE role=\'worker\' AND status=\'active\'').get().n,0)
  }finally{await server.close();try{db?.close()}catch{}try{control?.close()}catch{}rmSync(temp,{recursive:true,force:true})}
