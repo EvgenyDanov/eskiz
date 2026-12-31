@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
-import {mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync} from 'node:fs'
+import {mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync,symlinkSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -8,23 +8,31 @@ import {spawnSync} from 'node:child_process'
 import {createHttpTestServer} from './http-test-server.mjs'
 import {readDemoEmail} from './demo-credentials.mjs'
 
-export async function makeStatsFixture(extraEnv={}){
+export async function makeStatsFixture(extraEnv={},previousRuntime=null){
  const temp=mkdtempSync(join(tmpdir(),'eskiz-stats-')),dest=join(temp,'demo'),server=await createHttpTestServer();let db,control
  async function close(){db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}
  try{
  const built=spawnSync(process.execPath,['bin/demo.mjs',dest,String(server.port)],{cwd:new URL('../..',import.meta.url),encoding:'utf8',timeout:90000});assert.equal(built.status,0,built.stderr)
- const env=JSON.parse(readFileSync(join(dest,'demo-env.json'),'utf8'));env.PSC_TICK_MS='3600000';Object.assign(env,extraEnv)
- control=new DatabaseSync(join(dest,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
- db=new DatabaseSync(join(dest,'data/tenants',readdirSync(join(dest,'data/tenants'))[0],'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
+ const old=previousRuntime?join(temp,'previous'):null
+ if(old){
+  const builtOld=spawnSync(process.execPath,['bin/demo.mjs',old,String(server.port)],{cwd:previousRuntime,encoding:'utf8',timeout:90000});assert.equal(builtOld.status,0,builtOld.stderr)
+  // Disposable fixture only: managed installs share uploads across versions.
+  rmSync(join(dest,'public/uploads'),{recursive:true,force:true})
+  symlinkSync(join(old,'public/uploads'),join(dest,'public/uploads'),'dir')
+ }
+ const dataHome=old||dest
+ const env=JSON.parse(readFileSync(join(dataHome,'demo-env.json'),'utf8'));env.PSC_TICK_MS='3600000';Object.assign(env,extraEnv)
+ control=new DatabaseSync(join(dataHome,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
+ db=new DatabaseSync(join(dataHome,'data/tenants',readdirSync(join(dataHome,'data/tenants'))[0],'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
  const member=control.prepare('SELECT * FROM members LIMIT 1').get()
  const token=(tenant,role,name)=>{const id=Number(control.prepare('INSERT INTO members(tenant_id,name,email,password_hash,role,status) VALUES(?,?,?,?,?,?)').run(tenant,name,name+'@example.test',member.password_hash,role,'active').lastInsertRowid);const key='stats-fixture-'+name;control.prepare('INSERT INTO sessions(token,tenant_id,member_id,expires_at) VALUES(?,?,?,?)').run(key,tenant,id,new Date(Date.now()+3600000).toISOString().replace('T',' ').slice(0,19));return {id,cookie:'psc_session='+key}}
  const worker=token(member.tenant_id,'staff','stats-worker'),other=token(member.tenant_id,'staff','stats-worker-two'),manager=token(member.tenant_id,'manager','stats-manager')
  const tenant2=Number(control.prepare('INSERT INTO tenants(slug,shop_name,owner_email,password_hash,embed_key) VALUES(?,?,?,?,?)').run('stats-other','Other fixture','stats-other-owner@example.test',member.password_hash,'stats-other-key').lastInsertRowid)
- const foreign=token(tenant2,'owner','stats-other-owner');mkdirSync(join(dest,'data/tenants/stats-other'))
- db.prepare('VACUUM INTO ?').run(join(dest,'data/tenants/stats-other/eskiz.db'))
- const start=()=>server.start({cwd:dest,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs']});await start()
- const password=readFileSync(join(dest,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]
- const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password})});assert.equal(login.status,200)
+ const foreign=token(tenant2,'owner','stats-other-owner');mkdirSync(join(dataHome,'data/tenants/stats-other'))
+ db.prepare('VACUUM INTO ?').run(join(dataHome,'data/tenants/stats-other/eskiz.db'))
+ const start=(dir=dest)=>server.start({cwd:dir,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs']});await start(old||dest)
+ const password=readFileSync(join(dataHome,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]
+ const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dataHome),password})});assert.equal(login.status,200)
  const owner=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')
  const req=async(path,body,cookie=owner)=>{const r=await fetch(server.base+'/api'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(10000)});return{status:r.status,headers:r.headers,body:await r.json()}}
  const expect=async(status,...args)=>{const r=await req(...args);assert.equal(r.status,status,JSON.stringify(r.body));return r.body}
@@ -57,7 +65,7 @@ export async function makeStatsFixture(extraEnv={}){
  write(sew,'assign','12:00:00',other);write(sew,'start','12:01:00',other)
  write(kg,'assign','08:00:00',other);write(kg,'start','13:00:00',other);write(kg,'finish','13:10:00',other,3000)
  await expect(201,'/production-demands/'+second.d.uid+'/cancel',{request_id:randomUUID(),revision:1,reason:'Cancelled fixture'},manager.cookie)
- return {db,server,req,expect,owner,worker,other,manager,foreign,day,today,yesterday,variant,kgVariant,release,write,op,close,restart:async()=>{await server.stop();await start()},
+ return {db,server,req,expect,owner,worker,other,manager,foreign,day,today,yesterday,variant,kgVariant,release,write,op,close,restart:async(previous=false)=>{await server.stop();await start(previous&&old?old:dest)},
   secrets:[env.PSC_SECRET,password,owner,manager.cookie,worker.cookie]}
  }catch(e){await close();throw e}
 }
