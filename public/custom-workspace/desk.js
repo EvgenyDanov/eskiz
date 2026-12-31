@@ -1,6 +1,7 @@
 /** Restricted desk. This module deliberately has no imports from the main SPA.
  * The server capability projection is the only source of displayed work areas. */
 const CATALOG=Object.freeze([
+ {id:'sales.orders.read',key:'orders',scopes:['own','department','all'],ru:'Заказы',en:'Orders'},
  {id:'production.tasks.work',key:'my-tasks',scopes:['own'],ru:'Мои задачи',en:'My tasks'},
  {id:'warehouse.cells.read',key:'cells',scopes:['all'],ru:'Ячейки склада',en:'Storage bins'},
  {id:'production.tasks.read',key:'tasks',scopes:['department','all'],ru:'Задания производства',en:'Production tasks'}
@@ -9,13 +10,20 @@ export function deskSections(grants){
  if(!Array.isArray(grants))return []
  return CATALOG.flatMap(c=>{const grant=grants.find(g=>g?.id===c.id&&c.scopes.includes(g.scope));return grant?[{...c,scope:grant.scope}]:[]})
 }
-export const scopeLabel=(scope,lang='ru')=>scope==='own'?(lang==='ru'?'Только свои назначенные задания':'Own assigned tasks'):scope==='department'?(lang==='ru'?'Назначенные отделы':'Assigned departments'):scope==='all'?(lang==='ru'?'Все доступные записи':'All permitted records'):(lang==='ru'?'Нет доступа':'No access')
+export const scopeLabel=(scope,lang='ru')=>scope==='own'?(lang==='ru'?'Только назначенные мне':'Assigned to me'):scope==='department'?(lang==='ru'?'Назначенные отделы':'Assigned departments'):scope==='all'?(lang==='ru'?'Все доступные записи':'All permitted records'):(lang==='ru'?'Нет доступа':'No access')
 const words={
  ru:{brand:'ЭСКИЗ',desk:'Рабочее место',profile:'Мой профиль',logout:'Выйти',readonly:'Только просмотр',role:'Роль',empty:'Нет доступных записей.',noAreas:'Ваша роль пока не даёт доступа к рабочим разделам. Обратитесь к администратору.',loading:'Загружаем…',failed:'Не удалось загрузить данные. Попробуйте ещё раз.',changed:'Доступ изменился. Войдите заново или обратитесь к администратору.',retry:'Обновить',back:'К списку',next:'Далее',previous:'Назад',page:'Страница',total:'Записей',warehouse:'Склад',bin:'Ячейка',name:'Название',address:'Адрес',open:'Открыть',stock:'Содержимое ячейки',item:'Номенклатура',sku:'Артикул',qty:'Количество',reserved:'В резерве',available:'Доступно',task:'Задание',department:'Отдел',order:'Заказ',required:'Нужно выполнить',done:'Выполнено',cells:'Ячейки склада',tasks:'Задания производства',unit:'Ед.',phone:'Рабочий телефон',contactEmail:'Контактная почта',about:'О себе',email:'Логин',save:'Сохранить',saved:'Сохранено',password:'Сменить пароль',currentPassword:'Текущий пароль',newPassword:'Новый пароль',repeat:'Повторите пароль',passwordHint:'Пароль должен содержать не менее 8 символов. Другие сеансы будут завершены.',passwordError:'Проверьте текущий и новый пароли.',match:'Пароли не совпадают.',language:'Язык',theme:'Тема',system:'Как на устройстве',light:'Светлая',dark:'Тёмная',signIn:'Войти',profileIntro:'Здесь можно изменить только свои личные данные и пароль. Роль и права назначает владелец.',preferences:'Внешний вид',noAccess:'Доступ к этой записи не предоставлен.'},
  en:{brand:'ESKIZ',desk:'Workspace',profile:'My profile',logout:'Sign out',readonly:'Read only',role:'Role',empty:'No accessible records.',noAreas:'Your role does not currently grant access to work areas. Contact your administrator.',loading:'Loading…',failed:'Could not load data. Try again.',changed:'Your access changed. Sign in again or contact your administrator.',retry:'Refresh',back:'Back to list',next:'Next',previous:'Previous',page:'Page',total:'Records',warehouse:'Warehouse',bin:'Bin',name:'Name',address:'Address',open:'Open',stock:'Bin contents',item:'Item',sku:'SKU',qty:'Quantity',reserved:'Reserved',available:'Available',task:'Task',department:'Department',order:'Order',required:'Required',done:'Completed',cells:'Storage bins',tasks:'Production tasks',unit:'Unit',phone:'Work phone',contactEmail:'Contact email',about:'About me',email:'Sign-in email',save:'Save',saved:'Saved',password:'Change password',currentPassword:'Current password',newPassword:'New password',repeat:'Repeat password',passwordHint:'Use at least 8 characters. Other sessions will be signed out.',passwordError:'Check your current and new passwords.',match:'Passwords do not match.',language:'Language',theme:'Theme',system:'Follow device',light:'Light',dark:'Dark',signIn:'Sign in',profileIntro:'Change only your own personal information and password. Your owner sets roles and access.',preferences:'Appearance',noAccess:'You do not have access to this record.'}
 }
 Object.assign(words.ru,{'my-tasks':'Мои задачи',workIntro:'Здесь только задания, назначенные вам. Вы можете начать работу, поставить паузу и записать фактический выпуск.',candidate:'Можно начать',blocked:'Ожидает предыдущую операцию',running:'В работе',held:'Приостановлено руководителем',complete:'Выполнено',unavailable:'Требуется проверка руководителя',remaining:'Осталось',planned:'Плановый интервал',start:'Начать',pause:'Пауза',finish:'Записать выпуск',quantity:'Количество годных единиц',reportHelp:'Укажите фактически выполненное количество. Частичный выпуск не завершает всё задание.',badQuantity:'Введите положительное количество в пределах доступного выпуска.',actionUnknown:'Результат действия не подтверждён. Проверьте обновлённое состояние перед повтором.',savedWork:'Состояние задания сохранено.',noTasks:'Нет назначенных заданий на этой странице.',heldHelp:'Уточните состояние задания у руководителя.'})
 Object.assign(words.en,{'my-tasks':'My tasks',workIntro:'Only tasks assigned to you. Start work, pause and report actual output.',candidate:'Ready to start',blocked:'Waiting for prior operation',running:'In progress',held:'Held by manager',complete:'Complete',unavailable:'Manager review required',remaining:'Remaining',planned:'Planned window',start:'Start',pause:'Pause',finish:'Report output',quantity:'Good units',reportHelp:'Enter actual completed quantity. Partial output does not complete the entire task.',badQuantity:'Enter a positive quantity within the available output.',actionUnknown:'The result is not confirmed. Check the refreshed state before trying again.',savedWork:'Task state saved.',noTasks:'No assigned tasks on this page.',heldHelp:'Ask your manager to review the task.'})
+Object.assign(words.ru,{orders:'Заказы',orderDetails:'Карточка заказа',orderTitle:'Заказ',orderStatus:'Статус',orderStage:'Этап',dueDate:'Срок',positions:'Позиции',size:'Размер',pieces:'шт.',orderSearch:'Номер или название заказа',search:'Найти',clear:'Сбросить',limitedPositions:'Показана только доступная часть позиций.',orderNoData:'Не указано',orderUnknown:'Неизвестный статус',orderActive:'В работе',orderCancelled:'Отменён',orderComplete:'Завершён',orderNew:'Новый',orderArt:'Согласование макета',orderPrepress:'Подготовка',orderProduction:'Производство',orderQC:'Контроль качества',orderShipping:'Выдача / доставка',orderDraft:'Черновик',orderArchived:'В архиве'})
+Object.assign(words.en,{orders:'Orders',orderDetails:'Order details',orderTitle:'Order',orderStatus:'Status',orderStage:'Stage',dueDate:'Due date',positions:'Items',size:'Size',pieces:'pcs',orderSearch:'Order number or title',search:'Search',clear:'Clear',limitedPositions:'Only the available portion of items is shown.',orderNoData:'Not recorded',orderUnknown:'Unknown status',orderActive:'Active',orderCancelled:'Cancelled',orderComplete:'Complete',orderNew:'New',orderArt:'Art approval',orderPrepress:'Prepress',orderProduction:'Production',orderQC:'Quality control',orderShipping:'Pickup / shipping',orderDraft:'Draft',orderArchived:'Archived'})
+export const salesOrderUid=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v)
+const stageKeys={new:'orderNew',art_approval:'orderArt',prepress:'orderPrepress',production:'orderProduction',qc:'orderQC',shipping:'orderShipping',complete:'orderComplete'}
+const statusKeys={active:'orderActive',cancelled:'orderCancelled',complete:'orderComplete',completed:'orderComplete',draft:'orderDraft',archived:'orderArchived'}
+export function salesOrderState(value,field,lang='ru'){const list=field==='stage'?stageKeys:statusKeys;return words[lang]?.[Object.hasOwn(list,value)?list[value]:'orderUnknown']||words.ru.orderUnknown}
+export function salesOrderDate(value,lang='ru'){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return words[lang]?.orderNoData||words.ru.orderNoData;const d=new Date(value+'T00:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==value)return words[lang]?.orderNoData||words.ru.orderNoData;return new Intl.DateTimeFormat(lang==='en'?'en-GB':'ru-RU',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'UTC'}).format(d)}
 const unitNames={ru:{piece:'шт.',kg:'кг',g:'г',m:'м',cm:'см',mm:'мм',l:'л',ml:'мл',m2:'м²',cm2:'см²',pack:'уп.',roll:'рул.',set:'компл.'},en:{piece:'pcs',kg:'kg',g:'g',m:'m',cm:'cm',mm:'mm',l:'L',ml:'ml',m2:'m²',cm2:'cm²',pack:'pack',roll:'roll',set:'set'}}
 const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const uid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)
@@ -35,7 +43,7 @@ async function request(path,{method='GET',body}={}){
  return data
 }
 export function mountDesk(root){
- let me=null,profile=null,lang='ru',theme='system',page=1,selected='profile',cell=null,workUid=null,workNotice='',seq=0,busy=false
+ let me=null,profile=null,lang='ru',theme='system',page=1,selected='profile',cell=null,workUid=null,workNotice='',orderUid=null,orderQuery='',orderNotice='',seq=0,busy=false
  const T=k=>words[lang][k]||words.ru[k]||k,H=k=>E(T(k)),name=()=>E(profile?.name||me?.member?.name||'')
  const system=matchMedia('(prefers-color-scheme: dark)'),applyTheme=()=>{document.documentElement.dataset.theme=theme==='system'?(system.matches?'dark':'light'):theme;document.documentElement.lang=lang}
  system.addEventListener?.('change',()=>{if(theme==='system')applyTheme()})
@@ -46,7 +54,7 @@ export function mountDesk(root){
   const tabs=sections()
   root.innerHTML=`<header class="desk-header"><div class="desk-brand"><span class="desk-dot" aria-hidden="true"></span><strong>${H('brand')}</strong><span>${H('desk')}</span></div><div class="desk-person"><div><strong>${name()}</strong><small>${E(me.role_name||'')}</small></div><button type="button" class="desk-button" data-logout>${H('logout')}</button></div></header>
    <nav class="desk-nav" aria-label="${H('desk')}">${tabs.map(s=>`<button type="button" data-tab="${s.key}" aria-pressed="${selected===s.key}">${E(s[lang])}</button>`).join('')}<button type="button" data-tab="profile" aria-pressed="${selected==='profile'}">${H('profile')}</button></nav><section id="desk-content" class="desk-content" aria-live="polite"></section>`
-  root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(!busy){selected=b.dataset.tab;page=1;cell=null;workUid=null;workNotice='';header();render()}})
+  root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(!busy){selected=b.dataset.tab;page=1;cell=null;workUid=null;workNotice='';orderUid=null;orderQuery='';orderNotice='';header();render()}})
   root.querySelector('[data-logout]').onclick=async e=>{if(busy)return;const b=e.currentTarget;b.disabled=true;busy=true;try{await request('/api/auth/logout',{method:'POST',body:{}});location.replace('/login')}catch{b.disabled=false;busy=false;root.querySelector('#desk-content').innerHTML=`<p role="alert">${H('failed')}</p>`}}
  }
  function loading(){const panel=root.querySelector('#desk-content');panel.innerHTML=`<p role="status">${H('loading')}</p>`;return panel}
@@ -59,6 +67,7 @@ export function mountDesk(root){
   const current=()=>n===seq&&panel.isConnected&&selected===tab
   if(tab==='profile'){return renderProfile(panel,n)}
   if(tab==='my-tasks'&&section)return renderWork(panel,n,current)
+  if(tab==='orders'&&section)return renderOrders(panel,n,current,section)
   if(!section){unavailable();return}
   try{
    if(tab==='cells'&&cell){
@@ -72,6 +81,31 @@ export function mountDesk(root){
    panel.innerHTML=intro(tab,section.scope)+`<section class="desk-card"><div class="desk-list">${rows||`<p>${H('empty')}</p>`}</div>${pagination(data)}</section>`;wirePages(panel)
    panel.querySelectorAll('[data-cell]').forEach(b=>b.onclick=()=>{if(uid(b.dataset.cell)){cell=b.dataset.cell;render()}})
   }catch(e){if(current())failed(panel,e)}
+ }
+ function orderCount(v){return Number.isSafeInteger(v)&&v>=0?E(new Intl.NumberFormat(lang==='ru'?'ru-RU':'en-GB').format(v)+' '+T('pieces')):H('orderNoData')}
+ function orderHeader(o){return `<div class="desk-heading"><div><h2>${E(o.job_number||'—')}</h2><p>${E(o.title||'—')}</p></div><span class="desk-readonly">${E(salesOrderState(o.status,'status',lang))}</span></div><div class="desk-order-meta"><span>${H('orderStage')}: <b>${E(salesOrderState(o.stage,'stage',lang))}</b></span><span>${H('dueDate')}: <b>${E(salesOrderDate(o.due_date,lang))}</b></span><span>${H('qty')}: <b>${orderCount(o.quantity)}</b></span></div>`}
+ async function renderOrders(panel,n,current,section){
+  const base='/api/custom-workspace/orders',heading=intro(orderUid?'orderDetails':'orders',section.scope)
+  const notice=orderNotice?`<p class="desk-note" role="status">${E(orderNotice)}</p>`:''
+  try{
+   if(orderUid){
+    const d=await request(base+'/'+encodeURIComponent(orderUid));if(!current())return
+    if(d.order?.order_uid!==orderUid||!Array.isArray(d.positions))throw Error('Order mismatch')
+    panel.innerHTML=`<div class="desk-order-buttons"><button class="desk-button" data-order-back>← ${H('back')}</button><button class="desk-button" data-order-refresh>${H('retry')}</button></div>${heading}${notice}<section class="desk-card">${orderHeader(d.order)}</section><section class="desk-card"><h2>${H('positions')}</h2>${d.positions.length?d.positions.map(p=>`<article class="desk-order-position"><b>${E(p.description||T('item'))}</b><span>${H('qty')}: ${orderCount(p.qty)}</span><div class="desk-size-list">${Object.entries(p.sizes||{}).map(([k,v])=>Number.isSafeInteger(v)&&v>0?`<span>${E(k)} · ${orderCount(v)}</span>`:'').join('')}</div></article>`).join(''):`<p>${H('empty')}</p>`}${d.truncated===true?`<p class="desk-note">${H('limitedPositions')}</p>`:''}</section>`
+    panel.querySelector('[data-order-back]').onclick=()=>{orderUid=null;orderNotice='';render()}
+    panel.querySelector('[data-order-refresh]').onclick=()=>{orderNotice='';render()}
+    return
+   }
+   const params=new URLSearchParams({page:String(page)});if(orderQuery)params.set('q',orderQuery)
+   const d=await request(base+'?'+params);if(!current())return
+   if(!Array.isArray(d.rows))throw Error('Order list mismatch')
+   page=allowedPage(d.page)
+   panel.innerHTML=heading+notice+`<section class="desk-card"><form class="desk-order-search"><label>${H('orderSearch')}<input type="search" name="q" maxlength="120" value="${E(orderQuery)}"></label><button class="desk-primary" type="submit">${H('search')}</button>${orderQuery?`<button class="desk-button" type="button" data-order-clear>${H('clear')}</button>`:''}<button class="desk-button" type="button" data-order-refresh>${H('retry')}</button></form></section>`+(d.rows.length?d.rows.filter(x=>salesOrderUid(x.order_uid)).map(o=>`<section class="desk-card desk-order-card">${orderHeader(o)}<button class="desk-button" data-order-open="${E(o.order_uid)}">${H('open')} →</button></section>`).join(''):`<section class="desk-card"><p>${H('empty')}</p></section>`)+pagination(d)
+   const form=panel.querySelector('form');form.onsubmit=e=>{e.preventDefault();orderQuery=form.elements.q.value.trim().slice(0,120);page=1;orderNotice='';render()}
+   panel.querySelector('[data-order-clear]')?.addEventListener('click',()=>{orderQuery='';page=1;orderNotice='';render()})
+   panel.querySelector('[data-order-refresh]').onclick=()=>{orderNotice='';render()}
+   wirePages(panel);panel.querySelectorAll('[data-order-open]').forEach(b=>b.onclick=()=>{if(salesOrderUid(b.dataset.orderOpen)){orderUid=b.dataset.orderOpen;orderNotice='';render()}})
+  }catch(e){if(current()){if(e.status===404&&orderUid){orderUid=null;orderNotice=T('noAccess');render()}else failed(panel,e)}}
  }
  function workHeading(d){return `<h2>${E(d.job_number||d.number||'—')} · ${E(d.item_name)}</h2><p>${E(d.sku)}</p>`}
  function workRow(t,detail=false,held=false){
@@ -135,7 +169,7 @@ export function mountDesk(root){
   try{const session=await request('/api/auth/me');if(n!==seq)return;if(!session.authed||session.role!=='custom'||session.workspace!=='/custom-workspace'||!session.member?.email){unavailable();return}me=session
    const d=await request('/api/auth/profile').catch(()=>null);if(n!==seq)return
    if(d?.profile?.email===me.member.email){profile=d.profile;lang=profile.language==='en'?'en':'ru';theme=['system','light','dark'].includes(profile.theme)?profile.theme:'system'}
-   applyTheme();selected=sections().find(s=>s.key===selected)?.key||sections()[0]?.key||'profile';page=1;cell=null;workUid=null;workNotice='';header();render()
+   applyTheme();selected=sections().find(s=>s.key===selected)?.key||sections()[0]?.key||'profile';page=1;cell=null;workUid=null;workNotice='';orderUid=null;orderQuery='';orderNotice='';header();render()
   }catch{if(n===seq)unavailable()}
  }
  boot()

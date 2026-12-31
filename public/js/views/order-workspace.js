@@ -1,3 +1,4 @@
+import {mountOrderResponsibility} from './company-order-access.js'
 import {mountContactChannels} from './contact-channels.js'
 import {openOrderEstimateDraft,draftT} from './order-estimate-draft.js'
 import {orderHandlingPlaceholder,mountOrderHandling} from './order-handling-units.js'
@@ -225,7 +226,7 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
       if(next!==hash){history.replaceState(null,'',next);hash=location.hash}
     }
     if(requested!==selected||initialTab&&initialTab!==(params.get('tab')||'overview'))reflectTab(selected)
-    const root=$('#view').querySelector('.ow');if(d.capabilities?.sales===true&&d.contact?.id){const channelRoot=root.querySelector('[data-order-contact-channels]');if(channelRoot)mountContactChannels(channelRoot,d.contact.id,{compact:true,current})}const buttons=[...root.querySelectorAll('[data-ow-tab]')]
+    const root=$('#view').querySelector('.ow');if(d.capabilities?.sales===true&&d.contact?.id){const channelRoot=root.querySelector('[data-order-contact-channels]');if(channelRoot)mountContactChannels(channelRoot,d.contact.id,{compact:true,current})}const buttons=[...root.querySelectorAll('[data-ow-tab]')];mountOrderResponsibility(root.querySelector('.ow-hero-actions'),d,current)
     const revealTab=()=>{const nav=root.querySelector('.ow-tabs'),button=buttons.find(b=>b.dataset.owTab===selected);if(!nav||!button)return;const box=nav.getBoundingClientRect(),item=button.getBoundingClientRect();if(item.left<box.left)nav.scrollLeft+=item.left-box.left-5;else if(item.right>box.right)nav.scrollLeft+=item.right-box.right+5}
     revealTab();requestAnimationFrame(()=>{if(current())revealTab()})
     let revisionsMounted=false,trackingMounted=false,nextMounted=false,nextEvidence=null,trackState=null,nextSeq=0,refreshIdentity=()=>{}
