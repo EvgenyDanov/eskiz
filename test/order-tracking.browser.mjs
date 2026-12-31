@@ -41,7 +41,7 @@ try{
    await card.getByRole('button',{name:mobile?rotate:create,exact:true}).click()
    await card.getByRole('button',{name:confirm,exact:true}).click()
    const url=await card.locator('#ow-tracking-url').inputValue({timeout:15000})
-   assert.match(url,/#k=[A-Za-z0-9_-]{43}$/)
+   assert.match(url,/\/E[0-9A-HJKMNP-TV-Z]{32}$/)
    assert(await card.locator('img').evaluate(img=>img.complete&&img.naturalWidth>=180&&img.naturalHeight>img.naturalWidth))
    assert.equal(await card.locator('label').getAttribute('for'),'ow-tracking-url')
    assert(await card.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'mobile card overflow')
@@ -51,22 +51,12 @@ try{
    try{
     await customer.goto(url)
     await customer.locator('#tracking-detail').waitFor({state:'visible'})
-    assert.match(await customer.locator('#tracking-number').innerText(),new RegExp(job.job_number))
+    assert((await customer.locator('#tracking-number').innerText()).replace(/ /g,'').includes(new URL(url).pathname.slice(1)))
     const body=await customer.locator('body').innerText()
     assert(!body.includes('PRIVATE_BROWSER'));assert.match(body,/не подтверждает право на получение/)
-    const key=new URLSearchParams(new URL(url).hash.slice(1)).get('k')
-    assert.equal(new URL(url).pathname,'/p/o')
-    // An older full-form URL for the same generation still runs the actual public
-    // browser script. Do not copy or infer any customer information into that path.
-    const db=new DatabaseSync(join(destination,'data/tenants',readdirSync(join(destination,'data/tenants'))[0],'eskiz.db'))
-    const publicId=db.prepare('SELECT public_id FROM order_tracking_links WHERE job_id=?').get(job.id).public_id;db.close()
-    const old=new URL(url);old.pathname='/p/order-status/'+publicId
-    const oldPage=await publicContext.newPage();await oldPage.goto(old.href);await oldPage.locator('#tracking-detail').waitFor({state:'visible'})
-    assert.match(await oldPage.locator('#tracking-number').innerText(),new RegExp(job.job_number))
-    await oldPage.close()
-
-    assert(requests.every(r=>!r.url.includes(key)&&!r.referer.includes(key)&&!r.cookie))
-    assert.equal(requests.filter(r=>r.method==='POST'&&r.body?.k===key).length,1)
+    const key=new URL(url).pathname.slice(1)
+    assert(requests.every(r=>(r.url===url||!r.url.includes(key))&&!r.referer.includes(key)&&!r.cookie))
+    assert.equal(requests.filter(r=>r.method==='POST'&&r.body?.code===key).length,1)
     assert.equal(await customer.locator('.tracking-record').count(),1)
     assert.match(await customer.locator('.tracking-record').innerText(),/при выдаче ссылки/)
     assert.equal(await customer.locator('.tracking-milestones .now').count(),1)
@@ -88,8 +78,8 @@ try{
     assert(!await customer.locator('body').getByText('PRIVATE_BROWSER',{exact:false}).count())
     if(mobile){await customer.locator('[data-tracking-lang=en]').click();await customer.locator('#tracking-history-title').getByText('Status history',{exact:true}).waitFor();assert.deepEqual(await customer.locator('.tracking-record strong').allTextContents(),['Received','Preparation','Received'])}
     if(shotDir)await customer.screenshot({path:join(shotDir,mobile?'journey-mobile.png':'journey-desktop.png'),fullPage:true,animations:'disabled'})
-    assert(requests.every(r=>!r.url.includes(key)&&!r.referer.includes(key)&&!r.cookie))
-    assert.equal(requests.filter(r=>r.method==='POST'&&r.body?.k===key).length,3)
+    assert(requests.every(r=>(r.url===url||!r.url.includes(key))&&!r.referer.includes(key)&&!r.cookie))
+    assert.equal(requests.filter(r=>r.method==='POST'&&r.body?.code===key).length,3)
     assert.equal(customerErrors.length,0)
     await pubIsolation.waitForIdle()
     // Revoke from a manager UI; refreshing the old QR clears previously held state.

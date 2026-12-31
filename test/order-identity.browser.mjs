@@ -32,18 +32,18 @@ try{
    await page.locator('#save').click()
    const block=page.locator('[data-order-identity]'),img=block.locator('[data-order-qr-image]');await img.waitFor({state:'visible'})
    const job=f.db.prepare('SELECT * FROM jobs WHERE title=?').get(title);assert(job)
-   assert.equal(await block.locator('.ow-code-number').innerText(),job.job_number)
    assert.equal(await page.locator('html').getAttribute('lang'),lang);assert.equal(await page.locator('html').getAttribute('data-theme'),theme)
    assert.equal(await block.locator('[data-qr-scope]').getAttribute('data-qr-scope'),publicExpected?'public':'internal')
    assert.equal(await block.locator('[data-order-qr-image]').count(),1)
    if(publicExpected)assert.equal(await block.locator('[data-qr-scope=internal]').count(),0)
    else assert.match(await block.innerText(),lang==='ru'?/Не отправлять клиенту/:/Do not send it to the customer/)
 
-   const identity=await f.expect(200,'/api/jobs/'+job.id+'/order-identity'),expected=identity.public_url||job.job_number
+   const identity=await f.expect(200,'/api/jobs/'+job.id+'/order-identity'),expected=identity.public_url||identity.number
+   assert.equal((await block.locator('.ow-code-number').innerText()).replace(/ /g,''),identity.number)
    assert.equal(await img.getAttribute('src'),identity.qr);await page.waitForFunction(()=>document.querySelector('[data-order-qr-image]')?.naturalWidth>0)
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'page horizontal overflow')
    assert(await block.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'identity card overflow')
-   const labelSvg=Buffer.from(identity.qr.split(',')[1],'base64').toString();assert(labelSvg.includes(job.job_number+'</tspan>'))
+   const labelSvg=Buffer.from(identity.qr.split(',')[1],'base64').toString();assert(labelSvg.includes('aria-label="QR · '+identity.number+'"'))
    assert.match(labelSvg,/data-qr-style="rounded"/)
    const geometry=/translate\(([\d.]+) ([\d.]+)\) scale\((\d+)\)/.exec(labelSvg).slice(1).map(Number)
    const medium=QRCode.create(expected,{errorCorrectionLevel:'M'}).modules,extra=publicExpected?medium:QRCode.create(expected,{errorCorrectionLevel:'Q'}).modules
@@ -69,7 +69,7 @@ try{
    const stem='qr-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')
    if(screenshots&&publicExpected===true){await page.screenshot({path:join(screenshots,stem+'.png'),animations:'disabled'})}
    if(screenshots&&!publicExpected)await page.screenshot({path:join(screenshots,stem+'-internal.png'),animations:'disabled'})
-   await block.locator('[data-copy-order-number]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),job.job_number)
+   await block.locator('[data-copy-order-number]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),identity.number)
    if(publicExpected){await block.locator('[data-copy-order-link]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),expected)}else assert.equal(await block.locator('[data-copy-order-link]').count(),0)
    await block.locator('[data-copy-order-qr]').click()
    await page.getByText(publicExpected?(lang==='ru'?'QR с номером скопирован. Вставьте в мессенджер.':'QR image copied. Paste it into your messenger.'):(lang==='ru'?'Служебный QR скопирован. Используйте только внутри ЭСКИЗ.':'Service QR copied. Use it inside Eskiz only.'),{exact:true}).first().waitFor()
@@ -77,12 +77,12 @@ try{
    const copied=Buffer.from(bytes);assert.equal(copied.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert(copied.length>10000)
    const clipboardFile=join(f.dir,stem+'-copied.png');writeFileSync(clipboardFile,copied);decode(clipboardFile,expected);decode(clipboardFile,expected,240);decode(clipboardFile,expected,240,true)
    const pngDownload=page.waitForEvent('download');await block.locator('[data-download-order-png]').click();const dl=await pngDownload,downloadFile=join(f.dir,stem+'-download.png');await dl.saveAs(downloadFile);decode(downloadFile,expected)
-   const svgDownload=page.waitForEvent('download');await block.locator('[data-download-order-svg]').click();const sdl=await svgDownload,svgFile=join(f.dir,stem+'.svg');await sdl.saveAs(svgFile);assert(readFileSync(svgFile,'utf8').includes(job.job_number+'</tspan>'))
+   const svgDownload=page.waitForEvent('download');await block.locator('[data-download-order-svg]').click();const sdl=await svgDownload,svgFile=join(f.dir,stem+'.svg');await sdl.saveAs(svgFile);assert(readFileSync(svgFile,'utf8').includes('aria-label="QR · '+identity.number+'"'))
    // Full graphic copied/downloaded also contains readable order number visually below the QR.
    if(screenshots){writeFileSync(join(screenshots,stem+'-label.png'),copied);writeFileSync(join(screenshots,stem+'-label.svg'),labelSvg)}
    const visual=join(f.dir,stem+'-display.png');await img.screenshot({path:visual});decode(visual,expected)
    // Navigate another tab: identity is still on the same visible workspace, not a fold.
-   await page.locator('#ow-tab-production').click();assert(await block.isVisible());assert.equal(await block.locator('.ow-code-number').innerText(),job.job_number)
+   await page.locator('#ow-tab-production').click();assert(await block.isVisible());assert.equal((await block.locator('.ow-code-number').innerText()).replace(/ /g,''),identity.number)
    // Explicit clipboard failure produces honest fallback, no success toast.
    await page.evaluate(()=>Object.defineProperty(navigator.clipboard,'write',{configurable:true,value:()=>Promise.reject(Error('Denied synthetic clipboard'))}))
    await block.locator('[data-copy-order-qr]').click();assert.match(await block.locator('.ow-code-message').innerText(),lang==='ru'?/Копирование картинки здесь недоступно/:/Image copying is unavailable/)

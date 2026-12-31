@@ -52,10 +52,10 @@ test('manager pickup proof is tenant-bound, verified explicitly, revocable and s
   assert.equal((await verification('PK-FFFF-FFFF-FFFF-FFFF',1)).status,403)
   assert.equal((await verification('A'.repeat(43),1)).status,400)
   const publicStatus=await parseOk(await request('/api/jobs/'+job+'/order-tracking',{body:{action:'create',generation:0}}))
-  const trackingBearer=new URLSearchParams(new URL(publicStatus.url).hash.slice(1)).get('k')
+  const trackingBearer=new URL(publicStatus.url).pathname.slice(1)
   assert.equal((await verification(trackingBearer,1,owner)).status,400)
   const publicURL=new URL(publicStatus.url)
-  assert.equal((await request(publicURL.pathname+publicURL.search,{cookie:null,body:{k:created.code}})).status,404)
+  assert.equal((await request('/p/order-code',{cookie:null,body:{code:created.code}})).status,404)
   const noCustomerIssue=await request('/api/jobs/'+noCustomer+'/pickup-proof',{body:{action:'issue',generation:0,request_id:'missing-customer',customer_id:contact,customer_checked:true}})
   assert.equal(noCustomerIssue.status,409)
 

@@ -85,9 +85,9 @@ test('one individualized order: exact structured SKU, approved spec, addressed r
   assert.equal((await position()).quantity_minor,6);assert.equal((await position()).allocated_minor,5)
   // Tracking is an independent public projection, never a proof of collection or financial details.
   const track=await ok('/jobs/'+job.id+'/order-tracking',{action:'create',generation:0},'POST',owner)
-  const uurl=new URL(track.url,server.base),key=new URLSearchParams(uurl.hash.slice(1)).get('k')
-  const publicStatus=await fetch(server.base+uurl.pathname+uurl.search,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:key})})
+  const uurl=new URL(track.url,server.base),key=uurl.pathname.slice(1)
+  const publicStatus=await fetch(server.base+'/p/order-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:key})})
   assert.equal(publicStatus.status,200)
-  const status=await publicStatus.json();assert.equal(status.number,job.job_number);assert.notEqual(status.stage,'completed');assert(!Object.hasOwn(status,'customer'))
+  const status=await publicStatus.json();assert.equal(status.number,key);assert.notEqual(status.stage,'completed');assert(!Object.hasOwn(status,'customer'))
  }finally{db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true})}
 })
