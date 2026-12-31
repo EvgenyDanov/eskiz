@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {dirname,join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {readFileSync} from 'node:fs'
 import {makeStatsFixture} from './helpers/production-stats-fixture.mjs'
 
 test('owner responsibility reassignment serializes exact session revocation with tenant commit',{timeout:150000},async()=>{

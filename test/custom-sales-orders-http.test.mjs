@@ -69,6 +69,16 @@ test('custom sales orders scoped by explicit owner-managed identity and departme
   assert.deepEqual(Object.keys(detail.order).sort(),['due_date','job_number','order_uid','quantity','stage','status','title'])
   assert.deepEqual(detail.positions,[{description:'Позиция 1',sizes:{M:4},qty:4}])
   assert(!JSON.stringify(detail).includes('PRIVATE')&&!JSON.stringify(detail).includes('99999')&&!JSON.stringify(detail).includes('Synthetic garment'));assert.equal(detail.order.job_number,null);assert.equal(detail.order.title,'Заказ')
+  // Nonstandard size labels and legacy free-text status/date may also carry names.
+  f.db.prepare('UPDATE jobs SET sizes=?,line_sizes=?,status=?,stage=?,due_date=? WHERE id=?').run(
+    JSON.stringify({M:4,IVAN:2}),JSON.stringify([{description:'PRIVATE-CONTACT',sizes:{M:4,IVAN:2}}]),
+    'PRIVATE-STATUS','PRIVATE-STAGE','PRIVATE-DATE',ids[0])
+  const malformed=(await request(200,'GET',list+'/'+uid[0],undefined,own.cookie)).data
+  assert.deepEqual(malformed.positions,[{description:'Позиция 1',sizes:{M:4},qty:6}])
+  assert.equal(malformed.truncated,true);assert.equal(malformed.order.status,null)
+  assert.equal(malformed.order.stage,null);assert.equal(malformed.order.due_date,null)
+  assert(!JSON.stringify(malformed).includes('IVAN')&&!JSON.stringify(malformed).includes('PRIVATE'))
+  f.db.prepare('UPDATE jobs SET status=?,stage=?,due_date=NULL WHERE id=?').run('active','new',ids[0])
   for(const payload of [detail,await getList(own.cookie),await getList(global.cookie)]){const text=JSON.stringify(payload);assert(!/customer_name|contact_id|email|phone|private@example.test|PRIVATE-CONTACT|1234567890/.test(text))}
   for(const path of ['/api/jobs/'+ids[0],'/api/contacts/'+contact,'/api/orders','/api/invoices','/api/order-workspace/job/'+ids[0],'/api/export/all.json'])await request(403,'GET',path,undefined,own.cookie)
   // Real convert route derives the title from the customer's name without any supplied title.
