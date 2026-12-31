@@ -34,3 +34,17 @@
 @media(max-width:850px){.team-member{grid-template-columns:minmax(0,1fr) auto}.team-member .team-actions{grid-column:1/-1}.team-role-list{grid-template-columns:1fr}}
 @media(max-width:520px){.team-header,.team-roster,.team-guide{padding:14px}.team-filters,.team-member{grid-template-columns:1fr}.team-member .team-actions{grid-column:auto}.team-actions .btn{min-height:42px}.team-header .team-actions{width:100%}.team-header .team-actions .btn{flex:1 1 auto}}
 .team-remove-action{margin-right:auto;color:var(--red)}
+.migration-dialog [data-assessment-body]{display:grid;gap:12px;min-width:0}
+.migration-dialog .team-warning p{margin-top:5px}
+.migration-group,.migration-next{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--panel)}
+.migration-group summary{cursor:pointer;font-size:13px;font-weight:650;line-height:1.55}
+.migration-group ul,.migration-next ul{list-style:none;padding:0;margin:8px 0 0}
+.migration-group li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.4}
+.migration-group li strong{font-variant-numeric:tabular-nums;flex:none;max-width:42%;text-align:right}
+.migration-attention{color:var(--txt);background:var(--panel-2);border:1px solid var(--amber);border-radius:6px;padding:1px 5px}
+.migration-next li{margin:0 0 8px;line-height:1.5;font-size:13px}
+.migration-next li:last-child{margin-bottom:10px}
+.modal.staff-assessment-modal{display:flex;flex-direction:column;max-height:90vh;max-height:90dvh}
+.staff-assessment-modal .modal-h,.staff-assessment-modal .modal-f{flex:none}
+.staff-assessment-modal .modal-b{overflow-y:auto;min-height:0;overscroll-behavior:contain}
+.migration-group-count{float:right;font-variant-numeric:tabular-nums;min-width:22px;text-align:center;padding:1px 5px}

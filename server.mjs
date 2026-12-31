@@ -1,3 +1,4 @@
+import {registerStaffMigrationAssessment} from './lib/custom-staff-assessment.mjs'
 import { coreOnly, optionalModuleGate, optionalSetting } from './lib/optional-modules.mjs'
 import {customWorkspaceGate,customWorkspaceHtml,registerCustomAccessRoutes,effectiveWorkspaceAccess} from './lib/custom-workspace.mjs'
 import {customAccessEnabled} from './lib/custom-access-control.mjs'
@@ -10065,6 +10066,12 @@ registerCustomAccessRoutes(app,{access:customAccess,addCustomMember,isOwner:req=
 },freshWorker:req=>{
  const token=parseCookies(req).psc_session,s=getSession(token)
  return s?.member?.role==='custom'&&s.member.id===req.member.id&&s.tenant.id===req.tenant.id&&usage.sessionSource(token)==='member'
+}})
+
+// This is an observational checklist only. No account conversion is exposed.
+registerStaffMigrationAssessment(app,{freshOwner:req=>{
+ const token=parseCookies(req).psc_session,s=getSession(token)
+ return req.role==='owner'&&genuineProfile(req)&&s?.member?.role==='owner'&&s.member.id===req.member?.id&&s.tenant.id===req.tenant?.id&&usage.sessionSource(token)==='member'
 }})
 
 app.get('/api/members', wrap((req, res) => {

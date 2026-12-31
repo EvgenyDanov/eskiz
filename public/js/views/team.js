@@ -2,6 +2,7 @@ import {api,$,esc,fmtDate,fmtTime,modal,closeModal,routeToken,routeIsCurrent,set
 import {t} from '../i18n.js'
 import {TEAM_ROLES,teamT as T,teamH as H,roleText,roleSummary,statusText,canEditMember,canEditPersonnel} from '../shared/team-access.js'
 import {mountCustomAccountsPanel} from "./company-access.js"
+import {staffAssessmentLabel,openStaffAssessment} from "./team-migration-assessment.js"
 const E=x=>esc(x??'')
 const option=(r,selected)=>'<option value="'+r+'" '+(r===selected?'selected':'')+'>'+E(roleText(r))+'</option>'
 const roleOptions=(me,r,create)=>TEAM_ROLES.filter(x=>r==='worker'&&!create?x==='worker':x==='worker'?create&&me.is_owner===true:x!=='owner'||me.is_owner===true).map(x=>option(x,r)).join('')
@@ -19,7 +20,7 @@ function formError(bg,text=''){const e=bg.querySelector('[data-team-error]');if(
 function memberRow(m,me){
  const own=m.email===me.member?.email,editable=canEditMember(me,m),personnel=canEditPersonnel(me,m)
  const last=m.last_login?E(fmtDate(m.last_login)+' · '+fmtTime(m.last_login)):H('never')
- return '<article class="team-member"><div class="team-identity"><strong>'+E(m.name||m.email)+(own?' <small>'+H('you')+'</small>':'')+'</strong><span>'+E(m.email)+'</span><small>'+H('lastLogin')+': '+last+'</small></div><div class="team-states"><span class="team-badge '+(TEAM_ROLES.includes(m.role)?m.role:'unknown')+'">'+E(roleText(m.role))+'</span><span class="team-status '+(m.status==='active'?'active':'blocked')+'">'+E(statusText(m.status))+'</span></div><div class="team-actions">'+(own&&me.can_edit_profile===true?'<a class="btn ghost sm" href="#/profile">'+H('personal')+'</a>':'')+(editable?'<button class="btn sm" type="button" data-edit="'+m.id+'">'+H('editAccess')+'</button>':'')+(personnel?'<button class="btn ghost sm" type="button" data-member-profile="'+m.id+'">'+H('profile')+'</button>':'')+(!editable&&!own&&m.role==='owner'?'<small class="dim">'+H('restricted')+'</small>':'')+(own?'<small class="dim">'+H('ownAccess')+'</small>':'')+'</div></article>'
+ return '<article class="team-member"><div class="team-identity"><strong>'+E(m.name||m.email)+(own?' <small>'+H('you')+'</small>':'')+'</strong><span>'+E(m.email)+'</span><small>'+H('lastLogin')+': '+last+'</small></div><div class="team-states"><span class="team-badge '+(TEAM_ROLES.includes(m.role)?m.role:'unknown')+'">'+E(roleText(m.role))+'</span><span class="team-status '+(m.status==='active'?'active':'blocked')+'">'+E(statusText(m.status))+'</span></div><div class="team-actions">'+(own&&me.can_edit_profile===true?'<a class="btn ghost sm" href="#/profile">'+H('personal')+'</a>':'')+(editable?'<button class="btn sm" type="button" data-edit="'+m.id+'">'+H('editAccess')+'</button>':'')+(personnel?'<button class="btn ghost sm" type="button" data-member-profile="'+m.id+'">'+H('profile')+'</button>':'')+(me.custom_access_admin===true&&me.is_owner===true&&m.role==='staff'?'<button class="btn ghost sm" type="button" data-staff-assessment="'+m.id+'">'+E(staffAssessmentLabel())+'</button>':'')+(!editable&&!own&&m.role==='owner'?'<small class="dim">'+H('restricted')+'</small>':'')+(own?'<small class="dim">'+H('ownAccess')+'</small>':'')+'</div></article>'
 }
 let visit=0
 export async function teamView(){
@@ -53,10 +54,11 @@ export async function teamView(){
   const rows=$('#team-members')
   rows.onclick=e=>{
    const b=e.target.closest('button');if(!b)return
-   const id=Number(b.dataset.edit||b.dataset.memberProfile),m=members.find(x=>x.id===id)
+   const id=Number(b.dataset.edit||b.dataset.memberProfile||b.dataset.staffAssessment),m=members.find(x=>x.id===id)
    if(!m)return
    if(b.dataset.edit&&canEditMember(me,m))editAccess(m)
    if(b.dataset.memberProfile&&canEditPersonnel(me,m))personnel(m)
+   if(b.dataset.staffAssessment&&me.custom_access_admin===true&&me.is_owner===true&&m.role==='staff')openStaffAssessment(m,current)
   }
   drawRows()
   const customRoot=$('#team-custom-accounts');if(customRoot)mountCustomAccountsPanel(customRoot,{current})
