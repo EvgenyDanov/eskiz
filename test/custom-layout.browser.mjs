@@ -17,9 +17,11 @@ try{
  const role=(await f.expect(201,'/custom-access/roles',{name:'Произвольное рабочее место',grants})).role
  const makeAccount=async(name,department_codes)=>(await f.expect(201,'/custom-access/accounts',{name,email:name+'@example.test',password,role_id:role.id,department_codes})).account
  const a=await makeAccount('layout-dept',['SEW']),b=await makeAccount('layout-none',[])
+ const second=(await f.expect(201,'/custom-access/roles',{name:'Другая роль',grants:[{id:'warehouse.cells.read',scope:'all'}]})).role
+ const c=(await f.expect(201,'/custom-access/accounts',{name:'Other fixture',email:'layout-other@example.test',password,role_id:second.id,department_codes:[]})).account
  const owner=await make(f.owner,false,'ru','light');await owner.goto(f.server.base+'/#/team/workspaces')
  await owner.locator('[data-preview-role]').selectOption(String(role.id));const form=owner.locator('#ca-layout-form')
- await form.waitFor();assert.deepEqual(await form.locator('[data-layout-row]').evaluateAll(x=>x.map(e=>e.dataset.layoutRow)),['sales.orders.read','warehouse.cells.read','production.tasks.read'])
+ await form.waitFor();assert.equal(await owner.locator('[data-preview-member] option[value=""]').textContent(),'Без сотрудника · настройка роли');assert.deepEqual(await form.locator('[data-layout-row]').evaluateAll(x=>x.map(e=>e.dataset.layoutRow)),['sales.orders.read','warehouse.cells.read','production.tasks.read'])
  await form.locator('[data-layout-up="warehouse.cells.read"]').click()
  await form.locator('[data-layout-show="sales.orders.read"]').uncheck()
  await form.locator('[data-layout-start]').selectOption('production.tasks.read')
@@ -33,6 +35,10 @@ try{
  assert.deepEqual(await owner.locator('[data-preview-cap]').evaluateAll(x=>x.map(e=>e.dataset.previewCap)),['warehouse.cells.read','profile'])
  assert.equal(await owner.locator('[data-preview-cap="warehouse.cells.read"] .ca-badge').innerText(),'При входе');assert.equal(await owner.locator('#ca-layout-form').count(),0)
  await shot(owner,'layout-effective-fallback-owner')
+ await owner.locator('[data-preview-member]').selectOption(String(c.id));assert.equal(await owner.locator('[data-preview-role]').inputValue(),String(second.id));assert.match(await owner.locator('[data-preview-actual-role]').innerText(),/Другая роль/);await owner.locator('[data-edit-preview-role]').click();await form.waitFor();assert.equal(await owner.locator('[data-preview-member]').inputValue(),'');assert.equal(await owner.locator('[data-preview-role]').inputValue(),String(second.id));assert.equal(await form.locator('[data-layout-row]').count(),1)
+ await owner.locator('[data-preview-role]').selectOption(String(role.id));await owner.locator('[data-preview-member]').selectOption(String(b.id))
+ const mobileOwner=await make(f.owner,true,'en','dark');await mobileOwner.goto(f.server.base+'/#/team/workspaces');await mobileOwner.locator('[data-preview-role]').selectOption(String(role.id));await mobileOwner.locator('#ca-layout-form').waitFor();assert.equal(await mobileOwner.locator('[data-preview-member] option[value=""]').textContent(),'No employee — role configuration');assert(await mobileOwner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await mobileOwner.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await shot(mobileOwner,'layout-owner-mobile-dark-en');
+ await mobileOwner.goto(f.server.base+'/#/team/roles');await mobileOwner.locator('[data-ca-role]').filter({hasText:role.name}).click();await mobileOwner.locator('#ca-role-form').waitFor();assert(await mobileOwner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await shot(mobileOwner,'roles-owner-mobile-dark-en')
  const login=async(email,theme='dark',mobile=true)=>{const p=await make(null,mobile,'ru',theme);await p.context().route(f.server.base+'/',async route=>{assert(appRequestAllowed(route.request().url(),f.server.base));const response=await route.fetch({maxRedirects:0});assert.equal(response.status(),302);assert.equal(response.headers().location,'/custom-workspace');await route.fulfill({response})});await p.goto(f.server.base+'/login');await p.locator('#f-email').fill(email);await p.locator('#f-password').fill(password);await p.locator('button[type=submit]').click();await p.locator('#custom-desk .desk-nav').waitFor();return p}
  const custom=await login(a.email),fallback=await login(b.email,'light',false)
  assert.deepEqual(await custom.locator('[data-tab]').evaluateAll(x=>x.map(e=>e.dataset.tab)),['cells','tasks','profile'])
