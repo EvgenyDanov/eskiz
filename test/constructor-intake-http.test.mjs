@@ -111,6 +111,7 @@ test('constructor intake is tenant-bound, replay-safe, immutable and separate fr
     const orderBody={...orderInput,confirmation_token:proposal.body.confirmation_token,confirm:true,request_id:randomUUID()}
     const [create1,create2]=await Promise.all([post(aPath+'/order',orderBody),post(aPath+'/order',orderBody)])
     assert.deepEqual([create1.status,create2.status].sort(),[200,201],JSON.stringify([create1.body,create2.body]));const linked=create1.body.request,job=db.prepare('SELECT * FROM jobs WHERE id=?').get(linked.eskiz_order_id)
+    assert.equal(db.prepare('SELECT count(*) n FROM order_code_identities WHERE job_id=?').get(job.id).n,1,'confirmed conversion assigns one durable order code');assert.equal(db.prepare('SELECT count(*) n FROM order_tracking_links WHERE job_id=?').get(job.id).n,0,'LAN conversion never issues public status automatically')
     assert.equal(linked.state,'linked');assert.equal(job.stage,'new');assert.equal(job.art_release_required,1);assert.equal(job.invoice_id,null);assert.equal(job.estimate_id,null)
     const lines=JSON.parse(job.line_sizes);assert.equal(lines.length,alternate.body.preview.items.length);assert.equal(lines.flatMap(l=>Object.values(l.sizes)).reduce((a,b)=>a+b,0),alternate.body.request.quantity);assert(lines.every(l=>!l.sku&&!l.catalog_variant_id&&l.constructor_source_line_id))
     assert.equal((await post(aPath+'/order',{...orderBody,title:'Different'})).status,409)
