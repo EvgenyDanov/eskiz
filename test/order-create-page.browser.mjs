@@ -35,7 +35,7 @@ try{
  const initial=totals(),start=db.prepare('SELECT count(*) n FROM jobs').get().n
  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
  async function flow(mobile,lang,theme,loseAck=false){
-  const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block',colorScheme:theme}),evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},iso=await isolateBrowser(c,server.base,evidence),p=await c.newPage(),errors=[]
+  const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block',colorScheme:theme,locale:lang==='ru'?'ru-RU':'en-US'}),evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},iso=await isolateBrowser(c,server.base,evidence),p=await c.newPage(),errors=[]
   p.on('pageerror',err=>errors.push(String(err.message||err)))
   try{
    await c.addCookies([{name:'psc_session',value:owner,url:server.base,httpOnly:true,sameSite:'Lax'}])
@@ -83,6 +83,12 @@ try{
    await p.locator('.oc-top-actions a').click();await p.getByRole('dialog').waitFor()
    await p.getByRole('dialog').locator('.modal-f [data-close]').click()
    assert.equal(await p.locator('[name=title]').inputValue(),title)
+   if(shots){
+    await p.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0)})
+    await p.screenshot({path:join(shots,'order-create-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')+'.png'),animations:'disabled'})
+    await p.locator('.oc-items').evaluate(el=>{el.scrollIntoView({block:'start'});window.scrollBy(0,-120)})
+    await p.screenshot({path:join(shots,'order-items-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')+'.png'),animations:'disabled'})
+   }
    // Verify invalid quantity is refused without a job.
    await second.locator('[data-size-count]').last().fill('0');await p.locator('#save').click()
    await p.locator('#oc-error').waitFor({state:'visible'})
@@ -90,12 +96,7 @@ try{
    await second.locator('[data-size-count]').last().fill(mobile?'10':'4')
    assert(await p.locator('#order-create').evaluate(x=>x.scrollWidth<=x.clientWidth+1))
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2))
-   if(shots){
-    await p.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0)})
-    await p.screenshot({path:join(shots,'order-create-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')+'.png'),animations:'disabled'})
-    await p.locator('.oc-items').scrollIntoViewIfNeeded()
-    await p.screenshot({path:join(shots,'order-items-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')+'.png'),animations:'disabled'})
-   }
+
    const reqs=[]
    if(loseAck)await p.route('**/api/jobs/create/structured',async route=>{
     reqs.push(route.request().postDataJSON())
