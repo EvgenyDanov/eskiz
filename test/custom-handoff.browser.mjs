@@ -40,7 +40,7 @@ try{
  const snap=()=>Object.fromEntries(protectedTables.map(t=>[t,f.db.prepare('SELECT * FROM '+t).all()])),before=snap(),events=()=>f.db.prepare('SELECT count(*) n FROM handling_custody_events').get().n
  const dispatchEndpoint=f.server.base+'/api/custom-access/handling-handoffs/dispatch'
  async function dispatch(unit,account,location,{loseAck=false}={}){
-  await owner.goto(f.server.base+'/#/handling-units/'+unit);await owner.locator('[data-custody-kind=dispatch]').click();const modal=owner.locator('#custody-form'),send=owner.locator('button[form=custody-form]')
+  await owner.goto(f.server.base+'/#/handling-units/'+unit);await owner.locator('#hu-refresh').click();await owner.locator('[data-custody-kind=dispatch]').click();const modal=owner.locator('#custody-form'),send=owner.locator('button[form=custody-form]')
   await modal.locator('#custody-location').selectOption(String(location.id));await modal.locator('#custody-receiver').selectOption('custom:'+account.id);assert.equal(await modal.locator('#custody-receiver option[value="custom:'+viewer.id+'"]').count(),0)
   await modal.locator('#custody-reason').fill('Synthetic physical dispatch');assert(await send.isDisabled());await modal.locator('#custody-custom-confirm').check();await shot(owner,'handoff-owner-dispatch')
   if(loseAck){
