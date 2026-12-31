@@ -11,6 +11,7 @@ import { brandingView } from './views/branding.js'
 import { profileView } from './views/profile.js'
 import { teamView } from './views/team.js'
 import { companyDepartmentsView } from './views/company-departments.js'
+import { companyPickingAccessView } from './views/company-picking-access.js'
 import { companyAccessView } from './views/company-access.js'
 import { companyOrderAccessView, companyContactAccessView } from './views/company-order-access.js'
 import { applyShopBranding,toggleShopTheme } from './shop-branding.js'
@@ -204,6 +205,8 @@ route(/^\/profile$/, profileView)
 route(/^\/team$/, teamView)
 route(/^\/team\/departments$/, companyDepartmentsView)
 route(/^\/team\/roles$/, ()=>companyAccessView('roles'))
+route(/^\/team\/roles\/picking$/, ()=>companyPickingAccessView())
+route(/^\/team\/roles\/picking\/([a-f0-9-]{36})$/, companyPickingAccessView)
 route(/^\/team\/roles\/orders$/, ()=>companyOrderAccessView())
 route(/^\/team\/roles\/orders\/([a-f0-9]{32})$/, companyOrderAccessView)
 route(/^\/team\/roles\/contacts$/, ()=>companyContactAccessView())

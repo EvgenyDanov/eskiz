@@ -81,3 +81,5 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .desk-picking-warning{padding:9px 12px;border:1px solid var(--line);border-left:4px solid #d19b35;border-radius:8px}
 .desk-picking-card h2{overflow-wrap:anywhere}
 @media(max-width:680px){.desk-picking-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.desk-pick-form{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.desk-pick-form>.desk-note{margin:0}
