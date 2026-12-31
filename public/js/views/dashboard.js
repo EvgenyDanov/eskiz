@@ -32,14 +32,14 @@ export async function dashboardView() {
         <div class="rup-ic" style="color:var(--violet)">◱</div>
         <div><div class="rup-v">${money0(d.pipeline?.open_value || 0)}</div><div class="rup-l">${th("dashboard.pipe","Open pipeline")} · ${d.pipeline?.win_rate == null ? '—' : th("dashboard.win","{pct}% win",{pct:d.pipeline.win_rate})}</div></div>
       </a>
-      <a class="rup" href="#/conversations">
+      ${coreOnlyUI()?'':`<a class="rup" href="#/conversations">
         <div class="rup-ic" style="color:var(--blue)">▭</div>
         <div><div class="rup-v">${d.inbox?.unread || 0}${d.inbox?.unread ? ' <span class="rup-dot"></span>' : ''}</div><div class="rup-l">${tph("dashboard.unread",d.inbox?.unread||0,{one:"Unread message",other:"Unread messages"})}</div></div>
       </a>
       <a class="rup" href="#/automations">
         <div class="rup-ic" style="color:var(--accent)">⟳</div>
         <div><div class="rup-v">${d.automations_week || 0}</div><div class="rup-l">${th("dashboard.auto", "Auto-actions this week")}</div></div>
-      </a>
+      </a>`}
     </div>
 
     ${d.at_risk?.length ? `<div class="card riskcard">

@@ -2649,13 +2649,13 @@ app.get('/api/dashboard', wrap((_req, res) => {
       ORDER BY a.created_at DESC, a.id DESC LIMIT 12`),
     // Roll the other pillars up onto the home screen so it reflects the whole shop.
     pipeline: pipeline.pipelineStats(),
-    inbox: {
+    ...(!coreOnly?{inbox: {
       unread: get(`SELECT COUNT(*) AS c FROM messages WHERE direction='in' AND read=0`).c,
       threads: all(`SELECT c.id, c.name, m.body, m.created_at FROM messages m JOIN contacts c ON c.id=m.contact_id
         WHERE m.direction='in' AND m.read=0 AND m.id IN (SELECT MAX(id) FROM messages WHERE direction='in' AND read=0 GROUP BY contact_id)
         ORDER BY m.id DESC LIMIT 5`),
     },
-    automations_week: get(`SELECT COUNT(*) AS c FROM automation_runs WHERE status='ran' AND created_at > datetime('now','-7 day')`).c,
+    automations_week: get(`SELECT COUNT(*) AS c FROM automation_runs WHERE status='ran' AND created_at > datetime('now','-7 day')`).c}:{}),
   })
 }))
 
@@ -2856,7 +2856,7 @@ app.get('/api/today', wrap((req, res) => {
       title: `${j.title} is done — ${money(bal)} still to collect`, sub: `${j.job_number} · ${j.invoice_number}${j.cn ? ` · ${j.cn}` : ''}`, href: `#/invoices/${j.iid}`, amount: bal })
   }
   // Unread customer messages.
-  const unread = get(`SELECT COUNT(*) AS n FROM messages WHERE direction='in' AND read=0`).n
+  const unread = coreOnly?0:get(`SELECT COUNT(*) AS n FROM messages WHERE direction='in' AND read=0`).n
   if (unread) add({ kind: 'reply', icon: '💬', priority: production ? 55 : 74, title: `${unread} unread customer message${unread === 1 ? '' : 's'}`, sub: 'Reply from the inbox', href: '#/conversations' })
   // Quiet estimates worth chasing (sent, not yet approved, aging).
   for (const e of all(`SELECT e.*, c.name AS cn FROM estimates e LEFT JOIN contacts c ON c.id=e.contact_id

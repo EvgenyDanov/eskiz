@@ -7,6 +7,7 @@ const f=await makeStatsFixture();let browser
 try{
  const {db,server,manager,worker}=f
  for(const [k,v] of Object.entries({stripe_secret:'sk_test_fixture',twilio_sid:'ACfixture',twilio_token:'fixture',slack_bot_token:'xoxb-fixture',ai_provider:'openai',ai_api_key:'sk-fixture',qbo_realm_id:'fixture',qbo_refresh_token:'fixture',gdrive_refresh_token:'fixture',ss_account:'fixture',ss_api_key:'fixture'}))db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k,v)
+ db.prepare("INSERT INTO messages(direction,channel,body,read) VALUES('in','sms','synthetic old inbound',0)").run()
  browser=await chromium.launch({headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false})
  async function open(who,mobile,lang){
   const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:920},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'}),evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(context,server.base,evidence),page=await context.newPage(),errors=[],disabled=[]
@@ -16,6 +17,8 @@ try{
   return {page,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(disabled,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[]);await context.close()}}
  }
  const d=await open(manager,false,'ru'),p=d.page
+ await p.goto(server.base+'/#/dashboard');await p.locator('#view .rollup').waitFor();assert.equal(await p.locator('#view a[href="#/conversations"],#view a[href="#/automations"]').count(),0)
+ await p.goto(server.base+'/#/');await p.locator('#home-q').waitFor();assert.equal(await p.locator('#view a[href="#/conversations"],#view a[href="#/automations"]').count(),0)
  await p.goto(server.base+'/#/settings');await p.locator('#shop').waitFor()
  assert.equal(await p.locator('#ai,#slack,#online,#gdrive,#suppliers,#modes,[name=twilio_sid]').count(),0)
  assert.equal(await p.locator('#asst-trigger').isVisible(),false)

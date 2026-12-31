@@ -46,6 +46,12 @@ test('installed old addon credentials and queued records remain inert while core
  const afterPrice=await expect(200,'/quick-price',{order},manager.cookie)
  assert.deepEqual(afterPrice,basePrice)
  assert.equal(db.prepare("SELECT payload FROM blank_cache WHERE key='gildan 5000'").get().payload,cached)
+ const replyId=db.prepare("INSERT INTO messages(direction,channel,body,read) VALUES('in','sms','synthetic old inbound',0)").run().lastInsertRowid
+ const today=await expect(200,'/today',undefined,manager.cookie)
+ assert(!today.actions.some(a=>a.kind==='reply'||a.href==='#/conversations'))
+ const dashboard=await expect(200,'/dashboard',undefined,manager.cookie)
+ assert.equal(dashboard.inbox,undefined);assert.equal(dashboard.automations_week,undefined)
+ assert.equal(db.prepare("SELECT read FROM messages WHERE id=?").get(replyId).read,0)
  const settings=await expect(200,'/settings',undefined,manager.cookie);assert.equal(settings.settings.payment_callback_key_set,undefined);assert.equal(settings.settings.stripe_secret,undefined);assert.equal(settings.settings.twilio_token_set,undefined)
  const save=await fetch(server.base+'/api/settings',{method:'PUT',headers:{Cookie:manager.cookie,'Content-Type':'application/json'},body:JSON.stringify({stripe_secret:'sk_live_changed'})});assert.equal(save.status,410)
  await expect(410,'/settings/disconnect/stripe',{},manager.cookie)
