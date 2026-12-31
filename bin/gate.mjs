@@ -13647,7 +13647,7 @@ section('a deploy that fails on the server says why, and can be run again')
   })
 
   await t('…and neither does the gate run on the server', () => {
-    const i = code.findIndex((l) => /node bin\/gate\.mjs/.test(l))
+    const i = code.findIndex((l) => /node --import \.\/test\/helpers\/legacy-addons-test\.mjs bin\/gate\.mjs/.test(l))
     assert.ok(i >= 0, 'ship.sh no longer runs the gate on the server')
     assert.ok(!/>\s*\/dev\/null(\s|$)/.test(code[i]) || /psc-ship-gate\.log/.test(near(i)),
       'the gate names the assertion that failed; that is the whole reason to run it there')
