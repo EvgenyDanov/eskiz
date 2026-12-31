@@ -110,9 +110,19 @@ export async function rehearse(old){
   assert.deepEqual(take(),rebound)
   await assign(a,0,ordinary);await get(404,specPath,actor.cookie)
   await assign(a,0,actor);await get(200,specPath,actor.cookie)
+  // Обычное завершение снимает необходимость в технических данных операции.
+  const actual=(await get(200,'/custom-workspace/my-tasks/'+a.d.uid,actor.cookie)).data.tasks.find(t=>t.task_id===a.e.tasks[0].task_id)
+  const started=await request(201,'POST',base(a),{action:'start',revision:actual.revision,request_id:randomUUID()},actor.cookie)
+  const running=started.data.execution.tasks.find(t=>t.task_id===actual.task_id)
+  await request(201,'POST',base(a),{action:'finish',revision:running.revision,quantity_minor:5,request_id:randomUUID()},actor.cookie)
+  await unavailable()
+  // Имеющее назначение второй операции снова позволяет читать, а отзыв
+  // права на ТЗ, в отличие от завершения первой, закрывает всё новое чтение.
+  await assign(a,1,actor)
+  await get(200,base(a,1)+'/specification',actor.cookie)
   await patch('/custom-access/roles/'+r.id,{revision:r.revision,name:r.name,grants:[work]})
-  await get([401,403],specPath,actor.cookie)
-  const restored=await login(actor.email,pass);await get(403,specPath,restored)
+  await get([401,403],base(a,1)+'/specification',actor.cookie)
+  const restored=await login(actor.email,pass);await get(403,base(a,1)+'/specification',restored)
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
   console.log('PASS '+(old?'old→new→old→new: ':'')+'assigned current technical position, no writes, hold and explicit rebind, reassignment, revocation.')
  }finally{await server.close();db?.close();rmSync(temp,{recursive:true,force:true})}
