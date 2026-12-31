@@ -8,7 +8,7 @@ import {spawnSync} from 'node:child_process'
 import {createHttpTestServer} from './http-test-server.mjs'
 import {readDemoEmail} from './demo-credentials.mjs'
 
-export async function makeStatsFixture(extraEnv={},previousRuntime=null){
+export async function makeStatsFixture(extraEnv={},previousRuntime=null,extraPreloads=[]){
  const temp=mkdtempSync(join(tmpdir(),'eskiz-stats-')),dest=join(temp,'demo'),server=await createHttpTestServer();let db,control
  async function close(){db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}
  try{
@@ -30,7 +30,7 @@ export async function makeStatsFixture(extraEnv={},previousRuntime=null){
  const tenant2=Number(control.prepare('INSERT INTO tenants(slug,shop_name,owner_email,password_hash,embed_key) VALUES(?,?,?,?,?)').run('stats-other','Other fixture','stats-other-owner@example.test',member.password_hash,'stats-other-key').lastInsertRowid)
  const foreign=token(tenant2,'owner','stats-other-owner');mkdirSync(join(dataHome,'data/tenants/stats-other'))
  db.prepare('VACUUM INTO ?').run(join(dataHome,'data/tenants/stats-other/eskiz.db'))
- const start=(dir=dest)=>server.start({cwd:dir,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs','server.mjs']});await start(old||dest)
+ const start=(dir=dest)=>server.start({cwd:dir,env,args:['--no-warnings','--import','./bin/demo-network-guard.mjs',...extraPreloads.flatMap(p=>['--import',p]),'server.mjs']});await start(old||dest)
  const password=readFileSync(join(dataHome,'LOGIN.txt'),'utf8').match(/Password: (.+)/)[1]
  const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dataHome),password})});assert.equal(login.status,200)
  const owner=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')

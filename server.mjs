@@ -1,3 +1,4 @@
+import {registerPaykeeperRoutes} from './lib/paykeeper-routes.mjs'
 import {drainOnce} from './lib/export-drain.mjs'
 import {registerStaffMigrationAssessment} from './lib/custom-staff-assessment.mjs'
 import { coreOnly, optionalModuleGate, optionalSetting } from './lib/optional-modules.mjs'
@@ -83,7 +84,7 @@ import {
   openTenantDb, withTenant, getTenantByEmbedKey, getTenantBySlug, tenantOrderCodeLocator, tenantByOrderCodeLocator, tenantOpen, saveOnboarding, tenantPublic,
   billingState as legacyBillingState, setSubscription, getTenantById, getTenantByStripeCustomer,
   getPlatformConfig, setPlatformConfig, isAdminEmail,
-  listMembers, addMember, customAccess, addCustomMember, updateMember, deleteMember, getMemberById, scopedWorkerIdentity, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
+  listMembers, addMember, customAccess, paykeeperStore, addCustomMember, updateMember, deleteMember, getMemberById, scopedWorkerIdentity, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
   activeTenantSlugs, automationTenantSlugs, purgeExpiredSessions, enrollNurture, stopNurtureByToken,
   listTenantsAdmin, setTenantStatus, deleteTenantWithHostingCheck,
   verifyMemberPassword, setMemberPassword, setWorkerPassword, setPassword, MIN_PASSWORD,
@@ -10051,6 +10052,11 @@ registerCustomAccessRoutes(app,{access:customAccess,directOrderReview,recordDire
  const token=parseCookies(req).psc_session,s=getSession(token)
  return s?.member?.role==='custom'&&s.member.id===req.member.id&&s.tenant.id===req.tenant.id&&usage.sessionSource(token)==='member'
 }})
+
+const freshPaykeeper=req=>{const tok=parseCookies(req).psc_session,s=getSession(tok);return s?.member?.role===req.role&&s.member.id===req.member?.id&&s.tenant.id===req.tenant?.id&&usage.sessionSource(tok)==='member'}
+registerPaykeeperRoutes(app,{store:paykeeperStore,access:customAccess,effectiveWorkspaceAccess,securedMember:genuineProfile,
+ freshOwner:req=>req.role==='owner'&&freshPaykeeper(req),freshLegacy:req=>['owner','manager'].includes(req.role)&&freshPaykeeper(req),freshWorker:req=>req.role==='custom'&&freshPaykeeper(req),
+ getTenantById,withTenant,notifyLimit:slackLimit,formParser:express.urlencoded({extended:false,limit:'8kb',parameterLimit:16})})
 
 // This is an observational checklist only. No account conversion is exposed.
 registerStaffMigrationAssessment(app,{freshOwner:req=>{
