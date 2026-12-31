@@ -8,6 +8,7 @@ import {makeStatsFixture} from './helpers/production-stats-fixture.mjs'
 import {isolateBrowser,redact} from './browser/isolation.mjs'
 const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE||join(tmpdir(),'eskiz-browser-tools','node_modules','playwright','index.mjs')).href)
 const f=await makeStatsFixture();let browser
+for(const [key,value] of [['locale','ru-RU'],['currency','RUB'],['timezone','Europe/Moscow']])f.db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,value)
 try{
  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
  async function open(cookie,lang,width){
@@ -56,7 +57,7 @@ try{
  assert.equal(await p.locator('#nav [aria-current=true]').getAttribute('data-nav-section'),'orders')
  const nextTheme=await p.locator('html').getAttribute('data-theme');await p.reload();await p.waitForFunction(expected=>document.documentElement.dataset.theme===expected&&!!document.querySelector('#section-links [aria-current=page]'),nextTheme)
  await p.locator('#theme-toggle').click();await p.waitForFunction(previous=>document.documentElement.dataset.theme!==previous,nextTheme)
- if(process.env.PSC_NAV_AUDIT_DIR){mkdirSync(process.env.PSC_NAV_AUDIT_DIR,{recursive:true});await p.screenshot({path:join(process.env.PSC_NAV_AUDIT_DIR,'owner-order-wide.png')})}
+ if(process.env.PSC_NAV_AUDIT_DIR){mkdirSync(process.env.PSC_NAV_AUDIT_DIR,{recursive:true});await p.screenshot({path:join(process.env.PSC_NAV_AUDIT_DIR,'owner-order-wide.png'),animations:'disabled'})}
  await owner.end()
  const mobile=await open(f.manager.cookie,'en',390),m=mobile.page
  await m.goto(f.server.base+'/#/inventory');await m.waitForFunction(()=>document.querySelector('#section-select')?.value==='warehouse')
@@ -67,7 +68,7 @@ try{
  assert.equal(await m.locator('#section-links [aria-current=page]').getAttribute('href'),'#/production-workload')
  assert.equal(await m.locator('#section-links [aria-current=page]').isVisible(),true)
  assert(await m.locator('html').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Mobile report overflows')
- if(process.env.PSC_NAV_AUDIT_DIR)await m.screenshot({path:join(process.env.PSC_NAV_AUDIT_DIR,'manager-mobile.png')})
+ if(process.env.PSC_NAV_AUDIT_DIR)await m.screenshot({path:join(process.env.PSC_NAV_AUDIT_DIR,'manager-mobile.png'),animations:'disabled'})
  await mobile.end()
  const staff=await open(f.worker.cookie,'ru',1024),s=staff.page
  await s.goto(f.server.base+'/#/production-execution/mine');await s.locator('#section-links [aria-current=page]').waitFor();assert.equal(await s.locator('#nav [aria-current=true]').getAttribute('data-nav-section'),'production')
