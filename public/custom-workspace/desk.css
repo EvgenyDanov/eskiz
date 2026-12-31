@@ -96,3 +96,9 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .desk-defect-filter label{display:grid;gap:5px;flex:1}
 .desk-defect-filter select{min-height:40px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--txt);width:100%}
 @media(max-width:680px){.desk-defect-values{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.desk-replacement-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.desk-replacement-values>div{border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0;overflow-wrap:anywhere}
+.desk-replacement-values dt{font-size:.8rem;color:var(--muted)}
+.desk-replacement-values dd{margin:4px 0 0;font-weight:650}
+.desk-replacement-values .desk-replacement-available{background:var(--accent-bg);border-color:var(--accent)}
+@media(max-width:680px){.desk-replacement-values{grid-template-columns:repeat(2,minmax(0,1fr))}}
