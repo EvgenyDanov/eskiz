@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {deskSections,scopeLabel,parseOutput,salesOrderDate,salesOrderState,salesOrderUid} from '../public/custom-workspace/desk.js'
+import {deskSections,deskLayout,scopeLabel,parseOutput,salesOrderDate,salesOrderState,salesOrderUid} from '../public/custom-workspace/desk.js'
 import {navigationModel,destinationsFor} from '../public/js/shared/workspace-navigation.js'
 test('workspace projection contains only actual pilot capabilities and accepted scopes',()=>{
  assert.deepEqual(deskSections([{id:'warehouse.cells.read',scope:'all'},{id:'production.tasks.read',scope:'department'},{id:'finance.read',scope:'all'}]).map(x=>[x.key,x.scope]),[['cells','all'],['tasks','department']])
@@ -10,6 +10,7 @@ test('workspace projection contains only actual pilot capabilities and accepted 
  assert.deepEqual(deskSections([{id:'production.tasks.work',scope:'all'}]),[])
  assert.equal(parseOutput('2,015',3,3000),2015);assert.equal(parseOutput('3',0,3),3);for(const v of ['0','-1','1e2','1.2','4','Infinity'])assert.equal(parseOutput(v,0,3),null)
  assert.deepEqual(deskSections([{id:'sales.orders.read',scope:'own'},{id:'sales.orders.read',scope:'invalid'}]).map(x=>x.key),['orders']);assert.equal(salesOrderState('new','stage','ru'),'Новый');assert.equal(salesOrderDate('2026-02-31'),'Не указано');assert.equal(salesOrderDate('2026-12-31'),'31.12.2026');assert(salesOrderUid('a'.repeat(32)));assert(!salesOrderUid('a'.repeat(31)));
+ const layout=deskLayout([{id:'sales.orders.read',scope:'own'},{id:'production.tasks.work',scope:'own'}],{order:['production.tasks.work','finance.read','sales.orders.read'],hidden:['sales.orders.read'],start:'sales.orders.read'});assert.deepEqual(layout.visible.map(x=>x.key),['my-tasks']);assert.equal(layout.startKey,'my-tasks');assert.equal(deskLayout([{id:'sales.orders.read',scope:'own'}],{order:['sales.orders.read'],hidden:['sales.orders.read'],start:'sales.orders.read'}).startKey,'profile');
  const me={role:'owner',is_owner:true,is_admin:true,can_manage:true,authed:true}
  assert(!destinationsFor(me,true).some(n=>n.href==='/team/roles'))
  const cfg=navigationModel({...me,custom_access_admin:true},true,'pro','/team/roles')
