@@ -96,7 +96,12 @@ test('Проверка смены роли только владельцем: р
   assert.equal((await read(cleanId)).account_state,'account_not_active')
   // Deliberately broken event state in the disposable DB. It cannot become a zero count.
   const current=f.db.prepare("SELECT task_id FROM production_execution_events WHERE action='assign' AND assignee_id=? ORDER BY id DESC LIMIT 1").get(f.other.id)
-  f.write(current,'finish','14:00:00',f.other,1000000000)
+  // A completion by someone other than the assigned employee fits the quantity
+  // but must not be used as evidence of completion.
+  f.write(current,'start','14:00:00',f.other)
+  f.write(current,'finish','14:05:00',f.manager,2000)
+  const ambiguous=await read(f.other.id);assert.equal(ambiguous.counts.route_pending,1);assert.equal(ambiguous.counts.route_unverified,1)
+  f.write(current,'finish','14:10:00',f.other,1000000000)
   assert((await read(f.other.id)).counts.route_unverified>0)
  }finally{usage.close();control.close();await f.close()}
 })

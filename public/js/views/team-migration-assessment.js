@@ -1,5 +1,6 @@
 import {api,$,esc,modal,shopNumber} from '../core.js'
 import {t} from '../i18n.js'
+import {staffComparisonMarkup,mountStaffComparison} from './team-migration-comparison.js'
 
 const defaults={
  button:'Check before role migration',title:'Role migration checklist',loading:'Checking recorded assignments…',
@@ -48,7 +49,7 @@ function render(d){
   return '<details class="migration-group" '+(open?'open':'')+'><summary>'+H(id)+' <span class="migration-group-count '+(attention?'migration-attention':'dim')+'" title="'+H('reviewAreas')+'">'+esc(shopNumber(attention))+'</span></summary><ul>'+groups[id].map(row).join('')+'</ul></details>'
  }
  return '<section class="team-warning"><strong>'+H('unavailable')+'</strong><p>'+H(d.account_state)+'</p></section>'+
- '<p class="dim">'+H('partial')+'</p>'+group('work',true)+group('links',false)+group('signins',false)+
+ (d.account_state==='ordinary_active_staff'?staffComparisonMarkup():'')+'<p class="dim">'+H('partial')+'</p>'+group('work',true)+group('links',false)+group('signins',false)+
  '<section class="migration-next"><strong>'+H('next')+'</strong><ul><li>'+H('nextWork')+'</li><li>'+H('nextLinks')+'</li><li>'+H('nextMaintenance')+'</li></ul><p class="dim">'+H('separate')+'</p></section>'
 }
 export const staffAssessmentLabel=()=>T('button')
@@ -67,7 +68,7 @@ export function openStaffAssessment(m,current){
     const d=await api.get('/api/custom-access/staff-assessment/'+m.id)
     if(!current()||!bg.isConnected||n!==seq)return
     if(!valid(d,m)){box.innerHTML='<p role="alert">'+H('changed')+'</p>';return}
-    box.innerHTML=render(d)
+    box.innerHTML=render(d);mountStaffComparison(box,m,()=>current()&&bg.isConnected)
    }catch{if(current()&&bg.isConnected&&n===seq)box.innerHTML='<p role="alert">'+H('failed')+'</p>'}
    finally{if(bg.isConnected&&n===seq)refresh.disabled=false}
   }

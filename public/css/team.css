@@ -48,3 +48,27 @@
 .staff-assessment-modal .modal-h,.staff-assessment-modal .modal-f{flex:none}
 .staff-assessment-modal .modal-b{overflow-y:auto;min-height:0;overscroll-behavior:contain}
 .migration-group-count{float:right;font-variant-numeric:tabular-nums;min-width:22px;text-align:center;padding:1px 5px}
+.migration-target,.migration-comparison-card,.migration-subdetails{border:1px solid var(--line);border-radius:9px;padding:10px 12px;min-width:0;background:var(--panel)}
+.migration-target>summary,.migration-subdetails>summary{cursor:pointer;font-size:13px;font-weight:650;line-height:1.55}
+.migration-target [data-comparison-content],.migration-result,.migration-comparison-panels,.migration-comparison-card{display:grid;min-width:0;gap:10px}
+.migration-target [data-comparison-content]{margin-top:10px}
+.migration-comparison-card h4{margin:0;font-size:14px;overflow-wrap:anywhere}
+.migration-target .field{font-size:13px}
+.migration-target .input{width:100%;min-width:0}
+.migration-dept-list{max-height:200px;overflow-y:auto;margin-top:8px;display:grid;gap:5px}
+.migration-dept-choice{display:flex;align-items:flex-start;gap:9px;padding:7px;border-radius:6px;border:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+.migration-dept-choice[hidden]{display:none}
+.migration-dept-choice small,.migration-menu small,.migration-grants small{display:block;color:var(--txt-2);font-size:12px;line-height:1.4;margin-top:2px}
+.migration-dept-choice input{flex:none;margin-top:3px}
+.migration-compare-actions{display:flex;justify-content:flex-end}
+.migration-compare-actions button{white-space:normal}
+.migration-result ul{list-style:none;padding:0;margin:6px 0 0}
+.migration-result li{padding:7px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.migration-subdetails>p{margin-top:8px}
+.migration-reason{color:var(--txt);border-left:2px solid var(--amber);padding-left:7px;margin:6px 0 0!important}
+.migration-result .migration-comparison-panels{grid-template-columns:repeat(2,minmax(0,1fr))}
+.staff-assessment-modal:has(.migration-target[open]){max-width:760px}
+@media(max-width:620px){.migration-result .migration-comparison-panels{grid-template-columns:1fr}}
+.migration-result .migration-comparison-panels{align-items:start}
+.migration-comparison-card{align-content:start}
+.migration-legacy-groups{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel-2)}

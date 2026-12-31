@@ -38,6 +38,15 @@ const PERMISSION_GROUPS=[
  {label:'groupFinance',items:[{id:'finance.invoice_proposals.prepare',label:'invoiceProposal',op:'createOp',help:'invoiceProposalHelp'},{id:'finance.invoices.read',label:'invoiceRead',op:'read',help:'invoiceReadHelp'}]},
  {label:'groupProduction',items:[{id:'production.tasks.read',label:'tasks',op:'read'},{id:'production.tasks.work',label:'work',op:'workOp',help:'workHelp'},{id:'production.tasks.specification.read',label:'taskSpecRead',op:'read',help:'taskSpecReadHelp'},{id:'production.tasks.assign',label:'assignTasks',op:'assignOp',help:'assignHelp'}]}
 ]
+// Human labels and operation limits are shared with the read-only migration
+// comparison, so the owner sees the same descriptions as in the role editor.
+export function customPermissionDescription(id){
+ for(const g of PERMISSION_GROUPS){
+  const item=g.items.find(x=>x.id===id)
+  if(item)return {group:T(g.label),label:T(item.label),operation:T(item.op),help:item.help?T(item.help):null}
+ }
+ return null
+}
 const createReady=g=>g.some(x=>x.id==='sales.contacts.read')&&g.some(x=>x.id==='sales.orders.read'&&['own','all'].includes(x.scope))
 const contactCreateReady=g=>g.some(x=>x.id==='sales.contacts.read'&&['own','all'].includes(x.scope))
 const channelsReady=(g,id)=>g.some(x=>x.id==='sales.contacts.read')&&(id!=='sales.contacts.channels.edit'||g.some(x=>x.id==='sales.contacts.channels.read'))
