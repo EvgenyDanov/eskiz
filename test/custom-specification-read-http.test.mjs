@@ -56,13 +56,15 @@ test('Доступ к сохранённым версиям ТЗ пересек�
   lines.push({description:'SECRET_DESCRIPTION',sku:'SECRET_UNBOUND_SKU',sizes:{L:2},detail:'SECRET_DETAIL'})
   f.db.prepare('UPDATE jobs SET line_sizes=?,notes=? WHERE id=?').run(JSON.stringify(lines),'SECRET_CHANGED_NOTE',a.id)
   const second=await capture(a);await decide(a,second,'reject')
+  await request(200,'PUT','/api/jobs/'+a.id,{notes:'SECRET_ONLY_NEW_NOTE'})
+  const third=await capture(a);assert.equal(third.number,3)
   const protectedTables=['jobs','estimates','invoices','payments','contacts','production_demands','production_tasks','production_execution_plans','inventory_positions','spec_revision_scopes','spec_revisions','spec_revision_events']
   const take=()=>Object.fromEntries(protectedTables.map(t=>[t,f.db.prepare('SELECT * FROM '+t).all()]))
   const before=take()
   const summary=async(j,user=own)=>(await request(200,'GET',base(j),undefined,user.cookie)).data
   const detail=async(j,n,user=own)=>(await request(200,'GET',base(j)+'/'+n,undefined,user.cookie)).data
-  const list=await summary(a);assert.deepEqual(list.rows.map(r=>[r.number,r.status,r.parent_number]),[[2,'rejected',1],[1,'recorded',null]])
-  assert.equal(list.latest_number,2);assert.equal(list.last_recorded_number,1)
+  const list=await summary(a);assert.deepEqual(list.rows.map(r=>[r.number,r.status,r.parent_number]),[[3,'draft',2],[2,'rejected',1],[1,'recorded',null]])
+  assert.equal(list.latest_number,3);assert.equal(list.last_recorded_number,1)
   assert.equal((await summary(empty)).total,0)
   assert.equal((await summary(b,dep)).total,1);assert.equal((await summary(b,narrow)).total,1);assert.equal((await summary(c,all)).total,1)
   for(const [j,user] of [[b,own],[c,dep],[a,narrow],[a,foreign]]){
@@ -70,14 +72,15 @@ test('Доступ к сохранённым версиям ТЗ пересек�
   }
   for(const user of [noOrders,noSpec])await request(403,'GET',base(a),undefined,user.cookie)
   assert(!(await request(200,'GET','/api/auth/me',undefined,noOrders.cookie)).data.capabilities.some(g=>g.id===spec('all').id))
-  const old=await detail(a,1),next=await detail(a,2)
+  const old=await detail(a,1),next=await detail(a,2),hiddenOnly=await detail(a,3)
+  assert.deepEqual(hiddenOnly.comparison.changes,[]);assert(hiddenOnly.comparison.visible_only)
   assert.deepEqual(old.revision.positions,[{position:1,sku:'PRIVATE-STATS-SKU',quantity:5,sizes:{L:2,M:3},identity_verified:true,size_grid_incomplete:false}])
   assert.equal(next.revision.positions[0].quantity,5);assert.deepEqual(next.revision.positions[0].sizes,{M:4});assert(next.revision.positions[0].size_grid_incomplete)
   assert.equal(next.revision.positions[1].sku,null);assert(!next.revision.positions[1].identity_verified)
   assert.equal(next.comparison.parent_number,1);assert(next.comparison.visible_only);assert.equal(next.comparison.changes[0].field,'positions')
-  for(const payload of [list,old,next])assert(!/SECRET|client_name|customer_name|actor_id|evidence|commercial|attachments|snapshot|hash/.test(JSON.stringify(payload)))
+  for(const payload of [list,old,next,hiddenOnly])assert(!/SECRET|client_name|customer_name|actor_id|evidence|commercial|attachments|snapshot|hash/.test(JSON.stringify(payload)))
   assert.match((await request(200,'GET',base(a)+'/1',undefined,own.cookie)).headers.get('cache-control'),/no-store/)
-  await request(404,'GET',base(a)+'/3',undefined,own.cookie)
+  await request(404,'GET',base(a)+'/4',undefined,own.cookie)
   await request(400,'GET',base(a)+'?q=SECRET',undefined,own.cookie)
   await request(403,'POST',base(a),{},own.cookie)
   await request(403,'GET',legacy(a),undefined,own.cookie)
