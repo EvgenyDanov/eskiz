@@ -29,7 +29,7 @@ try{
  const warehouse=editor.locator('[data-capability="warehouse.cells.read"]'),production=editor.locator('[data-capability="production.tasks.read"]')
  assert.equal(await warehouse.locator('option[value=department]').count(),0)
  assert.equal(await production.locator('option[value=own]').count(),0)
- assert.equal(await editor.locator('.ca-permission-group').count(),3);assert.equal(await editor.locator('.ca-not-supported').count(),0);assert.deepEqual((await editor.locator('[data-capability]').evaluateAll(x=>x.map(e=>e.dataset.capability))).sort(),['production.tasks.read','production.tasks.work','sales.contacts.read','sales.orders.create','sales.orders.read','warehouse.cells.read'])
+ assert.equal(await editor.locator('.ca-permission-group').count(),3);assert.equal(await editor.locator('.ca-not-supported').count(),0);assert.deepEqual((await editor.locator('[data-capability]').evaluateAll(x=>x.map(e=>e.dataset.capability))).sort(),['production.tasks.read','production.tasks.work','sales.contacts.read','sales.orders.create','sales.orders.read','warehouse.address.work','warehouse.cells.read'])
  await warehouse.selectOption('all');await production.selectOption('department')
  assert.equal(await owner.locator('.ca-preview article').count(),3)
  await shot(owner,'roles-owner-matrix-light')

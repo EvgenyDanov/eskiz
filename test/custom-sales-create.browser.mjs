@@ -45,7 +45,7 @@ try{
  const no=await login(blocked.email,'light',false);assert.equal(await no.locator('[data-tab=new-order]').count(),0);assert.equal(await no.evaluate(async()=> (await fetch('/api/custom-workspace/order-catalog?q=PRIVATE-STATS-SKU')).status),403)
  await custom.locator('[data-tab=new-order]').click();const create=custom.locator('#desk-create-form');await create.waitFor()
  await create.locator('[name=contact_q]').fill('Buyer UI A');await create.locator('[data-create-contact-search]').click();await create.locator('[data-create-contact="'+uid[0]+'"]').click()
- await create.locator('[name=title]').fill('Synthetic UI order private title');await create.locator('[name=due_date]').fill('2027-01-15');await create.locator('[name=notes]').fill('Synthetic private notes')
+ await create.locator('[name=title]').fill('Synthetic UI order private title');await create.locator('[name=due_date]').fill('2027-01-15');assert.equal(await create.locator('[data-local-due]').innerText(),'15.01.2027');await create.locator('[name=notes]').fill('Synthetic private notes')
  const line=create.locator('[data-create-line]').first();await line.locator('[name=catalog_q]').fill('PRIVATE-STATS-SKU');await line.locator('[data-catalog-search]').click();await line.locator('[data-variant="'+f.variant.id+'"]').click()
  await line.locator('[name=size]').selectOption('M');await line.locator('[name=count]').fill('2');await line.locator('[data-add-size]').click();await line.locator('[name=size]').nth(1).selectOption('L');await line.locator('[name=count]').nth(1).fill('3')
  await line.locator('[name=decoration]').fill('DTF');assert.equal(await create.locator('[data-create-total]').innerText(),'5');await shot(custom,'sales-create-form-mobile-dark')
