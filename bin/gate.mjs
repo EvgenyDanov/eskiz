@@ -15512,12 +15512,13 @@ section('a brand-new shop can open its first deal')
       'sanity: the 400 this dialog has to stop the shop reaching is still there')
   })
 
-  await t('sanity: the sibling dialog that gets this right still does', () => {
-    const board = read('public/js/views/board.js')
-    assert.match(board, /id="job-new-customer"[\s\S]*?contacts.length\?'':'open'/, 'the inline customer form opens when the contact list is empty')
-    assert.match(board, /onceClick\(add,[\s\S]*?api.post\('\/api\/contacts',payload\)/, 'the form can actually create a customer without abandoning the order')
-    assert.match(board, /select.add\(option\); select.value = String\(saved.id\)/, 'the just-created contact is explicitly selected')
-    assert.match(board, /Choose a customer…/, 'board.js should still offer the empty first option')
+  await t('sanity: the sibling order page still creates and explicitly chooses the required customer', () => {
+    const board = read('public/js/views/board.js'), order = read('public/js/views/do-job.js')
+    assert.match(board, /if\(!job\)return go\("\/do\/job"\)/, 'new orders open the full-page form')
+    assert.match(order, /id="job-new-customer"[\s\S]*?contacts.length\?'':'open'/, 'the inline customer form opens when the contact list is empty')
+    assert.match(order, /const customer=await api.post\('\/api\/contacts',payload\)/, 'the form can actually create a customer without abandoning the order')
+    assert.match(order, /contacts.push\(customer\);search.value='';contactOptions\(\);select.value=String\(customer.id\)/, 'the just-created contact is explicitly selected')
+    assert.match(order, /<option value="">\$\{H\('board.customerChoose','Choose a customer…'\)\}/, 'the search still offers an empty first option')
   })
 
   await t('the deal dialog offers a way to make the customer it demands', () => {
