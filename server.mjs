@@ -4457,6 +4457,17 @@ function directOrderReview(id){
   const base=crypto.createHash('sha256').update(JSON.stringify([j,c,fmt.currency,digits,spec])).digest('hex')
   return {status:200,body:{job_id:id,job_number:j.job_number,contact_id:c.id,contact_name:c.name,base,rows:out,currency:fmt.currency,digits,tax_exempt:!!c.tax_exempt,has_saved_spec:!!spec,spec_number:spec?.number??null}}
 }
+// Internal synchronous writer, called only after current source and commercial
+// terms are checked within a tenant transaction by each permission-specific route.
+function recordDirectInvoice(customer,snapshot,job,dueDate,scopedActor=null){
+  const number=nextInvoiceNumber(),addresses=postalDefaults(customer)
+  const id=Number(run(`INSERT INTO invoices(contact_id,invoice_number,status,amount_due,amount_paid,due_date,created_at,billing_address,shipping_address,direct_commercial)
+    VALUES(?,?,'unpaid',?,0,?,?,?,?,?)`,customer.id,number,snapshot.total,dueDate,now(),addresses.billing_address,addresses.shipping_address,JSON.stringify(snapshot)).lastInsertRowid)
+  if(job && run('UPDATE jobs SET invoice_id=?,updated_at=? WHERE id=? AND contact_id=? AND estimate_id IS NULL AND invoice_id IS NULL',id,now(),job.job_id,customer.id).changes!==1)throw Error('Order changed during invoice creation')
+  syncInvoiceStatus(id)
+  logActivity('invoice',scopedActor===null?`Invoice ${number} created directly; no payment or sending.`:`Счёт ${number} выставлен сотрудником #${scopedActor}; оплата и отправка не выполнялись.`,{contact_id:customer.id,job_id:job?.job_id??null})
+  return {id,invoice_number:number,job_id:job?.job_id??null}
+}
 // Only reviewed, structured order positions are eligible; no estimate, extra job or stock operation.
 app.get('/api/invoices/new/order/:id', requireRole('manager'), wrap((req,res)=>{
   const result=directOrderReview(+req.params.id)
@@ -4488,13 +4499,7 @@ app.post('/api/invoices', requireRole('manager'), wrap((req,res)=>{
     let snapshot
     try{snapshot=directCommercial({items,tax_mode:b.tax_mode,tax_rate:b.tax_rate,basis:b.basis,currency:fmt.currency,digits,taxExempt:!!customer.tax_exempt,job})}
     catch(e){return bad('direct_invoice_terms',e.message)}
-    const number=nextInvoiceNumber(),addresses=postalDefaults(customer)
-    const id=Number(run(`INSERT INTO invoices(contact_id,invoice_number,status,amount_due,amount_paid,due_date,created_at,billing_address,shipping_address,direct_commercial)
-      VALUES(?,?,'unpaid',?,0,?,?,?,?,?)`,customer.id,number,snapshot.total,b.due_date,now(),addresses.billing_address,addresses.shipping_address,JSON.stringify(snapshot)).lastInsertRowid)
-    if(job && run('UPDATE jobs SET invoice_id=?,updated_at=? WHERE id=? AND contact_id=? AND estimate_id IS NULL AND invoice_id IS NULL',id,now(),job.job_id,customer.id).changes!==1)throw Error('Order changed during invoice creation')
-    syncInvoiceStatus(id)
-    logActivity('invoice',`Invoice ${number} created directly; no payment or sending.`,{contact_id:customer.id,job_id:job?.job_id??null})
-    return createResult(201,{id,invoice_number:number,job_id:job?.job_id??null})
+    return createResult(201,recordDirectInvoice(customer,snapshot,job,b.due_date))
   })
   if(result.replayed&&!get('SELECT id FROM invoices WHERE id=? AND invoice_number=? AND direct_commercial IS NOT NULL',result.body.id,result.body.invoice_number))return res.status(409).json({code:'direct_invoice_replay_missing',error:'Previously issued invoice is no longer available.'})
   res.set('Cache-Control','private, no-store');res.status(result.status).json(result.body)
@@ -10036,7 +10041,7 @@ const staffGuard = (req, res) => {
 const touchesOwner = (req, targetRole, existing) =>
   (targetRole === 'owner' || existing?.role === 'owner') && !hasRole(req, 'owner')
 
-registerCustomAccessRoutes(app,{access:customAccess,directOrderReview,addCustomMember,isOwner:req=>req.role==='owner'&&genuineProfile(req),token:req=>parseCookies(req).psc_session,securedMember:genuineProfile,uploads:UPLOADS,broadcast:rtBroadcast,allocateInternalCode:(req,job)=>autoStatusForNewJob(req)(job),freshOwner:req=>{
+registerCustomAccessRoutes(app,{access:customAccess,directOrderReview,recordDirectInvoice,addCustomMember,isOwner:req=>req.role==='owner'&&genuineProfile(req),token:req=>parseCookies(req).psc_session,securedMember:genuineProfile,uploads:UPLOADS,broadcast:rtBroadcast,allocateInternalCode:(req,job)=>autoStatusForNewJob(req)(job),freshOwner:req=>{
  const token=parseCookies(req).psc_session,s=getSession(token)
  return s?.member?.role==='owner'&&s.member.id===req.member?.id&&s.tenant.id===req.tenant?.id&&usage.sessionSource(token)==='member'
 },freshWorker:req=>{
