@@ -206,7 +206,7 @@ fi
 
 # --- gate: never flip the symlink onto code that fails its own tests ----------------------------
 echo "→ running tests against the new release"
-( cd "$RELEASE" && node bin/gate.mjs )
+( cd "$RELEASE" && node --import ./test/helpers/legacy-addons-test.mjs bin/gate.mjs )
 
 # --- back up EVERY database before any migration runs --------------------------------------------
 #

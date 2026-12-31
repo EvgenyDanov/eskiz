@@ -48,7 +48,7 @@ test('included direct invoice reconciles report, public invoice, payment and cre
  const after=(await report()).sales_tax.at(-1),summary1=(await report()).summary
  assert.equal(cents(after.tax)-cents(baseline.tax),439829);assert.equal(cents(after.sales)-cents(baseline.sales),8796585);assert.equal(cents(after.taxable_sales)-cents(baseline.taxable_sales),8796585);assert.equal(cents(summary1.invoiced)-cents(summary0.invoiced),9236414)
  const page=await fetch(f.server.base+i.pay_link);assert.equal(page.status,200);const html=await page.text();assert.match(html,/Тестовая позиция А/);assert.match(html,/Тестовая позиция Б/);assert.match(html,/Цена с НДС|Rate incl. tax/);assert.match(html,/В том числе НДС|Tax included/)
- const exportXero=await fetch(f.server.base+`/api/xero/invoices.csv?from=${f.today}&to=${f.today}`,{headers:{Cookie:manager.cookie}});assert.equal(exportXero.status,409)
+ const exportXero=await fetch(f.server.base+`/api/xero/invoices.csv?from=${f.today}&to=${f.today}`,{headers:{Cookie:manager.cookie}});assert.equal(exportXero.status,410);assert.equal((await exportXero.json()).code,'optional_module_disabled')
  await expect(200,`/invoices/${made.id}/payments`,{amount:10000,method:'cash'},manager.cookie)
  const ref=await expect(200,`/invoices/${made.id}/credit-reference`,undefined,manager.cookie);assert.deepEqual(ref.remaining,{subtotal:87965.85,tax:4398.29,tax_known:true})
  await expect(200,`/invoices/${made.id}/credits`,{reference:ref.reference,subtotal:1000,tax:50,reason:'Синтетическая корректировка'},manager.cookie)

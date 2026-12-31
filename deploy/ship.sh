@@ -251,7 +251,7 @@ rsync -a -e "$RSYNC_E" \
     exit 1
   fi
   # Same for the gate: it names the assertion that failed, and that was being thrown away too.
-  if ! node bin/gate.mjs >/tmp/psc-ship-gate.log 2>&1; then
+  if ! node --import ./test/helpers/legacy-addons-test.mjs bin/gate.mjs >/tmp/psc-ship-gate.log 2>&1; then
     echo 'GATE FAILED ON THE SERVER:'; grep -E '^\\s+(✗|[0-9]+ passed)' /tmp/psc-ship-gate.log | tail -40
     echo \"(full log on the server at /tmp/psc-ship-gate.log; nothing was flipped)\"
     exit 1

@@ -68,7 +68,9 @@ export function spawnE2e(command, args, options) {
     ports.add(env.SMTP_PORT)
   }
   env.PSC_E2E_LOOPBACK_PORTS = [...ports].join(',')
-  return spawn(command, ['--import', preload, ...args], { ...options, env })
+  const legacy = globalThis[Symbol.for('eskiz.isolated-legacy-addon-test')] === true
+    ? ['--import', new URL('./legacy-addons-test.mjs', import.meta.url).href] : []
+  return spawn(command, ['--import', preload, ...legacy, ...args], { ...options, env })
 }
 
 // The optional off-loopback check cannot run when a container denies interface enumeration.

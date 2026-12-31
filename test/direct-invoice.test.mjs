@@ -44,7 +44,7 @@ test('direct invoices use immutable commercial terms, exact job binding, tenant 
  const reviewPage=await fetchDoc(detail.pay_link);assert.equal(reviewPage.status,409)
  await expect(200,`/invoices/${issued.id}/payment-review`,{note:'Reviewed synthetic correction'},manager.cookie)
  const creditPage=await fetchDoc(detail.pay_link);assert.equal(creditPage.status,200);assert.ok((await creditPage.text()).includes('Synthetic price correction'))
- const exportXero=await fetchDoc(`/api/xero/invoices.csv?from=${f.today}&to=${f.today}`,manager.cookie);assert.equal(exportXero.status,409)
+ const exportXero=await fetchDoc(`/api/xero/invoices.csv?from=${f.today}&to=${f.today}`,manager.cookie);assert.equal(exportXero.status,410);assert.equal((await exportXero.json()).code,'optional_module_disabled')
  const currencyChange=await fetch(f.server.base+'/api/settings',{method:'PUT',headers:{Cookie:manager.cookie,'Content-Type':'application/json'},body:JSON.stringify({currency:cfg.currency==='RUB'?'USD':'RUB',confirm_currency_change:true})});assert.equal(currencyChange.status,409)
  // The existing job alone gets a commercial document; no invented estimate or duplicate job.
  const job=Number(db.prepare("INSERT INTO jobs(contact_id,job_number,title,status,stage,line_sizes,sizes) VALUES(?,'JOB-DIRECT-TEST','Synthetic custom order','active','new',?,?)").run(id,JSON.stringify([{description:'Manual custom hoodie',sizes:{M:2,L:3},color:'blue'},{description:'Manual custom bag',sizes:{OS:2}}]),'{"M":2,"L":3,"OS":2}').lastInsertRowid)
