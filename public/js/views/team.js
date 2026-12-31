@@ -1,6 +1,7 @@
 import {api,$,esc,fmtDate,fmtTime,modal,closeModal,routeToken,routeIsCurrent,setPage,toast,formData,onceClick,shopNumber} from '../core.js'
 import {t} from '../i18n.js'
 import {TEAM_ROLES,teamT as T,teamH as H,roleText,roleSummary,statusText,canEditMember,canEditPersonnel} from '../shared/team-access.js'
+import {mountCustomAccountsPanel} from "./company-access.js"
 const E=x=>esc(x??'')
 const option=(r,selected)=>'<option value="'+r+'" '+(r===selected?'selected':'')+'>'+E(roleText(r))+'</option>'
 const roleOptions=(me,r,create)=>TEAM_ROLES.filter(x=>r==='worker'&&!create?x==='worker':x==='worker'?create&&me.is_owner===true:x!=='owner'||me.is_owner===true).map(x=>option(x,r)).join('')
