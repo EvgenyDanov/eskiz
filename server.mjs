@@ -5482,6 +5482,8 @@ app.delete('/api/jobs/:id', requireRole('manager'), wrap((req, res) => {
   const id = +req.params.id
   const j = get('SELECT * FROM jobs WHERE id = ?', id)
   if (!j) return res.status(404).json({ error: 'Job not found', code: 'not_found' })
+  if (get('SELECT 1 FROM issued_primary_documents p JOIN sales_order_identities oi ON oi.order_uid=p.source_order_uid WHERE oi.job_id=?',id))
+    return res.status(409).json({code:'primary_document_history_retained',error:'У заказа оформлен УПД. Сохраните заказ в истории для доступа к исходному документу.'})
   if (get('SELECT 1 FROM shipping_records WHERE job_id=?',id))
     return res.status(409).json({code:'shipping_history_retained',error:'This job has shipment history. Keep the job so its dispatch and correction records remain available.'})
   const pos = purchaseOrdersForJob(id)
