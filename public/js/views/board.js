@@ -45,7 +45,7 @@ export async function boardView() {
   // Late mutation completions and realtime events must not navigate away from another view.
   if(location.hash.split('?')[0]!=='#/board')return
   const request=++boardVisit
-  setPage(tr("board.jobBoard","Job Board"), `<a class="btn ghost" href="#/job-statuses">${trh("board.statuses","Statuses")}</a><a class="btn ghost" href="#/calendar">${trh("board.calendar","Calendar")}</a><button class="btn primary" id="new-job">${trh("board.newJobButton","+ New job")}</button>`)
+  setPage(tr("board.jobBoard","Job Board"), `<a class="btn ghost" href="#/job-statuses">${trh("board.statuses","Statuses")}</a><a class="btn ghost" href="#/calendar">${trh("board.calendar","Calendar")}</a><a class="btn primary" id="new-job" href="#/do/job">${trh("board.newJobButton","+ New job")}</a>`)
   // Производственная доска — общий экран. Событие board в реальном времени
   // (handleRealtime в app.js), изменение фильтра или исполнителя повторно
   // запускают функцию. Рендер заменяет innerHTML у #view, уничтожая элемент
@@ -115,9 +115,6 @@ export async function boardView() {
     catch (err) { toast(err.message, true) }
     boardView()
   }, 'change')
-  const openNewJob = () => jobForm(null, (saved, guided) => go('/work-order/job/'+saved.id+(guided?'?tab=items&fill=1':'')))
-  $('#new-job').onclick = openNewJob
-  if (new URLSearchParams(location.hash.split('?')[1] || '').get('new')) { history.replaceState(null, '', location.hash.split('?')[0]); openNewJob() }
 }
 
 /** Phone: name the columns across the top, and keep the lit one in step with the one on screen. */
@@ -282,6 +279,7 @@ export const recount = () => $$('.col').forEach((c) => {
 /* ---------- Форма заказа ---------- */
 
 export async function jobForm(job, after) {
+  if(!job)return go("/do/job")
   const nav = routeToken()
   const { contacts } = await api.get('/api/contacts')
   // В заказе поставщику закупается конкретная модель одежды. У созданного прямо на доске заказа

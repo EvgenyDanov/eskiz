@@ -40,23 +40,25 @@ try{
       await context.addInitScript(()=>localStorage.setItem('eskiz-interface-language','ru'))
       await page.goto(server.base+'/#/board'+(mobile?'?new=1':''))
       if(!mobile)await page.locator('#new-job').click()
-      const shell=page.getByRole('dialog'),select=shell.locator('#job-customer')
+      const shell=page.locator('#order-create'),select=shell.locator('#job-customer')
       await select.waitFor()
+      assert.equal(new URL(page.url()).hash,'#/do/job')
+      assert.equal(await page.getByRole('dialog').count(),0)
       assert((await select.locator('option').count())>1,'Existing customer book must not be empty')
+      const before=db.prepare('SELECT count(*) n FROM jobs').get().n
+      await shell.locator('[name=title]').fill('Discarded synthetic new order')
+      await shell.locator('.oc-top-actions a').click();await page.getByRole('dialog').waitFor()
+      await page.getByRole('dialog').getByRole('button',{name:'Выйти со страницы'}).click()
+      await page.locator('#new-job').waitFor()
+      assert.equal(db.prepare('SELECT count(*) n FROM jobs').get().n,before)
+      await page.locator('#new-job').click();await select.waitFor()
       if(role==='manager'){
-        const before=db.prepare('SELECT count(*) n FROM jobs').get().n
-        await shell.locator('[name=title]').fill('Discarded synthetic new order')
-        await shell.locator('.modal-f [data-close]').click();await shell.waitFor({state:'detached'})
-        assert.equal(db.prepare('SELECT count(*) n FROM jobs').get().n,before)
-        await page.locator('#new-job').click();await select.waitFor()
+        assert.equal(await shell.locator('[data-oc-line]').count(),1)
         const fold=shell.locator('#job-legacy-fields')
         assert.equal(await fold.evaluate(n=>n.open),false)
-        assert.equal(await shell.locator('[name=quantities]').isVisible(),false)
-        assert.match(await fold.locator('summary').innerText(),/Шелкография/)
-        await fold.locator('summary').focus();await fold.locator('summary').press('Enter')
-        assert.equal(await fold.evaluate(n=>n.open),true)
+        await fold.locator('summary').click()
       }else{
-        assert.equal(await shell.locator('#job-legacy-fields').count(),0)
+        assert.equal(await shell.locator('[data-oc-line]').count(),0)
         assert.equal(await shell.locator('[name=quantities]').isVisible(),true)
       }
       const values={title,quantities:'4 S / 6 M',garment:'Blank 123',due_date:'2027-01-21',assigned_to:'Fixture worker',shipping_address:'Manual delivery destination',notes:'Preserve design note'}
@@ -65,12 +67,9 @@ try{
       await shell.locator('[name=rush]').check()
       if(role==='manager'){
         const fold=shell.locator('#job-legacy-fields')
-        assert.match(await fold.locator('summary').innerText(),/Вышивка.*4 S \/ 6 M.*Blank 123/s)
-        await fold.locator('summary').focus();await fold.locator('summary').press('Enter')
+        await fold.locator('summary').click()
         assert.equal(await fold.evaluate(n=>n.open),false)
         assert.equal(await shell.locator('[name=garment]').isVisible(),false)
-        assert.equal(await shell.locator('#save').getAttribute('class'),'btn ghost')
-        assert.match(await shell.locator('#save-and-fill').getAttribute('class'),/primary/)
       }
       const verifyDraft=async()=>{
         for(const [name,value] of Object.entries(values))assert.equal(await shell.locator('[name="'+name+'"]').inputValue(),value,name)
@@ -85,6 +84,7 @@ try{
       await verifyDraft()
       assert.equal(db.prepare('SELECT COUNT(*) n FROM contacts WHERE name=?').get(customer).n,0)
       await details.locator('summary').click()
+      await shell.locator('#job-customer-name').fill(customer)
       await shell.locator('#job-customer-email').fill('bad@@email')
       await shell.locator('#add-contact').click()
       await shell.locator('#job-customer-message').waitFor()
@@ -102,7 +102,7 @@ try{
       const c=db.prepare('SELECT id,name,email,company FROM contacts WHERE name=?').get(customer)
       assert(c);assert.equal(c.company,'Fixture company');assert.equal(await select.inputValue(),String(c.id))
       await verifyDraft()
-      assert.equal(await shell.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true,'Dialog overflow')
+      assert.equal(await shell.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true,'Order page overflow')
       await shell.locator('#save').click()
       await page.locator('.ow-identity h2').waitFor()
       assert.match(await page.locator('.ow-identity h2').innerText(),new RegExp(title))
@@ -112,6 +112,8 @@ try{
       for(const [name,value] of Object.entries(values))assert.equal(job[name],value,name)
       assert.equal(job.rush,1);assert.equal(job.decoration,'Embroidery')
       assert.equal(db.prepare('SELECT COUNT(*) n FROM jobs WHERE title=?').get(title).n,1)
+      await page.locator('#ow-tab-overview').click()
+      await page.locator('.ow-next a').waitFor()
       assert.equal(await page.locator('.ow-next a').count(),1)
       if(role==='manager'){
         assert.equal(await page.locator('.ow a[href="#/jobs/'+job.id+'"]').count(),1)

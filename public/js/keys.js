@@ -16,8 +16,8 @@ import { th } from './i18n.js'
 export const NEW_HREF = {
   '/estimates': '/do/estimate',
   '/invoices': '/do/estimate',
-  '/board': '/board?new=1',
-  '/jobs': '/board?new=1',
+  '/board': '/do/job',
+  '/jobs': '/do/job',
   '/contacts': '/contacts?new=1',
   '/pipeline': '/pipeline?new=1',
   '/automations': '/automations?new=1',

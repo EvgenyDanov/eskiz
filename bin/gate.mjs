@@ -3394,9 +3394,11 @@ section('a second click does not make a second record')
     // A second job number means a second purchase order, print package, work ticket and capacity
     // claim, with nothing on the board saying they are the same order.
     const board = read('public/js/views/board.js')
-    assert.match(board, /onceClick\(\$\('#save',\s*bg\)[^\n]+saveJob\(false\)/, 'New Job')
-    assert.match(board, /onceClick\(\$\('#save-and-fill',\s*bg\)[^\n]+saveJob\(true\)/, 'New Job and fill')
-    assert.match(board, /const saveJob\s*=\s*async guided\s*=>\s*\{\s*if\(saving\)return/, 'Both job buttons share one submission guard')
+    const create = read('public/js/views/do-job.js')
+    assert.match(board, /if\(!job\)return go\("\/do\/job"\)/, 'all creation routes open the order page')
+    assert.match(create, /form\.onsubmit=async evt=>\{\s*evt\.preventDefault\(\)\s*if\(busy\|\|contactBusy\|\|uncertainLegacy\|\|!alive\(\)\)return/, 'All create actions use one submission guard')
+    assert.match(create, /busy=true;updateControls\(\)/, 'The single-flight guard is set before awaiting the save')
+    assert.match(create, /if\(pending\)\{\(\{payload,url\}=pending\)\}/, 'A retry sends the identical request')
     // A second customer splits that customer's job history, lifetime value and A/R balance across
     // two rows, and there is no merge anywhere in the product.
     assert.match(read('public/js/views/contacts.js'), /onceClick\(\$\('#save', bg\)/, 'New Customer')

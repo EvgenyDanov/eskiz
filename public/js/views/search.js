@@ -26,7 +26,7 @@ const COMMANDS = [
   { icon: '▤', title: 'Make an estimate', labelKey: 'release210.search.command1', kw: 'create quote new estimate price', href: '/do/estimate', run: () => go('/do/estimate'), hint: 'n' },
   { icon: '◈', title: 'Make a mockup', labelKey: 'release210.search.command2', kw: 'mockup proof artwork logo shirt photo preview', href: '/do/mockup', run: () => go('/do/mockup') },
   { icon: '⟳', title: 'Automatic follow-ups', labelKey: 'release210.search.command3', kw: 'follow up chase nudge reminder automatic email quote invoice', href: '/auto-follow-ups', run: () => go('/auto-follow-ups') },
-  { icon: '▦', title: 'New job', labelKey: 'release210.search.command4', kw: 'create job board production', run: () => go('/board?new=1') },
+  { icon: '▦', title: 'New job', labelKey: 'release210.search.command4', kw: 'create job board production', run: () => go('/do/job') },
   { icon: '◉', title: 'New customer', labelKey: 'release210.search.command5', kw: 'create contact customer add', run: () => go('/contacts?new=1') },
   { icon: '◱', title: 'New opportunity', labelKey: 'release210.search.command6', kw: 'create deal pipeline lead', run: () => go('/pipeline?new=1') },
   { icon: '◆', title: 'Run autopilot', labelKey: 'release210.search.command7', kw: 'autopilot email automate front office', href: '/autopilot', run: () => go('/autopilot') },

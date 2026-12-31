@@ -354,6 +354,7 @@ function allowedRoute() {
 }
 
 async function navigate() {
+  if(location.hash.split('?')[0]==='#/board'&&new URLSearchParams(location.hash.split('?')[1]||'').get('new'))history.replaceState(null,'','#/do/job')
   closeNavMore() // Вариант меню выбранного раздела закрывается при переходе.
   closeSearch() // Иначе палитра остаётся на новой странице при переходе назад или вперёд.
   // Перед уходом спрашиваем текущий экран, разрешено ли его перерисовать:
