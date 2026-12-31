@@ -7,7 +7,7 @@ const own=(o,k)=>Object.hasOwn(o,k)
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
 const validUrl=value=>{
   if(typeof value!=='string')return false
-  try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(u.pathname)&&/^\?s=[a-z0-9][a-z0-9-]{0,80}$/.test(u.search)&&/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash)}catch{return false}
+  try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&((/^\/E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$/.test(u.pathname)&&!u.search&&!u.hash)||(/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(u.pathname)&&/^\?s=[a-z0-9][a-z0-9-]{0,80}$/.test(u.search)&&/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash)))}catch{return false}
 }
 const validQr=x=>typeof x==='string'&&x.length<100_000&&/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(x)
 export const orderTrackingPlaceholder=d=>d.kind==='job'&&d.capabilities?.sales===true?'<section class="ow-card ow-tracking" data-order-tracking tabindex="-1"></section>':''
@@ -36,7 +36,7 @@ export async function mountOrderTracking(panel,d,current,onState=()=>{}){
       if(qr){const block=el('div','','ow-tracking-qr'),img=el('img');img.src=qr;img.width=180;img.alt=T('qr','Customer status QR code');const download=link(T('download','Download QR'),qr);download.download='order-status-qr.svg';block.append(img,download);share.append(block)}
       const block=el('div','','ow-tracking-link'),label=el('label',T('url','Status link')),input=el('input');input.id='ow-tracking-url';input.value=url;input.readOnly=true;label.htmlFor=input.id
       const row=el('div','','ow-action-grid'),preview=link(T('preview','Preview'),url);preview.target='_blank';preview.rel='noopener noreferrer';row.append(button(T('copy','Copy link'),()=>copyText(url),true),preview)
-      block.append(label,input,row,el('small',T('privacy','Anyone holding this link can view the status until expiration or revocation. Share only with the intended customer.')));if(new URL(url).pathname!=='/p/o')block.append(el('small',T('compactHint','Reissue this older link to create a more compact QR. The previous link will stop working.')));share.append(block);root.append(share)
+      block.append(label,input,row,el('small',T('privacy','Anyone holding this link can view the status until expiration or revocation. Share only with the intended customer.')));if(new URL(url).pathname.startsWith('/p/order-status/'))block.append(el('small',T('compactHint','Reissue this older link to create a more compact QR. The previous link will stop working.')));share.append(block);root.append(share)
     }
     if(data.origin_unavailable)root.append(el('p',T('origin','Set a valid public web address before sharing.'),'ow-notice'))
     if(!data.can_create)root.append(el('p',T('customerRequired','This job needs an order number and customer before sharing status.'),'ow-muted'))

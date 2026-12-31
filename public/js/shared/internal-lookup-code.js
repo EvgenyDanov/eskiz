@@ -1,3 +1,4 @@
+import {unifiedOrderCodePattern,normalizeUnifiedOrderCode} from './order-code-format.js'
 // Shared parser: never fetch or navigate a URL supplied by a scanner. Internal
 // route syntax is recognized before any entity lookup, and only the reference
 // is sent to the server. Public customer bearers are never accepted.
@@ -10,6 +11,11 @@ export function parseInternalLookup(input,{origins=[],tenant=null}={}){
  const raw=input.trim();if(!raw)return error('lookup_invalid')
  let hash=null
  if(/^https?:\/\//i.test(raw)){
+  const publicRoot=/^(https?:\/\/[^\s/?#\\]+)\/(E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW])$/.exec(raw)
+  if(publicRoot){
+   if(!originOf(publicRoot[1])||!origins.map(originOf).includes(originOf(publicRoot[1])))return error('lookup_origin')
+   return {type:'unified',value:publicRoot[2]}
+  }
   // Match exact canonical origin + SPA hash; URL normalisation must not turn
   // dot segments, credentials, encoded paths or extra query parameters into a match.
   const m=/^(https?:\/\/[^\s/?#\\]+)\/(#\/[^\s]+)$/i.exec(raw)
@@ -40,5 +46,6 @@ export function parseInternalLookup(input,{origins=[],tenant=null}={}){
  // Never interpret slash-first paths, schemes, fragments or URL queries as
  // business codes. Internal path codes such as "WH / Rack / 01" remain valid.
  if(raw.length>160||raw.startsWith('/')||/^[a-z][a-z0-9+.-]*:/i.test(raw)||/[#?\\]/.test(raw))return error('lookup_link')
+ const unified=normalizeUnifiedOrderCode(raw);if(unified)return {type:'unified',value:unified}
  return {type:'human',value:raw}
 }

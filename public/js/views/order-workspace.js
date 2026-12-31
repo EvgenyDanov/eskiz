@@ -244,15 +244,15 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     }
     const mountTracking=()=>{if(!trackingMounted&&selected==='overview'){const panel=root.querySelector('#ow-panel-overview');if(panel){
       trackingMounted=true
-      const focusTracking=new URLSearchParams(location.hash.split('?')[1]||'').get('focus')==='tracking'
-      if(focusTracking){const details=panel.querySelector('[data-ow-fold="tracking"]');if(details)details.open=true}
+      const focus=new URLSearchParams(location.hash.split('?')[1]||'').get('focus'),focusTracking=focus==='tracking',focusPickup=focus==='pickup'
+      if(focusTracking||focusPickup){const details=panel.querySelector('[data-ow-fold="'+(focusPickup?'pickup':'tracking')+'"]');if(details)details.open=true}
       mountOrderTracking(panel,d,current,state=>{
         const before=trackState;trackState=state;redrawNext()
         if(before&&JSON.stringify(before)!==JSON.stringify(state)||before&&state===null)refreshIdentity()
         const label=state?t('order-workspace.tracking.state.'+state.state,state.state):T('secondaryUnavailable','Unable to check')
         updateFold('tracking',label+(state?.origin_unavailable?' · '+T('trackingOriginWarning','Public address required'):''),{open:!state||state.origin_unavailable,error:!state||state.origin_unavailable===true})
       }).then(()=>{if(current()&&focusTracking&&selected==='overview'){const target=panel.querySelector('[data-order-tracking]');target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true})}})
-      mountPickupProof(panel,d,current,state=>updateFold('pickup',state?[state.label,state.reason].filter(Boolean).join(' · '):T('secondaryUnavailable','Unable to check'),{open:!state||state.eligible,error:!state}))
+      mountPickupProof(panel,d,current,state=>updateFold('pickup',state?[state.label,state.reason].filter(Boolean).join(' · '):T('secondaryUnavailable','Unable to check'),{open:!state||state.eligible,error:!state})).then(()=>{if(current()&&focusPickup&&selected==='overview'){const target=panel.querySelector('[data-ow-fold="pickup"]');target?.scrollIntoView({block:'start'});target?.querySelector('summary')?.focus({preventScroll:true})}})
       mountOrderHandling(panel,d,current,state=>updateFold('handling',state&&Number.isSafeInteger(state.total)?t('handling.orderUnitsTotal','Recorded containers: {n}',{n:shopNumber(state.total)}):T('secondaryUnavailable','Unable to check'),{open:!state||state.total>0,error:!state})).then(()=>{if(!seenFolds.has('handling'))updateFold('handling',T('showDetails','Show details'),{open:true})})
     }}}
     const choose=(key,focus=false)=>{if(!current()||!available.includes(key))return;if(key==='overview'&&selected!==key){nextMounted=false;nextSeq++}selected=key;reflectTab(key);for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus({preventScroll:true})} revealTab();mountRevisions();mountTracking();mountNext() }

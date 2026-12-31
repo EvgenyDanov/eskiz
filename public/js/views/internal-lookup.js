@@ -27,15 +27,15 @@ export function internalLookupView(){
   // Important: a public order tracking token in a pasted customer URL is NOT
   // sent over the network, even as a failed lookup. Only the canonical internal
   // reference (not the pasted URL) goes to the same authenticated API.
-  const ref=parseInternalLookup(input.value,{origins:[location.origin],tenant:window.__me?.slug??'local'})
+  const ref=parseInternalLookup(input.value,{origins:[location.origin,window.__me?.order_code_origin],tenant:window.__me?.slug??'local'})
   if(ref.error){showError(ref.error);return}
   panel.innerHTML=`<p role="status">${H('loading')}</p>`
-  try{const d=await api.get('/api/internal-lookup?'+new URLSearchParams({code:ref.type==='human'?ref.value:ref.canonical}));if(!current()||ticket!==seq)return
+  try{const d=await (ref.type==='unified'?api.post('/api/internal-lookup/code',{code:ref.value}):api.get('/api/internal-lookup?'+new URLSearchParams({code:ref.type==='human'?ref.value:ref.canonical})));if(!current()||ticket!==seq)return
    const rows=(Array.isArray(d.matches)?d.matches:[]).filter(r=>hrefAllowed(r.kind,r.href))
    panel.innerHTML=rows.length?`<p class="il-note">${rows.length>1?H('ambiguous'):H('safe')}${d.truncated?' '+H('truncated'):''}</p><div class="il-results">${rows.map(r=>`<article class="il-row"><div><small>${H(r.kind)}</small><b>${E(r.code)}</b>${r.label?`<p>${E(r.label)}</p>`:''}</div><a class="btn ghost" href="${E(r.href)}">${H('open')}</a></article>`).join('')}</div>`:`<p role="status">${H('none')}</p>`
   }catch(e){if(current()&&ticket===seq)showError(Object.hasOwn(en,e.data?.code)?e.data.code:'failed')}
  })
  const prefill=new URLSearchParams(location.hash.split('?')[1]||'').get('code')
  if(!prefill&&!window.matchMedia?.('(pointer:coarse)').matches)focusEntry()
- if(prefill){const ref=parseInternalLookup(prefill,{origins:[location.origin],tenant:window.__me?.slug??'local'});if(!ref.error){input.value=ref.type==='human'?ref.value:ref.canonical;form.requestSubmit()}else showError(ref.error)}
+ if(prefill){const ref=parseInternalLookup(prefill,{origins:[location.origin,window.__me?.order_code_origin],tenant:window.__me?.slug??'local'});if(!ref.error){if(ref.type==='unified')history.replaceState(null,'','#/lookup');input.value=ref.type==='human'||ref.type==='unified'?ref.value:ref.canonical;form.requestSubmit()}else showError(ref.error)}
 }

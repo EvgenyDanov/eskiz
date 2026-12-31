@@ -1,3 +1,4 @@
+import {groupUnifiedOrderCode} from '../shared/order-code-format.js'
 import {api,esc,copyText,copyPng,toast,fmtDate} from '../core.js'
 import {t} from '../i18n.js'
 const T=(k,f,p)=>t('order-workspace.identity.'+k,f,p)
@@ -5,7 +6,7 @@ const H=(k,f)=>esc(T(k,f))
 const elem=(tag,text='',cls='')=>{const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el}
 const button=(text,action,cls='btn ghost')=>{const el=elem('button',text,cls);el.type='button';el.onclick=action;return el}
 const validQr=q=>typeof q==='string'&&q.length<=200000&&/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(q)
-const validPublic=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(u.pathname)&&/^\?s=[a-z0-9][a-z0-9-]{0,80}$/.test(u.search)&&/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash)}catch{return false}}
+const validPublic=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&((/^\/E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$/.test(u.pathname)&&!u.search&&!u.hash)||(/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(u.pathname)&&/^\?s=[a-z0-9][a-z0-9-]{0,80}$/.test(u.search)&&/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash)))}catch{return false}}
 const fileName=(number,ext,publicStatus)=>'eskiz-'+number.replace(/[^\p{L}\p{N}._-]/gu,'_').slice(0,100)+(publicStatus?'-qr.':'-service-qr.')+ext
 const pngImage=src=>new Promise((resolve,reject)=>{
  const img=new Image()
@@ -24,14 +25,16 @@ export function mountOrderIdentity(root,d,current,manage){
  const target=root?.querySelector('[data-order-identity]')
  if(!target||d.kind!=='job')return ()=>{}
  let sequence=0
- const number=String(d.job.job_number||'')
+ const canonical=String(d.job.job_number||'')
  const draw=(data,problem=false)=>{
   if(!current())return
   target.replaceChildren()
+  const number=String(data?.number||canonical),display=data?.unified?groupUnifiedOrderCode(number):number
   const meta=elem('div','','ow-code-meta'),header=elem('div','','ow-code-top')
-  header.append(elem('span',T('number','Order number'),'ow-code-label'))
-  const copyNum=button(T('copyNumber','Copy number'),()=>copyText(number,T('numberCopied','Order number copied.')),'btn ghost ow-code-copy-number');copyNum.dataset.copyOrderNumber='1';header.append(copyNum)
-  meta.append(header,elem('strong',number,'ow-code-number mono'))
+  header.append(elem('span',data?.unified?T('code','Order code'):T('number','Order number'),'ow-code-label'))
+  const copyNum=button(data?.unified?T('copyCode','Copy code'):T('copyNumber','Copy number'),()=>copyText(number,data?.unified?T('codeCopied','Order code copied.'):T('numberCopied','Order number copied.')),'btn ghost ow-code-copy-number');copyNum.dataset.copyOrderNumber='1';header.append(copyNum)
+  meta.append(header,elem('strong',display,'ow-code-number mono'+(data?.unified?' is-unified':'')))
+  if(data?.unified){const top=root.querySelector('.ow-overline .mono');if(top)top.textContent=display}
   if(!data){const note=elem('p',problem?T('unavailable','QR unavailable. The order number is valid.'):T('loading','Preparing QR…'),'ow-muted');meta.append(note);if(problem)meta.append(button(T('retry','Retry'),load));target.append(meta);return}
   const isPublic=data.kind==='public'&&validPublic(data.public_url),imgUrl=(data.kind==='internal'||isPublic)&&validQr(data.qr)?data.qr:null
   if(!imgUrl){meta.append(elem('p',T('unavailable','QR unavailable. The order number is valid.'),'ow-muted'));target.append(meta);return}
@@ -52,6 +55,7 @@ export function mountOrderIdentity(root,d,current,manage){
   if(isPublic){const copyLink=button(T('copyLink','Copy link'),()=>copyText(data.public_url,T('linkCopied','Status link copied.')));copyLink.dataset.copyOrderLink='1';actions.append(copyLink)}
   const pngBtn=button('PNG',async()=>{pngBtn.disabled=true;try{saveBlob(await png(),fileName(number,'png',isPublic))}catch{message.textContent=T('pngFailed','PNG export failed; download SVG instead.')}finally{if(current())pngBtn.disabled=false}});pngBtn.setAttribute('aria-label',T('downloadPng','Download QR as PNG'));pngBtn.dataset.downloadOrderPng='1';actions.append(pngBtn)
   const svg=elem('a','SVG','btn ghost');svg.href=imgUrl;svg.download=fileName(number,'svg',isPublic);svg.setAttribute('aria-label',T('downloadSvg','Download QR as SVG'));svg.dataset.downloadOrderSvg='1';actions.append(svg)
+  if(data.can_assign===true){let assign=button(T('assign','Assign unified order code'),async()=>{assign.disabled=true;try{await api.post('/api/jobs/'+d.id+'/order-code',{});await load()}catch(e){if(current())toast(e.message,true)}finally{assign.disabled=false}});actions.append(assign)}
   if(Object.hasOwn(data,'public_state')){
     if(!data.public_available)meta.append(elem('small',T('origin','Set the public HTTPS address to create customer links.'),'ow-muted'))
     if(data.public_available||data.public_state!=='absent'){const b=button(T('manage','Manage customer link'),manage,'ow-code-manage');b.dataset.manageOrderTracking='1';actions.append(b)}
@@ -62,7 +66,7 @@ export function mountOrderIdentity(root,d,current,manage){
  }
  async function load(){
   const mine=++sequence;draw(null)
-  try{const data=await api.get('/api/jobs/'+d.id+'/order-identity');if(current()&&mine===sequence){if(data.number!==number)throw Error('Order identity mismatch');draw(data)}}
+  try{const data=await api.get('/api/jobs/'+d.id+'/order-identity');if(current()&&mine===sequence){if((data.canonical_number||data.number)!==canonical)throw Error('Order identity mismatch');draw(data)}}
   catch{if(current()&&mine===sequence)draw(null,true)}
  }
  load();return load

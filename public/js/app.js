@@ -636,7 +636,7 @@ async function boot() {
   await languageReady
   try {
     const me = await api.get('/api/auth/me')
-    if (!me.authed) { location.href = '/login' + (/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|handling-units\/[a-f0-9-]{36}|handling-groups\/[a-f0-9-]{36}|warehouse-picks(?:\/[a-f0-9-]{36})?|quarantine(?:\/[a-f0-9-]{36})?|warehouse-transfers(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
+    if (!me.authed) { location.href = '/login' + (/^#\/lookup\?code=E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$/.test(location.hash)?location.hash:/^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|handling-units\/[a-f0-9-]{36}|handling-groups\/[a-f0-9-]{36}|warehouse-picks(?:\/[a-f0-9-]{36})?|quarantine(?:\/[a-f0-9-]{36})?|warehouse-transfers(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash)?location.hash:''); return }
     window.__me = me
     if(['ru','en'].includes(me.profile_preferences?.language)&&me.profile_preferences.language!==getLanguage()){
       await initLanguage({language:me.profile_preferences.language})

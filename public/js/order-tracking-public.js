@@ -13,8 +13,9 @@
   const historyList=$('tracking-history-list'),historyEmpty=$('tracking-history-empty'),historyTruncated=$('tracking-history-truncated'),work=$('tracking-work'),workList=$('tracking-work-list'),workEmpty=$('tracking-work-empty')
   // Only an exact canonical route and one explicit tenant parameter are allowed.
   // Never resend an extra query parameter (e.g. a mistakenly pasted bearer).
-  const readCapability=()=>/^#k=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1]??null
-  const readEndpoint=()=>{const tenant=/^\?s=([a-z0-9][a-z0-9-]{0,80})$/.exec(location.search),route=/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(location.pathname);return route&&tenant?location.pathname+'?s='+tenant[1]:null}
+  const rootCode=()=>/^\/(E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW])$/.exec(location.pathname)?.[1]??null
+  const readCapability=()=>rootCode()|| (/^#k=([A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1]??null)
+  const readEndpoint=()=>{if(rootCode()&&!location.search&&!location.hash)return '/p/order-code';const tenant=/^\?s=([a-z0-9][a-z0-9-]{0,80})$/.exec(location.search),route=/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(location.pathname);return route&&tenant?location.pathname+'?s='+tenant[1]:null}
   // Reissuing keeps the durable public path and changes only the fragment.
   // Same-tab navigation therefore must invalidate the old read without relying on a page reload.
   let capability=readCapability(),endpoint=readEndpoint(),readSeq=0
@@ -26,6 +27,9 @@
     $('tracking-stages').setAttribute('aria-label',T('phases'))
     document.querySelector('.tracking-phases').setAttribute('aria-label',T('phases'))
     message.textContent=T(messageKey)
+    const staff=$('tracking-staff-link'),staffLink=$('tracking-staff-open'),code=rootCode()
+    if(staff&&staffLink){staff.hidden=!code;staffLink.textContent=language==='ru'?'Открыть в ЭСКИЗ (для сотрудника)':'Open in Eskiz (employee)';if(code)staffLink.href='/#/lookup?code='+code}
+
     if(data)render()
   }
   function displayDate(at){
@@ -46,7 +50,7 @@
     workEmpty.hidden=data.work_activity.events.length>0;workEmpty.textContent=T('workEmpty')
   }
   function render(){
-    $('tracking-number').textContent=T('order')+data.number
+    $('tracking-number').textContent=T('order')+(rootCode()?(data.number.match(/.{1,4}/g)||[]).join(' '):data.number)
     const known=data.stage!=='unknown'
     $('tracking-state').textContent=T(data.stage)
     $('tracking-state-note').textContent=T(known?'knownNote':'unknownNote')
@@ -93,7 +97,7 @@
     const ticket=++readSeq,key=capability,path=endpoint,current=()=>ticket===readSeq&&key===readCapability()&&path===readEndpoint()
     busy=true;refresh.disabled=true;clear();messageKey='loading';message.textContent=T(messageKey)
     try{
-      const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({k:key}),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'})
+      const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(path==='/p/order-code'?{code:key}:{k:key}),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'})
       if(!current())return
       if(!response.ok)return fail()
       const result=await response.json();if(!current())return

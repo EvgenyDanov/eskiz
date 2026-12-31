@@ -129,13 +129,13 @@ export async function scanView(){
   if(!alive())return
   const ticket=++lookupSeq,valid=()=>alive()&&ticket===lookupSeq
   root.querySelector('#scan-job').replaceChildren();error('')
-  const ref=parseInternalLookup(raw,{origins:[location.origin],tenant:window.__me?.slug??'local'})
+  const ref=parseInternalLookup(raw,{origins:[location.origin,window.__me?.order_code_origin],tenant:window.__me?.slug??'local'})
   if(ref.error){error(px('internal-lookup.'+ref.error,ref.error));if(!fromCamera)focusEntry();return}
-  const code=ref.type==='human'?ref.value:ref.canonical
+  const code=ref.type==='human'||ref.type==='unified'?ref.value:ref.canonical
   status.textContent=px('internal-lookup.loading','Searching…')
   // Only canonical internal references enter the hash. Camera reads ALWAYS
   // use the unified exact read-only screen; no implicit legacy numeric alias.
-  if(fromCamera||!root.querySelector('#scan-legacy').checked){location.hash='#/lookup?'+new URLSearchParams({code});return}
+  if(ref.type==='unified'||fromCamera||!root.querySelector('#scan-legacy').checked){location.hash='#/lookup?'+new URLSearchParams({code});return}
   try{
    const found=await api.get('/api/internal-lookup?'+new URLSearchParams({code}))
    if(!valid())return

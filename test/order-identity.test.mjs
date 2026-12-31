@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
+import {validOrderCode} from '../lib/order-code.mjs'
 import {configuredOrderTrackingOrigin} from '../lib/order-identity.mjs'
 import {qrLabelSvg,qrRuns} from '../lib/qr.mjs'
 import {makeIdentityFixture} from './helpers/order-identity-fixture.mjs'
@@ -42,7 +43,7 @@ test('new manager order gets durable number and scoped customer QR exactly once;
   for(const j of [old,legacyOld]){
    assert.match(j.job_number,/^JOB-/)
    const r=await f.req(ep(j));assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/)
-   const i=await r.json();assert.equal(i.number,j.job_number);assert.equal(i.kind,'internal');assert.equal(i.public_url,null);assert.equal(i.public_available,false);assert.equal(i.public_state,'absent');assert.match(Buffer.from(i.qr.split(',')[1],'base64').toString(),new RegExp(j.job_number+'</tspan>'))
+   const i=await r.json();assert.equal(i.canonical_number,j.job_number);assert(validOrderCode(i.number));assert.equal(i.kind,'internal');assert.equal(i.public_url,null);assert.equal(i.public_available,false);assert.equal(i.public_state,'absent');assert(Buffer.from(i.qr.split(',')[1],'base64').toString().includes('aria-label="QR · '+i.number+'"'))
    assert.equal((await f.req(track(j),{action:'create',generation:0})).status,409)
   }
   assert.equal((await f.req(ep(old),undefined,null)).status,401)
@@ -57,19 +58,19 @@ test('new manager order gets durable number and scoped customer QR exactly once;
   const a=await f.expect(200,ep(job)),b=await f.expect(200,ep(draft))
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM order_tracking_links').get().n,2)
   for(const i of [a,b]){
-   assert.equal(i.kind,'public');assert.equal(i.public_state,'active');assert.equal(i.show_work_activity,false);const u=new URL(i.public_url);assert.equal(u.origin,'https://eskiz.example.com');assert.match(u.hash,/^#k=[A-Za-z0-9_-]{43}$/)
+   assert.equal(i.kind,'public');assert.equal(i.public_state,'active');assert.equal(i.show_work_activity,false);const u=new URL(i.public_url);assert.equal(u.origin,'https://eskiz.example.com');assert.equal(u.hash,'');assert.equal(u.pathname,'/'+i.number);assert(validOrderCode(i.number))
    const svg=Buffer.from(i.qr.split(',')[1],'base64').toString();assert(svg.includes(i.number));assert(svg.includes('СТАТУС ЗАКАЗА'));assert(!svg.includes(i.public_url));assert(!svg.includes('PRIVATE_SYNTHETIC'))
-   const p=await f.expect(200,u.pathname+u.search,{k:new URLSearchParams(u.hash.slice(1)).get('k')},null)
+   const p=await f.expect(200,'/p/order-code',{code:i.number},null)
    assert.deepEqual(Object.keys(p).sort(),['history','history_truncated','number','stage']);assert.equal(p.number,i.number);assert.equal(p.stage,'received');assert(!JSON.stringify(p).includes('PRIVATE_SYNTHETIC'))
   }
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM order_tracking_work_scopes').get().n,0)
   assert.equal(f.db.prepare('SELECT COUNT(*) n FROM order_tracking_events').get().n,2)
-  assert.equal((await f.expect(200,ep(job),undefined,f.staff)).kind,'internal');assert.equal((await f.expect(200,ep(staff))).public_state,'absent')
+  assert.equal((await f.expect(200,ep(job),undefined,f.staff)).kind,'unavailable');assert.equal((await f.expect(200,ep(staff))).public_state,'absent')
   const same=await f.expect(200,'/api/jobs/create/structured',input);assert.equal(same.job_number,job.job_number);assert.equal((await f.expect(200,ep(job))).public_url,a.public_url);assert.equal(f.db.prepare('SELECT COUNT(*) n FROM order_tracking_events').get().n,2)
   // Deliberate revocation and expiry are never silently reissued; old link is inaccessible.
   await f.expect(200,track(job),{action:'revoke',generation:1})
   assert.equal((await f.expect(200,ep(job))).kind,'internal')
-  const u=new URL(a.public_url);assert.equal((await f.req(u.pathname+u.search,{k:new URLSearchParams(u.hash.slice(1)).get('k')},null)).status,404)
+  const u=new URL(a.public_url);assert.equal((await f.req('/p/order-code',{code:a.number},null)).status,404)
   f.db.prepare('UPDATE order_tracking_links SET expires_at=? WHERE job_id=?').run('2020-01-01 00:00:00',draft.id)
   assert.equal((await f.expect(200,ep(draft))).public_state,'expired');assert.equal((await f.expect(200,ep(draft))).kind,'internal')
   assert.equal((await f.expect(200,'/api/jobs/create/structured',input)).id,job.id);assert.equal((await f.expect(200,ep(job))).public_state,'revoked')

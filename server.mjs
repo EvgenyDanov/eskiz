@@ -35,7 +35,8 @@ import { readFeePresets, createFeePreset, updateFeePreset } from './lib/fee-pres
 import { forgetMember } from './lib/member-cleanup.mjs'
 import { orderWorkspace } from './lib/order-workspace.mjs'
 import { lineEditorProjection,prepareLineMetadata,technicalLineFields } from './lib/job-line-metadata.mjs'
-import { orderTracking, changeOrderTracking, publicOrderStatus, compactPublicOrderStatus } from './lib/order-tracking.mjs'
+import { orderTracking, changeOrderTracking, publicOrderStatus, compactPublicOrderStatus, unifiedPublicOrderStatus } from './lib/order-tracking.mjs'
+import {allocateOrderCode,orderCode,validOrderCode,orderCodeLocator,lookupOrderCode} from './lib/order-code.mjs'
 import { configuredOrderTrackingOrigin, issueNewOrderStatus, orderIdentity } from './lib/order-identity.mjs'
 import {readPickup,verifyPickup,changePickup} from './lib/pickup-proof.mjs'
 import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent } from './lib/spec-revisions.mjs'
@@ -74,7 +75,7 @@ import { roundMoney, currencyDigits } from './lib/db.mjs'
 import { lineUpcharges, upchargeFor } from './public/js/shared/pricing.js'
 import {
   createTenant, authMember, createSession, getSession, getSessionTenant, deleteSession,
-  openTenantDb, withTenant, getTenantByEmbedKey, getTenantBySlug, tenantOpen, saveOnboarding, tenantPublic,
+  openTenantDb, withTenant, getTenantByEmbedKey, getTenantBySlug, tenantOrderCodeLocator, tenantByOrderCodeLocator, tenantOpen, saveOnboarding, tenantPublic,
   billingState, setSubscription, getTenantById, getTenantByStripeCustomer,
   getPlatformConfig, setPlatformConfig, isAdminEmail,
   listMembers, addMember, updateMember, deleteMember, getMemberById, scopedWorkerIdentity, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
@@ -2141,6 +2142,7 @@ app.get('/api/auth/me', wrap((req, res) => {
     // Who's signed in + what they may do — the client hides controls it isn't allowed to use.
     member: req.member ? { name: req.member.name, email: req.member.email, role: req.member.role } : null,
     role: req.role, is_owner: req.role === 'owner', can_manage: hasRole(req, 'manager'),
+    ...(hasRole(req,'manager')?{order_code_origin:configuredOrderTrackingOrigin(process.env.PSC_PUBLIC_URL)}:{}),
     can_edit_profile: genuineProfile(req),
     ...(genuineProfile(req)?{profile_preferences:profilePreferences(readMemberProfile(req.tenant.id,req.member.id))}:{}),
     // The department queue this member opens to. Boot used to fetch the whole /api/production
@@ -4245,7 +4247,9 @@ app.post('/api/estimates/:id/convert', wrap((req, res) => {
       const jobId = tx(() => {
         run(`UPDATE estimates SET status='approved', approved_at=COALESCE(approved_at,?) WHERE id=?`, now(), id)
         recordEstimateApproval(get('SELECT * FROM estimates WHERE id=?', id), { source: 'staff_conversion', actor: req.member?.name })
-        return openJobForPaidEstimate(e, existing.id)
+        const jobId=openJobForPaidEstimate(e, existing.id)
+        if(jobId)autoStatusForNewJob(req)(get('SELECT * FROM jobs WHERE id=?',jobId))
+        return jobId
       })
       const job = get('SELECT * FROM jobs WHERE id=?', jobId)
       logActivity('invoice', `Job ${job.job_number} opened for ${existing.invoice_number}, which was paid online without one`, { contact_id: e.contact_id, job_id: jobId })
@@ -4346,6 +4350,7 @@ app.post('/api/estimates/:id/convert', wrap((req, res) => {
       e.contact_id, id, invId, jobNum, title, 'active', 'new', decoration, garmentText || null,
       JSON.stringify(sizes), JSON.stringify(lines), sizeSummary(sizes) || `${qty} pcs`,
       sched.due_date, sched.turnaround_days, sched.rush, e.notes || '', now(), now()).lastInsertRowid)
+    autoStatusForNewJob(req)(get('SELECT * FROM jobs WHERE id=?',jobId))
     return { invId, jobId, invNum, jobNum }
   })
   logActivity('invoice', `Estimate ${e.estimate_number} converted — invoice ${invNum}, ${prior ? `linked to the job already on the board, ${jobNum}` : `job ${jobNum}`}`, { contact_id: e.contact_id, job_id: jobId })
@@ -4864,11 +4869,11 @@ app.get('/api/order-workspace/:kind/:id', wrap((req,res)=>{
 // Customer status is manager-only, initially issued for new authenticated manager-created
 // orders when the operator configured an eligible public HTTPS origin. Rotation/revocation remain explicit.
 // The bearer is in a URL fragment (never in an HTTP path/query/referrer), sent only in a POST body.
-const trackingContext = req => ({secret:SECRET,slug:curSlug(),actor:{id:req.member?.id??null,name:req.member?.name||'Shop operator'}})
+const trackingContext = (req,allocate=false) => ({secret:SECRET,slug:curSlug(),locator:req.tenant?.id?tenantOrderCodeLocator(req.tenant.id,{create:allocate}):null,actor:{id:req.member?.id??null,name:req.member?.name||'Shop operator'}})
 const configuredStatusOrigin=(demoLoopback=false)=>configuredOrderTrackingOrigin(process.env.PSC_PUBLIC_URL,{demoLoopback:demoLoopback&&process.env.PSC_DEMO==='1'})
 const autoStatusForNewJob=req=>job=>{
  const origin=configuredStatusOrigin()
- if(origin&&AUTH_ENABLED&&req.member?.id&&hasRole(req,'manager'))issueNewOrderStatus(job,{...trackingContext(req),origin})
+ if(AUTH_ENABLED&&req.member?.id&&req.tenant?.id){const ctx=trackingContext(req,true);allocateOrderCode(job.id,ctx);if(origin&&hasRole(req,'manager'))issueNewOrderStatus(job,{...ctx,origin})}
 }
 const trackingManager = (req,res,next) => {
   res.set('Cache-Control','private, no-store');res.set('Referrer-Policy','no-referrer')
@@ -4882,11 +4887,11 @@ const trackingPrivateRoute = fn => wrap((req,res)=>{
     // configure an eligible public HTTPS URL, not a learned LAN/Host-header value.
     const origin=configuredStatusOrigin(true)
     if(req.method==='POST'&&['create','rotate'].includes(req.body?.action)&&!origin)return res.status(409).json({error:'Set a valid public web address.',code:'tracking_public_origin'})
-    const result=fn(id,req,trackingContext(req));const {path,...meta}=result
+    const result=fn(id,req,trackingContext(req,req.method==='POST'&&['create','rotate'].includes(req.body?.action)));const {path,...meta}=result
     if(!path)return res.json({...meta,url:null,qr:null,...(!origin?{origin_unavailable:true}:{})})
     if(!origin)return res.json({...meta,url:null,qr:null,origin_unavailable:true})
-    const url=origin+path,qr='data:image/svg+xml;base64,'+Buffer.from(qrLabelSvg(url,result.number,{publicStatus:true})).toString('base64')
-    res.json({...meta,url,qr})
+    const url=origin+path,number=validOrderCode(path.slice(1))?path.slice(1):result.number,qr='data:image/svg+xml;base64,'+Buffer.from(qrLabelSvg(url,number,{publicStatus:true})).toString('base64')
+    res.json({...meta,number,url,qr})
   }catch(e){if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code});throw e}
 })
 app.get('/api/jobs/:id/order-tracking',trackingManager,trackingPrivateRoute((id,req,ctx)=>orderTracking(id,ctx)))
@@ -4899,6 +4904,19 @@ app.get('/api/jobs/:id/order-identity',requireRole('staff'),wrap((req,res)=>{
  const model=orderIdentity(id,{manager,origin:configuredStatusOrigin(),trackingCtx:trackingContext(req)})
  if(!model)return res.status(404).json({error:'Order not found.'})
  res.json(model)
+}))
+
+// For an older order without an identity, assignment is explicit and does not
+// change any already-active customer capability. A legacy active link must be reissued deliberately.
+app.post('/api/jobs/:id/order-code',trackingManager,wrap((req,res)=>{
+ if(!/^[1-9]\d*$/.test(req.params.id)||!Number.isSafeInteger(Number(req.params.id))||Object.keys(req.body||{}).length)return res.status(400).json({error:'Invalid order reference.'})
+ const id=Number(req.params.id)
+ if(!get('SELECT id FROM jobs WHERE id=?',id))return res.status(404).json({error:'Order not found.'})
+ const ctx=trackingContext(req,true),existing=orderCode(id,ctx),tracking=orderTracking(id,ctx)
+ if(!existing&&tracking.state==='active')return res.status(409).json({error:'Reissue the existing customer link to change its code.'})
+ const assigned=existing||allocateOrderCode(id,ctx,{rotate:true})
+ if(!assigned)return res.status(409).json({error:'Could not assign an order code.'})
+ res.json({ok:true})
 }))
 
 // Separate, manager-only recipient verification. No endpoint is public and the
@@ -5362,6 +5380,14 @@ app.get('/api/internal-lookup',requireRole('staff'),(req,res,next)=>{
     res.json(internalLookup(req.query.code,internalLookupContext(req)))
   }catch(e){if(e.status)return res.status(e.status).json({error:'Internal reference could not be resolved.',code:e.code});next(e)}
 })
+app.post('/api/internal-lookup/code',requireRole('manager'),wrap((req,res)=>{
+ res.set('Cache-Control','private, no-store');res.set('Referrer-Policy','no-referrer')
+ if(!req.body||Object.keys(req.body).length!==1||!validOrderCode(req.body.code))return res.status(400).json({error:'Invalid order code.',code:'lookup_invalid'})
+ const tenant=tenantByOrderCodeLocator(orderCodeLocator(req.body.code))
+ if(!req.tenant||!tenantOpen(tenant)||tenant.id!==req.tenant.id)return res.json({matches:[],truncated:false})
+ const found=lookupOrderCode(req.body.code,{secret:SECRET,slug:tenant.slug})
+ res.json({matches:found?[{kind:'order',code:found.code,label:String(found.title||'').slice(0,200),href:'#/work-order/job/'+found.id}]:[],truncated:false})
+}))
 app.get('/api/scan/:code',requireRole('staff'),wrap((req,res)=>{
   res.set('Cache-Control','private, no-store')
   try{const j=legacyFloorJob(req.params.code,internalLookupContext(req))
@@ -6744,7 +6770,7 @@ registerProductionExecutionRoutes(app,{requireRole,hasRole,listMembers,scopedWor
 registerShiftSummaryRoutes(app,{hasRole})
 registerProductionStatsRoutes(app,{requireRole,uploads:UPLOADS})
 registerCatalogImportPreviewRoutes(app,{requireRole})
-registerConstructorManifestPreviewRoutes(app,{requireRole,enabled:AUTH_ENABLED,reTenant})
+registerConstructorManifestPreviewRoutes(app,{requireRole,enabled:AUTH_ENABLED,reTenant,onCreateOrder:(req,job)=>autoStatusForNewJob(req)(job)})
 registerCatalogImportRoutes(app,{requireRole,reTenant})
 registerStockRoutes(app, { wrap, requireRole }) // live stock per size on a quote line; the shop's own blank catalog
 
@@ -10563,9 +10589,18 @@ const trackingPublicHeaders=(req,res,next)=>{
 }
 const trackingUnavailable=res=>res.status(404).json({error:pt('Order status unavailable. Ask the shop for a new link.','Статус недоступен. Запросите новую ссылку у организации.')})
 const trackingRoute=['/p/order-status/:publicId','/p/o']
+const unifiedRootPath=/^\/E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$/
 const compactTrackingRoute=req=>req.path==='/p/o'
-app.get(trackingRoute,trackingPublicHeaders,wrap((req,res)=>{
-  if(!AUTH_ENABLED||!compactTrackingRoute(req)&&!/^[a-f0-9]{32}$/.test(req.params.publicId))return trackingUnavailable(res)
+app.get([...trackingRoute,unifiedRootPath],trackingPublicHeaders,wrap((req,res)=>{
+  const rootCode=unifiedRootPath.test(req.path)?req.path.slice(1):null
+  if(!AUTH_ENABLED||!rootCode&&!compactTrackingRoute(req)&&!/^[a-f0-9]{32}$/.test(req.params.publicId))return trackingUnavailable(res)
+  if(rootCode&&req.tenant&&hasRole(req,'manager')&&Object.keys(req.query).length===0){
+    const tenant=tenantByOrderCodeLocator(orderCodeLocator(rootCode))
+    if(tenantOpen(tenant)&&tenant.id===req.tenant.id){
+      const found=lookupOrderCode(rootCode,{secret:SECRET,slug:tenant.slug})
+      if(found)return res.redirect(302,'/#/work-order/job/'+found.id+'?focus=pickup')
+    }
+  }
   res.send(page(pt('Order status','Статус заказа'),`<main class="wrap tracking-page"><section class="card tracking-card" aria-labelledby="tracking-title">
     <header class="tracking-header"><div><p class="tracking-eyebrow" data-track="eyebrow">${pt('Production status','Ход производства')}</p><h1 id="tracking-title" data-track="title">${pt('Order status','Статус заказа')}</h1></div><div class="tracking-language" role="group" aria-label="${pt('Language','Язык')}"><button type="button" data-tracking-lang="ru" aria-pressed="${customerLanguage()==='ru'}">RU</button><button type="button" data-tracking-lang="en" aria-pressed="${customerLanguage()==='en'}">EN</button></div></header>
     <p id="tracking-message" role="status">${pt('Loading status…','Загружаем статус…')}</p>
@@ -10576,6 +10611,7 @@ app.get(trackingRoute,trackingPublicHeaders,wrap((req,res)=>{
       <section class="tracking-history" aria-labelledby="tracking-history-title"><h3 id="tracking-history-title" data-track="history">${pt('Status history','История статуса')}</h3><p class="tracking-muted" data-track="historyNote">${pt('Recorded changes for this link, most recent first.','Зафиксированные изменения по этой ссылке, сначала последние.')}</p><p id="tracking-history-empty" hidden></p><ol id="tracking-history-list"></ol><p id="tracking-history-truncated" class="tracking-muted" hidden></p></section>
     </div>
     <button id="tracking-refresh" class="tracking-refresh" type="button" data-track="refresh" disabled>${pt('Refresh status','Обновить статус')}</button>
+    <p id="tracking-staff-link" hidden><a id="tracking-staff-open" href="/login">Открыть в ЭСКИЗ</a></p>
     <p class="tracking-disclaimer" data-track="disclaimer">${pt('This link shows production status only. It is not proof of collection or delivery.','Ссылка показывает только ход производства. Она не подтверждает право на получение заказа или факт доставки.')}</p>
     <noscript>${pt('Enable JavaScript to view the status.','Включите JavaScript для просмотра статуса.')}</noscript>
   </section></main><script src="/js/order-tracking-public.js" defer></script>`))
@@ -10587,6 +10623,14 @@ app.post(trackingRoute,trackingPublicHeaders,rateLimit({windowMs:60_000,max:60,k
   const result=withTenant(tenant.slug,()=>compactTrackingRoute(req)?compactPublicOrderStatus(req.body.k,{secret:SECRET,slug:tenant.slug}):publicOrderStatus(req.params.publicId,req.body.k,{secret:SECRET,slug:tenant.slug}))
   if(!result)return trackingUnavailable(res)
   res.json(result)
+}))
+app.post('/p/order-code',trackingPublicHeaders,rateLimit({windowMs:60_000,max:60,keyFn:clientIp,bucket:'public-order-status'}),wrap((req,res)=>{
+ if(!AUTH_ENABLED||Object.keys(req.query).length||!req.body||Object.keys(req.body).length!==1||!validOrderCode(req.body.code))return trackingUnavailable(res)
+ const tenant=tenantByOrderCodeLocator(orderCodeLocator(req.body.code))
+ if(!tenantOpen(tenant))return trackingUnavailable(res)
+ const result=withTenant(tenant.slug,()=>unifiedPublicOrderStatus(req.body.code,{secret:SECRET,slug:tenant.slug}))
+ if(!result)return trackingUnavailable(res)
+ res.json(result)
 }))
 // Team stores can take payment at checkout (1.40). Everything they need from the payment core is
 // handed in, so the store never builds a second money path of its own.
@@ -11955,7 +11999,7 @@ app.use((err, req, res, _next) => {
   // Nothing leaves the process: the response body is still the generic text built below.
   // A stack for what is actually unexpected. An 'Order not found' the route threw on purpose (a
   // status below 500) printed one too, and a page of those buries the real 500 beside it.
-  { const st = Number(err?.status || err?.statusCode) || 500; console.error('unhandled:', req.method, req.path, err?.code || '', (err && ((st >= 500 ? err.stack : '') || err.message)) || err) }
+  { const st = Number(err?.status || err?.statusCode) || 500; console.error('unhandled:', req.method, unifiedRootPath.test(req.path)?'/[order-code]':req.path, err?.code || '', (err && ((st >= 500 ? err.stack : '') || err.message)) || err) }
   // A route that throws AFTER it has started writing cannot be given a status any more — but it
   // must still be finished. This returned without res.end(), so the socket stayed open with no FIN
   // and no terminating chunk until the client gave up (measured at 75s on the export path), and
