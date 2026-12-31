@@ -22,7 +22,10 @@ test('Назначенный кладовщик подтверждает физ�
   const viewer=await account('pick-work-viewer',await makeRole('Просмотр',[{id:'warehouse.picking.read',scope:'all'}]))
   const foreign=await login('stats-other-owner@example.test',f.secrets[1]),foreignUser=await account('pick-work-foreign',await makeRole('Foreign work',[grant],foreign),foreign)
   const base='/api/custom-workspace/my-picking/tasks',manage='/api/custom-access/picking/tasks'
-  assert((await req(200,'GET','/api/auth/me',undefined,a.cookie)).data.capabilities.some(g=>g.id===grant.id))
+  const me=(await req(200,'GET','/api/auth/me',undefined,a.cookie)).data
+  assert(me.capabilities.some(g=>g.id===grant.id));assert.match(me.draft_scope,/^[A-Za-z0-9_-]{43}$/)
+  assert.notEqual((await req(200,'GET','/api/auth/me',undefined,b.cookie)).data.draft_scope,me.draft_scope)
+  assert.equal((await req(200,'GET','/api/auth/me',undefined,viewer.cookie)).data.draft_scope,undefined)
   await req(400,'POST','/api/custom-access/roles',{name:'Недоказанный склад',grants:[{...grant,scope:'all'}]})
   await req(403,'GET',base,undefined,viewer.cookie)
   await req(403,'GET','/api/custom-workspace/picking/tasks',undefined,a.cookie)
@@ -121,6 +124,8 @@ test('Назначенный кладовщик подтверждает физ�
   await req(200,'PATCH','/api/custom-access/roles/'+role2.id,{revision:role2.revision,name:role2.name,grants:[]})
   await req(401,'GET',base,undefined,b.cookie)
   const fresh=await login(b.email,password);await req(403,'GET',base,undefined,fresh)
+  assert.equal((await req(200,'GET','/api/auth/me',undefined,fresh)).data.draft_scope,undefined)
+  await req(403,'POST',otherPath+'/commands',command(again,again.lines[0],0),fresh)
   assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(),[])
  }finally{await f.close()}
 })
