@@ -30,6 +30,10 @@
   --ok: #2fd39a;           /* done, paid, approved: never the brand colour */
   --grad-soft: linear-gradient(135deg, rgba(147,164,255,.16), rgba(124,108,255,.16));
   --glass: rgba(12, 15, 20, .72);
+  --violet-text: color-mix(in srgb, var(--violet) 65%, var(--txt));
+  --overlay: rgba(4, 6, 9, .72);
+  --overlay-soft: rgba(4, 6, 9, .55);
+  --panel-edge-shadow: -14px 0 40px rgba(0,0,0,.3);
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: dark;
 }
@@ -54,15 +58,19 @@
   --field-disabled: #eceff4;
   --violet: #6f5cf0;
   --violet-solid: #5a46e0;
-  --amber: #a35c00;
-  --red: #c5262c;
-  --blue: #1b62c0;
+  --amber: #8a4c00;
+  --red: #b31f2a;
+  --blue: #1856a7;
   --shadow: 0 12px 34px rgba(28, 40, 66, .12);
   --shadow-sm: 0 2px 8px rgba(28, 40, 66, .08);
   --grad: linear-gradient(135deg, #2a3bd6, #6f5cf0);
-  --ok: #047857;
+  --ok: #066644;
   --grad-soft: linear-gradient(135deg, rgba(42,59,214,.1), rgba(111,92,240,.1));
-  --glass: rgba(255, 255, 255, .78);
+  --glass: rgba(255, 255, 255, .86);
+  --violet-text: color-mix(in srgb, var(--violet) 75%, var(--txt));
+  --overlay: rgba(31, 45, 65, .42);
+  --overlay-soft: rgba(31, 45, 65, .28);
+  --panel-edge-shadow: -14px 0 40px rgba(28,40,66,.14);
   color-scheme: light;
 }
 
@@ -80,6 +88,15 @@
    was actually reaching for.
    ------------------------------------------------------------------------ */
 :root {
+  /* Semantic aliases used by earlier ERP feature sheets. Resolve them at the root rather
+     than letting undefined variables discard borders/backgrounds and inherit text accidentally. */
+  --border: var(--line);
+  --muted: var(--txt-2);
+  --txt-1: var(--txt);
+  --green: var(--ok);
+  --warn: var(--amber);
+  --surface-2: var(--panel-2);
+  --card: var(--panel);
   /* type */
   /* 1.39 density floor: 10px was the commonest size on the board, tables and pills and could not
      be read from across a shop floor. Nothing in the UI is set below 11px now. */
@@ -310,6 +327,7 @@ svg.ico-inline { width: 1em; height: 1em; vertical-align: -.14em; flex: none; }
 .input:focus { outline: 0; border-color: var(--accent); box-shadow: var(--ring); }
 textarea.input { resize: vertical; min-height: 76px; line-height: 1.55; }
 select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239aa5b6' fill='none' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 11px center; background-size: 10px; padding-right: var(--sp-9); }
+:root[data-theme="light"] select.input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23566072' fill='none' stroke-width='1.5'/%3E%3C/svg%3E"); }
 .field { margin-bottom: var(--sp-5); }
 /* A GROUP heading is not a <label>: it names a set of controls, not one control, so it carries
    aria-labelledby from the group instead of `for`. Styled identically so the card reads the same. */
@@ -338,7 +356,7 @@ select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csv
 .pill.amber { background: color-mix(in srgb, var(--amber) 13%, transparent); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 30%, transparent); }
 .pill.red { background: color-mix(in srgb, var(--red) 13%, transparent); color: var(--red); border-color: color-mix(in srgb, var(--red) 30%, transparent); }
 .pill.blue { background: color-mix(in srgb, var(--blue) 13%, transparent); color: var(--blue); border-color: color-mix(in srgb, var(--blue) 30%, transparent); }
-.pill.violet { background: color-mix(in srgb, var(--violet) 15%, transparent); color: var(--violet); border-color: color-mix(in srgb, var(--violet) 30%, transparent); }
+.pill.violet { background: color-mix(in srgb, var(--violet) 15%, transparent); color: var(--violet-text); border-color: color-mix(in srgb, var(--violet) 30%, transparent); }
 
 .tag { display: inline-block; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-sm); background: var(--panel-2); border: 1px solid var(--line-2); font-size: var(--fs-3xs); color: var(--txt-2); font-weight: 500; }
 .sizetags { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
@@ -497,7 +515,7 @@ body.dragging { cursor: grabbing; user-select: none; }
 
 /* ---------- modal ---------- */
 
-.modal-bg { position: fixed; inset: 0; background: rgba(4, 6, 9, .72); backdrop-filter: blur(3px); z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding: 5vh var(--sp-6); overflow-y: auto; }
+.modal-bg { position: fixed; inset: 0; background: var(--overlay); backdrop-filter: blur(3px); z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding: 5vh var(--sp-6); overflow-y: auto; }
 .modal { background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-md); width: 100%; max-width: 560px; box-shadow: var(--shadow); animation: pop .16s ease-out; }
 .modal.wide { max-width: 900px; }
 @keyframes pop { from { opacity: 0; transform: translateY(-8px) scale(.99); } }
@@ -651,7 +669,7 @@ body.dragging { cursor: grabbing; user-select: none; }
 .au-main { flex: 1; min-width: 0; }
 .au-name { font-size: var(--fs-sm); font-weight: 600; margin-bottom: var(--sp-2); }
 .au-flow { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; font-size: var(--fs-3xs); }
-.au-when { background: rgba(124, 108, 255, .16); color: #a99dff; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-sm); font-weight: 600; }
+.au-when { background: rgba(124, 108, 255, .16); color: var(--violet-text); padding: var(--sp-1) var(--sp-4); border-radius: var(--r-sm); font-weight: 600; }
 .au-if { background: rgba(247, 185, 85, .14); color: var(--amber); padding: var(--sp-1) var(--sp-4); border-radius: var(--r-sm); }
 .au-arrow { color: var(--txt-3); }
 .au-do { background: rgba(16, 211, 154, .13); color: var(--accent); padding: var(--sp-1) var(--sp-4); border-radius: var(--r-sm); font-weight: 600; }
@@ -670,7 +688,7 @@ body.dragging { cursor: grabbing; user-select: none; }
 .autobuild { display: flex; flex-direction: column; gap: var(--sp-5); margin-top: var(--sp-3); }
 .ab-step { display: flex; gap: var(--sp-5); align-items: flex-start; }
 .ab-badge { font-size: var(--fs-3xs); font-weight: 800; letter-spacing: .8px; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm); width: 48px; text-align: center; flex: none; margin-top: var(--sp-3); }
-.ab-badge.when { background: rgba(124, 108, 255, .18); color: #a99dff; }
+.ab-badge.when { background: rgba(124, 108, 255, .18); color: var(--violet-text); }
 .ab-badge.if { background: rgba(247, 185, 85, .16); color: var(--amber); }
 .ab-badge.then { background: rgba(16, 211, 154, .15); color: var(--accent); }
 .ab-act { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-5); margin-bottom: var(--sp-4); }
@@ -795,7 +813,7 @@ table.tbl th.num, table.tbl th.r { text-align: right; }
 .sep-drop { border: 1.5px dashed var(--line-2); border-radius: var(--r-md); padding: var(--sp-10) var(--sp-7); text-align: center; color: var(--txt-2); cursor: pointer; transition: .12s; }
 .sep-drop:hover, .sep-drop.over { border-color: var(--accent); background: var(--accent-glow); }
 .sep-composite { position: relative; background: repeating-conic-gradient(var(--panel-2) 0% 25%, var(--panel) 0% 50%) 50% / 20px 20px; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; display: flex; justify-content: center; align-items: center; min-height: 220px; }
-.sep-lbl { position: absolute; top: 8px; left: 10px; font-size: var(--fs-3xs); text-transform: uppercase; letter-spacing: .6px; color: var(--txt-2); background: rgba(0,0,0,.5); padding: var(--sp-1) var(--sp-4); border-radius: var(--r-sm); z-index: 2; }
+.sep-lbl { position: absolute; top: 8px; left: 10px; font-size: var(--fs-3xs); text-transform: uppercase; letter-spacing: .6px; color: var(--txt-2); background: var(--panel); border: 1px solid var(--line); padding: var(--sp-1) var(--sp-4); border-radius: var(--r-sm); z-index: 2; }
 .sep-canvas { max-width: 100%; max-height: 340px; image-rendering: auto; display: block; }
 .sep-screens { display: flex; gap: var(--sp-5); flex-wrap: wrap; margin-top: var(--sp-6); }
 .sep-screen { width: 110px; }
@@ -821,7 +839,7 @@ table.tbl th.num, table.tbl th.r { text-align: right; }
 /* ---------- assistant panel ---------- */
 
 .asst { position: fixed; top: 0; right: 0; bottom: 0; width: 400px; max-width: 92vw; z-index: 260;
-  background: var(--panel); border-left: 1px solid var(--line-2); box-shadow: -14px 0 40px rgba(0,0,0,.3);
+  background: var(--panel); border-left: 1px solid var(--line-2); box-shadow: var(--panel-edge-shadow);
   display: flex; flex-direction: column; transform: translateX(100%); transition: transform .28s cubic-bezier(.22,.61,.36,1); }
 .asst.open { transform: none; }
 .asst-head { display: flex; align-items: center; gap: var(--sp-5); padding: var(--sp-6) var(--sp-6); border-bottom: 1px solid var(--line); flex: none; }
@@ -839,7 +857,7 @@ table.tbl th.num, table.tbl th.r { text-align: right; }
 .asst-msg.user .asst-bub { background: var(--accent-dim); color: #eafff8; border-bottom-right-radius: var(--r-sm); }
 .asst-msg.bot .asst-bub { background: var(--panel-2); border: 1px solid var(--line); border-bottom-left-radius: var(--r-sm); }
 .asst-bub strong { font-weight: 700; }
-.asst-ai { font-size: var(--fs-3xs); font-weight: 800; letter-spacing: .5px; color: var(--violet); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 0 var(--sp-2); vertical-align: middle; }
+.asst-ai { font-size: var(--fs-3xs); font-weight: 800; letter-spacing: .5px; color: var(--violet-text); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 0 var(--sp-2); vertical-align: middle; }
 
 .asst-card { display: flex; align-items: center; gap: var(--sp-5); margin-top: var(--sp-4); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--bg); cursor: pointer; transition: .12s; width: 88%; text-decoration: none; color: inherit; }
 .asst-card:hover { border-color: var(--accent); background: var(--accent-glow); }
@@ -873,7 +891,7 @@ table.tbl th.num, table.tbl th.r { text-align: right; }
 
 /* ---------- command palette ---------- */
 
-.cmd-bg { position: fixed; inset: 0; background: rgba(4, 6, 9, .7); backdrop-filter: blur(3px); z-index: 300; display: flex; justify-content: center; padding-top: 12vh; }
+.cmd-bg { position: fixed; inset: 0; background: var(--overlay); backdrop-filter: blur(3px); z-index: 300; display: flex; justify-content: center; padding-top: 12vh; }
 .cmd { background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-md); width: 100%; max-width: 580px; box-shadow: 0 20px 60px rgba(0, 0, 0, .6); overflow: hidden; height: fit-content; animation: pop .14s ease-out; }
 .cmd-in { display: flex; align-items: center; gap: var(--sp-5); padding: var(--sp-5) var(--sp-6); border-bottom: 1px solid var(--line); }
 .cmd-ico { color: var(--txt-3); font-size: var(--fs-lg); }
@@ -1269,7 +1287,7 @@ select:focus-visible, textarea:focus-visible, .chip:focus-visible, [tabindex]:fo
 
 /* Mobile nav drawer backdrop — dims the page and captures the outside tap that closes the drawer.
    Sits above the tabbar (45) and below the open sidebar (50). */
-.drawer-backdrop { position: fixed; inset: 0; z-index: 48; background: rgba(4, 6, 9, .55); backdrop-filter: blur(2px); }
+.drawer-backdrop { position: fixed; inset: 0; z-index: 48; background: var(--overlay-soft); backdrop-filter: blur(2px); }
 .drawer-backdrop[hidden] { display: none; }
 
 /* ---------- loading skeletons (never a blank content area) ---------- */

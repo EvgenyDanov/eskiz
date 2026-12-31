@@ -1,36 +1,54 @@
 /* Press: the 2.0 look. Loaded after every other sheet and built only on the app.css tokens, so a
    shop's own brand colour still re-tints everything. The one signature is the control strip: the
    process-ink bar printed at the edge of every press sheet, across the top of the app. */
-:root { --ink-c: #00a0dc; --ink-m: #e3127f; --ink-y: #f5cf00; --ink-k: #16181d; --side: #14161c; --side-2: #1f232c; --side-line: #2a2f3a; --side-txt: #b8c0ce; --side-dim: #8b95a7; }
+/* Keep the process-ink signature, but shell surfaces and their text participate in the
+   selected appearance. The old light palette deliberately left a nearly black sidebar,
+   including native dark select controls; that made the theme switch look incomplete. */
+:root {
+  --ink-c: #00a0dc; --ink-m: #e3127f; --ink-y: #f5cf00; --ink-k: #16181d;
+  --side: #14161c; --side-2: #1f232c; --side-line: #2a2f3a;
+  --side-txt: #b8c0ce; --side-dim: #8b95a7; --side-strong: #fff;
+  --side-current-bg: #fff; --side-current-ink: #14161c;
+  --side-current-count: #e6e9f0; --side-focus: #fff;
+  --side-avatar: #fff; --side-avatar-ink: #14161c;
+}
 :root[data-theme="dark"] { --ink-k: #e8ecf4; --side: #0c0e12; --side-2: #191d25; --side-line: #20252f; }
+:root[data-theme="light"] {
+  --side: var(--panel); --side-2: var(--panel-2); --side-line: var(--line);
+  --side-txt: var(--txt-2); --side-dim: var(--txt-3); --side-strong: var(--txt);
+  --side-current-bg: var(--accent-glow); --side-current-ink: color-mix(in srgb, var(--accent-text) 80%, var(--txt));
+  --side-current-count: color-mix(in srgb, var(--accent) 12%, var(--panel)); --side-focus: var(--accent-text);
+  --side-avatar: var(--panel-2); --side-avatar-ink: var(--txt);
+}
 
 .app::before { content: ''; position: fixed; z-index: 60; inset: 0 0 auto 0; height: 3px; pointer-events: none;
   background: linear-gradient(90deg, var(--ink-c) 0 25%, var(--ink-m) 25% 50%, var(--ink-y) 50% 75%, var(--ink-k) 75%); }
 .sidebar { background: var(--side); border-right: 0; padding-top: 3px; width: 224px; }
 .topbar { padding-top: calc(var(--sp-4) + 3px); background: var(--bg); backdrop-filter: none; border-bottom-color: transparent; }
+:root[data-theme="light"] .sidebar { box-shadow: 1px 0 0 var(--line); }
 .brand { border-bottom: 0; padding-bottom: var(--sp-4); }
-.brand h1 { color: #fff; }
+.brand h1 { color: var(--side-strong); }
 .brand .dot { background: var(--ink-y); box-shadow: none; border-radius: 50%; }
 .nav a { color: var(--side-txt); min-height: 38px; border-radius: 8px; font-size: var(--fs-md); }
-.nav a:hover { background: var(--side-2); color: #fff; }
-.nav a.on { background: #fff; color: #14161c; font-weight: 650; }
+.nav a:hover { background: var(--side-2); color: var(--side-strong); }
+.nav a.on { background: var(--side-current-bg); color: var(--side-current-ink); font-weight: 650; }
 .nav a .count { background: var(--side-2); color: var(--side-txt); font-variant-numeric: tabular-nums; }
-.nav a.on .count { background: #e6e9f0; color: #14161c; }
-/* Group labels use the permanently dark sidebar palette even when the workspace is light. */
+.nav a.on .count { background: var(--side-current-count); color: var(--side-current-ink); }
+/* Group labels follow the same shell palette as the rest of the navigation. */
 .sidebar .nav-group-trigger { color: var(--side-txt); }
-.sidebar .nav-group-trigger:hover, .sidebar .nav-group.current > .nav-group-trigger { background: var(--side-2); color: #fff; }
+.sidebar .nav-group-trigger:hover, .sidebar .nav-group.current > .nav-group-trigger { background: var(--side-2); color: var(--side-strong); }
 .sidebar .nav-group-trigger .count { background: var(--side-line); color: var(--side-txt); }
 .sidebar .nav-chevron { color: var(--side-dim); }
 .sidebar .nav-group-items { border-left-color: var(--side-line); }
 .nav-label { color: var(--side-dim); text-transform: none; letter-spacing: 0; font-size: var(--fs-2xs); }
 .nav .nav-more { color: var(--side-txt); border-top-color: var(--side-line); }
-.nav .nav-more:hover { color: #fff; }
+.nav .nav-more:hover { color: var(--side-strong); }
 .nav .nav-foot, .shopcard, .host-badge { border-top-color: var(--side-line); }
-.nav a:focus-visible, .nav .nav-more:focus-visible, .sidebar .logout-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; box-shadow: none; }
-.shopcard .nm { color: #fff; } .shopcard .rl, .host-badge, .source-link { color: var(--side-dim); }
-.shopcard .av { background: #fff; color: #14161c; }
+.nav a:focus-visible, .nav .nav-more:focus-visible, .sidebar .logout-btn:focus-visible { outline: 2px solid var(--side-focus); outline-offset: -2px; box-shadow: none; }
+.shopcard .nm { color: var(--side-strong); } .shopcard .rl, .host-badge, .source-link { color: var(--side-dim); }
+.shopcard .av { background: var(--side-avatar); color: var(--side-avatar-ink); }
 .sidebar .logout-btn { background: transparent; border-color: var(--side-line); color: var(--side-txt); }
-.source-link:hover, a.host-badge:hover { color: #fff; }
+.source-link:hover, a.host-badge:hover { color: var(--side-strong); }
 
 .card, .guide-card { border-radius: 12px; }
 .card-h { border-bottom-color: transparent; padding-bottom: var(--sp-3); }
@@ -157,11 +175,11 @@ table.tbl th { text-transform: none; letter-spacing: 0; font-size: var(--fs-2xs)
 
 @media (max-width: 1100px) { .st, .rn, .hm { grid-template-columns: minmax(0, 1fr); } .st-stage { min-height: 380px; } }
 @media (max-width: 900px) { .rn-why a, .rn-t { display: inline-flex; align-items: center; min-height: 44px; } .hm h2 a { min-height: 44px; display: inline-flex; align-items: center; } .sidebar { padding-top: 6px; } .st-tabs { width: 100%; } .st-tabs button { flex: 1; min-height: 44px; padding: 0 var(--sp-3); } .st-sw { width: 44px; height: 44px; } .st-item .f input { min-height: 44px; } .rn-top { gap: var(--sp-5); } .tdy-head h1, .rn-top h1 { font-size: 26px; } }
-/* Workspace choice is a layout preference. Match the dark sidebar in either theme. */
+/* Workspace choice is a layout preference; its controls follow the current appearance. */
 .nav-workspace{display:grid;gap:5px;margin:10px 0 12px;padding:10px;border:1px solid var(--side-line);border-radius:10px;background:var(--side-2);min-width:0}
 .nav-workspace label,.nav-all-label,.nav-extra-label{font-size:11px;font-weight:650;color:var(--side-dim);line-height:1.35}
-.nav-workspace select{width:100%;min-width:0;min-height:36px;border:1px solid var(--side-line);border-radius:7px;background:var(--side);color:#fff;font:inherit;font-size:13px;padding:6px;cursor:pointer;color-scheme:dark}
-.nav-workspace select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.nav-workspace select{width:100%;min-width:0;min-height:36px;border:1px solid var(--side-line);border-radius:7px;background:var(--side);color:var(--side-strong);font:inherit;font-size:13px;padding:6px;cursor:pointer;color-scheme:inherit}
+.nav-workspace select:focus-visible{outline:2px solid var(--side-focus);outline-offset:2px}
 .nav-workspace small{color:var(--side-dim);font-size:10px;line-height:1.35}
 .nav-pinned{display:grid;gap:2px;margin-bottom:12px}
 .nav-pinned a{padding:9px 10px;min-height:39px;font-weight:600;line-height:1.3}

@@ -40,6 +40,7 @@ export function applyShopBranding(settings, { resetTheme = false } = {}) {
           ? systemTheme()
           : store.get('psc-theme') || (window.__EDITION === 'lite' ? 'light' : systemTheme())
     setTheme(['light', 'dark'].includes(mode) ? mode : systemTheme())
+    if (window.__me?.profile_preferences?.theme) rememberPersonalTheme(window.__me.profile_preferences.theme)
   } else syncThemeColor()   // the brand CSS above may have changed --bg without a theme flip
   brandTheme = settings.brand_theme
   const logo = document.getElementById('brand-logo')
@@ -52,8 +53,21 @@ export function applyShopBranding(settings, { resetTheme = false } = {}) {
     } else logo.removeAttribute('src')
   }
 }
+// Cache only a non-sensitive appearance hint for the pre-paint shell. The authenticated
+// profile remains authoritative once it arrives. System preference must stay an OS preference,
+// not freeze the result of today's color-scheme query into the next page load.
+function rememberPersonalTheme(theme) {
+  if (theme === 'system') {
+    try { localStorage.removeItem('psc-theme') } catch {}
+  } else if (['light','dark'].includes(theme)) {
+    store.set('psc-theme', theme)
+  }
+}
 export function applyPersonalTheme(theme) {
-  if(['light','dark','system'].includes(theme))setTheme(theme==='system'?systemTheme():theme)
+  if(['light','dark','system'].includes(theme)){
+    setTheme(theme==='system'?systemTheme():theme)
+    rememberPersonalTheme(theme)
+  }
 }
 export async function toggleShopTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
