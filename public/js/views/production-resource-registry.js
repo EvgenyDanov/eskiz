@@ -3,7 +3,11 @@ import {t} from '../i18n.js'
 const en={title:'Physical resources',intro:'One entry is one real machine or workplace. The registry does not calculate capacity, staffing, compatible operations or dates.',equipment:'Equipment',workplace:'Workplace',code:'Unique asset code (lowercase Latin characters or digits)',codeHelp:'Permanent code and kind, even after archival. Use a distinct code for each real instance.',name:'Display name',kind:'Kind',reason:'Reason for change',add:'Add resource',rename:'Rename',archive:'Archive resource',archiveHelp:'Archival is permanent. The code and old versions remain in history.',active:'Active',archived:'Archived',departmentArchived:'Work center archived; history only.',limit:'Resource registry limit reached.',noResources:'No physical resources configured.',history:'Version history',historyMore:'Latest 50 versions shown. Enter an older version to inspect it.',revision:'Version {n}',version:'Version number',inspect:'View version',close:'Close',loading:'Loading resources…',retry:'Reload resources',failed:'Could not load resources.',changed:'Data changed or archived. Reload before editing.',conflict:'This code is already used or request conflicts. Check and reload.',invalid:'Check resource code, fields and reason.',uncertain:'Result uncertain. Retry the identical change.',saved:'Resource saved. No route, norm or schedule changed.'}
 const T=(k,p)=>t('production-rules.resources.'+k,en[k],p),H=(k,p)=>esc(T(k,p)),E=x=>esc(x??'')
 const requestId=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
-const field=(key,input)=>`<label class="rr-field">${H(key)}${input}</label>`
+let fieldSerial=0
+const field=(key,control)=>{
+ const id='rr-resource-field-'+(++fieldSerial)
+ return `<label class="rr-field" for="${id}">${H(key)}${control.replace(/^<(input|select)\b/,`<$1 id="${id}"`)}</label>`
+}
 const input=(name,value,maxlength,rest='')=>`<input class="input" name="${name}" value="${E(value)}" maxlength="${maxlength}" required ${rest}>`
 const historyRow=h=>`<p><strong>${H('revision',{n:h.revision})} · ${H(h.archived?'archived':'active')}</strong> · ${E(h.name)}<br>${E(h.reason)} · ${E(h.actor)} · ${E(fmtDate(h.created_at))} ${E(fmtTime(h.created_at))}</p>`
 export function resourceRegistryDialog(code,current,onChanged){
