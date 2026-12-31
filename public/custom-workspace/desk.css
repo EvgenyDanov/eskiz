@@ -55,3 +55,16 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .desk-address-form{gap:14px;margin:0}.desk-address-form .desk-card{display:grid;gap:12px}.desk-address-slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.desk-address-slot:only-child{grid-column:1/-1}.desk-address-confirm{display:flex!important;align-items:flex-start;gap:9px!important;line-height:1.4}.desk-address-confirm input{flex:none;width:auto;margin-top:3px}.desk-address-slot [data-address-cells],.desk-address-form [data-address-results]{display:grid;gap:6px}.desk-address-slot .desk-order-meta{display:grid;gap:4px}.desk-address-slot .desk-order-search label{flex:1 0 100%}@media(max-width:680px){.desk-address-slots{grid-template-columns:minmax(0,1fr)}}
 .desk-assign-card button{margin-top:7px}.desk-assign-form{max-width:520px}.desk-assign-form p{margin:0}.desk-assign-form button{justify-self:start}@media(max-width:680px){.desk-assign-form button{justify-self:stretch}.desk-assign-card>button{width:100%}}
 .desk-contact-create{max-width:680px}.desk-contact-create .desk-form{margin:0}.desk-contact-create .desk-form-actions{justify-content:flex-start}@media(max-width:680px){.desk-contact-create button{flex:1}}
+
+/* Channels live in the contact record, not in the primary navigation. */
+.desk-contact-channels h2,.desk-contact-channels h3{margin:0 0 .65rem}
+.desk-channel-addresses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:0 0 1.25rem}
+.desk-channel-addresses dt{font-size:.85rem;opacity:.8}
+.desk-channel-addresses dd{margin:.25rem 0 0;overflow-wrap:anywhere}
+.desk-channel-row{border:1px solid var(--line);border-radius:12px;padding:.85rem;margin:.5rem 0;min-width:0;overflow-wrap:anywhere}
+.desk-channel-row p{margin:.3rem 0}
+.desk-channel-row legend{padding:0 .4rem;font-weight:600}
+.desk-channel-primary{display:flex!important;align-items:center;gap:.45rem}
+.desk-channel-primary input{width:auto!important}
+.desk-channel-url{font-size:.9rem}
+@media(max-width:600px){.desk-channel-addresses{grid-template-columns:1fr}}
