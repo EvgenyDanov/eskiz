@@ -8,12 +8,12 @@ import {spawnSync} from 'node:child_process'
 import {createHttpTestServer} from './http-test-server.mjs'
 import {readDemoEmail} from './demo-credentials.mjs'
 
-export async function makeStatsFixture(){
+export async function makeStatsFixture(extraEnv={}){
  const temp=mkdtempSync(join(tmpdir(),'eskiz-stats-')),dest=join(temp,'demo'),server=await createHttpTestServer();let db,control
  async function close(){db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}
  try{
  const built=spawnSync(process.execPath,['bin/demo.mjs',dest,String(server.port)],{cwd:new URL('../..',import.meta.url),encoding:'utf8',timeout:90000});assert.equal(built.status,0,built.stderr)
- const env=JSON.parse(readFileSync(join(dest,'demo-env.json'),'utf8'));env.PSC_TICK_MS='3600000'
+ const env=JSON.parse(readFileSync(join(dest,'demo-env.json'),'utf8'));env.PSC_TICK_MS='3600000';Object.assign(env,extraEnv)
  control=new DatabaseSync(join(dest,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
  db=new DatabaseSync(join(dest,'data/tenants',readdirSync(join(dest,'data/tenants'))[0],'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
  const member=control.prepare('SELECT * FROM members LIMIT 1').get()

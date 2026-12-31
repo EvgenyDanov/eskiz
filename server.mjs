@@ -1,4 +1,6 @@
 import { coreOnly, optionalModuleGate, optionalSetting } from './lib/optional-modules.mjs'
+import {customWorkspaceGate,customWorkspaceHtml,registerCustomAccessRoutes,effectiveWorkspaceAccess} from './lib/custom-workspace.mjs'
+import {customAccessEnabled} from './lib/custom-access-control.mjs'
 import {scopedWorkerGate,registerScopedWorkerRoutes,workerShellHtml} from './lib/scoped-worker.mjs'
 import {registerHandlingGroupRoutes} from './lib/handling-group-routes.mjs'
 import {workInbox} from './lib/work-inbox.mjs'
@@ -79,7 +81,7 @@ import {
   openTenantDb, withTenant, getTenantByEmbedKey, getTenantBySlug, tenantOrderCodeLocator, tenantByOrderCodeLocator, tenantOpen, saveOnboarding, tenantPublic,
   billingState as legacyBillingState, setSubscription, getTenantById, getTenantByStripeCustomer,
   getPlatformConfig, setPlatformConfig, isAdminEmail,
-  listMembers, addMember, updateMember, deleteMember, getMemberById, scopedWorkerIdentity, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
+  listMembers, addMember, customAccess, addCustomMember, updateMember, deleteMember, getMemberById, scopedWorkerIdentity, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
   activeTenantSlugs, automationTenantSlugs, purgeExpiredSessions, enrollNurture, stopNurtureByToken,
   listTenantsAdmin, setTenantStatus, deleteTenantWithHostingCheck,
   verifyMemberPassword, setMemberPassword, setWorkerPassword, setPassword, MIN_PASSWORD,
@@ -475,7 +477,9 @@ app.use((req, res, next) => {
 app.use((req,res,next)=>{
   if(!AUTH_ENABLED)return next()
   const token=parseCookies(req).psc_session
-  if(token&&getSession(token)?.member?.role==='worker')return scopedWorkerGate(req,res,next)
+  const role=token&&getSession(token)?.member?.role
+  if(role==='worker')return scopedWorkerGate(req,res,next)
+  if(role==='custom')return customWorkspaceGate(req,res,next)
   next()
 })
 app.use('/api/embed', (req, res, next) => {
@@ -1338,9 +1342,9 @@ app.use((req, res, next) => {
     req.member = member
     req.role = member?.role || 'staff'
     // Re-check the actual resolved session after body parsing. Restricted access is not a rank.
-    if(req.role==='worker') {
+    if(req.role==='worker'||req.role==='custom') {
       let passed=false
-      scopedWorkerGate(req,res,()=>{passed=true})
+      ;(req.role==='worker'?scopedWorkerGate:customWorkspaceGate)(req,res,()=>{passed=true})
       if(!passed)return
     }
     res.once('finish', () => { if (usageEligible(req,res.statusCode)) usage.record(tenant.id,parseCookies(req).psc_session) })
@@ -1834,7 +1838,7 @@ app.post('/api/auth/password', rateLimit({ max: 10 }), wrap(async (req, res) => 
   if (typeof cur !== 'string' || typeof next !== 'string' || !cur || !next) return res.status(400).json({ error: 'Enter your current password and a new one.', code: 'profile_password_missing' })
   if (next.length < MIN_PASSWORD || next.length > 256) return res.status(400).json({ error: 'Your new password must be between '+MIN_PASSWORD+' and 256 characters.', code: 'profile_password_length', min_password:MIN_PASSWORD })
   if (!await verifyMemberPassword(req.member.id, cur)) return res.status(401).json({ error: "That current password isn't right.", code: 'profile_password_wrong' })
-  if(req.role==='worker'){
+  if(req.role==='worker'||req.role==='custom'){
     try{
       const changed=await setWorkerPassword(req.member.id,next,{sessionToken:parseCookies(req).psc_session})
       setSessionCookie(res,createSession(req.member.tenant_id,req.member.id,'member',changed.workerEpoch),req)
@@ -2137,6 +2141,12 @@ app.post('/api/auth/logout', wrap((req, res) => {
 app.get('/api/auth/me', wrap((req, res) => {
   if (!AUTH_ENABLED) return res.json({ authed: true, single_tenant: true, demo: process.env.PSC_DEMO === '1', shop_name: getSettings().shop_name, role: 'owner', can_manage: true, is_owner: true })
   if (!req.tenant) return res.json({ authed: false })
+  if(req.role==='custom'){
+    res.set('Cache-Control','private, no-store')
+    const effective=effectiveWorkspaceAccess(customAccess,req.tenant.id,req.member.id)
+    if(!effective||!genuineProfile(req))return res.status(403).json({code:'custom_access_forbidden'})
+    return res.json({authed:true,role:'custom',member:{name:req.member.name,email:req.member.email,role:'custom'},role_name:effective.role_name,capabilities:effective.capabilities,workspace:'/custom-workspace',can_manage:false,is_owner:false,can_edit_profile:true})
+  }
   if(req.role==='worker') {
     res.set('Cache-Control','private, no-store')
     return res.json({authed:true,role:'worker',member:{name:req.member.name,email:req.member.email,role:'worker'},can_manage:false,is_owner:false,can_edit_profile:genuineProfile(req)})
@@ -2151,6 +2161,7 @@ app.get('/api/auth/me', wrap((req, res) => {
     role: req.role, is_owner: req.role === 'owner', can_manage: hasRole(req, 'manager'),
     ...(hasRole(req,'manager')?{order_code_origin:configuredOrderTrackingOrigin(process.env.PSC_PUBLIC_URL)}:{}),
     can_edit_profile: genuineProfile(req),
+    ...(customAccessEnabled()&&req.role==='owner'&&genuineProfile(req)?{custom_access_admin:true}:{}),
     ...(genuineProfile(req)?{profile_preferences:profilePreferences(readMemberProfile(req.tenant.id,req.member.id))}:{}),
     // The department queue this member opens to. Boot used to fetch the whole /api/production
     // queue on every cold load only to read this one field.
@@ -10043,6 +10054,8 @@ const staffGuard = (req, res) => {
 const touchesOwner = (req, targetRole, existing) =>
   (targetRole === 'owner' || existing?.role === 'owner') && !hasRole(req, 'owner')
 
+registerCustomAccessRoutes(app,{access:customAccess,addCustomMember,isOwner:req=>req.role==='owner'&&genuineProfile(req),token:req=>parseCookies(req).psc_session,securedMember:genuineProfile})
+
 app.get('/api/members', wrap((req, res) => {
   if (!staffGuard(req, res)) return
   res.json({ members: listMembers(req.tenant.id,{includeScoped:true}) })
@@ -10081,6 +10094,7 @@ app.patch('/api/members/:id', wrap((req, res) => {
   const b = req.body || {}
   const existing = getMemberById(+req.params.id)
   if (!existing || existing.tenant_id !== req.tenant.id) return res.status(404).json({ error: 'No such member' })
+  if(existing.role==='custom')return res.status(403).json({code:'custom_access_forbidden'})
   if(existing.role==='worker'||b.role==='worker'){
     if(!hasRole(req,'owner')||!genuineProfile(req))return res.status(403).json({error:'Owner session required.',code:'worker_admin_forbidden'})
     if(b.role!==undefined&&b.role!==existing.role)return res.status(409).json({error:'Restricted worker role is immutable.',code:'scoped_role_immutable'})
@@ -10097,6 +10111,7 @@ const staffProfileTarget=(req,res)=>{
   if(!genuineProfile(req)){res.status(403).json({error:'Personal member session required.',code:'profile_forbidden'});return null}
   const target=getMemberById(+req.params.id)
   if(!target||target.tenant_id!==req.tenant.id){res.status(404).json({error:'No such member'});return null}
+  if(target.role==='custom'){res.status(403).json({code:'custom_access_forbidden'});return null}
   if(target.role==='worker'&&!hasRole(req,'owner')){res.status(403).json({error:'Only an owner can administer a restricted worker.',code:'worker_admin_forbidden'});return null}
   if(touchesOwner(req,null,target)){res.status(403).json({error:'Only an owner can change an owner account.'});return null}
   return target
@@ -10120,6 +10135,7 @@ app.delete('/api/members/:id', wrap((req, res) => {
   if (!staffGuard(req, res)) return
   const existing = getMemberById(+req.params.id)
   if (!existing || existing.tenant_id !== req.tenant.id) return res.status(404).json({ error: 'No such member' })
+  if(existing.role==='custom')return res.status(403).json({code:'custom_access_forbidden'})
   if(existing.role==='worker'&&(!hasRole(req,'owner')||!genuineProfile(req)))return res.status(403).json({error:'Owner session required.',code:'worker_admin_forbidden'})
   if (existing.role === 'owner' && !hasRole(req, 'owner')) return res.status(403).json({ error: 'Only an owner can remove an owner.' })
   if (req.member && existing.id === req.member.id) return res.status(400).json({ error: "You can't remove your own account." })
@@ -11472,6 +11488,10 @@ const PUBLIC = join(ROOT, 'public')
 // The worker screen never boots the broad SPA or its realtime room. The only two assets
 // contain no tenant data and the dedicated APIs above are themselves role-checked.
 registerScopedWorkerRoutes(app,{uploads:UPLOADS,scopedWorkerIdentity})
+app.get('/custom-workspace',(req,res)=>{
+  if(req.role!=='custom'||!customAccessEnabled()||!genuineProfile(req))return res.redirect(302,req.tenant?'/':'/login')
+  return res.set('Cache-Control','private, no-store').type('html').send(customWorkspaceHtml(sourceFooterHtml()))
+})
 app.get('/worker',(req,res)=>{
   if(req.role!=='worker')return res.redirect(302,req.tenant?'/':'/login')
   return res.set('Cache-Control','private, no-store').type('html').send(workerShellHtml(sourceFooterHtml()))

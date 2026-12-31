@@ -18,6 +18,9 @@ test('isolated worker login, immutable role, only assigned route projection and 
   control=new DatabaseSync(join(dest,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
   const slug=readdirSync(join(dest,'data/tenants'))[0];db=new DatabaseSync(join(dest,'data/tenants',slug,'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
   // Rehearse additive migration from the preceding schema, keeping the previous owner account.
+  // The earlier schema predates BOTH scoped workers and custom RBAC.
+  for(const {name} of control.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'custom_%'").all())if(/^custom_[a-z_]+$/.test(name))control.exec('DROP TRIGGER '+name)
+  control.exec('DROP TABLE custom_access_events; DROP TABLE custom_access_accounts; DROP TABLE custom_access_roles')
   control.exec('DROP TRIGGER scoped_member_insert_guard; DROP TRIGGER scoped_member_update_guard; DROP TRIGGER scoped_member_revoke_on_disable; DROP TRIGGER scoped_member_revoke_on_password; DROP TRIGGER scoped_session_insert_guard; DROP TRIGGER scoped_member_identity_insert; DROP TRIGGER scoped_member_identity_update; DROP INDEX scoped_member_identity; ALTER TABLE members DROP COLUMN scoped_epoch; ALTER TABLE members DROP COLUMN scoped_uid')
   db.exec('DROP TABLE production_worker_assignment_proofs')
   const earlier=control.prepare('SELECT id,email,role,status,password_hash FROM members ORDER BY id').all()
