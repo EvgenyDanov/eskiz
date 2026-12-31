@@ -68,29 +68,32 @@ try{
    await first.locator('[data-size-name]').fill('M');await first.locator('[data-size-count]').fill('12')
    await p.locator('#oc-add-line').click()
    const second=p.locator('[data-oc-line]').nth(1)
-   await second.locator('[data-oc-field=description]').fill('Custom hoodie')
+   await second.locator('[data-oc-field=description]').fill(mobile?'Custom mug':'Custom hoodie')
    await second.locator('[data-oc-field=garment]').fill('HOOD-01')
-   await second.locator('[data-oc-field=decoration]').selectOption('DTF Transfer')
-   await second.locator('[data-size-name]').fill('L');await second.locator('[data-size-count]').fill('6')
-   await second.locator('[data-action=add-size]').click()
-   await second.locator('[data-size-name]').nth(1).fill('XL');await second.locator('[data-size-count]').nth(1).fill('4')
+   await second.locator('[data-oc-field=decoration]').selectOption(mobile?'Sublimation':'DTF Transfer')
+   if(mobile){await second.locator('[data-size-name]').fill('OS');await second.locator('[data-size-count]').fill('10')}else{await second.locator('[data-size-name]').fill('L');await second.locator('[data-size-count]').fill('6');await second.locator('[data-action=add-size]').click();await second.locator('[data-size-name]').nth(1).fill('XL');await second.locator('[data-size-count]').nth(1).fill('4')}
    assert.match(await p.locator('#oc-total').innerText(),/22/)
    assert.equal(db.prepare('SELECT count(*) n FROM jobs').get().n,prior)
    // Guards: a manual realtime-style repaint and cancelled navigation keep every field.
    await p.evaluate(async()=>{const {runRouter}=await import('/js/core.js');await runRouter()})
    assert.equal(await p.locator('[name=title]').inputValue(),title)
-   assert.equal(await second.locator('[data-size-count]').nth(1).inputValue(),'4')
+   assert.equal(await second.locator('[data-size-count]').last().inputValue(),mobile?'10':'4')
    await p.locator('.oc-top-actions a').click();await p.getByRole('dialog').waitFor()
-   await p.getByRole('dialog').locator('[data-close]').click()
+   await p.getByRole('dialog').locator('.modal-f [data-close]').click()
    assert.equal(await p.locator('[name=title]').inputValue(),title)
    // Verify invalid quantity is refused without a job.
-   await second.locator('[data-size-count]').nth(1).fill('0');await p.locator('#save').click()
+   await second.locator('[data-size-count]').last().fill('0');await p.locator('#save').click()
    await p.locator('#oc-error').waitFor({state:'visible'})
    assert.equal(db.prepare('SELECT count(*) n FROM jobs').get().n,prior)
-   await second.locator('[data-size-count]').nth(1).fill('4')
+   await second.locator('[data-size-count]').last().fill(mobile?'10':'4')
    assert(await p.locator('#order-create').evaluate(x=>x.scrollWidth<=x.clientWidth+1))
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2))
-   if(shots)await p.screenshot({path:join(shots,'order-create-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')+'.png'),fullPage:true,animations:'disabled'})
+   if(shots){
+    await p.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0)})
+    await p.screenshot({path:join(shots,'order-create-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')+'.png'),animations:'disabled'})
+    await p.locator('.oc-items').scrollIntoViewIfNeeded()
+    await p.screenshot({path:join(shots,'order-items-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')+'.png'),animations:'disabled'})
+   }
    const reqs=[]
    if(loseAck)await p.route('**/api/jobs/create/structured',async route=>{
     reqs.push(route.request().postDataJSON())
@@ -109,7 +112,7 @@ try{
    await p.locator('#ow-panel-items').waitFor({state:'visible'})
    const job=db.prepare('SELECT * FROM jobs WHERE title=?').get(title)
    assert(job);assert.equal(job.stage,'new');assert.equal(job.contact_id,contact.id);assert.equal(job.rush,1);assert.equal(job.shipping_address,'Test delivery')
-   const rows=JSON.parse(job.line_sizes);assert.equal(rows.length,2);assert.equal(rows[0].catalog_variant_id,variant.id);assert.equal(rows[0].decoration,'Embroidery');assert.deepEqual(rows[1].sizes,{L:6,XL:4});assert.equal(rows[1].decoration,'DTF Transfer')
+   const rows=JSON.parse(job.line_sizes);assert.equal(rows.length,2);assert.equal(rows[0].catalog_variant_id,variant.id);assert.equal(rows[0].decoration,'Embroidery');assert.deepEqual(rows[1].sizes,mobile?{OS:10}:{L:6,XL:4});assert.equal(rows[1].decoration,mobile?'Sublimation':'DTF Transfer')
    assert.equal(db.prepare('SELECT count(*) n FROM jobs').get().n,prior+1)
    assert.equal(totals(),initial)
    if(loseAck){assert.equal(reqs.length,2);assert.deepEqual(reqs[0],reqs[1])}

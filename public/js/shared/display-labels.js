@@ -112,7 +112,10 @@ const labels = Object.freeze({
     "Promo": [
       "display-labels.decoration.promo",
       "Promo"
-    ]
+    ],
+    "Sublimation": ["display-labels.decoration.sublimation", "Sublimation"],
+    "Технология требует проверки": ["display-labels.decoration.review", "Technique needs review"],
+    "Смешанные технологии": ["display-labels.decoration.mixed", "Mixed techniques"]
   },
   "aging": {
     "Current": [

@@ -34,7 +34,7 @@ const decoOptions = (cur) => {
 }
 
 const stageLabels = {"new": ["board.newStage","New"],"art_approval": ["board.approvalStage","Art Approval"],"prepress": ["board.prepressStage","Prepress"],"production": ["board.productionStage","Production"],"qc": ["board.qcStage","QC"],"shipping": ["board.shippingStage","Shipping"],"complete": ["board.completeStage","Complete"]}
-const decorationLabels = {"Screen Print": "board.press","DTF Transfer": "board.dtf","Embroidery": "board.embroidery","UV DTF": "board.uvdtf","Vinyl": "board.vinyl","Patch": "board.patch","Laser": "board.laser","Promo": "board.promo"}
+const decorationLabels = {"Screen Print": "board.press","DTF Transfer": "board.dtf","Embroidery": "board.embroidery","UV DTF": "board.uvdtf","Vinyl": "board.vinyl","Patch": "board.patch","Laser": "board.laser","Promo": "board.promo","Sublimation":"board.sublimation","Технология требует проверки":"board.techniqueReview","Смешанные технологии":"board.techniqueMixed"}
 const stageLabel = (key, fallback) => stageLabels[key] ? tr(...stageLabels[key]) : fallback
 const decorationLabel = (value) => decorationLabels[value] ? tr(decorationLabels[value], value) : value
 

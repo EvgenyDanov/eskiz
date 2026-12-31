@@ -5,7 +5,7 @@ import { jobLineT } from './job-line-editor.js'
 
 const e=esc, n=(k,f,v)=>T('board.createPage.'+k,f,v), h=(k,f,v)=>e(n(k,f,v))
 const L=(k,v)=>e(jobLineT(k,v))
-const techniques=[['Screen Print','press'],['DTF Transfer','dtf'],['Embroidery','embroidery'],['UV DTF','uvdtf'],['Vinyl','vinyl'],['Patch','patch'],['Laser','laser'],['Promo','promo']]
+const techniques=[['Screen Print','press'],['DTF Transfer','dtf'],['Embroidery','embroidery'],['UV DTF','uvdtf'],['Vinyl','vinyl'],['Patch','patch'],['Laser','laser'],['Promo','promo'],['Sublimation','sublimation']]
 const options=(selected='',blank=true)=>`${blank?`<option value="">${h('chooseTechnique','Not specified')}</option>`:''}${techniques.map(([v,k])=>`<option value="${v}"${v===selected?' selected':''}>${H('board.'+k,v)}</option>`).join('')}`
 const textInput=(id,name,label,extra='')=>`<label class="oc-field" for="${id}"><span>${label}</span><input class="input" id="${id}" name="${name}" ${extra}></label>`
 const textArea=(id,name,label,max=0)=>`<label class="oc-field" for="${id}"><span>${label}</span><textarea class="input" id="${id}" name="${name}" rows="3" ${max?'maxlength="'+max+'"':''}></textarea></label>`
@@ -139,7 +139,7 @@ export async function doJobView(){
     </div>
     <div class="oc-line-production">
      <label class="oc-field" for="oc-${i}-decoration"><span>${L('decoration')}</span><select class="input" data-oc-field="decoration" id="oc-${i}-decoration">${options(r.decoration)}</select></label>
-     <div class="oc-size-wrap"><span class="oc-size-label">${L('sizes')}</span><div class="oc-size-list">${r.counts.map((c,j)=>`<div class="oc-size-row" data-oc-size="${j}"><label class="oc-field"><span>${L('size')}</span><input class="input" data-size-name value="${e(c.size)}" maxlength="16" placeholder="M"></label><label class="oc-field"><span>${L('quantity')}</span><input class="input" type="number" min="1" max="1000000" step="1" inputmode="numeric" data-size-count value="${e(c.quantity)}"></label><button type="button" class="btn ghost sm" data-action="remove-size" aria-label="${L('removeSize')}" ${r.counts.length===1?'disabled':''}>×</button></div>`).join('')}</div>
+     <div class="oc-size-wrap"><span class="oc-size-label">${L('sizes')}</span><small class="dim">${h('oneSize','OS — item without a size run')}</small><div class="oc-size-list">${r.counts.map((c,j)=>`<div class="oc-size-row" data-oc-size="${j}"><label class="oc-field"><span>${L('size')}</span><input class="input" data-size-name value="${e(c.size)}" maxlength="16" placeholder="M"></label><label class="oc-field"><span>${L('quantity')}</span><input class="input" type="number" min="1" max="1000000" step="1" inputmode="numeric" data-size-count value="${e(c.quantity)}"></label><button type="button" class="btn ghost sm" data-action="remove-size" aria-label="${L('removeSize')}" ${r.counts.length===1?'disabled':''}>×</button></div>`).join('')}</div>
      <button type="button" class="btn ghost sm" data-action="add-size" ${r.counts.length>=50?'disabled':''}>+ ${L('addSize')}</button></div>
     </div>
    </div><details class="oc-technical" ${r.open?'open':''}><summary>${L('more')}</summary><div class="oc-inline-fields">${lineField(i,'style',L('style'),r.style,'maxlength="200"')}${lineField(i,'color',L('color'),r.color,'maxlength="120"')}${lineField(i,'garment_color',L('garmentColor'),r.garment_color,'maxlength="120"')}<label class="oc-field"><span>${L('detail')}</span><textarea class="input" data-oc-field="detail" maxlength="2000" rows="2">${e(r.detail)}</textarea></label></div></details>
