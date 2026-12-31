@@ -39,7 +39,7 @@ try{
    return (await request(200,'POST',path,{action,expected_status:'submitted',hash:v.hash,request_id:randomUUID(),source:'email',client_name:'SECRET_CLIENT_NAME',client_at:new Date().toISOString(),evidence:'SECRET_CLIENT_EVIDENCE'})).data
   }
   const first=await capture(a);await decide(a,first,'approve')
-  await capture(b);await capture(c)
+  const recorded=await capture(b);await decide(b,recorded,'approve');await capture(c)
   // Ordinary old editor can still modify the live order without altering an
   // immutable saved snapshot. Capture another version through the real API.
   const source=f.db.prepare('SELECT line_sizes FROM jobs WHERE id=?').get(a.id)
@@ -62,7 +62,7 @@ try{
  const open=async(p,row)=>{await p.locator('[data-tab=orders]').click();await p.locator('[data-order-open="'+uid(row)+'"]').click();await p.locator('[data-order-back]').waitFor()}
  await custom.locator('[data-order-open]').first().waitFor();assert.equal(await custom.locator('[data-order-open="'+uid(b)+'"]').count(),0)
  await open(custom,a);const history=custom.locator('[data-spec-history]');await history.locator('[data-spec-open="3"]').waitFor();assert.equal(await history.locator('[data-spec-open]').count(),3)
- const clickPreview=async(p)=>{await p.locator('[data-spec-preview]').click();await p.locator('[data-spec-back]').waitFor()}
+ const writes=[];const clickPreview=async(p)=>{if(!p.__previewObserved){p.__previewObserved=true;p.on('request',r=>{if(r.url().includes('/specifications')&&r.method()!=='GET')writes.push(r.method()+' '+r.url())})}await p.locator('[data-spec-preview]').click();await p.locator('[data-spec-back]').waitFor()}
  await clickPreview(custom);await history.getByText('Текущие позиции — видимая часть',{exact:true}).waitFor();await history.getByText('В доступных данных изменений не видно. Это не подтверждает полное совпадение ТЗ.',{exact:true}).waitFor();assert.equal(await history.locator('.desk-spec-diff').count(),0);assert.match(await history.innerText(),/Версия 3/);assert.equal(await custom.getByText(/SECRET/).count(),0);await shot(custom,'preview-mobile-dark')
  await open(custom,empty);await clickPreview(custom);await history.getByText('Сохранённых версий пока нет. Сравнить текущие позиции не с чем.',{exact:true}).waitFor()
  await open(custom,old);await clickPreview(custom);await history.getByText('В старом заказе нет структурированных позиций для сравнения.',{exact:true}).waitFor()
@@ -70,15 +70,15 @@ try{
  const current=JSON.parse(f.db.prepare('SELECT line_sizes FROM jobs WHERE id=?').get(a.id).line_sizes);current[0].sizes={M:7};f.db.prepare('UPDATE jobs SET line_sizes=? WHERE id=?').run(JSON.stringify(current),a.id)
  const afterChange=snap()
  await open(custom,a);await clickPreview(custom);await history.locator('.desk-spec-diff').waitFor();await history.locator('.desk-spec-diff').scrollIntoViewIfNeeded();await shot(custom,'preview-diff-mobile-dark')
- const departmental=await login(dep.email,'light',false);await open(departmental,b);await clickPreview(departmental);await departmental.getByText('Текущие позиции — видимая часть',{exact:true}).waitFor();await open(departmental,c);await departmental.locator('[data-spec-history]').waitFor({state:'detached'})
+ const departmental=await login(dep.email,'light',false);await open(departmental,b);await clickPreview(departmental);await departmental.getByText('Текущие позиции — видимая часть',{exact:true}).waitFor();await departmental.locator('[data-spec-history]').getByText('Согласование зафиксировано',{exact:true}).waitFor();await open(departmental,c);await departmental.locator('[data-spec-history]').waitFor({state:'detached'})
  const exact=await login(narrow.email,'light',false);await open(exact,a);await clickPreview(exact);await exact.getByText('Просмотр текущих позиций этого заказа вам недоступен.',{exact:true}).waitFor();await exact.locator('[data-spec-back]').click();await exact.locator('[data-spec-open]').first().waitFor();assert.equal(await exact.locator('[data-spec-preview]').count(),0);await open(exact,b);await clickPreview(exact);await exact.getByText('Текущие позиции — видимая часть',{exact:true}).waitFor()
- const everything=await login(all.email,'light',false,'en');await open(everything,c);await clickPreview(everything);await everything.getByText('Current items — visible portion',{exact:true}).waitFor();await open(everything,a);await clickPreview(everything);await everything.locator('.desk-spec-diff').waitFor();await everything.locator('.desk-spec-diff').scrollIntoViewIfNeeded();await shot(everything,'preview-diff-desktop-light')
+ const everything=await login(all.email,'light',false,'en');await everything.locator('[data-tab=profile]').click();await everything.locator('[data-preferences] [name=language]').selectOption('en');await everything.locator('[data-preferences] [type=submit]').click();await everything.waitForFunction(()=>document.documentElement.lang==='en');await open(everything,c);await clickPreview(everything);await everything.getByText('Current items — visible portion',{exact:true}).waitFor();await open(everything,a);await clickPreview(everything);await everything.locator('.desk-spec-diff').waitFor();await everything.locator('.desk-spec-diff').scrollIntoViewIfNeeded();await shot(everything,'preview-diff-desktop-light')
  const reader=await login(noSpec.email,'light',false);await open(reader,a);assert.equal(await reader.locator('[data-spec-history]').count(),0)
  const historyOnly=await login(noPreview.email,'light',false);await open(historyOnly,a);await historyOnly.locator('[data-spec-open]').first().waitFor();assert.equal(await historyOnly.locator('[data-spec-preview]').count(),0)
- assert.deepEqual(snap(),afterChange)
+ assert.deepEqual(snap(),afterChange);assert.deepEqual(writes,[])
  await assign(a,null,'SPEC-B',1)
  await open(departmental,a);await departmental.locator('[data-spec-history]').waitFor({state:'detached'})
- await request(200,'PATCH','/api/custom-access/roles/'+all.role.id,{revision:all.role.revision,name:all.role.name,grants:[read('all'),spec('all')]});await everything.locator('[data-order-refresh]').click();await everything.getByText('Access changed. Sign in again or contact your administrator.',{exact:true}).waitFor()
+ await request(200,'PATCH','/api/custom-access/roles/'+all.role.id,{revision:all.role.revision,name:all.role.name,grants:[read('all'),spec('all')]});await everything.locator('[data-order-refresh]').click();await everything.getByText('Your access changed. Sign in again or contact your administrator.',{exact:true}).waitFor()
  for(const p of [custom,departmental,exact,everything,reader,historyOnly])assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2))
  for(const {iso,errors} of contexts){await iso.waitForIdle();assert.deepEqual(errors,[])}assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])
  console.log('PASS actual preview triple scope intersection, owner controls, no baseline, legacy, hidden-only, visible diff, RU/EN, revocation, no writes')
