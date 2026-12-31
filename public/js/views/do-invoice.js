@@ -17,7 +17,7 @@ let state = null
 
 export async function doInvoiceView() {
   state = { step: 1, estimate: null, invoice: null }
-  setPage(salesT("sales-extra.do-invoice.bill-a-customer","Bill a customer"), '', `<a href="#/">${salesH("sales-extra.do-invoice.home","Home")}</a> /`)
+  setPage(salesT("sales-extra.do-invoice.bill-a-customer","Bill a customer"), `<a class="btn primary" href="#/invoices/new">${salesH("invoices.direct.title","New invoice")}</a>`, `<a href="#/">${salesH("sales-extra.do-invoice.home","Home")}</a> /`)
   const [approved, sent] = await Promise.all([api.get('/api/estimates?status=approved'), api.get('/api/estimates?status=sent')])
   // The shop's own deposit setting, for the hint on the terms step. Never worth failing the screen.
   api.get('/api/settings').then((cfg) => { const n = Number((cfg?.settings || cfg)?.deposit_percent); if (n >= 1 && n <= 100) depositPct = Math.round(n) }).catch(() => {})
@@ -37,7 +37,7 @@ function stepper() {
 }
 
 function draw() {
-  $('#view').innerHTML = `<div class="guide">${stepper()}<div id="g-body"></div></div>`
+  $('#view').innerHTML = `<div class="guide">${state.step===1?`<section class="card card-b" style="margin-bottom:16px"><h2>${salesH('invoices.direct.title','New invoice')}</h2><p>${salesH('invoices.direct.intro','Create an invoice directly, without a quote, or use an existing order.')}</p><a class="btn primary" href="#/invoices/new">${salesH('invoices.direct.title','New invoice')} →</a></section>`:''}${stepper()}<div id="g-body"></div></div>`
   if (state.step === 1) return drawPick()
   if (state.step === 2) return drawTerms()
   return drawSend()
@@ -63,7 +63,7 @@ function drawPick() {
       <p class="guide-hint">${salesH("sales-extra.do-invoice.sent-but-not-approved-online-if-they-said-yes-by-phone-or-email-pick-it-and-we-ll-mark-it-approved","Sent but not approved online. If they said yes by phone or email, pick it and we’ll mark it approved.")}</p>
       ${sent.length ? `<div class="cp-list" role="list" id="inv-sent">${sent.map((e) => estRow(e, salesT("sales-extra.do-invoice.they-said-yes","They said yes"))).join('')}</div>`
         : `<p class="dim">${salesH("sales-extra.do-invoice.no-estimates-waiting-on-the-customer","No estimates waiting on the customer.")}</p>`}
-      <p class="guide-hint" style="margin-top:var(--sp-6)">${salesH("sales-extra.do-invoice.billing-something-new","Billing something new?")} <a href="#/do/estimate">${salesH("sales-extra.do-invoice.make-the-estimate-first","Make the estimate first →")}</a> ${salesH("sales-extra.do-invoice.it-takes-a-minute","it takes a minute.")}</p>
+      <p class="guide-hint" style="margin-top:var(--sp-6)">${salesH("sales-extra.do-invoice.billing-something-new","Billing something new?")} <a href="#/invoices/new">${salesH("invoices.direct.title","New invoice")} →</a></p>
     </section>
   </div>`
   on($('#inv-ready'), '[data-est]', (_e, t) => pick(+t.dataset.est, false))

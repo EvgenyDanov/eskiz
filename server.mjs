@@ -23,6 +23,7 @@ import { readRasterHeader, MOCKUP_LIMITS } from './public/js/shared/raster-heade
 import { createCatalogMedia } from './lib/catalog-media.mjs'
 import { createCatalog, catalogLogins } from './lib/catalog.mjs'
 import { open as openFile } from 'node:fs/promises'
+import { directCommercial, invoiceCommercialSource } from './lib/direct-invoices.mjs'
 import { createWithRetry, createResult } from './lib/api-retries.mjs'
 import { AGENT_SCOPES, requiredAgentScope } from './lib/agent-access.mjs'
 import * as agentProduction from './lib/production.mjs'
@@ -3092,6 +3093,7 @@ app.delete('/api/contacts/:id', requireRole('manager'), wrap((req, res) => {
   const id = +req.params.id
   const c = get('SELECT id, name FROM contacts WHERE id = ?', id)
   if (!c) return res.status(404).json({ error: 'Customer not found', code: 'not_found' })
+  if(get('SELECT 1 FROM invoices WHERE contact_id=? AND direct_commercial IS NOT NULL LIMIT 1',id))return res.status(409).json({error:pt('Keep this customer to preserve the issued direct invoice history, including voided documents.','Сохраните контрагента: по нему уже есть выставленные напрямую счета, в том числе аннулированные.'),code:'direct_invoice_history_retained'})
   if (get('SELECT 1 FROM shipping_records r LEFT JOIN estimates e ON e.id=r.estimate_id LEFT JOIN jobs j ON j.id=r.job_id WHERE e.contact_id=? OR j.contact_id=? LIMIT 1',id,id))
     return res.status(409).json({code:'shipping_history_retained',error:'This customer has shipment history. Keep the customer so their dispatch and correction records remain available.'})
   const live = get("SELECT COUNT(*) AS n FROM invoices WHERE contact_id = ? AND status != 'void'", id).n
@@ -4395,6 +4397,75 @@ app.get('/api/estimates/:id/pdf', wrap((req, res) => {
 
 /* ================= INVOICES ================= */
 
+// Direct invoicing accepts explicit saved manual order lines without requiring a catalog SKU.
+// A legacy/free-text quantity cannot be safely interpreted as invoice positions.
+function directOrderReview(id){
+  const j=get('SELECT * FROM jobs WHERE id=?',id)
+  const fail=(status,code,error,extra={})=>({status,body:{code,error,...extra}})
+  if(!j)return fail(404,'job_not_found','Order not found.')
+  if(j.invoice_id!=null||j.estimate_id!=null)return fail(409,'direct_invoice_order_linked','Order already has a commercial document.',{invoice_id:j.invoice_id,estimate_id:j.estimate_id})
+  if(j.status!=='active'||j.stage==='complete')return fail(409,'job_draft_inactive','Only an active order can receive an invoice.')
+  const c=get('SELECT * FROM contacts WHERE id=?',j.contact_id)
+  if(!c)return fail(409,'job_draft_customer','Select a customer on the order first.')
+  const rowError=()=>fail(409,'direct_invoice_order_rows','Review the saved structured order lines first.')
+  const rows=parse(j.line_sizes,[])
+  if(!Array.isArray(rows)||!rows.length||rows.length>50)return rowError()
+  const out=[]
+  for(const [index,r] of rows.entries()){
+    if(!r||typeof r.description!=='string'||!r.description.trim()||r.description.length>300||/[\x00-\x1f\x7f]/.test(r.description)||!r.sizes||typeof r.sizes!=='object'||Array.isArray(r.sizes))return rowError()
+    const entries=Object.entries(r.sizes)
+    if(!entries.length||entries.length>100||entries.some(([k,n])=>!SIZE_KEY.test(k)||k!==k.toUpperCase()||!Number.isSafeInteger(n)||n<1||n>100000)||sizeTotal(r.sizes)>100000)return rowError()
+    out.push({index,description:r.description,sizes:r.sizes,quantity:sizeTotal(r.sizes),...technicalLineFields(r)})
+  }
+  const spec=get(`SELECT r.id,r.hash,r.number,(SELECT action FROM spec_revision_events WHERE revision_id=r.id ORDER BY id DESC LIMIT 1) AS action
+    FROM spec_revisions r JOIN spec_revision_scopes sc ON sc.id=r.scope_id WHERE sc.job_id=? ORDER BY r.number DESC LIMIT 1`,id)
+  const fmt=shopFormat(),digits=fmt.digits??new Intl.NumberFormat('en',{style:'currency',currency:fmt.currency}).resolvedOptions().maximumFractionDigits
+  const base=crypto.createHash('sha256').update(JSON.stringify([j,c,fmt.currency,digits,spec])).digest('hex')
+  return {status:200,body:{job_id:id,job_number:j.job_number,contact_id:c.id,contact_name:c.name,base,rows:out,currency:fmt.currency,digits,tax_exempt:!!c.tax_exempt,has_saved_spec:!!spec,spec_number:spec?.number??null}}
+}
+// Only reviewed, structured order positions are eligible; no estimate, extra job or stock operation.
+app.get('/api/invoices/new/order/:id', requireRole('manager'), wrap((req,res)=>{
+  const result=directOrderReview(+req.params.id)
+  res.set('Cache-Control','private, no-store');res.status(result.status).json(result.body)
+}))
+app.get('/api/invoices/new/orders',requireRole('manager'),wrap((req,res)=>{
+  const rows=all(`SELECT j.id,j.job_number,j.title,j.contact_id,j.invoice_id,j.estimate_id,c.name AS contact_name FROM jobs j JOIN contacts c ON c.id=j.contact_id WHERE j.status='active' ORDER BY j.id DESC LIMIT 1000`)
+  res.set('Cache-Control','private, no-store');res.json(rows)
+}))
+app.post('/api/invoices', requireRole('manager'), wrap((req,res)=>{
+  const b=req.body
+  const bad=(code,error)=>createResult(400,{code,error})
+  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!['request_id','contact_id','job_id','base','items','prices','descriptions','basis','due_date','tax_rate','tax_mode','currency','verified'].includes(k))||typeof b.request_id!=='string'||b.verified!==true||!Number.isSafeInteger(b.contact_id)||!realCalendarDate(b.due_date))
+    return res.status(400).json(bad('direct_invoice_input','Review buyer, date, lines, prices and tax before issuing.').body)
+  const result=createWithRetry(getDb(),{principal:req.member?`member:${req.member.id}`:'local',operation:'direct-invoice',key:b.request_id,body:b},()=>{
+    const customer=get('SELECT * FROM contacts WHERE id=?',b.contact_id)
+    if(!customer)return createResult(404,{code:'direct_invoice_customer',error:'Customer not found.'})
+    const fmt=shopFormat(),digits=fmt.digits??new Intl.NumberFormat('en',{style:'currency',currency:fmt.currency}).resolvedOptions().maximumFractionDigits
+    if(b.currency!==fmt.currency)return createResult(409,{code:'direct_invoice_currency',error:'Currency changed. Reopen this form.'})
+    let items=b.items,job=null
+    if(b.job_id!==undefined && b.job_id!==null){
+      if(!Number.isSafeInteger(b.job_id)||b.items!==undefined)return bad('direct_invoice_order','Use only the reviewed order lines and their prices.')
+      const review=directOrderReview(b.job_id);if(review.status!==200)return review
+      job=review.body
+      if(job.base!==b.base||job.contact_id!==b.contact_id)return createResult(409,{code:'direct_invoice_order_stale',error:'Order or customer changed. Reopen and review the current order.'})
+      if(!Array.isArray(b.prices)||b.prices.length!==job.rows.length||b.descriptions!==undefined&&(!Array.isArray(b.descriptions)||b.descriptions.length!==job.rows.length))return bad('direct_invoice_prices','Confirm a description and price for every order line.')
+      items=job.rows.map((r,i)=>({description:b.descriptions===undefined?r.description:b.descriptions[i],source_description:r.description,detail:[r.sku,r.style,r.color,r.garment_color,r.decoration,sizeSummary(r.sizes)].filter(Boolean).join(' · '),qty:r.quantity,unit:'piece',unit_price:b.prices[i],decoration:r.decoration}))
+    }else if(b.prices!==undefined||b.base!==undefined||b.descriptions!==undefined)return bad('direct_invoice_source','Invalid invoice source.')
+    let snapshot
+    try{snapshot=directCommercial({items,tax_mode:b.tax_mode,tax_rate:b.tax_rate,basis:b.basis,currency:fmt.currency,digits,taxExempt:!!customer.tax_exempt,job})}
+    catch(e){return bad('direct_invoice_terms',e.message)}
+    const number=nextInvoiceNumber(),addresses=postalDefaults(customer)
+    const id=Number(run(`INSERT INTO invoices(contact_id,invoice_number,status,amount_due,amount_paid,due_date,created_at,billing_address,shipping_address,direct_commercial)
+      VALUES(?,?,'unpaid',?,0,?,?,?,?,?)`,customer.id,number,snapshot.total,b.due_date,now(),addresses.billing_address,addresses.shipping_address,JSON.stringify(snapshot)).lastInsertRowid)
+    if(job && run('UPDATE jobs SET invoice_id=?,updated_at=? WHERE id=? AND contact_id=? AND estimate_id IS NULL AND invoice_id IS NULL',id,now(),job.job_id,customer.id).changes!==1)throw Error('Order changed during invoice creation')
+    syncInvoiceStatus(id)
+    logActivity('invoice',`Invoice ${number} created directly; no payment or sending.`,{contact_id:customer.id,job_id:job?.job_id??null})
+    return createResult(201,{id,invoice_number:number,job_id:job?.job_id??null})
+  })
+  if(result.replayed&&!get('SELECT id FROM invoices WHERE id=? AND invoice_number=? AND direct_commercial IS NOT NULL',result.body.id,result.body.invoice_number))return res.status(409).json({code:'direct_invoice_replay_missing',error:'Previously issued invoice is no longer available.'})
+  res.set('Cache-Control','private, no-store');res.status(result.status).json(result.body)
+}))
+
 app.get('/api/invoices', wrap((req, res) => {
   const status = String(req.query.status ?? '') // a repeated ?status= is an array, and node:sqlite refuses to bind one
   // Report and filter on the EFFECTIVE status so this list agrees with the dashboard's
@@ -4417,9 +4488,9 @@ app.get('/api/invoices/:id', wrap((req, res) => {
   // statement did it too, printing UNPAID beside its own red 1-30 DAYS aging bucket.
   const i = get(`SELECT i.*, ${EFFECTIVE_STATUS_SQL} AS status, c.name AS contact_name, c.email AS contact_email FROM invoices i LEFT JOIN contacts c ON c.id=i.contact_id WHERE i.id=?`, todayIso(), +req.params.id)
   if (!i) return res.status(404).json({ error: 'Invoice not found' })
-  const est = i.estimate_id ? get('SELECT * FROM estimates WHERE id = ?', i.estimate_id) : null
+  const est = invoiceCommercialSource(i)
   res.json({
-    ...i, ...invoiceCreditSummary(i), reversals:all('SELECT provider,provider_id,kind,status,applied_cents,amount_cents,is_test FROM payment_reversals WHERE invoice_id=? ORDER BY updated_at DESC',i.id), items: est ? parse(est.items, []) : [], payments: all('SELECT * FROM payments WHERE invoice_id = ? ORDER BY id', i.id),
+    ...i, ...invoiceCreditSummary(i), reversals:all('SELECT provider,provider_id,kind,status,applied_cents,amount_cents,is_test FROM payment_reversals WHERE invoice_id=? ORDER BY updated_at DESC',i.id), items: est ? est.items : [], payments: all('SELECT * FROM payments WHERE invoice_id = ? ORDER BY id', i.id),
     // The invoice's own totals block prints these line items and then asks for amount_due, which is
     // subtotal + tax — so without the breakdown the screen shows a table that does not add up to the
     // number beside it. The invoice carries no subtotal/tax of its own; they live on the estimate it
@@ -4427,7 +4498,8 @@ app.get('/api/invoices/:id', wrap((req, res) => {
     subtotal: est ? est.subtotal : null, tax: est ? est.tax : null, tax_rate: est ? est.tax_rate : null,
     pay_link: shareUrl('pay', i.id), payment_provider_label:providerName(getSettings()), stripe_ready: paymentsReady(getSettings()),
     // The detail screen's "From estimate EST-1042 →" link printed an empty number without this.
-    estimate_number: est ? est.estimate_number : null,
+    estimate_number: est?.estimate_number ?? null,
+    direct_order_id: i.direct_commercial && est.job_id && get('SELECT id FROM jobs WHERE id=? AND job_number=? AND contact_id=?',est.job_id,est.job_number,i.contact_id)?.id || null,
   })
 }))
 
@@ -4699,13 +4771,16 @@ app.post('/api/invoices/:id/send', outboundLimit, wrap((req, res) => {
 app.get('/api/invoices/:id/pdf', wrap((req, res) => {
   const i = get('SELECT * FROM invoices WHERE id = ?', +req.params.id)
   if (!i) return res.status(404).send('Not found')
-  const est = i.estimate_id ? get('SELECT * FROM estimates WHERE id = ?', i.estimate_id) : null
+  // The legacy PDF uses WinAnsi Helvetica, not a Unicode font. It cannot safely print Russian
+  // legal names and invoice positions; use the management-only Unicode print form instead.
+  if(i.direct_commercial)return res.status(409).json({error:pt('Use the Unicode print form to print this direct invoice or save it as PDF.','Для прямого счёта используйте печатную форму: её можно распечатать или сохранить в PDF.'),code:'direct_invoice_print_form',print_form:`#/invoices/${i.id}/print-forms`})
+  const est = invoiceCommercialSource(i)
   // Carry the real subtotal/tax onto the invoice doc so the PDF shows a proper Subtotal → Tax →
   // Total breakdown that reconciles to amount_due, instead of labeling the tax-inclusive total "Subtotal".
   const pdf = renderDocument('INVOICE', {
     doc: { ...i, ...invoiceCreditSummary(i), notes: i.payment_review ? 'PAYMENT UNDER REVIEW — Do not pay again. '+i.payment_review : i.notes, subtotal: i.credit_base ? JSON.parse(i.credit_base).subtotal : est ? est.subtotal : round2(i.amount_due), tax: i.credit_base ? JSON.parse(i.credit_base).tax : est ? est.tax : 0, total: i.amount_due, tax_rate: est?.tax_rate },
     contact: savedDocumentContact(i,get('SELECT * FROM contacts WHERE id = ?', i.contact_id),'invoice'),
-    settings: getSettings(), items: est ? parse(est.items, []) : [{ description: 'Custom apparel order', qty: 1, unit_price: i.amount_due }],
+    settings: getSettings(), items: est ? est.items : [{ description: 'Custom apparel order', qty: 1, unit_price: i.amount_due }],
     payments: all('SELECT * FROM payments WHERE invoice_id = ? ORDER BY id', i.id), upcharges: getUpcharges(),
     payUrl: publicOrigin(req) + shareUrl('pay', i.id), // QR-to-pay; lib/pdf.mjs draws it only while a balance is owed
   })
@@ -8821,8 +8896,9 @@ async function syncInvoiceToQboInner(invoiceId) {
         return { ok: true, qbo_id: inv.qbo_id }
       }
       const contact = contactOf(inv.contact_id)
-      const est = inv.estimate_id ? get('SELECT items, tax FROM estimates WHERE id = ?', inv.estimate_id) : null
-      const items = est ? parse(est.items, []) : []
+      if(inv.direct_commercial)return {ok:false,manual:true,error:'Direct invoices require manual QuickBooks export/reconciliation.'}
+      const est = invoiceCommercialSource(inv)
+      const items = est ? est.items : []
       const lines = items.map((it) => ({ description: it.description, amount: lineAmount(it, getUpcharges()) }))
 
       // Tax must not silently vanish. invoices.amount_due is subtotal + tax, but `lines` only
@@ -9490,7 +9566,7 @@ app.get('/api/settings', wrap((req, res) => {
   // secrets are never sent to the browser. Staff (the sign-in accounts) come from the members table.
   // Only owners/managers see the staff roster (names/emails/roles); plain staff get an empty list.
   const members = AUTH_ENABLED && req.tenant && hasRole(req, 'manager') ? listMembers(req.tenant.id) : []
-  res.json({ settings: publicSettings(), members, role: req.role || 'owner', single_tenant: !AUTH_ENABLED })
+  res.json({ settings: publicSettings(), members, role: req.role || 'owner', single_tenant: !AUTH_ENABLED, direct_invoice_currency_locked:hasRole(req,'manager') && !!get('SELECT 1 FROM invoices WHERE direct_commercial IS NOT NULL LIMIT 1') })
 }))
 
 app.get('/api/payments/setup', requireRole('manager'), wrap((req,res) => {
@@ -9768,6 +9844,7 @@ app.put('/api/settings', requireRole('manager'), wrap(async (req, res) => {
     const current = shopFormat().currency
     const c = String(patch.currency ?? '').trim().toUpperCase() || current
     if (!isCurrencyCode(c)) return res.status(400).json({ error: 'Invalid currency code. Use RUB, USD, EUR or another supported ISO 4217 code.', code: 'currency_invalid' })
+    if (c !== current && get('SELECT 1 FROM invoices WHERE direct_commercial IS NOT NULL LIMIT 1')) return res.status(409).json({error:pt('Currency is locked by issued direct invoices. Reconcile or migrate those documents before changing the currency.','Валюта зафиксирована выставленными счетами. Перед изменением необходима корректная миграция коммерческих документов.'),code:'direct_invoice_currency_locked'})
     if (c !== current && patch.confirm_currency_change !== true) return res.status(409).json({
       error: 'Changing currency changes labels only; existing amounts are not converted. Confirm the currency change first.',
       code: 'currency_change_confirmation_required', current_currency: current, requested_currency: c
@@ -10335,6 +10412,7 @@ const page = (title, body) => `<!doctype html><html lang="${customerLanguage()}"
  * department needs its PO quoted back before it will pay, and the due date belongs on the document
  * rather than only in the shop's own screen.
  */
+const directUnitLabel=unit=>({piece:pt('pc','шт.'),service:pt('service','усл.'),hour:pt('h','ч'),meter:pt('m','м'),square_meter:pt('m²','м²'),kg:pt('kg','кг'),set:pt('set','компл.')})[unit]||unit
 const documentAddresses = doc => ['billing_address', 'shipping_address'].filter(key => doc[key]).map(key =>
   `<div class="to"><strong>${key === 'billing_address' ? pt("Billing address","Платёжный адрес") : pt("Ship to","Адрес доставки")}</strong><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(doc[key])}</div></div>`).join('')
 const savedDocumentContact = (doc,c,type) => {
@@ -10342,7 +10420,7 @@ const savedDocumentContact = (doc,c,type) => {
   return {...c,name:saved.buyer_name,email:recipient.email,attention:type==='invoice' && saved.billing_mode==='custom'?recipient.name:''}
 }
 const billedTo = (inv, c) => `<div class="to">${pt("Billed to","Получатель счёта")} <strong>${esc(recipientSnapshot(inv).buyer_name)}</strong>${c?.company ? ` · ${esc(c.company)}` : ''}`
-  + `${inv.po_number ? ` · ${pt("PO","Заказ")} ${esc(inv.po_number)}` : ''}${inv.due_date ? ` · ${pt("due","срок")} ${esc(inv.due_date)}` : ''}</div>` + documentAddresses(inv)
+  + `${inv.po_number ? ` · ${pt("PO","Заказ")} ${esc(inv.po_number)}` : ''}${inv.due_date ? ` · ${pt("due","срок")} ${esc(inv.due_date)}` : ''}</div>` + documentAddresses(inv) + (inv.direct_commercial && invoiceCommercialSource(inv).basis ? `<div class="to">${pt('Reference','Основание')}: ${esc(invoiceCommercialSource(inv).basis)}</div>` : '')
 
 /**
  * The invoice's line items. Invoices carry no items of their own — they inherit the estimate they
@@ -10350,15 +10428,13 @@ const billedTo = (inv, c) => `<div class="to">${pt("Billed to","Получате
  * Autopilot invoice) renders nothing rather than a misleading placeholder line.
  */
 function itemsTable(inv) {
-  if (!inv.estimate_id) return ''
-  const e = get('SELECT items FROM estimates WHERE id = ?', inv.estimate_id)
-  const items = parse(e?.items, [])
+  const items = invoiceCommercialSource(inv)?.items || []
   if (!items.length) return ''
   const up = getUpcharges()
   const rows = items.map((i) => {
     const extra = lineUpcharge(i, up)
     return `<tr><td><strong>${esc(i.description || '')}</strong>`
-      + `${i.detail ? `<div class="detail">${esc(i.detail)}</div>` : ''}`
+      + `${i.detail ? `<div class="detail">${esc(i.detail)}</div>` : ''}${i.unit ? `<div class="detail">${esc(directUnitLabel(i.unit))}</div>` : ''}`
       + `${i.sizes && sizeTotal(i.sizes) > 0 ? `<div class="detail">${esc(sizeSummary(i.sizes))}</div>` : ''}</td>`
       + `<td class="num">${esc(lineQty(i) || '')}</td>`
       + `<td class="num">${money(i.unit_price)}${extra ? `<div class="detail">+${money(extra)} ${pt("sizes","за размеры")}</div>` : ''}</td>`
@@ -10382,11 +10458,11 @@ function itemsTable(inv) {
  * worse lie than no breakdown at all.
  */
 function invoiceTotals(inv, balance, s, c) {
-  const e = inv.estimate_id ? get('SELECT subtotal, tax, tax_rate FROM estimates WHERE id = ?', inv.estimate_id) : null
+  const e = invoiceCommercialSource(inv)
   const sub = Number(e?.subtotal)
   const tax = Number(e?.tax) || 0
   const reconciles = !!e && Number.isFinite(sub)
-    && Math.abs(round2(sub + tax) - (Number(inv.amount_due) || 0)) <= 0.005
+    && Math.abs(round2(sub + tax) - (inv.direct_commercial && inv.credit_base ? JSON.parse(inv.credit_base).amount_due : (Number(inv.amount_due) || 0))) <= 0.005
   const credit=invoiceCreditSummary(inv)
   const head = reconciles
     ? `<div><span>${pt("Subtotal","Подытог")}</span><span>${money(sub)}</span></div>`

@@ -1,0 +1,80 @@
+import {t,th} from '../i18n.js'
+import {api,$,esc,go,setPage,today,money,toast,routeToken,routeIsCurrent,guardLeave} from '../core.js'
+import {computeTotals,lineAmount} from '../shared/pricing.js'
+
+const T=(k,en)=>t('invoices.direct.'+k,en), H=(k,en)=>th('invoices.direct.'+k,en)
+const UNITS={piece:'pc',service:'service',hour:'h',meter:'m',square_meter:'m²',kg:'kg',set:'set'}
+export const invoiceUnitLabel=(unit)=>T('unit-'+unit,UNITS[unit]||unit)
+const amount=(el,digits)=>{const s=el.value.trim().replace(',','.');return /^\d+(?:\.\d+)?$/.test(s)&&(s.split('.')[1]?.length||0)<=digits?Number(s):NaN}
+const date=()=>today()
+const newKey=()=>globalThis.crypto?.randomUUID?.()||'invoice-'+Date.now()+'-'+Math.random().toString(36).slice(2)
+const box=(label,id,content)=>`<div class="field"><label for="${id}">${label}</label>${content}</div>`
+const input=(id,attr='')=>`<input class="input" id="${id}" ${attr}>`
+const button=(href,label)=>`<a class="btn ghost" href="${href}">${label}</a>`
+export async function directInvoiceView(){
+ const token=routeToken(),q=new URLSearchParams(location.hash.split('?')[1]||''),jobId=Number(q.get('job')||0)
+ setPage(T('title','New invoice'),button('#/do/invoice',H('quote','From a quote'))+button('#/invoices',H('back','Back to invoices')),`<a href="#/invoices">${H('back','Back to invoices')}</a> /`)
+ const cfg=await api.get('/api/settings');if(!routeIsCurrent(token))return
+ if(!['owner','manager'].includes(cfg.role)){ $('#view').innerHTML=`<div class="card card-b">${H('manager','A manager must issue the invoice.')}</div>`;return }
+ const {settings:s}=cfg, currency=s.currency||'USD', digits=new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits
+ const {contacts}=await api.get('/api/contacts');if(!routeIsCurrent(token))return
+ let orders;try{orders=await api.get('/api/invoices/new/orders')}catch(e){if(routeIsCurrent(token))$('#view').innerHTML=`<div class="card card-b" role="alert">${H('manager','A manager must issue the invoice.')}</div>`;return}if(!routeIsCurrent(token))return
+ let job=null,reviewError=null
+ if(jobId)try{job=await api.get(`/api/invoices/new/order/${jobId}`)}catch(e){reviewError=e}
+ if(!routeIsCurrent(token))return
+ const orderOptions=(jobId&&!orders.some(j=>j.id===jobId)?[{id:jobId,job_number:job?.job_number||String(jobId),contact_name:job?.contact_name},...orders]:orders).map(j=>`<option value="${j.id}" ${j.id===jobId?'selected':''}>${esc([j.job_number,j.title,j.contact_name].filter(Boolean).join(' · '))}</option>`).join('')
+ const selectors=`<section class="card card-b"><h2>${H('source','Invoice source')}</h2><p class="dim">${H('source-help','Issue a new invoice or use confirmed positions from an existing order. Quotes follow their existing workflow.')}</p><div class="di-grid">${box(H('order','Existing order (optional)'),'di-order',`<select class="input" id="di-order"><option value="0">${H('manual','New independent invoice')}</option>${orderOptions}</select>`)}<div class="field"><span class="dim">${H('quote','From a quote')}</span>${button('#/do/invoice',H('quote-open','Choose a quote'))}</div></div></section>`
+ if(reviewError || jobId&&!job){
+  const linked=reviewError?.data||{},url=linked.invoice_id?`#/invoices/${Number(linked.invoice_id)}`:linked.estimate_id?`#/estimates/${Number(linked.estimate_id)}`:`#/work-order/job/${jobId}`
+  $('#view').innerHTML=`<div class="di-page">${selectors}<section class="card card-b" role="alert"><strong>${linked.invoice_id||linked.estimate_id?H('linked','This order already has a commercial document.'):H('review-order','Review the saved order positions before invoicing.')}</strong><p>${button(url,H('existing','Open existing document / order'))}</p></section></div>`
+  $('#di-order').onchange=e=>go('/invoices/new'+(Number(e.target.value)?`?job=${Number(e.target.value)}`:''));return
+ }
+ const options=contacts.map(c=>`<option value="${c.id}" ${job?.contact_id===c.id?'selected':''}>${esc([c.name,c.company].filter(Boolean).join(' · '))}</option>`).join('')
+ let initial=job?job.rows.map(r=>({description:r.description,source_description:r.description,detail:[r.sku,r.style,r.color,r.garment_color,r.decoration,Object.entries(r.sizes).map(([k,n])=>`${k}: ${n}`).join(' · ')].filter(Boolean).join(' · '),unit:'piece',qty:r.quantity,unit_price:''})): [{description:'',unit:'piece',qty:'1',unit_price:''}]
+ let dirty=false,busy=false,submitted=null,requestId=newKey()
+ const form=`<form id="di-form" class="di-page" novalidate>${selectors}
+ <section class="card card-b"><h2>${H('details','Invoice details')}</h2><div class="di-grid">
+ ${box(H('seller','Organization (reference)'),'di-seller',`<div class="di-static" id="di-seller">${esc(s.shop_name||'—')}</div>`)}
+ ${box(H('buyer','Buyer'),'di-buyer',`<select class="input" id="di-buyer" ${job?'disabled':''}><option value="">${H('pick-buyer','Choose customer')}</option>${options}</select>`)}
+ ${box(H('due','Payment due'),'di-due',input('di-due',`type="date" value="${date()}" required`))}
+ ${box(H('reference','Reference / contract'),'di-basis',input('di-basis',`type="text" maxlength="300" value="${esc(job?.job_number||'')}"`))}
+ </div><p class="dim">${H('supplier-note','Choose the legal supplier and bank details when preparing the print form. This record is not a ready payment form.')} ${H('today-number','The invoice date and number are assigned on issue. Currency')}: <strong>${esc(currency)}</strong>. ${job?H('exact','Order quantities are fixed. Confirm the invoice name and full price for every position.'):''}</p></section>
+ <section class="card card-b"><div class="di-head"><h2>${H('positions','Invoice positions')}</h2>${job?'':`<button type="button" class="btn" id="di-add">+ ${H('add','Add position')}</button>`}</div><div id="di-lines"></div></section>
+ <section class="card card-b"><div class="di-grid"><div><h2>${H('tax','Tax treatment')}</h2>${box(H('tax-mode','Choose how tax is calculated'),'di-mode',`<select id="di-mode" class="input"><option value="">${H('choose','Choose explicitly')}</option><option value="none">${H('none','No tax')}</option><option value="exclusive">${H('exclusive','Tax added to unit prices')}</option></select>`)}<div id="di-tax-field" hidden>${box(H('rate','Tax rate (%)'),'di-rate',input('di-rate','type="text" inputmode="decimal" autocomplete="off"'))}</div><p class="dim">${H('tax-note','Tax is not inferred. Confirm the applicable treatment and rate. Prices including tax are not supported in this form.')}</p></div><div><h2>${H('totals','Total')}</h2><div class="totbox" id="di-total" role="status">—</div></div></div>
+ <label class="di-confirm"><input id="di-confirm" type="checkbox"> ${H('verify','I confirm the buyer, positions, prices and tax. Issue this invoice without sending it or recording a payment.')}</label><p class="dim">${H('issued','Issued prices and positions are immutable. If the invoice is wrong, use the existing credit or void workflow.')}</p><p id="di-error" role="alert" hidden></p><div class="di-head"><button type="submit" class="btn primary" id="di-save" disabled>${H('issue','Issue invoice')}</button>${button('#/invoices',H('cancel','Cancel'))}</div></section></form>`
+ $('#view').innerHTML=form
+ const root=$('#di-form'),lines=$('#di-lines'), mode=$('#di-mode'),rate=$('#di-rate'),save=$('#di-save'),verify=$('#di-confirm'),error=$('#di-error'),buyer=$('#di-buyer')
+ const readRaw=()=>[...lines.querySelectorAll('.di-line')].map(r=>({description:r.querySelector('[data-desc]').value,unit:r.querySelector('[data-unit]').value,qty:r.querySelector('[data-qty]').value,unit_price:r.querySelector('[data-price]').value}))
+ const addRow=(r,i)=>`<article class="di-line"><div class="field di-description"><label for="di-desc-${i}">${H('description','Description')}</label><input id="di-desc-${i}" class="input" data-desc maxlength="300" value="${esc(r.description)}">${r.detail?`<p class="dim">${esc(r.source_description||'')} · ${esc(r.detail)}</p>`:''}</div><div class="field"><label for="di-unit-${i}">${H('unit','Unit')}</label><select class="input" id="di-unit-${i}" data-unit ${job?'disabled':''}>${Object.keys(UNITS).map(u=>`<option value="${u}" ${r.unit===u?'selected':''}>${esc(invoiceUnitLabel(u))}</option>`).join('')}</select></div><div class="field"><label for="di-qty-${i}">${H('qty','Quantity')}</label><input class="input" id="di-qty-${i}" inputmode="decimal" data-qty value="${esc(r.qty)}" ${job?'readonly':''}></div><div class="field"><label for="di-price-${i}">${H('price','Unit price')}</label><input class="input" id="di-price-${i}" data-price inputmode="decimal" autocomplete="off" value="${esc(r.unit_price)}"></div><div class="field"><span class="dim">${H('line-total','Amount')}</span><strong data-line-total class="di-static">—</strong></div>${job?'':`<button type="button" class="btn ghost" data-remove="${i}" aria-label="${H('remove','Remove position')}">×</button>`}</article>`
+ const paint=(rows)=>{lines.innerHTML=rows.map(addRow).join('');lines.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{const r=readRaw();r.splice(Number(b.dataset.remove),1);paint(r.length?r:[{description:'',unit:'piece',qty:'1',unit_price:''}]);changed()})}
+ function values(){
+  const elements=[...lines.querySelectorAll('.di-line')]
+  const items=elements.map(r=>({description:r.querySelector('[data-desc]').value.trim(),unit:r.querySelector('[data-unit]').value,qty:amount(r.querySelector('[data-qty]'),3),unit_price:amount(r.querySelector('[data-price]'),2),taxable:mode.value==='exclusive'}))
+  const valid=it=>!!it.description && Number.isFinite(it.qty)&&it.qty>0&&it.qty<=100000&&(!['piece','set'].includes(it.unit)||Number.isInteger(it.qty))&&Number.isFinite(it.unit_price)&&it.unit_price>=0&&it.unit_price<=1e8
+  items.forEach((it,i)=>elements[i].querySelector('[data-line-total]').textContent=valid(it)?money(lineAmount(it,{})):'—')
+  const tax_rate=mode.value==='none'?0:amount(rate,2),c=contacts.find(c=>c.id===Number(buyer.value))
+  if(digits!==2||!items.length||items.some(it=>!valid(it))||!c||!mode.value||!Number.isFinite(tax_rate)||tax_rate<0||tax_rate>100||mode.value==='exclusive'&&(tax_rate===0||c.tax_exempt)||!$('#di-due').value)return null
+  const total=computeTotals(items,tax_rate,{})
+  if(total.total<=0||total.total>1e9)return null
+  return {items,tax_rate,total,contact_id:c.id}
+ }
+ function draw(){
+  $('#di-tax-field').hidden=mode.value!=='exclusive'
+  const v=values();save.disabled=busy||!v||!verify.checked
+  $('#di-total').innerHTML=v?`<div><span>${H('subtotal','Subtotal')}</span><span>${money(v.total.subtotal)}</span></div><div><span>${H('tax-amount','Tax amount')}</span><span>${money(v.total.tax)}</span></div><div class="g"><span>${H('total-due','Total due')}</span><strong>${money(v.total.total)}</strong></div>`:H('complete','Complete buyer, prices, quantities and tax to review totals.')
+ }
+ function changed(){dirty=true;verify.checked=false;draw()}
+ paint(initial);draw()
+ root.addEventListener('input',e=>{if(e.target===verify){draw();return}if(e.target.id!=='di-order')changed()})
+ root.addEventListener('change',e=>{if(e.target===verify){draw();return}if(e.target.id!=='di-order')changed()})
+ $('#di-order').onchange=e=>go('/invoices/new'+(Number(e.target.value)?`?job=${Number(e.target.value)}`:''))
+ $('#di-add')?.addEventListener('click',()=>{const r=readRaw();if(r.length>=50)return;paint([...r,{description:'',unit:'piece',qty:'1',unit_price:''}]);changed();lines.lastElementChild.querySelector('[data-desc]').focus()})
+ guardLeave(()=>!dirty&&!busy||!busy&&window.confirm(T('leave','Discard the unsaved invoice?')))
+ root.onsubmit=async e=>{
+  e.preventDefault();const v=values();if(!v||busy||!verify.checked)return
+  const payload={request_id:requestId,contact_id:v.contact_id,basis:$('#di-basis').value,due_date:$('#di-due').value,tax_mode:mode.value,tax_rate:v.tax_rate,currency,verified:true,...(job?{job_id:job.job_id,base:job.base,prices:v.items.map(i=>i.unit_price),descriptions:v.items.map(i=>i.description)}:{items:v.items.map(({taxable,...i})=>i)})}
+  if(submitted&&JSON.stringify(payload)!==JSON.stringify(submitted)){error.hidden=false;error.textContent=T('retry-same','The preceding request may have succeeded. Check the invoice list before issuing different terms.');return}
+  submitted=payload;busy=true;draw();error.hidden=true
+  try{const r=await api.post('/api/invoices',payload);dirty=false;busy=false;if(routeIsCurrent(token)){toast(T('created','Invoice issued. Nothing was sent.'));go('/invoices/'+r.id)}}catch(e){if(e.status>=400&&e.status<500&&e.status!==409)submitted=null;if(routeIsCurrent(token)){error.hidden=false;error.textContent=T('failed','Could not issue invoice. Check required fields, tax and order status. Retry unchanged after a connection problem.')+(e.data?.code?` (${e.data.code})`:'')}}finally{busy=false;if(routeIsCurrent(token))draw()}
+ }
+}

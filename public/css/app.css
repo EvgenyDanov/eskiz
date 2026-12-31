@@ -2143,3 +2143,21 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
 .job-create-simple .job-legacy-fields>summary small{display:block;color:var(--txt-2);font-weight:400;padding:4px 0 0;line-height:1.45}
 .job-create-simple .job-legacy-hint{margin:8px 0 12px;line-height:1.5;font-size:12px}
 .job-create-simple .modal-f>.btn{white-space:normal;max-width:100%;text-align:center}
+
+/* A document page, not another modal; native controls and all editable rows remain visible. */
+.di-page { display:grid; gap:16px; max-width:1420px; margin-inline:auto; }
+.di-page h2 { margin:0 0 12px; font-size:var(--fs-lg); }
+.di-page .card-b { padding:clamp(14px,2vw,24px); }
+.di-grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); }
+.di-head { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.di-head h2 { margin:0; }
+.di-line { display:grid; grid-template-columns:minmax(200px,3fr) repeat(4,minmax(95px,1fr)) auto; align-items:start; gap:12px; padding:14px 0; border-top:1px solid var(--border); }
+.di-line .field { min-width:0; margin:0; }
+.di-line .input { width:100%; min-width:0; }
+.di-line p { overflow-wrap:anywhere; margin:7px 0 0; }
+.di-line button { align-self:center; }
+.di-static { padding:10px 0; display:block; overflow-wrap:anywhere; }
+.di-confirm { display:flex; align-items:start; gap:10px; padding:16px 0; }
+.di-confirm input { margin-top:3px; flex:none; }
+#di-error { color:var(--red); overflow-wrap:anywhere; }
+@media(max-width:900px){.di-line{grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:8px}.di-description{grid-column:1/-1}.di-line button{grid-column:3;grid-row:2/4}}

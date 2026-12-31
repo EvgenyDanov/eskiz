@@ -1,3 +1,4 @@
+import {invoiceUnitLabel} from './direct-invoice.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
 import { api, $, $$, esc, money, money0, fmtDate, pill, setPage, empty, toast, go, on, onOnce, modal, closeModal, confirmModal, formData, daysOut, copyText, onceClick, moreMenu, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
 import { plainPrintSpec } from '../shared/plain-words.js'
@@ -10,7 +11,7 @@ import { invoiceTermsChanges, invoiceTermsExpected } from '../shared/invoice-ter
 let filter = 'all'
 
 export async function invoicesView() {
-  setPage(tr("invoices.title", "Invoices"), `<a class="btn primary" href="#/do/invoice">${htr("invoices.new", "＋ Bill a customer")}</a>`)
+  setPage(tr("invoices.title", "Invoices"), `<a class="btn primary" href="#/invoices/new">${htr("invoices.new", "＋ New invoice")}</a>`)
   const ls = listState()
   let rows = []
   // A voided invoice is a cancelled demand, not money owed — and the void dialog's own copy
@@ -28,7 +29,7 @@ export async function invoicesView() {
     $('#sum').innerHTML = rows.length ? `<span class="dim">${phtr("invoices.list.count", rows.length, {one:"{count} invoice", other:"{count} invoices"})} · <strong style="color:var(--amber)">${money0(totalOpen)}</strong> ${htr("invoices.list.outstanding", "outstanding")}</span>` : ''
     const r = applyList(rows, ls, cols, text)
     $('#list').innerHTML = !rows.length
-      ? empty('invoices', tr("invoices.empty.title", "No invoices"), tr("invoices.empty.help", "Approve an estimate and convert it to create one."), `<a class="btn" href="#/estimates">${htr("invoices.empty.estimates", "Go to estimates")}</a>`)
+      ? empty('invoices', tr("invoices.empty.title", "No invoices"), tr("invoices.empty.help", "Create an invoice directly or from a quote."), `<a class="btn" href="#/invoices/new">${htr("invoices.direct.title", "New invoice")}</a>`)
       : !r.matched ? empty('invoices', tr("invoices.empty.match", "Nothing matches"), tr("invoices.empty.search", "No invoice matches \"{query}\". Try a customer name or an invoice number.", {query:ls.q}))
       : `<table class="tbl stack doc-list">
       <thead><tr>${sortTh(tr("invoices.list.invoice", "Invoice"), 'number', ls)}${sortTh(tr("invoices.list.customer", "Customer"), 'customer', ls)}${sortTh(tr("invoices.list.status", "Status"), 'status', ls)}${sortTh(tr("invoices.list.total", "Total"), 'total', ls, 'num')}${sortTh(tr("invoices.list.paid", "Paid"), 'paid', ls, 'num')}${sortTh(tr("invoices.list.balance", "Balance"), 'balance', ls, 'num')}${sortTh(tr("invoices.list.due", "Due"), 'due', ls, 'num')}</tr></thead>
@@ -77,13 +78,14 @@ export async function invoiceDetailView(id) {
   const [i, cfg] = await Promise.all([api.get(`/api/invoices/${id}`), api.get('/api/settings')])
   if (!routeIsCurrent(nav)) return
   const up = (() => { try { return JSON.parse(cfg.settings.size_upcharges) } catch { return {} } })()
+  const direct=i.direct_commercial?JSON.parse(i.direct_commercial):null
   const bal = i.amount_due - i.amount_paid
   const pct = i.amount_due ? Math.min(100, (i.amount_paid / i.amount_due) * 100) : 0
   // Only break the total out when subtotal + tax genuinely reconciles to what the invoice asks for.
   // An imported invoice, or one raised with no estimate behind it, has no breakdown to show — and a
   // breakdown that does not add up is worse than none.
   const reconciles = i.subtotal != null
-    && Math.abs(Math.round((Number(i.subtotal) + (Number(i.tax) || 0)) * 100) / 100 - (Number(i.amount_due) || 0)) <= 0.005
+    && Math.abs(Math.round((Number(i.subtotal) + (Number(i.tax) || 0)) * 100) / 100 - (direct&&i.credit_base?i.credit_base.amount_due:(Number(i.amount_due) || 0))) <= 0.005
 
   // A voided invoice is a cancelled demand. `bal > 0` is true of one — the balance is still on the
   // row, it just is not owed — so this screen went on offering Request payment and Email invoice,
@@ -94,14 +96,14 @@ export async function invoiceDetailView(id) {
   // One filled button — ask for the money — and the rare, heavier actions under More.
   const moreItems = [
     i.status !== 'void' && manager ? `<button class="btn ghost" id="credit" style="justify-content:flex-start;text-align:left">${htr("invoices.credit.issue", "Issue credit")}</button>` : '',
-    `<a class="btn ghost" href="/api/invoices/${id}/pdf" target="_blank" style="justify-content:flex-start;text-align:left">${htr("invoices.pdf", "Download PDF")}</a>`,
+    direct ? '' : `<a class="btn ghost" href="/api/invoices/${id}/pdf" target="_blank" style="justify-content:flex-start;text-align:left">${htr("invoices.pdf", "Download PDF")}</a>`,
     i.status === 'void' ? '' : `<button class="btn ghost" id="void" style="justify-content:flex-start;text-align:left;color:var(--red)">${htr("invoices.void.action", "Void invoice")}</button>`,
   ].join('')
   setPage(i.invoice_number, `
     ${chaseable ? `<button class="btn" id="reqpay">${htr("invoices.pay.request", "Request payment")}</button>` : ''}
     ${chaseable ? `<button class="btn ghost" id="pay">${htr("invoices.pay.record", "Record payment")}</button>` : ''}
     ${i.status === 'void' || i.payment_review ? '' : `<button class="btn ghost" id="send">${htr("invoices.send.action", "Email invoice")}</button>`}
-    ${manager ? `<a class="btn" href="#/invoices/${id}/print-forms">${htr("invoices.ru-print","Russian payment invoice / print")}</a>` : ''}
+    ${manager ? `<a class="btn ${direct?'primary':''}" href="#/invoices/${id}/print-forms">${htr("invoices.ru-print","Russian payment invoice / print")}</a>` : ''}
     ${moreMenu(moreItems)}`,
     `<a href="#/invoices">${htr("invoices.title", "Invoices")}</a> /`)
 
@@ -109,14 +111,15 @@ export async function invoiceDetailView(id) {
     <div class="card">
       <div class="card-h"><h3>${esc(i.invoice_number)}</h3>${pill(i.status)}<div class="spacer"></div>
         <a class="dim" href="#/contacts/${i.contact_id}" style="font-size:13px">${esc(i.contact_name || '')} →</a></div>
+      ${direct?.basis?`<p class="card-b dim">${htr("invoices.direct.reference","Reference / contract")}: ${esc(direct.basis)}</p>`:''}
       ${i.items.length ? `<table class="tbl stack doc-lines">
         <thead><tr><th>${htr("invoices.detail.description", "Description")}</th><th class="num">${htr("invoices.detail.qty", "Qty")}</th><th class="num">${htr("invoices.detail.rate", "Rate")}</th><th class="num">${htr("invoices.detail.amount", "Amount")}</th></tr></thead>
         <tbody>${i.items.map((it) => {
           const extra = lineUpcharge(it, up)
           return `<tr>
-          <td><div style="font-weight:600">${esc(plainPrintSpec(it.description))}</div><div class="dim" style="font-size:12px">${esc(it.detail || '')}</div>
+          <td><div style="font-weight:600">${esc(direct?it.description:plainPrintSpec(it.description))}</div><div class="dim" style="font-size:12px">${esc(it.detail || '')}</div>
             ${it.sizes && sizeTotal(it.sizes) > 0 ? `<div class="dim" style="font-size:12px">${esc(sizeSummary(it.sizes))}</div>` : ''}</td>
-          <td class="num" data-label="${htr("invoices.detail.qty", "Qty")}">${lineQty(it) || ''}</td><td class="num" data-label="${htr("invoices.detail.rate", "Rate")}">${money(it.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} ${htr("invoices.detail.sizes", "sizes")}</div>` : ''}</td>
+          <td class="num" data-label="${htr("invoices.detail.qty", "Qty")}">${lineQty(it) || ''}${it.unit?` ${esc(invoiceUnitLabel(it.unit))}`:''}</td><td class="num" data-label="${htr("invoices.detail.rate", "Rate")}">${money(it.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} ${htr("invoices.detail.sizes", "sizes")}</div>` : ''}</td>
           <td class="num" data-label="${htr("invoices.detail.amount", "Amount")}"><strong>${money(lineAmount(it, up))}</strong></td></tr>`
         }).join('')}</tbody></table>` : ''}
       <div class="card-b">
@@ -166,6 +169,7 @@ export async function invoiceDetailView(id) {
           <a class="btn ghost sm" href="${esc(i.pay_link)}" target="_blank">${htr("invoices.pay.preview", "Preview ↗")}</a>
         </div></div></div>` : ''}
 
+      ${i.direct_order_id?`<div class="card card-b"><a class="row" href="#/work-order/job/${i.direct_order_id}">${htr("invoices.direct.order","Existing order")} · ${esc(direct.job_number)} →</a></div>`:''}
       ${i.estimate_id ? `<div class="card"><div class="card-b">
         <a class="row" href="#/estimates/${i.estimate_id}" style="justify-content:space-between">
           <span class="muted" style="font-size:13px">${htr("invoices.detail.from-estimate", "From estimate")}</span><span class="mono" style="color:var(--accent)">${esc(i.estimate_number || '')} →</span>

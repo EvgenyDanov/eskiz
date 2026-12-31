@@ -15,7 +15,7 @@ export const TASKS = [
   { key: 'studio', href: '#/studio', ico: 'studio', title: 'Fix art and make a mockup', sub: 'Drop a logo. Clean it, size it, mock it up, gang it.', primary: true, pro: true },
   { key: 'followups', href: '#/auto-follow-ups', ico: 'followups', title: 'Automatic follow-ups', sub: 'Chase quotes, proofs and invoices for you.', primary: true, manage: true },
   { key: 'mockup', href: '#/do/mockup', ico: 'art', title: 'Mock up on your own photo', sub: 'Put their artwork on a product photo.', pro: true },
-  { key: 'invoice', href: '#/do/invoice', ico: 'invoices', title: 'Bill a customer', sub: 'Turn an approved estimate into an invoice.' },
+  { key: 'invoice', href: '#/invoices/new', ico: 'invoices', title: 'Bill a customer', sub: 'Create a direct invoice or use an existing order or quote.', manage: true },
   { key: 'newjob', href: '#/do/job', ico: 'orders', title: 'Start a job', sub: 'No quote needed. Straight onto the board.', pro: true },
   { key: 'customer', href: '#/contacts?new=1', ico: 'customers', title: 'Add a customer', sub: 'Name and email is enough.' },
   { key: 'store', href: '#/stores?new=1', ico: 'products', title: 'Open a team store', sub: 'Share a link. Everyone picks their size.', pro: true },
