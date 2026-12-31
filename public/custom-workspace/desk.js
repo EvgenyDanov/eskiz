@@ -1,6 +1,7 @@
 /** Restricted desk. This module deliberately has no imports from the main SPA.
  * The server capability projection is the only source of displayed work areas. */
 const CATALOG=Object.freeze([
+ {id:'production.tasks.assign',key:'assign-tasks',scopes:['department','all'],ru:'Назначение заданий',en:'Task assignment'},
  {id:'warehouse.address.work',key:'address',scopes:['all'],ru:'Адресные операции',en:'Address operations'},
  {id:'sales.contacts.read',key:'contacts',scopes:['own','department','all'],ru:'Контрагенты',en:'Contacts'},
  {id:'sales.orders.create',key:'new-order',scopes:['own'],ru:'Новый заказ',en:'New order'},
@@ -78,6 +79,13 @@ export function buildAddressCommand(d,request_id){
  if(d.kind!=='remove'){body.to_uid=d.to.position.cell.uid;body.to_revision=d.to.position.position.revision}
  return body
 }
+Object.assign(words.ru,{'assign-tasks':'Назначение заданий',assignIntro:'Назначайте исполнителей только в доступных отделах. Изменять выпуск, запускать, приостанавливать или снимать назначение этот раздел не позволяет.',assignDetail:'Назначение исполнителя',assignWorker:'Исполнитель',assignChoose:'Выберите сотрудника',assignUnassigned:'Не назначено',assignOutside:'Назначено сотруднику вне доступного списка',assignCurrent:'Текущий исполнитель',assignAction:'Назначить',assignChange:'Переназначить',assignAvailable:'Доступно для назначения',assignComplete:'Выполнено',assignRunning:'В работе — изменение недоступно',assignHeld:'Приостановлено — изменение недоступно',assignUnavailable:'Назначение сейчас недоступно',assignNoAlternative:'Других доступных исполнителей в этом отделе нет.',assignNoCandidates:'В этом отделе нет доступных исполнителей. Владелец должен выдать право работы со своими заданиями и назначить сотруднику этот отдел.',assignMembership:'Смена отдела сотрудника не отменяет ранее назначенную ему работу. Для новых назначений учитывается действующий доступ и точный отдел.',assignStale:'Состояние задания изменилось. Проверьте обновлённые данные перед новым назначением.',assignUnknown:'Результат не подтверждён. Проверьте обновлённое назначение; запрос автоматически не повторяется.',assignSaved:'Исполнитель назначен.',assignEmpty:'Нет незавершённых заданий в доступных отделах.',assignCheck:'Проверьте выбранного исполнителя.'})
+Object.assign(words.en,{'assign-tasks':'Task assignment',assignIntro:'Assign executors only within permitted departments. This section does not permit reporting output, starting, pausing or removing assignments.',assignDetail:'Assign executor',assignWorker:'Executor',assignChoose:'Choose an employee',assignUnassigned:'Unassigned',assignOutside:'Assigned outside the available employee list',assignCurrent:'Current executor',assignAction:'Assign',assignChange:'Reassign',assignAvailable:'Available to assign',assignComplete:'Completed',assignRunning:'In progress — cannot reassign',assignHeld:'Held — cannot reassign',assignUnavailable:'Assignment is unavailable',assignNoAlternative:'No other eligible executors in this department.',assignNoCandidates:'No eligible executors in this department. The owner must grant own-task work and assign the employee to this department.',assignMembership:'Changing an employee’s department does not cancel previously assigned work. New assignments require current access and exact department membership.',assignStale:'Task state changed. Check the refreshed details before assigning again.',assignUnknown:'The result is not confirmed. Check the refreshed assignment; the request is not retried automatically.',assignSaved:'Executor assigned.',assignEmpty:'No incomplete tasks in permitted departments.',assignCheck:'Check the selected employee.'})
+export function validAssignmentTask(t){return !!t&&uid(t.demand_uid)&&Number.isSafeInteger(t.task_id)&&t.task_id>0&&Number.isSafeInteger(t.revision)&&t.revision>=0&&typeof t.can_assign==='boolean'&&typeof t.assigned==='boolean'&&Number.isSafeInteger(t.completed_minor)&&t.completed_minor>=0&&Number.isSafeInteger(t.remaining_minor)&&t.remaining_minor>=0}
+export function buildAssignment(t,candidates,assigned_id,request_id){
+ if(!validAssignmentTask(t)||!t.can_assign||t.running||t.held||!t.remaining_minor||!Number.isSafeInteger(assigned_id)||assigned_id<1||t.assignee?.id===assigned_id||!Array.isArray(candidates)||!candidates.some(c=>c.id===assigned_id)||typeof request_id!=='string'||! /^[A-Za-z0-9._:-]{8,128}$/.test(request_id))return null
+ return {action:'assign',assigned_id,revision:t.revision,request_id}
+}
 const unitNames={ru:{piece:'шт.',kg:'кг',g:'г',m:'м',cm:'см',mm:'мм',l:'л',ml:'мл',m2:'м²',cm2:'см²',pack:'уп.',roll:'рул.',set:'компл.'},en:{piece:'pcs',kg:'kg',g:'g',m:'m',cm:'cm',mm:'mm',l:'L',ml:'ml',m2:'m²',cm2:'cm²',pack:'pack',roll:'roll',set:'set'}}
 const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const uid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)
@@ -97,7 +105,7 @@ async function request(path,{method='GET',body}={}){
  return data
 }
 export function mountDesk(root){
- let me=null,profile=null,lang='ru',theme='system',page=1,selected='profile',cell=null,workUid=null,workNotice='',orderUid=null,orderQuery='',orderNotice='',contactUid=null,contactQuery='',contactNotice='',createDraft=null,pendingCreate=null,createdOrder=null,createError='',createRestored=false,addressDraft=null,addressPending=null,addressReceipt=null,addressError='',addressRestored=false,seq=0,busy=false
+ let me=null,profile=null,lang='ru',theme='system',page=1,selected='profile',cell=null,workUid=null,workNotice='',orderUid=null,orderQuery='',orderNotice='',contactUid=null,contactQuery='',contactNotice='',createDraft=null,pendingCreate=null,createdOrder=null,createError='',createRestored=false,addressDraft=null,addressPending=null,addressReceipt=null,addressError='',addressRestored=false,assignment=null,assignmentNotice='',seq=0,busy=false
  const T=k=>words[lang][k]||words.ru[k]||k,H=k=>E(T(k)),name=()=>E(profile?.name||me?.member?.name||'')
  const system=matchMedia('(prefers-color-scheme: dark)'),applyTheme=()=>{document.documentElement.dataset.theme=theme==='system'?(system.matches?'dark':'light'):theme;document.documentElement.lang=lang}
  system.addEventListener?.('change',()=>{if(theme==='system')applyTheme()})
@@ -125,7 +133,7 @@ export function mountDesk(root){
   return accepted
  }
  window.addEventListener('hashchange',()=>{if(acceptCellHash()){header();render()}})
- function switchTo(tab){selected=tab;page=1;cell=null;workUid=null;workNotice='';orderUid=null;orderQuery='';orderNotice='';contactUid=null;contactQuery='';contactNotice='';header();render()}
+ function switchTo(tab){selected=tab;page=1;cell=null;workUid=null;workNotice='';orderUid=null;orderQuery='';orderNotice='';contactUid=null;contactQuery='';contactNotice='';assignment=null;assignmentNotice='';header();render()}
  function header(){
   const tabs=sections()
   root.innerHTML=`<header class="desk-header"><div class="desk-brand"><span class="desk-dot" aria-hidden="true"></span><strong>${H('brand')}</strong><span>${H('desk')}</span></div><div class="desk-person"><div><strong>${name()}</strong><small>${E(me.role_name||'')}</small></div><button type="button" class="desk-button" data-logout>${H('logout')}</button></div></header>
@@ -147,6 +155,7 @@ export function mountDesk(root){
   if(tab==='contacts'&&section)return renderContacts(panel,n,current,section)
   if(tab==='new-order'&&(section||pendingCreate&&canCreate()))return renderCreate(panel,n,current)
   if(tab==='address'&&(section||addressPending&&canAddress()))return renderAddress(panel,n,current)
+  if(tab==='assign-tasks'&&section)return renderAssignment(panel,n,current,section)
   if(!section){unavailable();return}
   try{
    if(tab==='cells'&&cell){
@@ -334,6 +343,39 @@ export function mountDesk(root){
     if(addressDraft){const d=addressDraft;d.confirmed=false;d.from.position=null;d.to.position=null;d.dirty=true}else addressDraft=newAddress()
    }else{addressError=T(e.status===403||e.status===404?'creationAccessChanged':'addressPending');if(!persistAddress())addressError+=' '+T('pendingStorageFailed')}
   }finally{busy=false;disabled.forEach(x=>{if(x.isConnected)x.disabled=false});if(current())render()}
+ }
+ const assignBase='/api/custom-workspace/assign-tasks'
+ const taskAssignmentState=t=>t.remaining_minor===0?'assignComplete':t.held?'assignHeld':t.running?'assignRunning':t.can_assign?'assignAvailable':'assignUnavailable'
+ function assignTaskCard(t){const q=t.quantity,fmt=n=>q?quantity(n,q.precision,q.unit):'—',person=t.assigned?(t.assignee&&typeof t.assignee.name==='string'?E(t.assignee.name):H('assignOutside')):H('assignUnassigned')
+  return `<div class="desk-heading"><div><h2>${E(t.title||'—')}</h2><p>${E(t.department_name||t.department_code||'—')} · ${H('order')} ${E(t.job_number||'—')}</p><p>${E(t.item_name||'—')} · ${E(t.sku||'—')}</p></div><span class="desk-readonly">${H(taskAssignmentState(t))}</span></div><div class="desk-order-meta"><span>${H('required')}: <b>${fmt(q?.quantity_minor)}</b></span><span>${H('done')}: <b>${fmt(t.completed_minor)}</b></span><span>${H('remaining')}: <b>${fmt(t.remaining_minor)}</b></span><span>${H('assignWorker')}: <b>${person}</b></span></div>`
+ }
+ async function renderAssignment(panel,n,current,section){
+  const heading=`<div class="desk-heading"><div><h1>${H(assignment?'assignDetail':'assign-tasks')}</h1><p>${E(scopeLabel(section.scope,lang))}</p><p>${H('assignIntro')}</p></div><button class="desk-button" data-assign-refresh>${H('retry')}</button></div>`,notice=assignmentNotice?`<p class="desk-note" role="status">${E(assignmentNotice)}</p>`:''
+  try{
+   if(assignment){
+    const path=assignBase+'/'+encodeURIComponent(assignment.uid)+'/'+assignment.task,d=await request(path);if(!current())return
+    const t=d.task;if(!validAssignmentTask(t)||t.demand_uid!==assignment.uid||t.task_id!==assignment.task||!Array.isArray(d.candidates))throw Error('Assignment mismatch')
+    const candidates=d.candidates.filter(x=>Number.isSafeInteger(x.id)&&x.id>0&&typeof x.name==='string'),eligible=candidates.filter(c=>c.id!==t.assignee?.id),can=t.can_assign&&!t.running&&!t.held&&t.remaining_minor>0
+    const label=c=>E(c.name)+(candidates.filter(x=>x.name===c.name).length>1?' · #'+c.id:'')
+    panel.innerHTML=`<button class="desk-button desk-work-back" data-assign-back>← ${H('back')}</button>${heading}${notice}<section class="desk-card">${assignTaskCard(t)}<p class="desk-note">${H('assignMembership')}</p>${can&&eligible.length?`<form class="desk-form desk-assign-form" data-assign-form><label>${H('assignWorker')}<select name="assigned_id" required><option value="">${H('assignChoose')}</option>${candidates.map(c=>`<option value="${E(c.id)}" ${c.id===t.assignee?.id?'disabled':''}>${label(c)}${c.id===t.assignee?.id?' · '+H('assignCurrent'):''}</option>`).join('')}</select></label><p class="desk-error" role="alert" hidden></p><button class="desk-primary" type="submit">${H(t.assigned?'assignChange':'assignAction')}</button></form>`:can&&!candidates.length?`<p>${H('assignNoCandidates')}</p>`:can&&!eligible.length?`<p>${H('assignNoAlternative')}</p>`:''}</section>`
+    panel.querySelector('[data-assign-back]').onclick=()=>{if(!busy){assignment=null;assignmentNotice='';render()}}
+    panel.querySelector('[data-assign-refresh]').onclick=()=>{if(!busy){assignmentNotice='';render()}}
+    const form=panel.querySelector('[data-assign-form]')
+    if(form)form.onsubmit=async e=>{e.preventDefault();if(!current()||busy)return
+     const b=buildAssignment(t,candidates,Number(form.elements.assigned_id.value),requestId()),err=form.querySelector('[role=alert]')
+     if(!b){err.textContent=T('assignCheck');err.hidden=false;return}
+     busy=true;const disabled=Array.from(root.querySelectorAll('button:not(:disabled),select:not(:disabled)'));disabled.forEach(x=>x.disabled=true);assignmentNotice=''
+     try{const r=await request(path,{method:'POST',body:b});if(!validAssignmentTask(r.task)||r.task.demand_uid!==t.demand_uid||r.task.task_id!==t.task_id||r.task.assignee?.id!==b.assigned_id||!Array.isArray(r.candidates)||typeof r.replayed!=='boolean')throw Error('Unconfirmed assignment');assignmentNotice=T('assignSaved')}
+     catch(e){if(e.status===401){unavailable();return}assignmentNotice=T(e.status===409?'assignStale':'assignUnknown')}
+     finally{busy=false;disabled.forEach(x=>{if(x.isConnected)x.disabled=false});if(current())render()}
+    }
+    return
+   }
+   const d=await request(assignBase+'?page='+page);if(!current())return;if(!Array.isArray(d.rows))throw Error('Invalid assignment list');page=allowedPage(d.page)
+   panel.innerHTML=heading+notice+(d.rows.length?d.rows.filter(validAssignmentTask).map(t=>`<section class="desk-card desk-assign-card">${assignTaskCard(t)}<button class="desk-button" data-assign-open="${E(t.demand_uid)}" data-assign-task="${E(t.task_id)}">${H('open')} →</button></section>`).join(''):`<section class="desk-card"><p>${H('assignEmpty')}</p></section>`)+pagination(d)
+   panel.querySelector('[data-assign-refresh]').onclick=()=>{assignmentNotice='';render()};wirePages(panel)
+   panel.querySelectorAll('[data-assign-open]').forEach(b=>b.onclick=()=>{if(uid(b.dataset.assignOpen)&&Number.isSafeInteger(Number(b.dataset.assignTask))&&Number(b.dataset.assignTask)>0){assignment={uid:b.dataset.assignOpen,task:Number(b.dataset.assignTask)};assignmentNotice='';render()}})
+  }catch(e){if(current()){if(e.status===404&&assignment){assignment=null;assignmentNotice=T('noAccess');render()}else failed(panel,e)}}
  }
  function workHeading(d){return `<h2>${E(d.job_number||d.number||'—')} · ${E(d.item_name)}</h2><p>${E(d.sku)}</p>`}
  function workRow(t,detail=false,held=false){
