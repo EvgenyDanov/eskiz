@@ -330,8 +330,6 @@ secret=$(openssl rand -hex 32)
 [[ $secret =~ ^[a-f0-9]{64}$ ]] || fail 'Не удалось создать секрет.'
 (umask 077; cat > "$root/.env" <<EOF
 PSC_AUTH=1
-# Настраиваемые роли доступны по умолчанию. Для временного отключения раскомментируйте:
-# ESKIZ_CUSTOM_ACCESS_PILOT=0
 PSC_HOST=$host
 PSC_TRUST_PROXY=$trust_proxy
 PORT=$port
@@ -343,6 +341,8 @@ PSC_SOURCE_URL=
 ESKIZ_UPDATE_ENABLED=1
 ESKIZ_UPDATE_REPOSITORY=$repo
 ESKIZ_UPDATE_BRANCH=$branch
+# Настраиваемые роли доступны по умолчанию. Для временного отключения раскомментируйте:
+# ESKIZ_CUSTOM_ACCESS_PILOT=0
 # По умолчанию список веток получается из доверенного репозитория GitHub.
 # При необходимости root может ограничить список веток через запятую.
 # ESKIZ_UPDATE_ALLOWED_BRANCHES=main,feature/example
