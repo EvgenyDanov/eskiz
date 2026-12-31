@@ -10056,7 +10056,7 @@ registerCustomAccessRoutes(app,{access:customAccess,directOrderReview,recordDire
 const freshPaykeeper=req=>{const tok=parseCookies(req).psc_session,s=getSession(tok);return s?.member?.role===req.role&&s.member.id===req.member?.id&&s.tenant.id===req.tenant?.id&&usage.sessionSource(tok)==='member'}
 registerPaykeeperRoutes(app,{store:paykeeperStore,access:customAccess,effectiveWorkspaceAccess,securedMember:genuineProfile,
  freshOwner:req=>req.role==='owner'&&freshPaykeeper(req),freshLegacy:req=>['owner','manager'].includes(req.role)&&freshPaykeeper(req),freshWorker:req=>req.role==='custom'&&freshPaykeeper(req),
- getTenantById,withTenant,notifyLimit:slackLimit,formParser:express.urlencoded({extended:false,limit:'8kb',parameterLimit:16})})
+ getTenantById,withTenant,notifyLimit:slackLimit,formParser:express.urlencoded({extended:false,limit:'16kb',parameterLimit:32})})
 
 // This is an observational checklist only. No account conversion is exposed.
 registerStaffMigrationAssessment(app,{freshOwner:req=>{

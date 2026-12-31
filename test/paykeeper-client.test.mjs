@@ -15,7 +15,7 @@ test('Strict PayKeeper endpoints, config isolation, notice signature and address
  const e={PSC_AUTH:'1',ESKIZ_PAYKEEPER_TENANT:'1',ESKIZ_PAYKEEPER_SLUG:'shop',ESKIZ_PAYKEEPER_ORIGIN:c.origin,ESKIZ_PAYKEEPER_USER:c.user,ESKIZ_PAYKEEPER_PASSWORD:c.password,ESKIZ_PAYKEEPER_RECEIPTS_EXTERNAL:'1'}
  assert.ok(readPaykeeperConfig({id:1,slug:'shop'},e));assert.equal(readPaykeeperConfig({id:2,slug:'shop'},e),null);assert.equal(readPaykeeperConfig({id:1,slug:'new'},e),null);assert.equal(readPaykeeperConfig({id:1,slug:'shop'},{...e,PSC_AUTH:'0'}),null);assert.equal(readPaykeeperConfig({id:1,slug:'shop'},{...e,ESKIZ_PAYKEEPER_RECEIPTS_EXTERNAL:'0'}),null)
  const s='fixture-signature-secret',body={id:'7788',sum:'375.00',clientid:row.external_client,orderid:row.external_order};const key=createHash('md5').update(body.id+body.sum+body.clientid+body.orderid+s).digest('hex')
- assert.equal(verifyPaykeeperNotice({...body,key},s).amount,37500);assert.equal(verifyPaykeeperNotice({...body,key,sum:'1.00'},s),null);assert.equal(verifyPaykeeperNotice({...body,key,id:['7788']},s),null)
+ assert.equal(verifyPaykeeperNotice({...body,key},s).amount,37500);assert.equal(verifyPaykeeperNotice({...body,key,sum:'375'},s).amount,37500);assert.equal(verifyPaykeeperNotice({...body,key,sum:'375.0'},s).amount,37500);assert.equal(verifyPaykeeperNotice({...body,key,sum:'375.001'},s),null);assert.equal(verifyPaykeeperNotice({...body,key,sum:'1.00'},s),null);assert.equal(verifyPaykeeperNotice({...body,key,id:['7788']},s),null)
 })
 test('Actual loopback TLS mock: pinned DNS, no redirect, exact provider verification, stale/refunds and no customer fields',{timeout:20000},async()=>{
  const dir=mkdtempSync(join(tmpdir(),'pk-tls-')),key=join(dir,'key.pem'),cert=join(dir,'cert.pem')
