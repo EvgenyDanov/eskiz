@@ -8,7 +8,7 @@ import {initCustomAccessControl,createCustomAccess} from '../lib/custom-access-c
 
 test('own work authorization holds control write lock until command returns; changed grant and stale session fail closed',()=>{
  const root=mkdtempSync(join(tmpdir(),'eskiz-work-lock-')),file=join(root,'control.db')
- const db=new DatabaseSync(file),second=new DatabaseSync(file),prior=process.env.ESKIZ_CUSTOM_ACCESS_PILOT
+ const db=new DatabaseSync(file),second=new DatabaseSync(file),prior=process.env.ESKIZ_CUSTOM_ACCESS_PILOT,priorAuth=process.env.PSC_AUTH
  try{
   db.exec(`PRAGMA journal_mode=WAL;CREATE TABLE tenants(id INTEGER PRIMARY KEY);
   CREATE TABLE members(id INTEGER PRIMARY KEY,tenant_id INTEGER REFERENCES tenants(id),role TEXT,status TEXT,password_hash TEXT,scoped_epoch INTEGER DEFAULT 0,name TEXT,email TEXT);
@@ -20,6 +20,7 @@ test('own work authorization holds control write lock until command returns; cha
   INSERT INTO members(id,tenant_id,role,status,password_hash,name,email) VALUES(2,1,'custom','custom_active','dummy','Worker','worker@test');`)
   second.exec('PRAGMA busy_timeout=0')
   initCustomAccessControl(db)
+  process.env.PSC_AUTH='1'
   process.env.ESKIZ_CUSTOM_ACCESS_PILOT='1'
   const first=createCustomAccess(db),other=createCustomAccess(second),actor={id:1}
   const role=first.createRole(1,actor,{name:'Work',grants:[{id:'production.tasks.work',scope:'own'}]}).role
@@ -66,5 +67,5 @@ test('own work authorization holds control write lock until command returns; cha
   assert.throws(()=>first.withSalesContactCreateAccess(1,2,()=>true,()=>ran++),e=>e.code==='custom_access_forbidden')
   assert.throws(()=>first.withSalesContactCreateAccess(1,2,()=>false,()=>ran++),e=>e.code==='custom_access_forbidden')
   assert.equal(ran,1)
- }finally{if(prior===undefined)delete process.env.ESKIZ_CUSTOM_ACCESS_PILOT;else process.env.ESKIZ_CUSTOM_ACCESS_PILOT=prior;second.close();db.close();rmSync(root,{recursive:true,force:true})}
+ }finally{if(prior===undefined)delete process.env.ESKIZ_CUSTOM_ACCESS_PILOT;else process.env.ESKIZ_CUSTOM_ACCESS_PILOT=prior;if(priorAuth===undefined)delete process.env.PSC_AUTH;else process.env.PSC_AUTH=priorAuth;second.close();db.close();rmSync(root,{recursive:true,force:true})}
 })

@@ -330,6 +330,8 @@ secret=$(openssl rand -hex 32)
 [[ $secret =~ ^[a-f0-9]{64}$ ]] || fail 'Не удалось создать секрет.'
 (umask 077; cat > "$root/.env" <<EOF
 PSC_AUTH=1
+# Настраиваемые роли доступны по умолчанию. Для временного отключения раскомментируйте:
+# ESKIZ_CUSTOM_ACCESS_PILOT=0
 PSC_HOST=$host
 PSC_TRUST_PROXY=$trust_proxy
 PORT=$port
