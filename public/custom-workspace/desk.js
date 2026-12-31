@@ -97,6 +97,8 @@ export function buildCustomContact(d,request_id){
 const unitNames={ru:{piece:'шт.',kg:'кг',g:'г',m:'м',cm:'см',mm:'мм',l:'л',ml:'мл',m2:'м²',cm2:'см²',pack:'уп.',roll:'рул.',set:'компл.'},en:{piece:'pcs',kg:'kg',g:'g',m:'m',cm:'cm',mm:'mm',l:'L',ml:'ml',m2:'m²',cm2:'cm²',pack:'pack',roll:'roll',set:'set'}}
 Object.assign(words.ru,{channels:'Каналы связи',channelEmail:'Электронная почта',channelPhone:'Телефон',profiles:'Социальные сети и мессенджеры',channelEdit:'Изменить контакты',channelAdd:'Добавить профиль',channelProfile:'Профиль',channelType:'Сервис',channelLabel:'Название сервиса',channelId:'Имя пользователя, ID или телефон',channelUrl:'Прямая HTTPS-ссылка (необязательно)',channelPrimary:'Основной',channelRemove:'Удалить профиль',channelOther:'Другой сервис',channelCancel:'Отмена',channelHelp:'Сохранение меняет только контактные данные. Сообщения не отправляются.',channelInvalid:'Проверьте почту, телефон и профили. Ссылка должна соответствовать выбранному сервису; основной профиль может быть только один.',channelStale:'Контактные данные изменились. Ваш ввод сохранён на экране. Сравните с актуальной версией перед повторным редактированием.',channelUncertain:'Сохранение не подтверждено. Обновите данные и проверьте результат перед повторным редактированием.',channelRefresh:'Загрузить актуальные данные',channelDiscard:'Отменить несохранённые изменения контактных данных?',channelUnavailable:'Каналы связи недоступны для этого контрагента.',channelSaved:'Контактные данные сохранены.',channelNoProfiles:'Профили не добавлены.'})
 Object.assign(words.en,{channels:'Contact channels',channelEmail:'Email',channelPhone:'Phone',profiles:'Social networks and messengers',channelEdit:'Edit contact channels',channelAdd:'Add profile',channelProfile:'Profile',channelType:'Service',channelLabel:'Service name',channelId:'Username, ID or phone number',channelUrl:'Direct HTTPS link (optional)',channelPrimary:'Primary',channelRemove:'Remove profile',channelOther:'Other service',channelCancel:'Cancel',channelHelp:'Saving only changes contact channels. No messages are sent.',channelInvalid:'Check email, phone and profiles. Links must match their selected services; only one profile can be primary.',channelStale:'Contact channels changed. Your input remains on screen. Compare it with the current version before editing again.',channelUncertain:'Save was not confirmed. Refresh and check the result before editing again.',channelRefresh:'Load current data',channelDiscard:'Discard unsaved contact channel changes?',channelUnavailable:'Contact channels are not available for this contact.',channelSaved:'Contact channels saved.',channelNoProfiles:'No profiles recorded.'})
+Object.assign(words.ru,{draftHeader:'Данные черновика',draftHeaderEdit:'Редактировать черновик',draftHeaderHelp:'Можно исправить название, срок и комментарий. Позиции, ТЗ, статус, клиент и финансовые документы не изменяются.',draftHeaderClosed:'Редактирование черновика недоступно после согласования или появления связанных процессов.',draftHeaderStale:'Черновик изменился. Ваш ввод остался на экране. Загрузите актуальную версию перед повторным редактированием.',draftHeaderUncertain:'Сохранение не подтверждено. Обновите черновик и проверьте результат.',draftHeaderInvalid:'Проверьте название, срок и комментарий.',draftHeaderDiscard:'Отменить несохранённые изменения черновика?',draftHeaderSaved:'Данные черновика сохранены.',draftHeaderReload:'Загрузить актуальный черновик',draftHeaderCancel:'Отмена'})
+Object.assign(words.en,{draftHeader:'Draft details',draftHeaderEdit:'Edit draft',draftHeaderHelp:'You can change the title, due date and notes. Items, specification, status, customer and financial documents are not changed.',draftHeaderClosed:'Draft editing is unavailable after approval or once related processes exist.',draftHeaderStale:'The draft changed. Your input remains on screen. Load the current version before editing again.',draftHeaderUncertain:'Save was not confirmed. Refresh the draft and check the result.',draftHeaderInvalid:'Check the title, due date and notes.',draftHeaderDiscard:'Discard unsaved draft changes?',draftHeaderSaved:'Draft details saved.',draftHeaderReload:'Load current draft',draftHeaderCancel:'Cancel'})
 const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const uid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)
 const A=v=>Array.isArray(v)?v:[]
@@ -115,12 +117,12 @@ async function request(path,{method='GET',body}={}){
  return data
 }
 export function mountDesk(root){
- let channelDirty=false,me=null,profile=null,lang='ru',theme='system',page=1,selected='profile',cell=null,workUid=null,workNotice='',orderUid=null,orderQuery='',orderNotice='',contactUid=null,contactQuery='',contactNotice='',contactDraft=null,contactPending=null,contactCreated=null,contactError='',contactRestored=false,contactReturn=false,createDraft=null,pendingCreate=null,createdOrder=null,createError='',createRestored=false,addressDraft=null,addressPending=null,addressReceipt=null,addressError='',addressRestored=false,assignment=null,assignmentNotice='',seq=0,busy=false
+ let draftHeaderDirty=false,channelDirty=false,me=null,profile=null,lang='ru',theme='system',page=1,selected='profile',cell=null,workUid=null,workNotice='',orderUid=null,orderQuery='',orderNotice='',contactUid=null,contactQuery='',contactNotice='',contactDraft=null,contactPending=null,contactCreated=null,contactError='',contactRestored=false,contactReturn=false,createDraft=null,pendingCreate=null,createdOrder=null,createError='',createRestored=false,addressDraft=null,addressPending=null,addressReceipt=null,addressError='',addressRestored=false,assignment=null,assignmentNotice='',seq=0,busy=false
  const T=k=>words[lang][k]||words.ru[k]||k,H=k=>E(T(k)),name=()=>E(profile?.name||me?.member?.name||'')
  const system=matchMedia('(prefers-color-scheme: dark)'),applyTheme=()=>{document.documentElement.dataset.theme=theme==='system'?(system.matches?'dark':'light'):theme;document.documentElement.lang=lang}
  system.addEventListener?.('change',()=>{if(theme==='system')applyTheme()})
  function quantity(n,p,u){if(!Number.isSafeInteger(n)||!Number.isInteger(p)||p<0||p>3)return '—';const value=new Intl.NumberFormat(lang==='ru'?'ru-RU':'en-GB',{maximumFractionDigits:p}).format(n/10**p);return E(value+' '+(unitNames[lang][u]||String(u||'')))}
- function unavailable(){channelDirty=false;seq++;clearCreateStorage();clearAddressStorage();clearContactStorage();pendingCreate=null;createDraft=null;addressPending=null;addressDraft=null;contactPending=null;contactDraft=null;contactCreated=null;contactReturn=false;me=null;root.innerHTML=`<section class="desk-signin"><h1>${H('changed')}</h1><a class="desk-primary" href="/login">${H('signIn')}</a></section>`}
+ function unavailable(){draftHeaderDirty=false;channelDirty=false;seq++;clearCreateStorage();clearAddressStorage();clearContactStorage();pendingCreate=null;createDraft=null;addressPending=null;addressDraft=null;contactPending=null;contactDraft=null;contactCreated=null;contactReturn=false;me=null;root.innerHTML=`<section class="desk-signin"><h1>${H('changed')}</h1><a class="desk-primary" href="/login">${H('signIn')}</a></section>`}
  function sections(){return deskSections(me?.capabilities,me?.workspace_layout)}
  const canAddress=()=>Array.isArray(me?.capabilities)&&me.capabilities.some(g=>g.id==='warehouse.address.work'&&g.scope==='all')
  const canContactCreate=()=>Array.isArray(me?.capabilities)&&me.capabilities.some(g=>g.id==='sales.contacts.create'&&g.scope==='own')
@@ -157,7 +159,7 @@ export function mountDesk(root){
  function persistContact(){if(!scopeValid(me?.draft_scope)||!contactPending)return false;try{sessionStorage.setItem(contactPendingKey,JSON.stringify({scope:me.draft_scope,body:contactPending,returnToOrder:contactReturn&&canCreate(),orderDraft:orderDraftSnapshot()}));return true}catch{return false}}
  function restoreContact(){try{const raw=sessionStorage.getItem(contactPendingKey);if(!raw)return;const d=JSON.parse(raw),b=d.body;if(!scopeValid(me?.draft_scope)||d.scope!==me.draft_scope||!b||!buildCustomContact(b,b.request_id)||Object.keys(b).some(k=>!['request_id','name','company'].includes(k))){clearContactStorage();return}contactPending=b;contactRestored=true;contactReturn=d.returnToOrder===true&&canCreate();if(contactReturn)restoreOrderDraft(d.orderDraft);else if(d.returnToOrder||d.orderDraft)persistContact()}catch{clearContactStorage()}}
  function openContactCreate(fromOrder=false){if(!canContactCreate()||!sections().some(s=>s.key==='new-contact'))return;if(!contactPending){contactReturn=fromOrder&&canCreate();contactCreated=null;if(!contactDraft)contactDraft={name:'',company:'',dirty:false}}switchTo('new-contact')}
- window.addEventListener('beforeunload',event=>{if(channelDirty||pendingCreate||createDraft?.dirty||addressPending||addressDraft?.dirty||contactPending||contactDraft?.dirty){event.preventDefault();event.returnValue=''}})
+ window.addEventListener('beforeunload',event=>{if(draftHeaderDirty||channelDirty||pendingCreate||createDraft?.dirty||addressPending||addressDraft?.dirty||contactPending||contactDraft?.dirty){event.preventDefault();event.returnValue=''}})
  function acceptCellHash(){
   const scanned=cellReference(location.hash);if(!scanned||!me||busy||!leaveChannels())return false
   let accepted=false
@@ -167,7 +169,7 @@ export function mountDesk(root){
   return accepted
  }
  window.addEventListener('hashchange',()=>{if(acceptCellHash()){header();render()}})
- function leaveChannels(){if(channelDirty&&!confirm(T('channelDiscard')))return false;channelDirty=false;return true}
+ function leaveChannels(){if(draftHeaderDirty&&!confirm(T('draftHeaderDiscard')))return false;if(channelDirty&&!confirm(T('channelDiscard')))return false;draftHeaderDirty=false;channelDirty=false;return true}
  function switchTo(tab){if(!leaveChannels())return;selected=tab;page=1;cell=null;workUid=null;workNotice='';orderUid=null;orderQuery='';orderNotice='';contactUid=null;contactQuery='';contactNotice='';assignment=null;assignmentNotice='';header();render()}
  function header(){
   const tabs=sections()
@@ -208,17 +210,55 @@ export function mountDesk(root){
  }
  function orderCount(v){return Number.isSafeInteger(v)&&v>=0?E(new Intl.NumberFormat(lang==='ru'?'ru-RU':'en-GB').format(v)+' '+T('pieces')):H('orderNoData')}
  function orderHeader(o){return `<div class="desk-heading"><div><h2>${H('orderTitle')} ${E(/^JOB-[0-9]{1,15}$/.test(o.job_number||'')?o.job_number:T('orderNoData'))}</h2></div><span class="desk-readonly">${E(salesOrderState(o.status,'status',lang))}</span></div><div class="desk-order-meta"><span>${H('orderStage')}: <b>${E(salesOrderState(o.stage,'stage',lang))}</b></span><span>${H('dueDate')}: <b>${E(salesOrderDate(o.due_date,lang))}</b></span><span>${H('qty')}: <b>${orderCount(o.quantity)}</b></span></div>`}
+ async function renderDraftHeader(box,current,endpoint,expected){
+  const alive=()=>current()&&box.isConnected,head=actions=>`<div class="desk-heading"><h2>${H('draftHeader')}</h2>${actions||''}</div>`
+  let data=null,draft=null,blocked=false
+  const valid=d=>d?.order_uid===expected&&typeof d.title==='string'&&typeof d.notes==='string'&&(d.due_date===null||typeof d.due_date==='string')&&typeof d.revision==='string'&&d.revision.length>0
+  function fail(e){
+   draftHeaderDirty=false;data=null;draft=null
+   if(e.status===401){unavailable();return}
+   if(!alive())return
+   if(e.status===403||e.status===404){box.remove();return}
+   box.innerHTML=head()+`<p role="status">${H(e.status===409&&e.code==='custom_order_draft_closed'?'draftHeaderClosed':'failed')}</p>${e.status===409&&e.code==='custom_order_draft_closed'?'':`<button class="desk-button" data-draft-load>${H('retry')}</button>`}`
+   box.querySelector('[data-draft-load]')?.addEventListener('click',load)
+  }
+  function paint(notice=''){
+   if(!alive())return
+   draftHeaderDirty=false;draft=null;blocked=false
+   box.innerHTML=head(`<button class="desk-button" data-draft-edit>${H('draftHeaderEdit')}</button>`)+(notice?`<p role="status">${E(notice)}</p>`:'')+`<dl class="desk-draft-values"><div><dt>${H('title')}</dt><dd>${E(data.title||'—')}</dd></div><div><dt>${H('dueDate')}</dt><dd>${E(data.due_date?salesOrderDate(data.due_date,lang):'—')}</dd></div><div><dt>${H('notes')}</dt><dd>${E(data.notes||'—')}</dd></div></dl>`
+   box.querySelector('[data-draft-edit]').onclick=()=>{draft={revision:data.revision,title:data.title,due_date:data.due_date||'',notes:data.notes};draw()}
+  }
+  async function load(){if(!alive())return;box.innerHTML=head()+`<p role="status">${H('loading')}</p>`;try{const d=await request(endpoint);if(!alive())return;if(!valid(d))throw Error('Draft mismatch');data=d;paint()}catch(e){if(alive())fail(e)}}
+  function draw(){
+   box.innerHTML=head()+`<p class="desk-note">${H('draftHeaderHelp')}</p><form class="desk-form" data-draft-header-form><div class="desk-create-fields"><label>${H('title')}<input name="title" maxlength="300" required value="${E(draft.title)}"></label><label>${H('dueDate')}<input name="due_date" type="date" value="${E(draft.due_date)}"><small data-draft-local-date>${draft.due_date?E(salesOrderDate(draft.due_date,lang)):''}</small></label></div><label>${H('notes')}<textarea name="notes" rows="4" maxlength="10000">${E(draft.notes)}</textarea></label><p class="desk-error" role="alert" data-draft-header-error hidden></p><div class="desk-form-actions"><button class="desk-primary" type="submit">${H('save')}</button><button class="desk-button" type="button" data-draft-cancel>${H('draftHeaderCancel')}</button><button class="desk-button" type="button" data-draft-reload hidden>${H('draftHeaderReload')}</button></div></form>`
+   const form=box.querySelector('form'),err=form.querySelector('[data-draft-header-error]'),reload=form.querySelector('[data-draft-reload]')
+   const tell=k=>{err.textContent=T(k);err.hidden=false}
+   form.oninput=()=>{if(blocked)return;for(const k of ['title','due_date','notes'])draft[k]=form.elements[k].value;form.querySelector('[data-draft-local-date]').textContent=draft.due_date?salesOrderDate(draft.due_date,lang):'';draftHeaderDirty=true;err.hidden=true}
+   form.querySelector('[data-draft-cancel]').onclick=()=>{if(!busy&&leaveChannels())paint()}
+   reload.onclick=()=>{if(!busy&&leaveChannels())load()}
+   const lock=on=>form.querySelectorAll('input,textarea,button').forEach(el=>el.disabled=on)
+   form.onsubmit=async e=>{e.preventDefault();if(busy||blocked||!alive())return
+    const title=form.elements.title.value.trim(),due=form.elements.due_date.value,notes=form.elements.notes.value
+    if(!title||title.length>300||notes.length>10000||due&&salesOrderDate(due,'en')===words.en.orderNoData){tell('draftHeaderInvalid');return}
+    const body={revision:draft.revision,title,due_date:due||null,notes};busy=true;lock(true)
+    try{const saved=await request(endpoint,{method:'PUT',body});if(!alive())return;if(!valid(saved))throw Error('Draft mismatch');data=saved;paint(T('draftHeaderSaved'));const meta=box.previousElementSibling?.querySelector('.desk-order-meta');if(meta){const due=meta.querySelector('span:nth-child(2) b');if(due)due.textContent=salesOrderDate(data.due_date,lang)}}
+    catch(e){if(!alive())return;if(e.status===401||e.status===403||e.status===404||e.status===409&&e.code==='custom_order_draft_closed'){fail(e);return}if(e.status===400){tell('draftHeaderInvalid');lock(false)}else{blocked=true;draftHeaderDirty=true;tell(e.status===409?'draftHeaderStale':'draftHeaderUncertain');reload.hidden=false;reload.disabled=false}}
+    finally{busy=false}
+   }
+  }
+  await load()
+ }
  async function renderOrders(panel,n,current,section){
-  const base='/api/custom-workspace/orders',heading=intro(orderUid?'orderDetails':'orders',section.scope)
+  const base='/api/custom-workspace/orders',heading=orderUid?`<div class="desk-heading"><div><h1>${H('orderDetails')}</h1><p>${E(scopeLabel(section.scope,lang))}</p></div></div>`:intro('orders',section.scope)
   const notice=orderNotice?`<p class="desk-note" role="status">${E(orderNotice)}</p>`:''
   try{
    if(orderUid){
     const d=await request(base+'/'+encodeURIComponent(orderUid));if(!current())return
     if(d.order?.order_uid!==orderUid||!Array.isArray(d.positions))throw Error('Order mismatch')
-    panel.innerHTML=`<div class="desk-order-buttons"><button class="desk-button" data-order-back>← ${H('back')}</button><button class="desk-button" data-order-refresh>${H('retry')}</button></div>${heading}${notice}<section class="desk-card">${orderHeader(d.order)}</section><section class="desk-card"><h2>${H('positions')}</h2>${d.positions.length?d.positions.map((p,i)=>`<article class="desk-order-position"><b>${H('position')} ${i+1}</b><span>${H('qty')}: ${orderCount(p.qty)}</span><div class="desk-size-list">${Object.entries(p.sizes||{}).map(([k,v])=>Number.isSafeInteger(v)&&v>0?`<span>${E(k)} · ${orderCount(v)}</span>`:'').join('')}</div></article>`).join(''):`<p>${H('empty')}</p>`}${d.truncated===true?`<p class="desk-note">${H('limitedPositions')}</p>`:''}</section>`
-    panel.querySelector('[data-order-back]').onclick=()=>{orderUid=null;orderNotice='';render()}
-    panel.querySelector('[data-order-refresh]').onclick=()=>{orderNotice='';render()}
-    return
+    panel.innerHTML=`<div class="desk-order-buttons"><button class="desk-button" data-order-back>← ${H('back')}</button><button class="desk-button" data-order-refresh>${H('retry')}</button></div>${heading}${notice}<section class="desk-card">${orderHeader(d.order)}</section>${me.capabilities.some(g=>g.id==='sales.orders.edit')?'<section class="desk-card" data-order-draft-header></section>':''}<section class="desk-card"><h2>${H('positions')}</h2>${d.positions.length?d.positions.map((p,i)=>`<article class="desk-order-position"><b>${H('position')} ${i+1}</b><span>${H('qty')}: ${orderCount(p.qty)}</span><div class="desk-size-list">${Object.entries(p.sizes||{}).map(([k,v])=>Number.isSafeInteger(v)&&v>0?`<span>${E(k)} · ${orderCount(v)}</span>`:'').join('')}</div></article>`).join(''):`<p>${H('empty')}</p>`}${d.truncated===true?`<p class="desk-note">${H('limitedPositions')}</p>`:''}</section>`
+    panel.querySelector('[data-order-back]').onclick=()=>{if(busy||!leaveChannels())return;orderUid=null;orderNotice='';render()}
+    panel.querySelector('[data-order-refresh]').onclick=()=>{if(!busy&&leaveChannels()){orderNotice='';render()}}
+    const draftBox=panel.querySelector('[data-order-draft-header]');if(draftBox)await renderDraftHeader(draftBox,current,base+'/'+encodeURIComponent(orderUid)+'/draft',orderUid);return
    }
    const params=new URLSearchParams({page:String(page)});if(orderQuery)params.set('q',orderQuery)
    const d=await request(base+'?'+params);if(!current())return

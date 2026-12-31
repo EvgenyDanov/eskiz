@@ -68,3 +68,8 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .desk-channel-primary input{width:auto!important}
 .desk-channel-url{font-size:.9rem}
 @media(max-width:600px){.desk-channel-addresses{grid-template-columns:1fr}}
+.desk-draft-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin:.5rem 0 0}
+.desk-draft-values dt{font-size:.85rem;color:var(--muted)}
+.desk-draft-values dd{margin:.25rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.desk-draft-values>div:last-child{grid-column:1/-1}
+@media(max-width:600px){.desk-draft-values{grid-template-columns:1fr}}
