@@ -31,7 +31,16 @@ export async function companyPickingAccessView(id=null){
   shell(`<section class="company-access-card"><h2>${E(t.item_name)} · ${E(t.sku)}</h2><p>${E(t.job_number||'—')} · ${H('warehouse')}: ${E(t.warehouse)} · ${H('reserved')}: ${E(qty(t))}</p><p><b>${H('current')}:</b> ${E(a.name||'—')} · ${H(a.kind==='custom'?'custom':'legacy')}${a.active===false?' · '+H('inactive'):''}</p>${pending?`<p role="alert">${H('uncertain')}</p><div class="ca-actions"><button class="btn primary" data-pick-owner-retry>${H('retry')}</button><button class="btn ghost" data-pick-owner-discard>${H('refresh')}</button></div>`:eligible&&candidates.length?`<form class="ca-form" data-pick-owner-form><label>${H('choose')}<select class="input" name="member_id" required><option value="">${H('choose')}</option>${candidates.filter(c=>Number.isSafeInteger(c.id)&&c.id>0).map(c=>`<option value="${E(c.id)}">${E(c.name)}</option>`).join('')}</select></label><label>${H('reason')}<textarea class="input" name="reason" maxlength="500" required></textarea></label><div class="ca-actions"><button type="submit" class="btn primary">${H('save')}</button><button type="button" class="btn ghost" data-pick-owner-refresh>${H('refresh')}</button></div></form>`:`<p class="ca-note">${H(eligible?'noCandidates':t.status==='closed'?'closedHint':'closedSource')}</p>`}</section>`)
   const form=view.querySelector('[data-pick-owner-form]')
   if(form){form.oninput=()=>dirty=true;form.onsubmit=e=>{e.preventDefault();if(busy)return;const member_id=Number(form.elements.member_id.value),reason=form.elements.reason.value.trim();if(!member_id||!reason||/[\u0000-\u001f\u007f]/.test(reason))return;pending={revision:t.revision,request_id:Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''),member_id,reason};dirty=false;submit()}}
-  view.querySelector('[data-pick-owner-retry]')?.addEventListener('click',submit);view.querySelector('[data-pick-owner-refresh]')?.addEventListener('click',()=>{if(!busy&&(!dirty||confirm(T('discard')))){dirty=false;load()}});view.querySelector('[data-pick-owner-discard]')?.addEventListener('click',()=>{if(!busy&&confirm(T('discard'))){pending=null;load()}})
+  view.querySelector('[data-pick-owner-retry]')?.addEventListener('click',submit)
+  view.querySelector('[data-pick-owner-refresh]')?.addEventListener('click',()=>{
+   if(busy||!current())return
+   const refresh=()=>{if(!busy&&current()){dirty=false;load()}}
+   if(dirty)confirmModal(T('discard'),T('leave'),refresh,T('refresh'));else refresh()
+  })
+  view.querySelector('[data-pick-owner-discard]')?.addEventListener('click',()=>{
+   if(busy||!current())return
+   confirmModal(T('discard'),T('leave'),()=>{if(!busy&&current()){pending=null;load()}},T('refresh'))
+  })
  }
  async function submit(){if(!current()||busy||!pending)return;busy=true;const enabled=Array.from(view.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)'));enabled.forEach(x=>x.disabled=true)
   try{const d=await api.post(base(),pending);if(!current())return;if(d.task?.uid!==id||typeof d.replayed!=='boolean'||!d.assignment)throw Error('Unconfirmed assignment');pending=null;notice=T('done');detail=d;draw()}
