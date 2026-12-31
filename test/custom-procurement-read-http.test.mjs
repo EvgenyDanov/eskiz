@@ -73,7 +73,7 @@ test('Закупщик видит потребности, подтверждён
   assert.equal(entry(await detail(),p1.uid).supplier_name,'Поставщик А')
   // An actual canonical specification-linked purchase becomes held after a
   // new immutable version; the linked order is retained in the directory.
-  const specJob=(await req(201,'POST','/api/jobs/create/structured',{request_id:randomUUID(),contact_id:buyer.id,title:'SECRET_SPEC_JOB',line_sizes:[{catalog_variant_id:f.variant.id,sizes:{M:3}}]})).data
+  const specJob=(await req(201,'POST','/api/jobs/create/structured',{request_id:randomUUID(),contact_id:buyer.id,title:'SECRET_SPEC_JOB',line_sizes:[{catalog_variant_id:f.variant.id,sku:'PRIVATE-STATS-SKU',sizes:{M:3}}]})).data
   const specPath='/api/order-workspace/job/'+specJob.id+'/spec-revisions'
   const capture=async()=>{const p=(await req(200,'GET',specPath)).data;return (await req(200,'POST',specPath,{base_id:p.latest_id,source_hash:p.source_hash,request_id:randomUUID()})).data.revision}
   const v=await capture()
@@ -81,7 +81,7 @@ test('Закупщик видит потребности, подтверждён
   await req(200,'POST',specPath+'/'+v.id+'/events',{action:'approve',expected_status:'submitted',hash:v.hash,request_id:randomUUID(),source:'email',client_name:'SECRET_CLIENT_NAME',client_at:new Date().toISOString(),evidence:'SECRET_APPROVAL'})
   const matPath=specPath+'/'+v.id+'/material-demands',mat=(await req(200,'GET',matPath)).data.positions[0]
   assert(mat.eligible)
-  const held=(await req(201,'POST',matPath,{request_id:randomUUID(),spec_sha256:v.hash,position_index:mat.position_index,review_sha256:mat.review_sha256,source:'purchased',reason:'SECRET_SPEC_DEMAND',verified:true})).data.demand
+  const held=(await req(200,'POST',matPath,{request_id:randomUUID(),spec_sha256:v.hash,position_index:mat.position_index,review_sha256:mat.review_sha256,source:'purchased',reason:'SECRET_SPEC_DEMAND',verified:true})).data.demand
   await req(201,'POST',legacy+'/'+held.uid,{warehouse_id:warehouse.id,quantity_minor:3,supplier_reference:'SECRET_HELD_SUPPLIER',request_id:randomUUID()})
   assert.equal((await req(200,'GET',base+'/'+held.uid,undefined,reader.cookie)).data.demand.source_held,false)
   await req(200,'PUT','/api/jobs/'+specJob.id,{notes:'SECRET_CHANGED_SPEC'});await capture()
