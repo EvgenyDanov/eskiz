@@ -118,3 +118,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .desk-spec-diff h4{margin:0 0 6px}
 .desk-spec-positions .desk-order-position{overflow-wrap:anywhere}
 @media(max-width:680px){.desk-spec-summary,.desk-spec-diff{grid-template-columns:1fr}}
+[data-proc-draft-form] .desk-channel-primary{align-items:flex-start;cursor:pointer;line-height:1.45}
+[data-proc-draft-form] .desk-channel-primary input{width:19px!important;height:19px;flex:none;margin:.1rem 0 0;cursor:pointer}
+[data-proc-draft-form] [data-proc-choice]{display:grid;gap:8px;min-width:0}
+[data-proc-draft-form] .desk-order-search label{flex:1 1 0;min-width:0}
