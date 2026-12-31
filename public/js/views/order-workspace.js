@@ -116,6 +116,7 @@ function overview(d,L) {
   const c=d.capabilities||{}, j=d.job, e=c.sales===true?d.estimate:null, art=c.production===true||c.sales===true?d.artwork:null, proof=selectedProof(art), tasks=c.production===true?d.tasks:null, po=c.purchasing===true?d.purchasing:null
   const pieces=num(j?.pieces), progress=taskProgress(tasks)
   return `<h2 class="sr-only">${H('overview','Overview')}</h2>
+    ${d.kind==='job'&&c.finance===true?'<section class="ow-card" data-legacy-paykeeper hidden style="display:none"></section>':''}
     ${nextAction(d,L)}
     ${d.constructor_source&&/^[0-9a-f-]{36}$/i.test(d.constructor_source.intake_uid)?card(T('constructorSource','Constructor source'),`<p>${esc(d.constructor_source.source_label)} · № ${esc(String(d.constructor_source.source_order_id))}</p><a class="btn ghost" href="#/move-in?intake=${encodeURIComponent(d.constructor_source.intake_uid)}">${H('constructorOpen','Open immutable request')}</a>`):''}
     <div class="ow-metrics">
@@ -125,7 +126,6 @@ function overview(d,L) {
       ${arrayHasExact(d)&&!tasks?.enrolled?'':metric(T('templateTasks','Template tasks'),progress?T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}):tasks?.enrolled===false?T('templateNotEnrolled','No task template assigned'):T('unknown','Not recorded'))}
       ${c.purchasing===true?metric(T('receiving','Receiving'),po?.total===0?T('noPurchase','No purchases recorded'):po?T('receivedCount','{received} / {ordered} received',{received:count(po.received),ordered:count(po.ordered)}):T('unknown','Not recorded'),T('recordedReceiving','Recorded quantities, not live stock')):''}
     </div>
-    ${d.kind==='job'&&c.finance===true?'<section class="ow-card" data-legacy-paykeeper hidden style="display:none"></section>':''}
     ${fold('details',T('orderDetails','Order details'),`<dl class="ow-details">${info(T('method','Decoration method'),method(j?.decoration))}${info(T('garment','Garment'),value(j?.garment))}${info(T('quantities','Quantity breakdown'),value(j?.quantities))}${info(T('status','Status'),j?status(j.status):e?status(e.status):T('unknown','Not recorded'))}${info(T('estimate','Estimate'),e?value(e.estimate_number):T('unknown','Not recorded'))}</dl>`,[j?.decoration?method(j.decoration):'',j?.quantities].filter(Boolean).join(' · ')||T('showDetails','Show details'))}
     ${fold('handling',t('handling.orderUnits','Order containers'),orderHandlingPlaceholder(d))}
     ${fold('tracking',t('order-workspace.tracking.title','Client order status'),orderTrackingPlaceholder(d))}

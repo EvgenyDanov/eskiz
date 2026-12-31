@@ -185,3 +185,5 @@
 .ow-card[data-owner-price-root][hidden]{display:none!important}.ow-card[data-owner-price-root] .ow-card-head h3{margin:0;font-size:17px;font-weight:650}.ow-price-proposal{padding:12px;border:1px solid var(--line);border-radius:var(--r-md,12px);min-width:0;display:grid;gap:12px}.ow-price-proposal p{margin:0;overflow-wrap:anywhere}
 
 .ow-card[data-legacy-paykeeper][hidden]{display:none!important}.pk-link-panel{min-width:0;overflow-wrap:anywhere}.pk-link-panel .pk-confirm{display:flex;align-items:flex-start;gap:8px}.pk-link-panel .pk-confirm input{flex:0 0 auto;width:18px;height:18px;margin:2px 0}.pk-link-panel input[readonly]{width:100%;min-width:0}.pk-link-panel [hidden]{display:none!important}
+
+.pk-link-copy{gap:7px}.pk-link-control{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pk-link-control>input[readonly]{width:auto;flex:1 1 270px}.pk-link-control>.ow-action-grid{flex:0 1 auto}.pk-link-meta{font-size:12px;line-height:1.45}@media(max-width:640px){.pk-link-control>input[readonly]{width:100%;flex:1 1 100%}}
