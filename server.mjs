@@ -1,3 +1,4 @@
+import {scopedWorkerGate,registerScopedWorkerRoutes,workerShellHtml} from './lib/scoped-worker.mjs'
 import {registerHandlingGroupRoutes} from './lib/handling-group-routes.mjs'
 import {workInbox} from './lib/work-inbox.mjs'
 import { customerLanguage, customerText as pt, customerStage, customerTemplate } from './lib/customer-language.mjs'
@@ -460,6 +461,14 @@ app.use((req, res, next) => {
  *
  * Registered before express.json so a preflight is answered without parsing a body.
  */
+// Restricted sessions must be rejected before public integrations and raw-body endpoints too.
+// A different, explicit public capability can still be used after signing out.
+app.use((req,res,next)=>{
+  if(!AUTH_ENABLED)return next()
+  const token=parseCookies(req).psc_session
+  if(token&&getSession(token)?.member?.role==='worker')return scopedWorkerGate(req,res,next)
+  next()
+})
 app.use('/api/embed', (req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
@@ -1315,6 +1324,12 @@ app.use((req, res, next) => {
     req.tenant = tenant
     req.member = member
     req.role = member?.role || 'staff'
+    // Re-check the actual resolved session after body parsing. Restricted access is not a rank.
+    if(req.role==='worker') {
+      let passed=false
+      scopedWorkerGate(req,res,()=>{passed=true})
+      if(!passed)return
+    }
     res.once('finish', () => { if (usageEligible(req,res.statusCode)) usage.record(tenant.id,parseCookies(req).psc_session) })
     // A host an OWNER really signed in on is the only host we have any evidence for. Remember it,
     // so an emailed reset link never has to trust a Host header a stranger chose — trustedOrigin().
@@ -2101,6 +2116,10 @@ app.post('/api/auth/logout', wrap((req, res) => {
 app.get('/api/auth/me', wrap((req, res) => {
   if (!AUTH_ENABLED) return res.json({ authed: true, single_tenant: true, demo: process.env.PSC_DEMO === '1', shop_name: getSettings().shop_name, role: 'owner', can_manage: true, is_owner: true })
   if (!req.tenant) return res.json({ authed: false })
+  if(req.role==='worker') {
+    res.set('Cache-Control','private, no-store')
+    return res.json({authed:true,role:'worker',member:{name:req.member.name,email:req.member.email,role:'worker'},can_manage:false,is_owner:false,can_edit_profile:genuineProfile(req)})
+  }
   const onboarding = parse(req.tenant.onboarding, {})
   res.json({
     authed: true, shop_name: req.tenant.shop_name, slug: req.tenant.slug, embed_key: req.tenant.embed_key,
@@ -9858,7 +9877,7 @@ const touchesOwner = (req, targetRole, existing) =>
 
 app.get('/api/members', wrap((req, res) => {
   if (!staffGuard(req, res)) return
-  res.json({ members: listMembers(req.tenant.id) })
+  res.json({ members: listMembers(req.tenant.id,{includeScoped:true}) })
 }))
 
 // outboundLimit: this route MAILS, and it is the only mailing route in the file that spends the
@@ -9871,7 +9890,9 @@ app.get('/api/members', wrap((req, res) => {
 app.post('/api/members', outboundLimit, wrap(async (req, res) => {
   if (!staffGuard(req, res)) return
   const b = req.body || {}
-  const role = ROLES.includes(b.role) ? b.role : 'staff'
+  const role=b.role===undefined?'staff':b.role
+  if(!ROLES.includes(role))return res.status(400).json({error:'Unknown member role.',code:'invalid_role'})
+  if(role==='worker'&&(!hasRole(req,'owner')||!genuineProfile(req)))return res.status(403).json({error:'Only a signed-in owner may create a restricted worker.',code:'worker_admin_forbidden'})
   if (touchesOwner(req, role)) return res.status(403).json({ error: 'Only an owner can add another owner.' })
   try {
     const member = await addMember(req.tenant.id, { name: b.name, email: b.email, password: b.password, role })
@@ -9892,6 +9913,10 @@ app.patch('/api/members/:id', wrap((req, res) => {
   const b = req.body || {}
   const existing = getMemberById(+req.params.id)
   if (!existing || existing.tenant_id !== req.tenant.id) return res.status(404).json({ error: 'No such member' })
+  if(existing.role==='worker'||b.role==='worker'){
+    if(!hasRole(req,'owner')||!genuineProfile(req))return res.status(403).json({error:'Owner session required.',code:'worker_admin_forbidden'})
+    if(b.role!==undefined&&b.role!==existing.role)return res.status(409).json({error:'Restricted worker role is immutable.',code:'scoped_role_immutable'})
+  }
   if (touchesOwner(req, b.role, existing)) return res.status(403).json({ error: 'Only an owner can change an owner account.' })
   try {
     res.json(updateMember(req.tenant.id, +req.params.id, { role: b.role, name: b.name, status: b.status }))
@@ -9904,6 +9929,7 @@ const staffProfileTarget=(req,res)=>{
   if(!genuineProfile(req)){res.status(403).json({error:'Personal member session required.',code:'profile_forbidden'});return null}
   const target=getMemberById(+req.params.id)
   if(!target||target.tenant_id!==req.tenant.id){res.status(404).json({error:'No such member'});return null}
+  if(target.role==='worker'&&!hasRole(req,'owner')){res.status(403).json({error:'Only an owner can administer a restricted worker.',code:'worker_admin_forbidden'});return null}
   if(touchesOwner(req,null,target)){res.status(403).json({error:'Only an owner can change an owner account.'});return null}
   return target
 }
@@ -9926,6 +9952,7 @@ app.delete('/api/members/:id', wrap((req, res) => {
   if (!staffGuard(req, res)) return
   const existing = getMemberById(+req.params.id)
   if (!existing || existing.tenant_id !== req.tenant.id) return res.status(404).json({ error: 'No such member' })
+  if(existing.role==='worker'&&(!hasRole(req,'owner')||!genuineProfile(req)))return res.status(403).json({error:'Owner session required.',code:'worker_admin_forbidden'})
   if (existing.role === 'owner' && !hasRole(req, 'owner')) return res.status(403).json({ error: 'Only an owner can remove an owner.' })
   if (req.member && existing.id === req.member.id) return res.status(400).json({ error: "You can't remove your own account." })
   try {
@@ -11255,6 +11282,16 @@ const PUBLIC = join(ROOT, 'public')
  * It must NEVER call next(): falling through would hand the request to express.static, which is
  * the thing being fixed. Every path out of here ends the response.
  */
+// The worker screen never boots the broad SPA or its realtime room. The only two assets
+// contain no tenant data and the dedicated APIs above are themselves role-checked.
+registerScopedWorkerRoutes(app,{uploads:UPLOADS})
+app.get('/worker',(req,res)=>{
+  if(req.role!=='worker')return res.redirect(302,req.tenant?'/':'/login')
+  return res.set('Cache-Control','private, no-store').type('html').send(workerShellHtml(sourceFooterHtml()))
+})
+for(const [suffix,filename,type] of [['desk.js','desk.js','text/javascript'],['desk.css','desk.css','text/css']])app.get('/worker-assets/'+suffix,(_req,res)=>{
+  res.set('Cache-Control','no-cache').type(type).send(readFileSync(join(PUBLIC,'worker-assets',filename),'utf8'))
+})
 app.get('/uploads/:file', (req, res) => {
   const f = String(req.params.file || '')
   if (!SAFE_UPLOAD_NAME.test(f) || f.includes('..')) return res.status(404).end()

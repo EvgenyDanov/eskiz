@@ -3,13 +3,13 @@ import {t} from '../i18n.js'
 import {TEAM_ROLES,teamT as T,teamH as H,roleText,roleSummary,statusText,canEditMember,canEditPersonnel} from '../shared/team-access.js'
 const E=x=>esc(x??'')
 const option=(r,selected)=>'<option value="'+r+'" '+(r===selected?'selected':'')+'>'+E(roleText(r))+'</option>'
-const roleOptions=(me,r)=>TEAM_ROLES.filter(x=>x!=='owner'||me.is_owner===true).map(x=>option(x,r)).join('')
+const roleOptions=(me,r,create)=>TEAM_ROLES.filter(x=>r==='worker'&&!create?x==='worker':x==='worker'?create&&me.is_owner===true:x!=='owner'||me.is_owner===true).map(x=>option(x,r)).join('')
 const errors=e=>e?.status===403?T('accessChanged'):e?.status===409&&/must keep at least one owner/i.test(String(e?.data?.error||e?.message))?T('lastOwner'):e?.status===409?T('duplicate'):T('failed')
 const roleCard=role=>'<article class="team-role"><strong><span class="team-badge '+role+'">'+E(roleText(role))+'</span></strong><p>'+E(roleSummary(role))+'</p></article>'
 const rolesGuide=()=>'<details class="team-guide"><summary>'+H('roleInfo')+'</summary><div class="team-role-list">'+TEAM_ROLES.map(roleCard).join('')+'</div><p class="dim">'+H('roleLimits')+'</p></details>'
 function style(){if(!$('#team-style')){const el=document.createElement('link');el.id='team-style';el.rel='stylesheet';el.href='/css/team.css';document.head.append(el)}}
-function rolePicker(me,selected){
- return '<label class="field">'+H('role')+'<select class="input role-sel" name="role" aria-label="'+H('role')+'">'+roleOptions(me,selected)+'</select></label><p class="team-role-caption" data-role-caption>'+E(roleSummary(selected))+'</p><p class="team-warning" data-owner-warning '+(selected==='owner'?'':'hidden')+'>'+H('ownerWarning')+'</p>'
+function rolePicker(me,selected,create=false){
+ return '<label class="field">'+H('role')+'<select class="input role-sel" name="role" aria-label="'+H('role')+'">'+roleOptions(me,selected,create)+'</select></label><p class="team-role-caption" data-role-caption>'+E(roleSummary(selected))+'</p><p class="team-warning" data-owner-warning '+(selected==='owner'?'':'hidden')+'>'+H('ownerWarning')+'</p>'
 }
 function mountRole(bg){const select=bg.querySelector('[name=role]');if(!select)return
  select.onchange=()=>{bg.querySelector('[data-role-caption]').textContent=roleSummary(select.value);bg.querySelector('[data-owner-warning]').hidden=select.value!=='owner'}
@@ -73,12 +73,12 @@ export async function teamView(){
   return true
  }
  function invite(){
-  modal({title:T('add'),body:'<div class="team-dialog"><p class="dim">'+H('roleHelp')+'</p><label class="field">'+H('name')+'<input class="input" name="name" maxlength="80" autocomplete="off"></label><label class="field">'+H('email')+'<input class="input" name="email" type="email" required autocomplete="off"></label>'+rolePicker(me,'staff')+'<label class="field">'+H('password')+'<input class="input" name="password" minlength="8" type="password" autocomplete="new-password" required></label><p class="dim">'+H('passwordHint')+'</p><p class="dim">'+H('inviteHint')+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button type="button" class="btn primary" id="team-invite-save">'+H('create')+'</button>',onMount:bg=>{
+  modal({title:T('add'),body:'<div class="team-dialog"><p class="dim">'+H('roleHelp')+'</p><label class="field">'+H('name')+'<input class="input" name="name" maxlength="80" autocomplete="off"></label><label class="field">'+H('email')+'<input class="input" name="email" type="email" required autocomplete="off"></label>'+rolePicker(me,'staff',true)+'<label class="field">'+H('password')+'<input class="input" name="password" minlength="8" type="password" autocomplete="new-password" required></label><p class="dim">'+H('passwordHint')+'</p><p class="dim">'+H('inviteHint')+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button type="button" class="btn primary" id="team-invite-save">'+H('create')+'</button>',onMount:bg=>{
    mountRole(bg);onceClick($('#team-invite-save',bg),T('create'),async()=>{
     if(!current()||!bg.isConnected)return
     const body=formData(bg),email=bg.querySelector('[name=email]')
     if(!email.reportValidity())return
-    if(!body.email||String(body.password).length<8||!/^[\x21-\x7e]+$/.test(String(body.password))||!TEAM_ROLES.includes(body.role)||body.role==='owner'&&!me.is_owner){formError(bg,T('required'));return}
+    if(!body.email||String(body.password).length<8||!/^[\x21-\x7e]+$/.test(String(body.password))||!TEAM_ROLES.includes(body.role)||['owner','worker'].includes(body.role)&&!me.is_owner){formError(bg,T('required'));return}
     try{await api.post('/api/members',body);if(current()&&bg.isConnected)updated(T('created'))}catch(e){if(bg.isConnected)formError(bg,errors(e))}
    })
   }})
