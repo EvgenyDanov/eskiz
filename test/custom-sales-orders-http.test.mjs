@@ -97,6 +97,17 @@ test('custom sales orders scoped by explicit owner-managed identity and departme
   assert.equal((await getList(own.cookie,'?q='+derived.job_number)).total,1)
   assert.equal((await request(200,'GET','/api/custom-access/orders?q=PRIVATE-CONTACT')).data.total,1)
   await request(200,'PATCH',assign(convertedUid),{revision:1,member_id:null,department_code:null})
+  // SQLite length/substr stop at NUL while instr searches the hidden suffix. Never
+  // let a malformed stored number reveal hidden customer text through result count.
+  const malformedId=Number(f.db.prepare("INSERT INTO jobs(contact_id,job_number,title,status,stage) VALUES(?,'JOB-1'||char(0)||'SYNTH-PRIVATE-HIDDEN','Legacy malformed','active','new')").run(contact).lastInsertRowid)
+  const malformedUid=f.db.prepare('SELECT order_uid FROM sales_order_identities WHERE job_id=?').get(malformedId).order_uid
+  await request(200,'PATCH',assign(malformedUid),{revision:0,member_id:own.account.id,department_code:'SALES-A'})
+  const hidden=(await request(200,'GET',list+'/'+malformedUid,undefined,own.cookie)).data
+  assert.equal(hidden.order.job_number,null);assert.equal(hidden.order.title,'Заказ')
+  assert.equal((await getList(own.cookie,'?q=SYNTH-PRIVATE-HIDDEN')).total,0)
+  assert.equal((await getList(global.cookie,'?q=SYNTH-PRIVATE-HIDDEN')).total,0)
+  assert(!JSON.stringify(await getList(global.cookie)).includes('SYNTH-PRIVATE-HIDDEN'))
+  await request(200,'PATCH',assign(malformedUid),{revision:1,member_id:null,department_code:null})
   const foreignOwner=await login('stats-other-owner@example.test',f.secrets[1])
   const foreign=await createRole('foreign-sales','all',[],foreignOwner)
   const foreignJob=(await request(200,'POST','/api/jobs',{contact_id:contact,title:'PRIVATE-FOREIGN-ORDER',quantities:'4 M'},foreignOwner)).data
