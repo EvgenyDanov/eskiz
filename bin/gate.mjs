@@ -13930,12 +13930,17 @@ section('a new shop never opens the books of a shop that was deleted')
 
   await t('a delete that leaves the data behind does not report success', () => {
     const src = readFileSync(join(ROOT, 'lib/tenants.mjs'), 'utf8')
-    const i = src.indexOf('export function deleteTenantFully')
-    assert.ok(i > 0)
+    // Inspect the exact full helper body, not an arbitrary number of characters starting
+    // at its public wrapper. Added transaction/identity guards must not hide disk cleanup.
+    const match = src.match(/^function deleteTenantInternal\([^\n]*\) \{\n([\s\S]*?)^\}/m)
+    assert.ok(match, 'the tenant deletion implementation must exist')
     // Comments first. A previous round had an assertion match the word inside its own explanatory
     // comment and pass green on code that was still wrong.
-    const fn = src.slice(i, i + 2600).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
-    assert.match(fn, /dataRemoved/, 'the caller has to be told whether the data actually went')
+    const fn = match[1].split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+    assert.match(fn, /rmSync\(dir, \{ recursive: true, force: true \}\)/, 'the exact tenant directory must actually be removed')
+    assert.match(fn, /if \(existsSync\(dir\)\) \{ dataRemoved = false/, 'a directory still on disk is a failure')
+    assert.match(fn, /catch \(e\) \{\s*dataRemoved = false\s+error = /, 'filesystem errors must be reported')
+    assert.match(fn, /const result = \{[^\n]*\bdataRemoved\b[^\n]*\}\s*hostingDeletion\.recordResult\([^\n]*result\)\s*return result/, 'the caller has to be told whether the data actually went, including on retry')
     assert.ok(!/catch \{ \/\* already gone \*\/ \}/.test(fn),
       'the rmSync failure is swallowed again — "already gone" is only one of the things it can mean')
     const route = readFileSync(join(ROOT, 'server.mjs'), 'utf8')
