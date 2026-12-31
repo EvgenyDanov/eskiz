@@ -1,3 +1,4 @@
+import {coreOnlyUI} from './core-mode.js'
 /**
  * Live distributor stock under the size boxes of a quote line.
  *
@@ -20,6 +21,7 @@ export function knownStock(garment, color = '') { return memo.get(keyOf(garment,
 
 /** Fetch stock for a line. Resolves to the server's answer, or an `error` state — never rejects. */
 export function fetchStock(garment, { color = '', refresh = false } = {}) {
+  if(coreOnlyUI())return Promise.resolve({state:'no_style'})
   const text = String(garment || '').trim()
   if (text.length < 3) return Promise.resolve({ state: 'no_style' })
   const key = keyOf(text, color)
@@ -67,6 +69,7 @@ const clock = (iso) => { try { return new Date(iso).toLocaleTimeString([], { hou
  * many sizes are short. Returns '' when there is nothing worth a line.
  */
 export function stockLineHtml(result, sizes = {}) {
+  if(coreOnlyUI())return ''
   if (!result) return ''
   const refresh = `<button type="button" class="linkbtn stock-refresh" data-stock-refresh>${th("misc.stock.refresh","Refresh")}</button>`
   switch (result.state) {

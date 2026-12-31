@@ -1,3 +1,4 @@
+import {coreOnlyUI} from '../shared/core-mode.js'
 import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, esc, money, fmtDate, setPage, on, modal, closeModal, confirmModal, toast, go, empty, routeToken, routeIsCurrent } from '../core.js'
 import { t, th } from '../i18n.js'
@@ -138,7 +139,7 @@ function row(s) {
       <label>${settingH("settings-extra.admin.kdac7998fba76","Account type")} <select aria-label="Account type for ${esc(s.shop_name)}">${['unreviewed','customer','demo','test','internal'].map(k=>`<option value="${k}" ${s.usage?.kind===k?'selected':''}>${k==='customer'?'Confirmed customer':k}</option>`).join('')}</select></label>
       <button class="btn ghost sm" data-act="classification" data-id="${s.id}">${settingH("settings-extra.admin.kc396b64e5d9e","Save classification")}</button></td>
     <td style="text-align:right;white-space:nowrap;padding-right:12px">
-      <button class="btn ghost sm" data-act="hosting" data-id="${s.id}" data-name="${esc(s.shop_name)}">${settingH("settings-extra.admin.kb4ec9bba800b","Hosting")}</button>
+      ${coreOnlyUI()?'':`<button class="btn ghost sm" data-act="hosting" data-id="${s.id}" data-name="${esc(s.shop_name)}">${settingH("settings-extra.admin.kb4ec9bba800b","Hosting")}</button>`}
       <button class="btn ghost sm" data-act="signin" data-id="${s.id}" data-name="${esc(s.shop_name)}">${settingH("settings-extra.admin.kbfd402b2f6f3","Sign in")}</button>
       <button class="btn ghost sm" data-act="${suspended ? 'activate' : 'suspend'}" data-id="${s.id}" data-name="${esc(s.shop_name)}">${suspended ? 'Reactivate' : 'Suspend'}</button>
       <button class="btn ghost sm" data-act="delete" data-id="${s.id}" data-name="${esc(s.shop_name)}" style="color:var(--red)">${settingH("settings-extra.admin.ke2d0a54968ea","Delete")}</button>

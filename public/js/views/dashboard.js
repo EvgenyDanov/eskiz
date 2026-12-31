@@ -1,3 +1,4 @@
+import {coreOnlyUI} from '../shared/core-mode.js'
 import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t, th, tph } from '../i18n.js'
 import { api, $, el, esc, icon, money0, money, fmtDate, relTime, pill, setPage, empty, dueClass, dueLabel, go, onOnce, skeleton, store } from '../core.js'
@@ -120,6 +121,7 @@ export async function dashboardView() {
 
 /** A resumable "finish setting up" card — shows remaining steps as chips until setup is complete. */
 function setupCard(ob) {
+  if(coreOnlyUI())return ''
   if (!ob?.onboarding || ob.onboarding.pct >= 100) return ''
   if (store.get('psc-setup-dismissed') === '1') return ''
   const steps = ob.onboarding.steps

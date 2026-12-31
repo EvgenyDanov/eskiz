@@ -1,3 +1,4 @@
+import {coreOnlyUI} from '../shared/core-mode.js'
 import { t, th, tph } from '../i18n.js'
 import { api, $, $$, esc, money, setPage, empty, toast, on, modal, closeModal, confirmModal, formData } from '../core.js'
 
@@ -23,7 +24,7 @@ export async function productsView() {
     <div class="card">
       <div class="card-h"><h3>${th("products.lookup-title","Style lookup")}</h3><div class="spacer"></div>${connected}</div>
       <div class="card-b">
-        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${th("products.lookup-help","Type a style number (G500, 3001C, PC61) or a brand. Connect S&S Activewear in Settings for live cost + inventory across S&S and AlphaBroder; otherwise the built-in {count}-style catalog answers instantly.",{count:data.count})}</p>
+        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${coreOnlyUI()?th("core.modules.localLookup","Search the stored local catalog by name or style."):th("products.lookup-help","Type a style number (G500, 3001C, PC61) or a brand. Connect S&S Activewear in Settings for live cost + inventory across S&S and AlphaBroder; otherwise the built-in {count}-style catalog answers instantly.",{count:data.count})}</p>
         <div class="row" style="gap:8px">
           <input class="input" id="lookup" placeholder="${th("products.lookup-placeholder","e.g. G500 or bella hoodie")}" style="flex:1" autofocus>
           <button class="btn" id="go">${th("products.lookup","Look up")}</button>
@@ -35,7 +36,7 @@ export async function productsView() {
     <div class="card">
       <div class="card-h"><h3>${th("products.catalog","Blank catalog")}</h3><div class="spacer"></div><span class="pill">${th("products.styles","{count} styles",{count:data.count})}${mine ? ` · ${th("products.mine","{count} yours",{count:mine})}` : ''}</span>${canManage ? `<button class="btn sm secondary" id="g-add" type="button">${th("products.add","Add a blank")}</button>` : ''}</div>
       <div class="card-b">
-        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${th("products.catalog-help","These costs feed every job's profit figure. Your price is a cost you entered. Catalog estimate is a built-in ballpark — correct it to what you pay, or connect a supplier for live pricing. A blank that is not listed here is costed from the nearest similar garment and marked approximate on the job.")}</p>
+        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${coreOnlyUI()?th("core.modules.localCatalog","Stored catalog prices feed cost estimates. Review the prices you pay and adjust them as needed."):th("products.catalog-help","These costs feed every job's profit figure. Your price is a cost you entered. Catalog estimate is a built-in ballpark — correct it to what you pay, or connect a supplier for live pricing. A blank that is not listed here is costed from the nearest similar garment and marked approximate on the job.")}</p>
         ${brands.map((b) => `<div class="brandblock">
           <div class="brandname">${esc(b)}</div>
           <div class="tbl-wrap"><table class="tbl fit"><tbody>
@@ -57,7 +58,7 @@ export async function productsView() {
     if (!style) return
     $('#results').innerHTML = `<div class="dim" style="font-size:12.5px">${th("products.searching","Searching…")}</div>`
     try {
-      const r = await api.get(`/api/suppliers/lookup?style=${encodeURIComponent(style)}`)
+      const r = coreOnlyUI()?{source:t('core.modules.localCatalogTitle','Local catalog'),live:false,products:data.garments.filter(g=>[g.sku,g.style,g.brand,g.name].some(v=>String(v||'').toLowerCase().includes(style.toLowerCase()))).slice(0,100)}:await api.get(`/api/suppliers/lookup?style=${encodeURIComponent(style)}`)
       const rows = r.products || []
       if (!rows.length) { $('#results').innerHTML = `<div class="dim" style="font-size:12.5px">${th("products.no-match","No match for “{style}”. Try the mill style number.",{style})}</div>`; return }
       $('#results').innerHTML = `<div class="row" style="margin-bottom:8px"><span class="pill ${r.live ? 'green' : ''}">${esc(r.source)}${r.live ? " · "+th("products.live","live") : ""}</span>${r.errors ? `<span class="dim" style="font-size:11px;margin-left:8px">${esc(r.errors.join('; '))}</span>` : ''}</div>

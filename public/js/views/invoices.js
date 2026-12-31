@@ -1,3 +1,4 @@
+import {coreOnlyUI} from '../shared/core-mode.js'
 import {invoiceUnitLabel} from './direct-invoice.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
 import { api, $, $$, esc, money, money0, fmtDate, pill, setPage, empty, toast, go, on, onOnce, modal, closeModal, confirmModal, formData, daysOut, copyText, onceClick, moreMenu, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
@@ -100,7 +101,7 @@ export async function invoiceDetailView(id) {
     i.status === 'void' ? '' : `<button class="btn ghost" id="void" style="justify-content:flex-start;text-align:left;color:var(--red)">${htr("invoices.void.action", "Void invoice")}</button>`,
   ].join('')
   setPage(i.invoice_number, `
-    ${chaseable ? `<button class="btn" id="reqpay">${htr("invoices.pay.request", "Request payment")}</button>` : ''}
+    ${chaseable && !coreOnlyUI() ? `<button class="btn" id="reqpay">${htr("invoices.pay.request", "Request payment")}</button>` : ''}
     ${chaseable ? `<button class="btn ghost" id="pay">${htr("invoices.pay.record", "Record payment")}</button>` : ''}
     ${i.status === 'void' || i.payment_review ? '' : `<button class="btn ghost" id="send">${htr("invoices.send.action", "Email invoice")}</button>`}
     ${manager ? `<a class="btn ${direct?'primary':''}" href="#/invoices/${id}/print-forms">${htr("invoices.ru-print","Russian payment invoice / print")}</a>` : ''}
@@ -160,7 +161,7 @@ export async function invoiceDetailView(id) {
         </tr>`).join('')}</tbody></table>` : `<div class="card-b dim">${htr("invoices.pay.empty", "No payments recorded.")}</div>`}
       </div>
 
-      ${chaseable ? `<div class="card"><div class="card-b">
+      ${chaseable && !coreOnlyUI() ? `<div class="card"><div class="card-b">
         <div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="dim" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px">${htr("invoices.pay.online", "Online payment")}</span>
           <span class="pill ${i.stripe_ready ? 'green' : 'gray'}" style="font-size:9.5px">${i.stripe_ready ? htr("invoices.pay.provider-on", "{provider} on", {provider:i.payment_provider_label}) : htr("invoices.pay.not-connected", "Not connected")}</span></div>
         <p class="dim" style="font-size:12px;line-height:1.55;margin-bottom:8px">${i.stripe_ready ? htr("invoices.pay.provider-info", "Customers pay a deposit or balance through {provider}. Verified payments are recorded here automatically.", {provider:i.payment_provider_label}) : htr("invoices.pay.connect-help", "Connect Stripe or Authorize.net in Setup & connections, or record payments taken elsewhere.")}</p>
@@ -194,7 +195,7 @@ export async function invoiceDetailView(id) {
 
   $('#view').insertAdjacentHTML('beforeend',recipientsPanel(i,'invoice',manager))
   bindRecipientEditor(i,'invoice',()=>invoiceDetailView(id))
-  if (manager) {
+  if (manager && !coreOnlyUI()) {
     const collectionHost = document.createElement('div')
     $('#view').append(collectionHost)
     mountCollections(collectionHost,{invoiceId:Number(id),hideEmpty:true,onChange:()=>{

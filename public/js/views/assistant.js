@@ -1,3 +1,4 @@
+import {coreOnlyUI} from '../shared/core-mode.js'
 import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, $$, el, esc, go, on, toast, announce, focusKeeper, store } from '../core.js'
 
@@ -53,6 +54,7 @@ const fmt = (s) => esc(String(s || '')).replace(/\*\*(.+?)\*\*/g, '<strong>$1</s
  * from under the open panel, `t` flipped the theme mid-conversation, `g b` jumped to the board.
  */
 export function openAssistant(seed) {
+  if(coreOnlyUI())return
   if (panel) { $('#asst-input', panel)?.focus(); if (seed) send(seed); return }
   asstReturnFocus = focusKeeper()
   panel = el(`<div class="asst" role="dialog" aria-label="${settingH("tools-extra.assistant.k391e40515277","Assistant")}">

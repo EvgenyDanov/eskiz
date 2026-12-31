@@ -1,3 +1,4 @@
+import {coreOnlyUI} from '../shared/core-mode.js'
 import { t as salesT, th as salesH } from '../i18n.js'
 import { unitsFor } from '../shared/units.js'
 import { api, $, esc, money, setPage, toast, go, on, copyText, guardLeave, confirmModal, shopLocale } from '../core.js'
@@ -259,7 +260,7 @@ function paintPrice() {
       const qty = i.qty || Object.values(i.sizes || {}).reduce((a, n) => a + (Number(n) || 0), 0)
       return `<li><span>${esc(plainPrintSpec(i.description))}${i.sizes && sizesUnknown(state.order) ? ` <span class="dim">${salesH("sales-extra.do-estimate.sizes-to-come-alt","· sizes to come")}</span>` : ''}</span><span>${qty} × ${money(i.unit_price)}</span></li>`
     }).join('')}</ul>
-    ${p.blank?.source === 'default' ? `<p class="guide-hint">${salesH("sales-extra.do-estimate.blank-cost-is-your-shop-default-connect-a-supplier-in-setup-for-live-prices","Blank cost is your shop default. Connect a supplier in Setup for live prices.")}</p>` : ''}`
+    ${p.blank?.source === 'default' && !coreOnlyUI() ? `<p class="guide-hint">${salesH("sales-extra.do-estimate.blank-cost-is-your-shop-default-connect-a-supplier-in-setup-for-live-prices","Blank cost is your shop default. Connect a supplier in Setup for live prices.")}</p>` : ''}`
   $('#g-create').disabled = false
   // On a phone the price card is below the whole form; the dock keeps the total in sight.
   $('#g-dock').hidden = false

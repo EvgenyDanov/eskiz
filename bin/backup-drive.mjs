@@ -35,6 +35,9 @@ import {
   ensureFolder, uploadFile, storageQuota, deleteFile,
 } from '../lib/gdrive.mjs'
 
+import {coreOnly} from '../lib/optional-modules.mjs'
+if(coreOnly){console.error('Optional Google Drive backup module is not installed. Use local backups.');process.exit(2)}
+
 const CLIENT_ID = process.env.PSC_BACKUP_GDRIVE_CLIENT_ID || ''
 const CLIENT_SECRET = process.env.PSC_BACKUP_GDRIVE_CLIENT_SECRET || ''
 const REFRESH = process.env.PSC_BACKUP_GDRIVE_REFRESH_TOKEN || ''

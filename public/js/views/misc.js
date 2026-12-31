@@ -1,3 +1,4 @@
+import {coreOnlyUI} from '../shared/core-mode.js'
 import { teamH } from '../shared/team-access.js'
 import { unitsFor } from '../shared/units.js'
 import { t as settingT, th as settingH } from '../i18n.js'
@@ -329,7 +330,8 @@ export async function settingsView() {
   const s = d.settings
   const me = await api.get('/api/auth/me').catch(() => ({}))
   const notif = await api.get('/api/notify/status').catch(() => ({ email: false, sms: false }))
-  const aiInfo = await api.get('/api/ai/providers').catch(() => null)
+  const core=coreOnlyUI()
+  const aiInfo = core?null:await api.get('/api/ai/providers').catch(() => null)
 
   // The shop's money settings, for the currency picker and for every "($/hr)" style label below —
   // a shop that invoices in pounds should not be told its screen fee is in dollars.
@@ -639,6 +641,18 @@ export async function settingsView() {
       : ("<div class=\"row\" style=\"justify-content:flex-end\"><button class=\"btn\" id=\"save\">" + trh("misc.saveSettings","Save settings") + "</button></div>")}
   </div>`
 
+  if(core){
+    for(const id of ['modes','online','gdrive','suppliers','ai','slack'])document.getElementById(id)?.closest('.card')?.remove()
+    document.querySelectorAll('.settings-jumps [data-settings-jump="ai"],.settings-jumps [data-settings-jump="slack"],.settings-jumps [data-settings-jump="modes"],.settings-jumps a[href="#/setup"]').forEach(el=>el.remove())
+    const delivery=document.getElementById('delivery')
+    delivery?.querySelector('[name="twilio_sid"]')?.closest('details')?.remove()
+    document.querySelector('[name="deposit_percent"]')?.closest('.field')?.remove()
+    delivery?.closest('.card')?.querySelectorAll('.deliv')[1]?.remove()
+    const jump=document.querySelector('[data-settings-jump="delivery"]');if(jump)jump.textContent=tr('core.modules.smtp','Email (SMTP)')
+    const heading=delivery?.closest('.card')?.querySelector('h3');if(heading)heading.textContent=tr('core.modules.smtp','Email (SMTP)')
+    const desc=delivery?.querySelector('p');if(desc)desc.textContent=tr('core.modules.smtpHelp','Configure your own SMTP server for explicit messages. External SMS and relay modules are not installed.')
+    if(!me.single_tenant&&me.can_manage!==false){const nav=document.querySelector('.settings-jumps');nav?.insertAdjacentHTML('beforeend',`<a href="#/agent-keys">${trh('core.modules.constructor','Constructor connection')}</a>`)}
+  }
   /* Settings is ONE long form — eleven cards and a single Save settings button at the bottom — and
    * five controls on that same page used to throw the whole thing away without asking: a logo
    * upload, a logo removal, returning from Stripe Connect, and both Disconnect buttons, two of
@@ -922,13 +936,13 @@ export async function settingsView() {
 
   // AI card: swap the model list when the provider changes; test the key without saving.
   const aiProviders = aiInfo?.providers || []
-  $('#ai-prov').onchange = () => {
+  if($('#ai-prov'))$('#ai-prov').onchange = () => {
     const p = aiProviders.find((x) => x.id === $('#ai-prov').value)
     const models = p?.models || []
     $('#ai-model').innerHTML = models.length ? models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('') : ("<option value=\"\">" + trh("misc.chooseProviderFirst","— pick a provider first —") + "</option>")
     if (p) $('#ai-key').placeholder = p.keyHint || tr('misc.locale.apiKey','API key')
   }
-  $('#ai-test').onclick = async () => {
+  if($('#ai-test'))$('#ai-test').onclick = async () => {
     const provider = $('#ai-prov').value
     const note = $('#ai-note')
     if (!provider) { note.innerHTML = ("<span class=\"dim\">" + trh("misc.pickProvider","Pick a provider to test.") + "</span>"); return }

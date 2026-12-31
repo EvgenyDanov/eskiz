@@ -2165,3 +2165,6 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
 .di-confirm input { margin-top:3px; flex:none; }
 #di-error { color:var(--red); overflow-wrap:anywhere; }
 @media(max-width:900px){.di-line{grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:8px}.di-description{grid-column:1/-1}.di-line button{grid-column:3;grid-row:2/4}}
+
+/* Optional service modules are not installed in the core shell. */
+.eskiz-core-only #asst-trigger { display: none !important; }

@@ -325,6 +325,10 @@ if [ ! -f "$APP_DIR/bin/backup-drive.mjs" ]; then
     if [ -f "$candidate/bin/backup-drive.mjs" ]; then APP_DIR="$candidate"; break; fi
   done
 fi
+# Core keeps a verified local backup even when an old off-site token remains configured.
+# This read-only status command has no network access; only isolated legacy test harnesses
+# can activate the old provider code. No environment variable re-enables it in production.
+if [ -f "$APP_DIR/bin/optional-module-status.mjs" ] && node "$APP_DIR/bin/optional-module-status.mjs" drive >/dev/null 2>&1; then
 # The off-site credentials live in the app's .env — INSTALL.md step 5 says to put the refresh
 # token there, and `npm run drive -- status` works because `npm run` passes --env-file-if-exists.
 # CRON DOES NOT. The documented crontab line runs this script with exactly DATA_ROOT, BACKUP_ROOT
@@ -367,6 +371,14 @@ if [ "$failed" -eq 0 ] && [ -f "$ARCHIVE" ] && [ -n "${PSC_BACKUP_GDRIVE_REFRESH
   fi
 else
   offsite=""
+fi
+
+else
+  offsite=""
+  if [ -n "${PSC_BACKUP_GDRIVE_REFRESH_TOKEN:-}" ] || grep -q '^[[:space:]]*PSC_BACKUP_GDRIVE_REFRESH_TOKEN=[^[:space:]#]' "$APP_DIR/.env" 2>/dev/null; then
+    echo "WARNING: optional Google Drive module is not installed; backup retained locally only" >&2
+    offsite=" · OFF-SITE MODULE DISABLED"
+  fi
 fi
 
 if [ "$failed" -gt 0 ]; then

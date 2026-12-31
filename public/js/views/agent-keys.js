@@ -1,3 +1,4 @@
+import {coreOnlyUI} from '../shared/core-mode.js'
 import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as settingT, th as settingH } from '../i18n.js'
 import {scopedAgentSchema} from '../shared/agent-schema.js'
@@ -21,7 +22,7 @@ export async function agentKeysView(){
   let d
   try{d=await api.get('/api/developers/agents')}
   catch(e){if(e.status===400 && /signed-in shop account/i.test(e.message||''))return unavailable();throw e}
-  const defaults=['pricing:read','customers:read','estimates:read','invoices:read','payments:read','jobs:read','production:read']
+  const defaults=coreOnlyUI()?['constructor:intake']:['pricing:read','customers:read','estimates:read','invoices:read','payments:read','jobs:read','production:read']
   $('#view').innerHTML=`<div class="stack production-page">
     <section class="card card-b"><h2>${settingH("settings-extra.agent-keys.k8209aaa3d866","Give each agent its own access")}</h2><p>${settingH("settings-extra.agent-keys.kebc420d845e2","Connect the agent you already use in Slack or another app. It keeps its existing model and messaging setup. Create a named ЭСКИЗ key, choose what it can do, then paste the key into your agent’s secret storage.")}</p><p>${settingH("settings-extra.agent-keys.k57ba7b3bd4dd","Keys belong to the manager who creates them. Disabling or demoting that account stops its agent access. Revoking one key leaves other integrations working. No AI is required to use the CRM.")}</p></section>
     <form class="card card-b" id="agent-key-form"><h3>${settingH("settings-extra.agent-keys.k729bceeec816","New connection")}</h3><div class="prod-fields"><label class="field">${settingH("settings-extra.agent-keys.k1cfb21871a03","Agent name")}<input class="input" name="name" required maxlength="80" placeholder="${settingH("settings-extra.agent-keys.k26242a7a68d5","Shop assistant")}"></label><label class="field">${settingH("settings-extra.agent-keys.k3119986b7766","Expires in days")}<input class="input" name="expires_days" type="number" min="1" max="365" value="90" required></label></div><p>${settingH("settings-extra.agent-keys.k3f4e1d49fdd5","Start with read access. Add only the changes you want this agent to perform. Expiry starts when you create the key.")}</p><fieldset class="agent-permissions"><legend>${settingH("settings-extra.agent-keys.kabccc78cc93c","Permissions")}</legend>${Object.entries(d.scopes).map(([scope,label])=>`<p><label><input type="checkbox" name="scope" value="${esc(scope)}" ${defaults.includes(scope)?'checked':''}> ${enumHtml("agent-scope",scope,label)}</label></p>`).join('')}</fieldset><p class="dim">${settingH("settings-extra.agent-keys.constructor-intake-help","For a constructor connection, use a separate key: its name is a permanent source code, such as labs-custom-merch-ru. Select only constructor intake permission. The key cannot create orders or read customer data.")}</p><p class="dim">${settingH("settings-extra.agent-keys.ka07125eee4c4","Write permissions perform changes immediately through the API. Your agent must provide its own approval flow. Customer creation and stage changes can trigger your configured automations. Production completion still follows task order and receiving, artwork and payment holds.")}</p><button class="btn" id="agent-key-create">${settingH("settings-extra.agent-keys.kc095bae2f71a","Create connection key")}</button><p role="status" id="agent-key-status"></p></form>
@@ -53,6 +54,11 @@ ${settingH("display-labels.agent.guide-13","On a conflict, reload the workflow b
     })
   }
   $('#agent-guide-copy').onclick=()=>copyText($('#agent-key-guide').textContent,settingT("display-labels.agent.guide-copied","Connection guide copied"))
+  if(coreOnlyUI()){
+    setPage(settingT('core.modules.constructor','Constructor connection'),`<a class="btn ghost" href="#/settings">${settingH('nav.settings','Settings')}</a>`)
+    const intro=document.querySelector('#view section.card');if(intro)intro.innerHTML=`<h2>${settingH('core.modules.constructor','Constructor connection')}</h2><p>${settingH('settings-extra.agent-keys.constructor-intake-help','For a constructor connection, use a separate key: its name is a permanent source code, such as labs-custom-merch-ru. Select only constructor intake permission. The key cannot create orders or read customer data.')}</p>`
+    $('#agent-key-guide')?.closest('section')?.remove();document.querySelectorAll('[data-agent-tools]').forEach(x=>x.remove())
+  }
   $('#agent-key-form').onsubmit=async e=>{
     e.preventDefault();const b=$('#agent-key-create');b.disabled=true
     try{
@@ -65,7 +71,8 @@ ${settingH("display-labels.agent.guide-13","On a conflict, reload the workflow b
       const box=$('#agent-key-secret');box.hidden=false
       box.innerHTML=`<h3>${settingH("settings-extra.agent-keys.kc7d8fd858908","Copy this key now")}</h3><p>${settingH('settings-extra.agent-keys.secret-storage','Store this key only in the connector’s protected secret storage. It will not be shown again. Expires: {date}.',{date:created.key.expires_at.slice(0,10)})}</p><pre>${esc(created.token)}</pre><button class="btn" id="agent-secret-copy">${settingH("settings-extra.agent-keys.ke47c8bae740d","Copy key")}</button> <button class="btn ghost" id="agent-secret-tools">${settingH("settings-extra.agent-keys.k849fbdb3f851","Download tools")}</button> <button class="btn ghost" id="agent-secret-done">${settingH("settings-extra.agent-keys.k2de000bb539a","Done — hide key")}</button>`
       $('#agent-secret-copy').onclick=()=>copyText(created.token,settingT("display-labels.agent.key-copied","Agent key copied"))
-      $('#agent-secret-tools').onclick=async()=>{try{await downloadAgentTools(created.key.scopes)}catch(e){toast(e.message,true)}}
+      if(coreOnlyUI())$('#agent-secret-tools')?.remove()
+      if($('#agent-secret-tools'))$('#agent-secret-tools').onclick=async()=>{try{await downloadAgentTools(created.key.scopes)}catch(e){toast(e.message,true)}}
       $('#agent-secret-done').onclick=()=>agentKeysView()
       $('#agent-key-status').textContent=settingT("display-labels.agent.key-created-msg","Connection created. Copy the key before leaving this screen.")
       box.scrollIntoView({behavior:'smooth',block:'center'})

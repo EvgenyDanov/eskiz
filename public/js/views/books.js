@@ -1,3 +1,4 @@
+import {coreOnlyUI} from '../shared/core-mode.js'
 import { t as settingT, th as settingH } from '../i18n.js'
 import { api, $, esc, money, setPage, on, toast, empty, confirmModal, onOnce, onceClick, fmtDate, copyText } from '../core.js'
 
@@ -20,8 +21,8 @@ export async function booksView() {
   try {
     const [aging, qbo, qs] = await Promise.all([
       api.get('/api/reports/ar-aging'),
-      api.get('/api/qbo/queue').catch((e) => ({ forbidden: e?.status === 403, error: e?.message || 'unavailable' })),
-      api.get('/api/qbo/status').catch(() => null),
+      coreOnlyUI()?Promise.resolve({}):api.get('/api/qbo/queue').catch((e) => ({ forbidden: e?.status === 403, error: e?.message || 'unavailable' })),
+      coreOnlyUI()?Promise.resolve(null):api.get('/api/qbo/status').catch(() => null),
     ])
     if (current()) render(aging, qbo, qs)
   } catch (error) {
@@ -164,11 +165,11 @@ function render(aging, qbo, qs) {
       <div class="card-b"><h3>${settingH("settings-extra.books.kfc799c7371bf","Invoice details")}</h3>${aging.customers.map(c => `<details style="margin-top:12px"><summary>${esc(c.company || c.name)} · ${settingH("display-labels.common.invoice-count","Invoices: {count}",{count:c.invoices.length})} · ${money(c.total)}</summary>${c.invoices.map(invoiceRow).join('')}</details>`).join('')}</div>` : empty('check', settingT("settings-extra.books.k9b14b64a288e","No positive balances"), review?.count ? settingT("settings-extra.books.k245e0f48cab4","Review the flagged invoices above before closing the books.") : settingT("settings-extra.books.keafe08116068","No non-void invoices have a positive balance."))}
     </div>
 
-    <div class="card card-b" id="qbo-card">
+    ${coreOnlyUI()?'':`<div class="card card-b" id="qbo-card">
       <h2>QuickBooks Online <span class="pill">${settingH("settings-extra.books.k703390318bd5","Beta")}</span> <span class="dim qbo-oneway">${settingH("settings-extra.books.kb3975385888c","One-way: ЭСКИЗ → QuickBooks")}</span></h2>
-      ${qboBody}
+      ${coreOnlyUI()?'':qboBody}
       ${qbo.counts ? qboXero : ''}
-    </div>
+    </div>`}
     </div>`
 
   // The only way to take QuickBooks back out. Its keys and tokens are all secrets, so blanking

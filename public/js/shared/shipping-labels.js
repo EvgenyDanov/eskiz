@@ -1,3 +1,4 @@
+import {coreOnlyUI} from './core-mode.js'
 import { t, th, tp, localizeErrorMessage, getLanguage } from '../i18n.js'
 /* Shipping labels on a job: rate a box, buy the label once, print it, track it, void it.
  * The server owns every decision that costs money; this file only shows what it says. */
@@ -28,6 +29,7 @@ let seq = 0
 
 export async function mountLabels(element, { jobId, onChange } = {}) {
   if (!element) return
+  if(coreOnlyUI()){element.remove();return}
   const mount = ++seq
   element.dataset.labelMount = String(mount)
   const current = () => element.isConnected && element.dataset.labelMount === String(mount)

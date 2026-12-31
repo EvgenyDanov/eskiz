@@ -1,3 +1,4 @@
+import { coreOnly, optionalModuleGate, optionalSetting } from './lib/optional-modules.mjs'
 import {scopedWorkerGate,registerScopedWorkerRoutes,workerShellHtml} from './lib/scoped-worker.mjs'
 import {registerHandlingGroupRoutes} from './lib/handling-group-routes.mjs'
 import {workInbox} from './lib/work-inbox.mjs'
@@ -76,7 +77,7 @@ import { lineUpcharges, upchargeFor } from './public/js/shared/pricing.js'
 import {
   createTenant, authMember, createSession, getSession, getSessionTenant, deleteSession,
   openTenantDb, withTenant, getTenantByEmbedKey, getTenantBySlug, tenantOrderCodeLocator, tenantByOrderCodeLocator, tenantOpen, saveOnboarding, tenantPublic,
-  billingState, setSubscription, getTenantById, getTenantByStripeCustomer,
+  billingState as legacyBillingState, setSubscription, getTenantById, getTenantByStripeCustomer,
   getPlatformConfig, setPlatformConfig, isAdminEmail,
   listMembers, addMember, updateMember, deleteMember, getMemberById, scopedWorkerIdentity, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
   activeTenantSlugs, automationTenantSlugs, purgeExpiredSessions, enrollNurture, stopNurtureByToken,
@@ -217,6 +218,7 @@ if (process.env.PSC_AUTH === '1' && SECRET === 'preview-secret-change-in-prod') 
 const UPLOADS = join(ROOT, 'public', 'uploads')
 mkdirSync(UPLOADS, { recursive: true })
 
+const billingState=tenant=>coreOnly?{status:'active',subscribed:false,locked:false,plan:'self-hosted'}:legacyBillingState(tenant)
 const app = express()
 const managedUpdates = installedUpdates()
 const backgroundAllowed = () => !managedUpdates.maintenanceBlocked('POST','/internal/background')
@@ -240,6 +242,7 @@ app.set('trust proxy', /^\d+$/.test(TRUST_PROXY) ? Number(TRUST_PROXY) : TRUST_P
 app.set('case sensitive routing', true)
 // Сначала устанавливаем строгую маршрутизацию, затем первый middleware, до побочных эффектов и auth.
 app.use(updateMaintenanceMiddleware(managedUpdates))
+app.use(optionalModuleGate)
 // Hosting responses contain private payment state, including validation and auth failures.
 // The viewer's own zone as a fallback "today" for a shop that has not saved one (see shop-time.mjs).
 // Validated and canonicalised, so the header can only ever name a real IANA zone.
@@ -1065,6 +1068,7 @@ function queueEmail({ contact, subject, template, vars, kind, invoice_id=null, e
 
 /** SMS: same path as email, delivered over Twilio when the shop has wired it. */
 function queueSms({ contact, body, invoice_id=null, deliver = true }) {
+  if(coreOnly)return null
   const s = getSettings()
   const slug = curSlug()
   const rowId = Number(run('INSERT INTO email_log (contact_id, to_email, subject, body, kind, via, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -1084,6 +1088,7 @@ function queueSms({ contact, body, invoice_id=null, deliver = true }) {
  * shop's own database. A webhook must never block or crash an automation, so this is detached.
  */
 function fireWebhook(rawUrl, payload) {
+  if(coreOnly)return
   const slug = curSlug()
   deliverWebhook(rawUrl, payload).then((r) => {
     let host = rawUrl; try { host = new URL(r.url || rawUrl).host } catch { /* keep */ }
@@ -1105,6 +1110,7 @@ const autoDeps = {
  * the subscription's secret, with delivery receipts and two retries (30s, 5m). Runs detached.
  */
 function dispatchSubscriptions(event, data) {
+  if(coreOnly)return
   let subs
   try {
     subs = all('SELECT * FROM webhook_subscriptions WHERE active = 1')
@@ -1158,6 +1164,7 @@ function attemptWebhookDelivery(slug, d) {
  * between the INSERT and the first attempt). Runs inside a tenant context, like the QBO drain.
  */
 function retryDueWebhooks(limit = 20) {
+  if(coreOnly)return 0
   if (!backgroundAllowed()) return 0
   const due = all(
     `SELECT d.id, d.attempts, d.payload, s.url, s.secret, d.event
@@ -1199,7 +1206,7 @@ function subscriptionData(ctx) {
 
 const fireAuto = (trigger, ctx) => {
   if(ctx.invoice?.id && get('SELECT payment_review FROM invoices WHERE id=?',ctx.invoice.id)?.payment_review) return
-  try { fire(trigger, ctx, autoDeps) } catch (e) { console.error('automation:', e.message) }
+  try { if(!coreOnly)fire(trigger, ctx, autoDeps) } catch (e) { console.error('automation:', e.message) }
   try { dispatchSubscriptions(trigger, subscriptionData(ctx)) } catch (e) { console.error('webhook dispatch:', e.message) }
 }
 
@@ -1876,7 +1883,7 @@ app.post('/api/auth/forgot', ipLimit(6), rateLimit({ max: 4 }), wrap((req, res) 
     return res.status(503).json({
       ok: false,
       error: 'This install has no email configured, so a reset link cannot be sent.',
-      fix: `Whoever runs this server can set the password directly:\n  npm run admin -- reset-password ${email || '<your-email>'}\n\nReset mail goes out on the SERVER's own mail settings, not a shop's. To make this work next time set SMTP_HOST / SMTP_USER / SMTP_PASS (or PSC_POSTMARK_TOKEN, or PSC_RESEND_KEY) in the server's .env and restart — see .env.example.`,
+      fix: `Whoever runs this server can set the password directly:\n  npm run admin -- reset-password ${email || '<your-email>'}\n\nReset mail goes out on the SERVER's own mail settings, not a shop's. To make this work next time set SMTP_HOST / SMTP_USER / SMTP_PASS in the server's .env and restart — see .env.example.`,
     })
   }
   if (!email) return res.json(generic)
@@ -2137,7 +2144,7 @@ app.get('/api/auth/me', wrap((req, res) => {
   const onboarding = parse(req.tenant.onboarding, {})
   res.json({
     authed: true, shop_name: req.tenant.shop_name, slug: req.tenant.slug, embed_key: req.tenant.embed_key,
-    onboarding_done: !!onboarding.done, is_admin: isAdminEmail(req.tenant.owner_email),
+    onboarding_done: coreOnly || !!onboarding.done, is_admin: isAdminEmail(req.tenant.owner_email),
     billing: billingState(req.tenant),
     // Who's signed in + what they may do — the client hides controls it isn't allowed to use.
     member: req.member ? { name: req.member.name, email: req.member.email, role: req.member.role } : null,
@@ -4105,7 +4112,7 @@ app.post('/api/estimates/:id/duplicate', wrap((req, res) => {
 const mockupGate = () => true
 
 /** Art lives in the shop's Google Drive when connected, else on our disk. Prefer the Drive link. */
-const artUrl = (a) => a.drive_link || `/uploads/${a.filename}`
+const artUrl = (a) => coreOnly&&a.drive_link?'/api/optional-art-unavailable':a.drive_link || `/uploads/${a.filename}`
 /**
  * The same rule, for the pages served to somebody with no session: the customer's proof page and
  * the shop floor's pick ticket.
@@ -4122,7 +4129,7 @@ const artUrl = (a) => a.drive_link || `/uploads/${a.filename}`
  * "⚠ NO APPROVED ART — do not print". The Drive upload calls makeAnyoneReader() with the comment
  * "so the proof page can show it", which is exactly the page that did not.
  */
-const proofSrc = (a) => a.drive_link || uploadUrl(a.filename)
+const proofSrc = (a) => coreOnly&&a.drive_link?'/api/optional-art-unavailable':a.drive_link || uploadUrl(a.filename)
 const latestProof = a => a.job_id
   ? get('SELECT * FROM art_versions WHERE job_id=? ORDER BY version DESC,id DESC LIMIT 1',a.job_id)
   : a.estimate_id ? get('SELECT * FROM art_versions WHERE estimate_id=? ORDER BY version DESC,id DESC LIMIT 1',a.estimate_id) : null
@@ -5759,7 +5766,7 @@ app.post('/api/jobs/:id/art', upload.single('file'), reTenant, wrap(async (req, 
   // so an upload never fails because of the integration.
   const s0 = getSettings()
   let driveFileId = null, driveLink = null
-  if (s0.gdrive_refresh_token) {
+  if (!coreOnly && s0.gdrive_refresh_token) {
     try {
       const buffer = readFileSync(req.file.path)
       const out = await gdrive.withRefresh({
@@ -6902,6 +6909,7 @@ app.post('/api/notify/test', requireRole('manager'), async (req, res) => {
     const s = getSettings()
     const to = String(req.body?.to || '').trim()
     const channel = req.body?.channel === 'sms' ? 'sms' : 'email'
+    if(coreOnly&&channel==='sms')return res.status(410).json({error:'Optional SMS module is not installed.',code:'optional_module_disabled'})
     if (!to) return res.status(400).json({ error: 'Where should the test go?' })
     const last10 = (v) => String(v || '').replace(/\D/g, '').slice(-10)
     const matches = channel === 'sms'
@@ -7451,7 +7459,7 @@ app.post('/api/jobs/:id/po/submit', requireRole('manager'), wrap(async (req, res
   const stored = prior || createPurchaseOrder(j, po, { status: 'draft' })
   // The current builder knows catalog style codes, not exact supplier size/color identifiers.
   // Persist a useful manual handoff without claiming placement or attempting an unsafe order.
-  if (po.submission_ready !== true) {
+  if (coreOnly || po.submission_ready !== true) {
     if (!prior || ['draft','manual_required'].includes(prior.status))
       run("UPDATE purchase_orders SET status='manual_required',updated_at=? WHERE id=?",now(),stored.id)
     return res.json({ok:false,pending:true,code:'po_manual_required',note:po.submission_note,
@@ -8219,6 +8227,7 @@ const v1EmailProblem = (raw, field = 'email') => {
 }
 
 app.get('/api/v1/me', wrap((req, res) => {
+  if(coreOnly&&!(req.agentKey?.scopes?.length===1&&req.agentKey.scopes[0]==='constructor:intake'))return res.status(410).json({error:'Optional API integration is not installed.',code:'optional_module_disabled'})
   const s = getSettings()
   res.json({ shop: s.shop_name || req.tenant?.shop_name || '', plan: req.tenant?.plan_tier || req.tenant?.plan || 'dev', rate_limit: '120/min', docs: '/docs-api.html', ...(req.agentKey?{agent:{id:req.agentKey.id,name:req.agentKey.name,scopes:req.agentKey.scopes,expires_at:req.agentKey.expires_at}}:{}) })
 }))
@@ -8617,8 +8626,8 @@ app.put('/api/v1/jobs/:id/tasks/:taskId/assignment',requireRole('manager'),agent
 
 /* ---- Developers (cookie-auth UI side): key management + subscriptions + delivery log ---- */
 const managedAgentRoute=fn=>[requireRole('manager'),agentRoute((req,res)=>{if(!AUTH_ENABLED || !req.tenant || !req.member)return res.status(400).json({error:'Agent keys require a signed-in shop account.'});return fn(req,res)})]
-app.get('/api/developers/agents',...managedAgentRoute((req,res)=>res.json({keys:agentAccess.list(req.tenant.id),scopes:AGENT_SCOPES})))
-app.post('/api/developers/agents',...managedAgentRoute((req,res)=>{const result=agentAccess.create(req.tenant.id,req.member.id,req.body || {});logActivity('note','Agent key created: '+result.key.name,{});res.status(201).json(result)}))
+app.get('/api/developers/agents',...managedAgentRoute((req,res)=>res.json({keys:agentAccess.list(req.tenant.id).filter(k=>!coreOnly||k.scopes?.length===1&&k.scopes[0]==='constructor:intake'),scopes:coreOnly?{'constructor:intake':AGENT_SCOPES['constructor:intake']}:AGENT_SCOPES})))
+app.post('/api/developers/agents',...managedAgentRoute((req,res)=>{if(coreOnly&&(!Array.isArray(req.body?.scopes)||req.body.scopes.length!==1||req.body.scopes[0]!=='constructor:intake'))return res.status(410).json({error:'Optional agent module is not installed.',code:'optional_module_disabled'});const result=agentAccess.create(req.tenant.id,req.member.id,req.body || {});logActivity('note','Agent key created: '+result.key.name,{});res.status(201).json(result)}))
 app.delete('/api/developers/agents/:id',...managedAgentRoute((req,res)=>{agentAccess.revoke(req.tenant.id,Number(req.params.id));logActivity('note','Agent key revoked: '+req.params.id,{});res.json({ok:true})}))
 app.get('/api/developers/agents/:id/audit',...managedAgentRoute((req,res)=>res.json({requests:agentAccess.audit(req.tenant.id,Number(req.params.id))})))
 
@@ -8870,7 +8879,7 @@ app.post('/api/gdrive/disconnect', requireRole('manager'), wrap((_req, res) => {
  * payments sync together (payment can't land without its invoice's QBO id), and QBO entity
  * ids are persisted, so a re-sync UPDATES instead of duplicating. */
 
-const qboConnected = () => { const s = getSettings(); return !!(s.qbo_realm_id && s.qbo_refresh_token) }
+const qboConnected = () => { if(coreOnly)return false; const s = getSettings(); return !!(s.qbo_realm_id && s.qbo_refresh_token) }
 /** Has this shop ever set QuickBooks up? Queue for them even while the connection is down. */
 const qboConfigured = () => !!getSettings().qbo_realm_id
 
@@ -8883,6 +8892,7 @@ const qboConfigured = () => !!getSettings().qbo_realm_id
  * processQboQueue() no-ops while disconnected and drains once the shop reconnects.
  */
 function enqueueQbo(invoiceId) {
+  if(coreOnly)return
   if (!qboConfigured() || getSettings().qbo_autosync === 'off') return
   const open = get("SELECT id FROM qbo_sync WHERE entity = 'invoice' AND entity_id = ? AND status IN ('pending','retrying','syncing')", Number(invoiceId))
   if (open) return
@@ -9041,6 +9051,7 @@ async function syncInvoiceToQboInner(invoiceId) {
 
 /** Work the reconciliation queue: due rows, oldest first, exponential backoff, 6 tries then parked. */
 async function processQboQueue(limit = 5, { force = false } = {}) {
+  if(coreOnly)return 0
   if (!backgroundAllowed() || !qboConnected()) return 0
   // A lapsed sign-in fails every row the same way. Wait for the reconnect instead of burning each
   // row's six attempts on it; Sync now (force) is the owner asking to try anyway.
@@ -9562,6 +9573,7 @@ app.get('/api/outbox', wrap((req, res) => {
 app.post('/api/outbox/:id/send', outboundLimit, wrap(async (req, res) => {
   const row = get('SELECT * FROM email_log WHERE id = ?', +req.params.id)
   if (!row) return res.status(404).json({ error: 'Message not found', code: 'not_found' })
+  if(coreOnly&&['sms','automation'].includes(row.kind))return res.status(410).json({error:'Optional messaging module is not installed. Existing message retained.',code:'optional_module_disabled'})
   if(row.payment_stale || (row.invoice_id && get('SELECT payment_review FROM invoices WHERE id=?',row.invoice_id)?.payment_review)) return res.status(409).json({error:'Invoice payment details changed. Create a fresh message after reviewing the invoice.',code:'payment_review'})
   if (row.delivered) return res.status(409).json({ error: 'That message has already gone out.', code: 'already_sent' })
   const recipientIssue=recipientMessageIssue(row)
@@ -9857,6 +9869,7 @@ app.post('/api/slack-test', requireRole('manager'), slackTestLimit, wrap(async (
 const OWNER_PAYMENT_KEYS = ['payment_provider', 'stripe_secret', 'stripe_webhook_secret', 'stripe_publishable', 'anet_login_id', 'anet_transaction_key', 'anet_signature_key', 'anet_environment']
 app.put('/api/settings', requireRole('manager'), wrap(async (req, res) => {
   const patch = { ...(req.body || {}) }
+  if(coreOnly&&Object.keys(patch).some(optionalSetting))return res.status(410).json({error:'Optional integration is not installed.',code:'optional_module_disabled'})
   // Where card money goes is the owner's decision. stripe_account_id was already unpatchable for
   // that reason, but a manager could still paste their OWN processor keys or switch provider, and
   // every pay link in the shop then paid into their account. An empty secret means "unchanged" and
@@ -11111,7 +11124,7 @@ app.get('/p/pay/:id', pPage(async (req, res) => {
   // your payment went through" to a customer whose card HAD been charged (Stripe only redirects
   // here after charging) while amount_paid never moved. It then offered a "Pay the remaining"
   // button, which is how the same balance gets paid twice. Say which of the three things happened.
-  if (req.query.session_id) {
+  if (!coreOnly && req.query.session_id) {
     let outcome = 'unconfirmed'
     try {
       const gateway=isLite?'stripe_connect':'stripe'
@@ -11739,6 +11752,7 @@ const shellHtml = () => {
   SHELL_HTML = raw
     .replaceAll('__ASSET_V__', assetVersion())
     .replaceAll('__EDITION__', EDITION)
+    .replaceAll('__CORE_ONLY__', coreOnly?'true':'false')
     .replaceAll('__HOST_BADGE__', hostBadgeHtml())
     .replaceAll('__SOURCE_LINK__', sourceLinkHtml())
     .replaceAll('__BRAND_NAME__', BRAND_NAME)
@@ -11771,8 +11785,8 @@ const authHtml = () => {
 // payments. Every payment call site routes through these three helpers so pro stays byte-identical.
 const isLite = EDITION === 'lite'
 const paymentProvider = s => s.payment_provider || 'stripe'
-const providerName = s => paymentProvider(s) === 'authorize_net' ? 'Authorize.net' : 'Stripe'
-const paymentsReady = (s) => isLite ? connectReady(s) : paymentProvider(s) === 'off' ? false : paymentProvider(s) === 'authorize_net' ? authorizeConfigured(s) : stripeConfigured(s) && /^whsec_/.test(s.stripe_webhook_secret || '')
+const providerName = s => coreOnly ? 'manual' : paymentProvider(s) === 'authorize_net' ? 'Authorize.net' : 'Stripe'
+const paymentsReady = (s) => coreOnly ? false : isLite ? connectReady(s) : paymentProvider(s) === 'off' ? false : paymentProvider(s) === 'authorize_net' ? authorizeConfigured(s) : stripeConfigured(s) && /^whsec_/.test(s.stripe_webhook_secret || '')
 const startCheckout = async (s, args) => {
   if(!paymentsReady(s)) throw collectionError('collection_changed')
   const client=collectionClient(s),currency=currencyCode(s.currency)
@@ -12205,11 +12219,11 @@ server.listen(...(HOST ? [PORT, HOST] : [PORT]), () => {
         const sweepDue = dueForDailySweep()
         for (const slug of automationTenantSlugs({ lite: EDITION === 'lite' })) {
           if (!backgroundAllowed()) return
-          try { total += withTenant(slug, () => tick(autoDeps)).length }
+          try { if(!coreOnly)total += withTenant(slug, () => tick(autoDeps)).length }
           catch (e) { console.error(`  tick failed for ${slug}:`, e.message) }
           // Webhook history retention. Once a day, not every tick — it's housekeeping, and on a
           // large fleet running it every 5 minutes is a lot of scanning for nothing.
-          if (sweepDue && backgroundAllowed()) {
+          if (!coreOnly && sweepDue && backgroundAllowed()) {
             try { pruned += withTenant(slug, () => pruneWebhookDeliveries()) }
             catch (e) { console.error(`  webhook prune failed for ${slug}:`, e.message) }
           }
@@ -12230,13 +12244,13 @@ server.listen(...(HOST ? [PORT, HOST] : [PORT]), () => {
         if (pruned) console.log(`  webhook history: ${pruned} old deliver{y,ies} pruned`)
         if (sweepDue) markDailySweepDone() // only when it actually swept
       } else if (EDITION !== 'lite' && backgroundAllowed()) {
-        const fired = tick(autoDeps)
+        const fired = coreOnly ? [] : tick(autoDeps)
         if (fired.length) console.log(`  automations: ${fired.length} fired — ${fired.slice(0, 4).join(', ')}`)
         if (!backgroundAllowed()) return
         await processQboQueue().catch((e) => console.error('  qbo queue failed:', e.message))
         if (!backgroundAllowed()) return
         try { retryDueWebhooks() } catch (e) { console.error('  webhook retry failed:', e.message) }
-        if (dueForDailySweep()) {
+        if (!coreOnly && dueForDailySweep()) {
           const n = pruneWebhookDeliveries()
           if (n) console.log(`  webhook history: ${n} old deliveries pruned`)
           markDailySweepDone()
@@ -12245,7 +12259,7 @@ server.listen(...(HOST ? [PORT, HOST] : [PORT]), () => {
       // Platform-level: fire any due marketing nurture emails (approved by Cole 2026-07-27; re-enabled
       // 2026-07-28 after a review pause). Not a per-tenant concern, so it runs once per tick. This is
       // the pro funnel's drip — lite is a separate product with its own list, so it stays out.
-      if (AUTH_ENABLED && EDITION !== 'lite' && backgroundAllowed()) runNurtureDrip(Date.now(), { allowed:backgroundAllowed }).then((r) => { if (r.sent) console.log(`  nurture: ${r.sent} drip email(s) sent`) }).catch((e) => console.error('  nurture drip failed:', e.message))
+      if (!coreOnly && AUTH_ENABLED && EDITION !== 'lite' && backgroundAllowed()) runNurtureDrip(Date.now(), { allowed:backgroundAllowed }).then((r) => { if (r.sent) console.log(`  nurture: ${r.sent} drip email(s) sent`) }).catch((e) => console.error('  nurture drip failed:', e.message))
     } catch (e) { console.error('  automation tick failed:', e.message) }
   }
   // The tick now yields, so a slow pass can still be running when the next interval fires. Without
@@ -12262,5 +12276,5 @@ server.listen(...(HOST ? [PORT, HOST] : [PORT]), () => {
 
   // Warm the AI availability check off the request path, so Autopilot's first run doesn't
   // pay the model-probe latency (and stays instant when the model is offline).
-  if (backgroundAllowed()) aiStatus(true).catch(() => {})
+  if (!coreOnly && backgroundAllowed()) aiStatus(true).catch(() => {})
 })

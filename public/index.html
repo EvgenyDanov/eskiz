@@ -36,6 +36,8 @@
   <script>
     // The server stamps the running edition ('pro' | 'lite') and product brand into the shell.
     window.__EDITION = "__EDITION__";
+    window.__ESKIZ_CORE_ONLY = "__CORE_ONLY__" !== "false";
+    if(window.__ESKIZ_CORE_ONLY)document.documentElement.classList.add("eskiz-core-only");
     // Apply the theme before first paint so there's no flash. The lite edition is light-first by
     // design (a clean, approachable invoicing tool); pro respects the user's saved/OS preference.
     (function () {

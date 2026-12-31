@@ -1,3 +1,4 @@
+import {coreOnlyUI} from '../shared/core-mode.js'
 import { enumText, enumHtml } from '../shared/display-labels.js'
 /* Hallmark · предварительная оценка перед выдачей: P4 H4 E4 S5 R5 V4 */
 import { api, $, $$, esc, setPage, toast, modal, closeModal, go, fmtDate, onOnce, routeToken, routeIsCurrent } from '../core.js'
@@ -117,7 +118,7 @@ export async function productionJobView(id) {
         ? d.pos
             .map(
               (po) =>
-                `<form data-receive-po="${po.id}" class="prod-receive"><h3>${esc(po.po_number)} · ${esc(statusLabel(po.status))}</h3>${d.manager ? `<button type="button" class="btn ghost" data-supplier-check="${po.id}">${trh("production.supplierRefresh", "Refresh supplier status")}</button>` : ''}${po.supplier_check ? `<p class="dim">${trh("production.supplierChecked", "Supplier checked {date}", {date:po.supplier_check.checked_at})}</p>${supplierSummary(po.supplier_check.payload)}` : ''}${po.lines.map((l) => field(tr("production.orderedLine", "{garment} · {color} · {size} / {qty} ordered", {garment:l.style || l.sku || tr("production.garment", "Garment"),color:l.color || '',size:l.size || '',qty:l.qty_ordered}), input(`line_${l.id}`, l.qty_received, 'number'))).join('')}<button class="btn">${trh("production.saveCounts", "Save counts")}</button></form>`
+                `<form data-receive-po="${po.id}" class="prod-receive"><h3>${esc(po.po_number)} · ${esc(statusLabel(po.status))}</h3>${d.manager && !coreOnlyUI() ? `<button type="button" class="btn ghost" data-supplier-check="${po.id}">${trh("production.supplierRefresh", "Refresh supplier status")}</button>` : ''}${po.supplier_check ? `<p class="dim">${trh("production.supplierChecked", "Supplier checked {date}", {date:po.supplier_check.checked_at})}</p>${supplierSummary(po.supplier_check.payload)}` : ''}${po.lines.map((l) => field(tr("production.orderedLine", "{garment} · {color} · {size} / {qty} ordered", {garment:l.style || l.sku || tr("production.garment", "Garment"),color:l.color || '',size:l.size || '',qty:l.qty_ordered}), input(`line_${l.id}`, l.qty_received, 'number'))).join('')}<button class="btn">${trh("production.saveCounts", "Save counts")}</button></form>`
             )
             .join('')
         : `<form id="prod-counts"><p>${trh("production.manualGarments", "Customer-supplied or manually purchased garments. Count by size.")}</p><div class="prod-fields">${Object.entries(

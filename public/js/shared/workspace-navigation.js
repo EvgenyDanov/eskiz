@@ -1,3 +1,4 @@
+import {disabledCorePath} from './core-mode.js'
 // One directory for navigation and command search. Workspace presets change discovery, not authorization.
 
 const NAV = [
@@ -89,7 +90,7 @@ const FOOT_NAV = [
 export const DESTINATIONS=Object.freeze([...NAV,...TOOLS,...FOOT_NAV].filter(x=>!x.section))
 export function destinationsFor(me={},operator=false){
  const owner=me.single_tenant||me.is_owner
- return DESTINATIONS.filter(n=>!(n.owner&&!owner)&&!(n.manage&&me.can_manage===false)&&!(n.admin&&(!me.is_admin||!owner))&&!(n.operator&&!operator))
+ return DESTINATIONS.filter(n=>!disabledCorePath(n.href)&&!(n.owner&&!owner)&&!(n.manage&&me.can_manage===false)&&!(n.admin&&(!me.is_admin||!owner))&&!(n.operator&&!operator))
 }
 export const WORKSPACES=Object.freeze([
  {id:'orders',label:'Order management',labelKey:'nav.workspace.orders',hrefs:['/board','/estimates','/contacts','/conversations']},
