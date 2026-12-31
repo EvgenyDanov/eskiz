@@ -10060,7 +10060,7 @@ const staffGuard = (req, res) => {
 const touchesOwner = (req, targetRole, existing) =>
   (targetRole === 'owner' || existing?.role === 'owner') && !hasRole(req, 'owner')
 
-registerCustomAccessRoutes(app,{access:customAccess,addCustomMember,isOwner:req=>req.role==='owner'&&genuineProfile(req),token:req=>parseCookies(req).psc_session,securedMember:genuineProfile,uploads:UPLOADS,broadcast:rtBroadcast,allocateInternalCode:(req,job)=>autoStatusForNewJob(req)(job),freshOwner:req=>{
+registerCustomAccessRoutes(app,{access:customAccess,directOrderReview,addCustomMember,isOwner:req=>req.role==='owner'&&genuineProfile(req),token:req=>parseCookies(req).psc_session,securedMember:genuineProfile,uploads:UPLOADS,broadcast:rtBroadcast,allocateInternalCode:(req,job)=>autoStatusForNewJob(req)(job),freshOwner:req=>{
  const token=parseCookies(req).psc_session,s=getSession(token)
  return s?.member?.role==='owner'&&s.member.id===req.member?.id&&s.tenant.id===req.tenant?.id&&usage.sessionSource(token)==='member'
 },freshWorker:req=>{

@@ -2182,3 +2182,5 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
   #page-actions .more-menu-list > .btn,
   #page-actions .more-menu-list > button{white-space:normal;overflow-wrap:anywhere;min-height:44px}
 }
+/* Explicit, non-issuing proposed-price transfer inside the ordinary invoice form. */
+.di-proposal{display:grid;justify-items:start;gap:8px;padding:12px;margin:0 0 16px;border:1px solid var(--line);border-radius:var(--r-md,10px);background:var(--panel-2);min-width:0}.di-proposal p{margin:0;line-height:1.55}.di-proposal [role=status]{font-size:var(--fs-sm);font-weight:600;overflow-wrap:anywhere}

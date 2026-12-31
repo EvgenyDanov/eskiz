@@ -1,6 +1,6 @@
 import {includedLineGross,includedTaxTotals} from '../shared/included-tax.js'
 import {t,th} from '../i18n.js'
-import {api,$,esc,go,setPage,today,money,toast,routeToken,routeIsCurrent,guardLeave,fmtDate,shopLocale,confirmModal} from '../core.js'
+import {api,$,esc,go,setPage,today,money,toast,routeToken,routeIsCurrent,guardLeave,fmtDate,shopLocale,setShopFormat,confirmModal} from '../core.js'
 import {computeTotals,lineAmount} from '../shared/pricing.js'
 
 const T=(k,en)=>t('invoices.direct.'+k,en), H=(k,en)=>th('invoices.direct.'+k,en)
@@ -22,7 +22,9 @@ export async function directInvoiceView(){
  setPage(T('title','New invoice'),button('#/do/invoice',H('quote','From a quote'))+button('#/invoices',H('back','Back to invoices')),`<a href="#/invoices">${H('back','Back to invoices')}</a> /`)
  const cfg=await api.get('/api/settings');if(!routeIsCurrent(token))return
  if(!['owner','manager'].includes(cfg.role)){ $('#view').innerHTML=`<div class="card card-b">${H('manager','A manager must issue the invoice.')}</div>`;return }
- const {settings:s}=cfg, currency=s.currency||'USD', digits=new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits
+ const proposalOrder=q.get('proposalOrder'),proposalUid=q.get('priceProposal'),pricePreload=cfg.role==='owner'&&/^[a-f0-9]{32}$/.test(proposalOrder||'')&&/^[a-f0-9]{32}$/.test(proposalUid||'')
+ const {settings:s}=cfg;setShopFormat(s) // The direct form has fresh currency/locale; keep displayed totals and rounding in that denomination.
+ const currency=s.currency||'USD', digits=new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits
  const {contacts}=await api.get('/api/contacts');if(!routeIsCurrent(token))return
  let orders;try{orders=await api.get('/api/invoices/new/orders')}catch(e){if(routeIsCurrent(token))$('#view').innerHTML=`<div class="card card-b" role="alert">${H('manager','A manager must issue the invoice.')}</div>`;return}if(!routeIsCurrent(token))return
  let job=null,reviewError=null
@@ -45,7 +47,7 @@ export async function directInvoiceView(){
  ${box(H('due','Payment due'),'di-due',input('di-due',`type="date" value="${date()}" required`)+(shopLocale()==='ru-RU'?'<small class="dim di-date-caption" id="di-date-preview"></small>':''))}
  ${box(H('reference','Reference / contract'),'di-basis',input('di-basis',`type="text" maxlength="300" value="${esc(job?.job_number||'')}"`))}
  </div><p class="dim">${H('supplier-note','Choose the legal supplier and bank details when preparing the print form. This record is not a ready payment form.')} ${H('today-number','The invoice date and number are assigned on issue. Currency')}: <strong>${esc(currency)}</strong>. ${job?H('exact','Order quantities are fixed. Confirm the invoice name and full price for every position.'):''}</p></section>
- <section class="card card-b"><div class="di-head"><h2>${H('positions','Invoice positions')}</h2>${job?'':`<button type="button" class="btn" id="di-add">+ ${H('add','Add position')}</button>`}</div><div id="di-lines"></div></section>
+ <section class="card card-b"><div class="di-head"><h2>${H('positions','Invoice positions')}</h2>${job?'':`<button type="button" class="btn" id="di-add">+ ${H('add','Add position')}</button>`}</div>${job&&pricePreload?`<div class="di-proposal"><p class="dim">${H('proposal-help','Copy a reviewed internal price proposal only after verifying the current order. Proposed prices are not commercially approved; tax and legal details must be reviewed separately.')}</p><button type="button" class="btn ghost" id="di-proposal-copy">${H('proposal-copy','Copy proposed prices')}</button><p id="di-proposal-status" role="status" hidden></p></div>`:''}<div id="di-lines"></div></section>
  <section class="card card-b"><div class="di-grid"><div><h2>${H('tax','Tax treatment')}</h2>${box(H('tax-mode','Choose how tax is calculated'),'di-mode',`<select id="di-mode" class="input"><option value="">${H('choose','Choose explicitly')}</option><option value="none">${H('none','No tax')}</option><option value="exclusive">${H('exclusive','Tax added to unit prices')}</option><option value="included">${H('included','Tax included in unit prices')}</option></select>`)}<div id="di-tax-field" hidden>${box(H('rate','Tax rate (%)'),'di-rate',input('di-rate','type="text" inputmode="decimal" autocomplete="off"'))}</div><p class="dim">${H('tax-note','Tax is not inferred. Confirm the applicable treatment and rate. In included mode, the entered unit price already contains tax; it is not added again.')}</p></div><div><h2>${H('totals','Total')}</h2><div class="totbox" id="di-total" role="status">—</div></div></div>
  <label class="di-confirm"><input id="di-confirm" type="checkbox"> ${H('verify','I confirm the buyer, positions, prices and tax. Issue this invoice without sending it or recording a payment.')}</label><p class="dim">${H('issued','Issued prices and positions are immutable. If the invoice is wrong, use the existing credit or void workflow.')}</p><p id="di-error" role="alert" hidden></p><div class="di-head"><button type="submit" class="btn primary" id="di-save" disabled>${H('issue','Issue invoice')}</button>${button('#/invoices',H('cancel','Cancel'))}</div></section></form>`
  $('#view').innerHTML=form
@@ -71,11 +73,34 @@ export async function directInvoiceView(){
   $('#di-tax-field').hidden=!['exclusive','included'].includes(mode.value)
   lines.querySelectorAll('label[for^=di-price-]').forEach(label=>label.textContent=included?T('gross-price','Unit price incl. tax'):T('price','Unit price'))
   lines.querySelectorAll('[data-line-total]').forEach(el=>el.previousElementSibling.textContent=included?T('gross-amount','Amount incl. tax'):T('line-total','Amount'))
-  const v=values();save.disabled=busy||!v||!verify.checked
+  const v=values();save.disabled=busy||!v||!verify.checked;const transfer=$('#di-proposal-copy');if(transfer)transfer.disabled=busy||!!submitted
   $('#di-total').innerHTML=v?`<div><span>${included?H('net-subtotal','Total excluding tax'):H('subtotal','Subtotal')}</span><span>${money(v.total.subtotal)}</span></div><div><span>${included?H('included-tax','Tax included'):H('tax-amount','Tax amount')}</span><span>${money(v.total.tax)}</span></div><div class="g"><span>${H('total-due','Total due')}</span><strong>${money(v.total.total)}</strong></div>`:H('complete','Complete buyer, prices, quantities and tax to review totals.')
  }
  function changed(){dirty=true;verify.checked=false;draw()}
  paint(initial);draw()
+ const copyButton=$('#di-proposal-copy'),copyStatus=$('#di-proposal-status')
+ if(copyButton)copyButton.onclick=()=>{
+  if(busy||submitted||!alive())return
+  const existing=[...lines.querySelectorAll('[data-price]')].map(e=>e.value)
+  const confirmation=existing.some(v=>v.trim()!=='')?T('proposal-replace','Replace the unit prices already entered? Only prices are replaced. All other fields are kept and the final invoice confirmation is reset.'):T('proposal-confirm','Copy the proposed unit prices into this browser form? They are not approved prices, and this action does not issue or send an invoice.')
+  confirmModal(T('proposal-copy','Copy proposed prices'),confirmation,async()=>{
+   if(busy||submitted||!alive()||!routeIsCurrent(token))return
+   const fields=[...lines.querySelectorAll('[data-price]')]
+   // Confirmation covered the exact current prices; never overwrite a later edit.
+   if(fields.length!==existing.length||fields.some((el,i)=>el.value!==existing[i])){copyStatus.hidden=false;copyStatus.textContent=T('proposal-changed','Prices in the form changed. Review them and confirm the transfer again.');return}
+   busy=true;draw();const locked=[...root.querySelectorAll('input,select,textarea,button')].filter(el=>!el.disabled);locked.forEach(el=>el.disabled=true)
+   copyStatus.hidden=true
+   try{
+    const path='/api/custom-access/orders/'+proposalOrder+'/price-proposals/'+proposalUid+'/invoice-preload?'+new URLSearchParams({base:job.base}),r=await api.get(path)
+    if(!alive()||!routeIsCurrent(token))return
+    const sameSizes=(a,b)=>a&&b&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k])
+    if(r.order_uid!==proposalOrder||r.proposal_uid!==proposalUid||r.job_id!==job.job_id||r.job_number!==job.job_number||r.base!==job.base||r.currency!==currency||r.precision!==2||r.issued!==false||r.commercial_approval!==false||!Array.isArray(r.rows)||r.rows.length!==fields.length||r.rows.length!==job.rows.length||r.rows.some((p,i)=>p.index!==i||job.rows[i].index!==i||p.sku!==job.rows[i].sku||p.quantity!==job.rows[i].quantity||!sameSizes(p.sizes,job.rows[i].sizes)||!Number.isSafeInteger(p.unit_price_minor)||p.unit_price_minor<0||p.unit_price_minor>10000000000)||fields.some((el,i)=>el.value!==existing[i]))throw Error('Proposal mismatch')
+    for(const [i,p] of r.rows.entries()){const n=p.unit_price_minor;fields[i].value=String(Math.floor(n/100))+(shopLocale()==='ru-RU'?',':'.')+String(n%100).padStart(2,'0')}
+    changed();copyStatus.hidden=false;copyStatus.textContent=T('proposal-copied','Proposed prices copied. They are not approved; review buyer, descriptions, tax, payment deadline and legal details independently. No invoice was issued.')
+   }catch(e){if(alive()){copyStatus.hidden=false;copyStatus.textContent=T('proposal-stale','Could not verify the current reviewed proposal and exact order lines. Entered prices were kept. Return to the order to review the latest proposal.') }}
+   finally{busy=false;if(alive()){locked.forEach(el=>el.disabled=false);draw()}}
+  },T('proposal-copy','Copy proposed prices'))
+ }
  root.addEventListener('input',e=>{if(e.target===verify){draw();return}if(e.target.id!=='di-order')changed()})
  root.addEventListener('change',e=>{if(e.target===verify){draw();return}if(e.target.id!=='di-order')changed()})
  $('#di-order').onchange=e=>{const target=Number(e.target.value);e.target.value=String(jobId);go('/invoices/new'+(target?`?job=${target}`:''))}
