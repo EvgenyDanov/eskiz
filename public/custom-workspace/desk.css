@@ -148,3 +148,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .desk-work-spec-card{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
 .desk-work-spec-card h3,.desk-work-spec-card h4{margin:0 0 8px}
 .desk-work-spec-card .desk-spec-summary{margin:8px 0 12px}
+/* An internal price proposal remains inside the order, never a new workspace tab. */
+.desk-price-item{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);align-items:end;gap:12px;padding:12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.desk-price-item label{display:grid;gap:5px;min-width:0}.desk-price-item p{margin:5px 0}.desk-price-item input{width:100%;min-width:0}.desk-price-confirm{display:flex!important;align-items:flex-start;gap:8px}.desk-price-confirm input{flex:0 0 auto;width:18px!important;height:18px;margin:2px 0 0}.desk-price-saved{margin-bottom:20px}
+@media(max-width:600px){.desk-price-item{grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}}
