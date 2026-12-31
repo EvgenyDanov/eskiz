@@ -857,7 +857,8 @@ table.tbl th.num, table.tbl th.r { text-align: right; }
 .asst-msg.user .asst-bub { background: var(--accent-dim); color: #eafff8; border-bottom-right-radius: var(--r-sm); }
 .asst-msg.bot .asst-bub { background: var(--panel-2); border: 1px solid var(--line); border-bottom-left-radius: var(--r-sm); }
 .asst-bub strong { font-weight: 700; }
-.asst-ai { font-size: var(--fs-3xs); font-weight: 800; letter-spacing: .5px; color: var(--violet-text); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 0 var(--sp-2); vertical-align: middle; }
+.asst-ai { font-size: var(--fs-3xs); font-weight: 800; letter-spacing: .5px; color: var(--violet); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 0 var(--sp-2); vertical-align: middle; }
+:root[data-theme="light"] .asst-ai { color: var(--violet-text); }
 
 .asst-card { display: flex; align-items: center; gap: var(--sp-5); margin-top: var(--sp-4); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--bg); cursor: pointer; transition: .12s; width: 88%; text-decoration: none; color: inherit; }
 .asst-card:hover { border-color: var(--accent); background: var(--accent-glow); }
