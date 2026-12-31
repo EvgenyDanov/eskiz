@@ -28,6 +28,7 @@ try{
  const login=await fetch(server.base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:readDemoEmail(dest),password})});assert.equal(login.status,200)
  const owner=login.headers.getSetCookie().find(c=>c.startsWith('psc_session=')).split(';')[0].slice('psc_session='.length);secrets.push(owner)
  const call=async(path,payload,status=201)=>{const r=await fetch(server.base+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',Cookie:'psc_session='+owner},body:JSON.stringify(payload)});assert.equal(r.status,status);return r.json()}
+ const region=await fetch(server.base+'/api/settings',{method:'PUT',headers:{'Content-Type':'application/json',Cookie:'psc_session='+owner},body:JSON.stringify({currency:'RUB',locale:'ru-RU',timezone:'Europe/Moscow',confirm_currency_change:true})});assert.equal(region.status,200)
  const contact=await call('contacts',{name:'Create page fixture customer',email:'create-page@example.test'},200)
  const item=(await call('inventory/items',{article:'OC-TEE',name:'Тестовая футболка',kind:'product',unit:'piece',precision:0,supply_mode:'mixed'})).item
  const variant=(await call('inventory/items/'+item.id+'/variants',{sku:'OC-TEE-M',parameters:{Размер:'M',Цвет:'Белый'}})).variant
@@ -53,7 +54,7 @@ try{
    await p.locator('#job-customer').selectOption(String(contact.id))
    const title='Full create '+lang+' '+theme
    await p.locator('[name=title]').fill(title)
-   await p.locator('[name=due_date]').fill('2027-01-21')
+   await p.locator('[name=due_date]').fill('2027-01-21');assert.equal(await p.locator('#oc-due-preview').innerText(),'21.01.2027')
    await p.locator('[name=assigned_to]').fill('Synthetic employee')
    await p.locator('[name=rush]').check()
    await p.locator('[name=notes]').fill('Preserve exact notes')

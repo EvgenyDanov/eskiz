@@ -1,4 +1,4 @@
-import { api,$,esc,setPage,toast,go,formData,guardLeave,confirmModal,routeToken,routeIsCurrent,shopNumber } from '../core.js'
+import { api,$,esc,setPage,toast,go,formData,guardLeave,confirmModal,routeToken,routeIsCurrent,shopNumber,shopLocale,fmtDate } from '../core.js'
 import { t as T,th as H,localizeErrorMessage } from '../i18n.js'
 import { SIZE_KEY } from '../shared/pricing.js'
 import { jobLineT } from './job-line-editor.js'
@@ -44,7 +44,7 @@ export async function doJobView(){
     </section>
     <section class="oc-card"><h2><span class="oc-index">2</span> ${h('orderDetails','Order details')}</h2>
       ${textInput('job-title','title',H('board.jobTitleRequired','Order title *'),`required placeholder="${H('board.jobPlaceholder','200 tees — 2 color front')}"`)}
-      <div class="oc-inline-fields">${textInput('job-due-date','due_date',H('board.dueDate','Due date'),'type="date"')}${textInput('job-assigned-to','assigned_to',H('board.assignedTo','Assigned to'))}</div>
+      <div class="oc-inline-fields"><label class="oc-field" for="job-due-date"><span>${H('board.dueDate','Due date')}</span><input id="job-due-date" name="due_date" class="input" type="date" aria-describedby="oc-due-preview"><small class="dim" id="oc-due-preview" hidden></small></label>${textInput('job-assigned-to','assigned_to',H('board.assignedTo','Assigned to'))}</div>
       <label class="oc-rush"><input type="checkbox" name="rush"> ${H('board.rushJob','Rush order')}</label>
     </section>
    </div>
@@ -80,6 +80,11 @@ export async function doJobView(){
   page.querySelectorAll('[data-oc-submit]').forEach(b=>{b.disabled=busy||contactBusy||uncertainLegacy;b.textContent=busy?T('board.createBusy','Creating…'):label})
  }
  function mark(){dirty=true;message();paintTotals();updateControls()}
+ // Keep the native accessible calendar. Chromium's native calendar display can follow
+ // the device locale instead of the organization's; provide the organization's civil date.
+ const dueInput=$('#job-due-date'),duePreview=$('#oc-due-preview')
+ const paintDue=()=>{const show=/^ru(?:-|$)/i.test(shopLocale())&&!!dueInput.value;duePreview.hidden=!show;duePreview.textContent=show?fmtDate(dueInput.value):''}
+ dueInput.addEventListener('input',paintDue);dueInput.addEventListener('change',paintDue);paintDue()
  function contactOptions(query=''){
   const selected=select.value,needle=query.trim().toLocaleLowerCase()
   const hits=contacts.filter(c=>String(c.id)===selected||[c.name,c.company,c.email,c.phone].some(x=>String(x||'').toLocaleLowerCase().includes(needle)))
