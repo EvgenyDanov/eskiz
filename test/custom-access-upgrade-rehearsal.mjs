@@ -30,6 +30,7 @@ try{
  const email=readDemoEmail(oldDemo),password=readFileSync(join(oldDemo,'LOGIN.txt'),'utf8').match(/^Password: (.+)$/m)[1].trim()
  const owner=await login(email,password)
  const role=(await request(201,'POST','/api/custom-access/roles',{name:'Warehouse',grants:[{id:'warehouse.cells.read',scope:'all'}]},owner)).data.role
+ const layout=(await request(200,'PATCH','/api/custom-access/roles/'+role.id+'/workspace',{revision:0,role_revision:role.revision,order:['warehouse.cells.read'],hidden:['warehouse.cells.read'],start:'profile'},owner)).data.role.workspace_layout
  const account=(await request(201,'POST','/api/custom-access/accounts',{name:'Restricted',email:'custom-restricted@example.test',password:'Synthetic-Custom-Password-58',role_id:role.id,department_codes:[]},owner)).data.account
  const cookie=await login(account.email,'Synthetic-Custom-Password-58')
  const manager=(await request(200,'POST','/api/members',{role:'manager',name:'Legacy manager',email:'legacy-manager@example.test',password:'Synthetic-Legacy-Password-59'},owner)).data
@@ -66,6 +67,7 @@ try{
  await request(403,'POST','/api/auth/login',{email:account.email,password:'Synthetic-Custom-Password-58'})
  await server.stop();await start(candidate)
  await request(200,'GET','/api/custom-workspace/cells',undefined,cookie)
+ assert.deepEqual((await request(200,'GET','/api/auth/me',undefined,cookie)).data.workspace_layout,layout)
  const restoredProfile=(await request(200,'GET','/api/auth/profile',undefined,cookie)).data.profile
  assert.equal(restoredProfile.phone,profileBefore.phone)
  await request(200,'PATCH','/api/auth/profile',{phone:'+54321'},cookie)
