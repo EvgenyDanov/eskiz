@@ -10,6 +10,8 @@ import { calendarView } from './views/calendar.js'
 import { brandingView } from './views/branding.js'
 import { profileView } from './views/profile.js'
 import { teamView } from './views/team.js'
+import { companyDepartmentsView } from './views/company-departments.js'
+import { companyAccessView } from './views/company-access.js'
 import { applyShopBranding,toggleShopTheme } from './shop-branding.js'
 import {suppliersView} from './views/suppliers.js'
 import {costingView,costingSettingsView,jobCostingView} from './views/costing.js'
@@ -199,6 +201,9 @@ route(/^\/automations$/, automationsView)
 route(/^\/settings$/, settingsView)
 route(/^\/profile$/, profileView)
 route(/^\/team$/, teamView)
+route(/^\/team\/departments$/, companyDepartmentsView)
+route(/^\/team\/roles$/, ()=>companyAccessView('roles'))
+route(/^\/team\/workspaces$/, ()=>companyAccessView('workspaces'))
 route(/^\/admin$/, adminView)
 route(/^\/admin\/updates$/, updatesView)
 

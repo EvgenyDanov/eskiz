@@ -3,7 +3,7 @@ import {t} from '../i18n.js'
 const en={title:'Department team',intro:'Associate employees with this department for assignment suggestions. Employees may belong to several departments. This does not grant access, change roles or reassign work.',search:'Find employees',selected:'Selected: {n}',inactive:'Inactive or removed employees (not suggested)',archived:'Archived department: history only',limit:'Roster revision limit reached: history only',reason:'Reason for roster change',save:'Save team',close:'Close',loading:'Loading team…',failed:'Could not load team.',changed:'Department or team changed. Reload and review before saving.',uncertain:'Result uncertain. Retry the identical change.',saved:'Team saved. Current assignments and access roles have not changed.',history:'Team history',revision:'Revision',inspect:'View revision',none:'No employees',noHistory:'No saved team versions.',inactiveHint:'Inactive members remain in the recorded history. Saving with only selected active members replaces the current roster.',selectLimit:'Choose up to 200 employees.',reasonRequired:'Enter a reason for the change.',refresh:'Reload',confirm:'History of revision {n}'}
 const T=(k,p)=>t('production-rules.roster.'+k,en[k],p),H=(k,p)=>esc(T(k,p)),E=esc
 const requestId=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
-export function departmentRosterDialog(code,current){
+export function departmentRosterDialog(code,current,onSaved=()=>{}){
  const path='/api/production/departments/'+encodeURIComponent(code)+'/roster'
  modal({title:T('title'),wide:true,body:`<div id="department-roster-root"><p role="status">${H('loading')}</p></div>`,footer:`<button class="btn ghost" data-close>${H('close')}</button>`,onMount:bg=>{
   const root=bg.querySelector('#department-roster-root'),alive=()=>root.isConnected&&current();let generation=0
@@ -32,7 +32,7 @@ export function departmentRosterDialog(code,current){
       form.querySelectorAll('input').forEach(el=>el.disabled=true)
      }
      submit.disabled=true
-     try{await api.post(path,pending);if(alive())load(T('saved'))}
+     try{await api.post(path,pending);if(alive()){onSaved();load(T('saved'))}}
      catch(err){if(!alive())return;status.textContent=T(err.status&&err.status<500?'changed':'uncertain');if(err.status&&err.status<500){submit.disabled=true;const b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent=T('refresh');b.onclick=()=>load();form.append(b)}else submit.disabled=false}
     }
    }

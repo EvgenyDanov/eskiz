@@ -83,14 +83,17 @@ const FOOT_NAV = [
   { href: '/move-in', ico: 'orders', name: "Bring your data in", labelKey: 'nav.move_in', manage: true },
   { href: '/setup', ico: 'settings', name: "Setup & connections", labelKey: 'nav.setup', manage: true },
   { href: '/settings', ico: 'settings', name: "Settings", labelKey: 'nav.settings' },
-  { href: '/team', ico: 'customers', name: "Team", labelKey: 'profile.team.pageTitle', manage: true },
+  { href: '/team', ico: 'customers', name: "Employees", labelKey: 'profile.team.pageTitle', manage: true },
+  { href: '/team/departments', ico: 'customers', name: 'Departments', labelKey:'company.departments.title', manage:true },
+  { href: '/team/roles', ico: 'settings', name: 'Roles and access', labelKey:'company.access.roles', owner:true, feature:'custom_access_admin' },
+  { href: '/team/workspaces', ico: 'home', name: 'Workspaces', labelKey:'company.access.workspaces', owner:true, feature:'custom_access_admin' },
 ]
 
 
 export const DESTINATIONS=Object.freeze([...NAV,...TOOLS,...FOOT_NAV].filter(x=>!x.section))
 export function destinationsFor(me={},operator=false){
  const owner=me.single_tenant||me.is_owner
- return DESTINATIONS.filter(n=>!disabledCorePath(n.href)&&!(n.owner&&!owner)&&!(n.manage&&me.can_manage===false)&&!(n.admin&&(!me.is_admin||!owner))&&!(n.operator&&!operator))
+ return DESTINATIONS.filter(n=>!disabledCorePath(n.href)&&!(n.feature&&me[n.feature]!==true)&&!(n.owner&&!owner)&&!(n.manage&&me.can_manage===false)&&!(n.admin&&(!me.is_admin||!owner))&&!(n.operator&&!operator))
 }
 export const WORKSPACES=Object.freeze([
  {id:'orders',label:'Order management',labelKey:'nav.workspace.orders',hrefs:['/board','/estimates','/contacts','/conversations']},
@@ -102,7 +105,7 @@ export const WORKSPACES=Object.freeze([
 // destination has exactly one section. First items are the everyday work; later
 // items are revealed only in that section's More menu. Direct URLs are unchanged.
 export const GROUPS=Object.freeze([
- {id:'company',ico:'home',labelKey:'nav.sections.company',name:'Company',hrefs:['/','/dashboard','/activity']},
+ {id:'company',ico:'home',labelKey:'nav.sections.company',name:'Company',hrefs:['/','/dashboard','/team','/team/departments','/team/roles','/team/workspaces','/activity']},
  {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/estimates','/orders','/calendar','/stores','/reorders','/autopilot','/job-statuses']},
  {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/conversations','/pipeline','/followups','/outbox','/auto-follow-ups']},
  {id:'catalog',ico:'products',labelKey:'nav.sections.catalog',name:'Catalog',hrefs:['/catalog','/products','/pricing']},
@@ -110,7 +113,7 @@ export const GROUPS=Object.freeze([
  {id:'warehouse',ico:'scan',labelKey:'nav.sections.warehouse',name:'Warehouse',hrefs:['/inventory','/storage','/warehouse-picks','/warehouse-transfers','/quarantine','/handling-units','/handling-groups','/production-demands/stock']},
  {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/production','/tv','/handling-transfers/mine','/production-workload','/cml-dispatch','/production-stats','/production-rules','/production/workflows','/art','/studio','/run','/capacity','/scan','/lookup','/dtf','/gangsheet']},
  {id:'finance',ico:'invoices',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/payments','/reports','/costing','/roi','/profit-planner']},
- {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/team','/setup','/move-in','/automations','/receptionist','/developers','/billing','/admin','/admin/updates','/support']}
+ {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/setup','/move-in','/automations','/receptionist','/developers','/billing','/admin','/admin/updates','/support']}
 ])
 export function defaultWorkspace(me={}){
  return me.is_owner||me.role==='owner'||me.single_tenant?'lead':me.can_manage||me.role==='manager'?'orders':'floor'

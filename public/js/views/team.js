@@ -6,7 +6,7 @@ const option=(r,selected)=>'<option value="'+r+'" '+(r===selected?'selected':'')
 const roleOptions=(me,r,create)=>TEAM_ROLES.filter(x=>r==='worker'&&!create?x==='worker':x==='worker'?create&&me.is_owner===true:x!=='owner'||me.is_owner===true).map(x=>option(x,r)).join('')
 const errors=e=>e?.status===403?T('accessChanged'):e?.status===409&&/must keep at least one owner/i.test(String(e?.data?.error||e?.message))?T('lastOwner'):e?.status===409?T('duplicate'):T('failed')
 const roleCard=role=>'<article class="team-role"><strong><span class="team-badge '+role+'">'+E(roleText(role))+'</span></strong><p>'+E(roleSummary(role))+'</p></article>'
-const rolesGuide=()=>'<details class="team-guide"><summary>'+H('roleInfo')+'</summary><div class="team-role-list">'+TEAM_ROLES.map(roleCard).join('')+'</div><p class="dim">'+H('roleLimits')+'</p></details>'
+const rolesGuide=me=>'<details class="team-guide"><summary>'+H('roleInfo')+'</summary><div class="team-role-list">'+TEAM_ROLES.map(roleCard).join('')+'</div><p class="dim">'+H(me?.custom_access_admin?'legacyRoleLimits':'roleLimits')+'</p></details>'
 function style(){if(!$('#team-style')){const el=document.createElement('link');el.id='team-style';el.rel='stylesheet';el.href='/css/team.css';document.head.append(el)}}
 function rolePicker(me,selected,create=false){
  return '<label class="field">'+H('role')+'<select class="input role-sel" name="role" aria-label="'+H('role')+'">'+roleOptions(me,selected,create)+'</select></label><p class="team-role-caption" data-role-caption>'+E(roleSummary(selected))+'</p><p class="team-warning" data-owner-warning '+(selected==='owner'?'':'hidden')+'>'+H('ownerWarning')+'</p>'
@@ -40,11 +40,11 @@ export async function teamView(){
    const data=await api.get('/api/members')
    if(!current()||n!==seq)return
    if(!Array.isArray(data.members))throw Error()
-   me=fresh;members=data.members;render()
+   me=fresh;members=data.members.filter(m=>m.role!=='custom');render()
   }catch(e){if(current()&&n===seq){denied(e.status===403?T('noAccess'):T('loadFailed'));if(e.status!==403){const b=document.createElement('button');b.className='btn ghost';b.textContent=T('refresh');b.onclick=load;view.querySelector('section').append(b)}}}
  }
  function render(){
-  view.innerHTML='<section class="team-page"><header class="card team-header"><div><h2>'+H('title')+'</h2><p class="dim">'+H('intro')+'</p></div><div class="team-actions">'+(me.can_edit_profile===true?'<a class="btn ghost" href="#/profile">'+H('personal')+'</a>':'')+'<button type="button" class="btn primary" id="team-add">+ '+H('add')+'</button></div></header>'+rolesGuide()+'<section class="card team-roster"><header><h3>'+H('count',{count:shopNumber(members.length)})+'</h3><button type="button" id="team-refresh" class="btn ghost">'+H('refresh')+'</button></header><div class="team-filters"><label class="field">'+H('search')+'<input type="search" class="input" id="team-search" value="'+E(search)+'" autocomplete="off"></label><label class="field">'+H('statusTitle')+'<select id="team-filter" class="input">'+[['all','filterAll'],['active','filterActive'],['blocked','filterBlocked']].map(([k,v])=>'<option value="'+k+'" '+(filter===k?'selected':'')+'>'+H(v)+'</option>').join('')+'</select></label></div><div id="team-members"></div></section></section>'
+  view.innerHTML='<section class="team-page"><header class="card team-header"><div><h2>'+H('title')+'</h2><p class="dim">'+H('intro')+'</p></div><div class="team-actions">'+(me.can_edit_profile===true?'<a class="btn ghost" href="#/profile">'+H('personal')+'</a>':'')+'<button type="button" class="btn primary" id="team-add">+ '+H('add')+'</button></div></header>'+rolesGuide(me)+'<section class="card team-roster"><header><h3>'+H('count',{count:shopNumber(members.length)})+'</h3><button type="button" id="team-refresh" class="btn ghost">'+H('refresh')+'</button></header><div class="team-filters"><label class="field">'+H('search')+'<input type="search" class="input" id="team-search" value="'+E(search)+'" autocomplete="off"></label><label class="field">'+H('statusTitle')+'<select id="team-filter" class="input">'+[['all','filterAll'],['active','filterActive'],['blocked','filterBlocked']].map(([k,v])=>'<option value="'+k+'" '+(filter===k?'selected':'')+'>'+H(v)+'</option>').join('')+'</select></label></div><div id="team-members"></div></section>'+(me.custom_access_admin===true?'<div id="team-custom-accounts"></div>':'')+'</section>'
   $('#team-search').oninput=e=>{search=e.target.value;drawRows()}
   $('#team-filter').onchange=e=>{filter=e.target.value;drawRows()}
   $('#team-add').onclick=invite
@@ -58,6 +58,7 @@ export async function teamView(){
    if(b.dataset.memberProfile&&canEditPersonnel(me,m))personnel(m)
   }
   drawRows()
+  const customRoot=$('#team-custom-accounts');if(customRoot)mountCustomAccountsPanel(customRoot,{current})
  }
  function drawRows(){
   const q=search.trim().toLocaleLowerCase(),rows=members.filter(m=>(filter==='all'||(filter==='active'?m.status==='active':m.status!=='active'))&&(!q||[m.name,m.email].some(x=>String(x||'').toLocaleLowerCase().includes(q))))
