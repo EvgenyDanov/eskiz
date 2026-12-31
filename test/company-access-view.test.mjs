@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {deskSections,scopeLabel} from '../public/custom-workspace/desk.js'
+import {deskSections,scopeLabel,parseOutput} from '../public/custom-workspace/desk.js'
 import {navigationModel,destinationsFor} from '../public/js/shared/workspace-navigation.js'
 test('workspace projection contains only actual pilot capabilities and accepted scopes',()=>{
  assert.deepEqual(deskSections([{id:'warehouse.cells.read',scope:'all'},{id:'production.tasks.read',scope:'department'},{id:'finance.read',scope:'all'}]).map(x=>[x.key,x.scope]),[['cells','all'],['tasks','department']])
  assert.deepEqual(deskSections([{id:'warehouse.cells.read',scope:'own'},{id:'production.tasks.read',scope:'own'}]),[])
  assert.equal(scopeLabel('department','ru'),'Назначенные отделы')
+ assert.deepEqual(deskSections([{id:'production.tasks.work',scope:'own'},{id:'production.tasks.read',scope:'all'}]).map(x=>x.key),['my-tasks','tasks'])
+ assert.deepEqual(deskSections([{id:'production.tasks.work',scope:'all'}]),[])
+ assert.equal(parseOutput('2,015',3,3000),2015);assert.equal(parseOutput('3',0,3),3);for(const v of ['0','-1','1e2','1.2','4','Infinity'])assert.equal(parseOutput(v,0,3),null)
  const me={role:'owner',is_owner:true,is_admin:true,can_manage:true,authed:true}
  assert(!destinationsFor(me,true).some(n=>n.href==='/team/roles'))
  const cfg=navigationModel({...me,custom_access_admin:true},true,'pro','/team/roles')
