@@ -104,6 +104,7 @@ import { parseCsv, mapContactRow, detectColumns, mapOrderRows, summarizeImport, 
 import { writeContactImport } from './lib/contact-import.mjs'
 import { registerDocumentFormRoutes } from './lib/document-forms.mjs'
 import { registerContactCounterpartyRoutes } from './lib/contact-counterparty-routes.mjs'
+import { registerContactChannelRoutes } from './lib/contact-channels-routes.mjs'
 import { quoteScreenPrint, pricingMatrix, embroideryMatrix, dtfMatrix } from './public/js/shared/pricing.js'
 import { isCurrencyCode, isLocale } from './public/js/shared/format.js'
 import { canonicalTimezone, requestZone } from './lib/shop-time.mjs'
@@ -3221,6 +3222,7 @@ app.post('/api/import/contacts', uploadMem.single('file'), reTenant, requireRole
 
 registerContactCounterpartyRoutes(app,{requireRole,reTenant})
 registerDocumentFormRoutes(app,{requireRole})
+registerContactChannelRoutes(app,{requireRole})
 
 app.post('/api/contacts/:id/note', wrap((req, res) => {
   const id = +req.params.id

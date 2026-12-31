@@ -1,3 +1,4 @@
+import {mountContactChannels} from './contact-channels.js'
 import {openOrderEstimateDraft,draftT} from './order-estimate-draft.js'
 import {orderHandlingPlaceholder,mountOrderHandling} from './order-handling-units.js'
 import { api, $, esc, fmtDate, shopLocale, shopNumber, setPage, routeToken, routeIsCurrent, announce } from '../core.js'
@@ -184,6 +185,7 @@ export function renderOrderWorkspace(d, requested='overview') {
   return `<section class="ow" aria-label="${H('workspace','Order workspace')}">
     <header class="ow-hero"><div class="ow-identity"><div class="ow-overline">${H('workspace','Order workspace')} · <span class="mono">${esc(number)}</span></div><h2>${esc(title)}</h2><div class="ow-hero-status">${pill(j?stage(j.stage):status(e?.status))}${j?.rush?pill(T('rush','Rush'),'warn'):''}${progress?pill(T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}),progress.resolved===progress.total?'good':'neutral'):''}</div></div><div class="ow-hero-actions">${link(L.job,T('nextEdit','Open order details'))}${L.job?link(L.estimate,T('openEstimate','Open estimate')):''}${link(L.contact,T('openContact','Open customer'))}</div>
       <dl class="ow-hero-details">${info(T('customer','Customer'),customer)}${info(T('due','Due'),date(j?.due_date))}${info(T('responsible','Responsible'),value(j?.assigned_to))}${info(T('status','Status'),j?status(j.status):status(e?.status))}</dl>
+      ${L.contact?'<section class="cc-order" data-order-contact-channels></section>':''}
     </header>
     ${warns.length?`<aside class="ow-notice" role="status">${H('partial','Some related records are missing, unavailable or limited. Open the original screens for the full details.')}</aside>`:''}
     <nav class="ow-tabs" role="tablist" aria-label="${H('sections','Workspace sections')}">${available.map(([k,label])=>`<button type="button" class="ow-tab" id="ow-tab-${k}" role="tab" data-ow-tab="${k}" aria-controls="ow-panel-${k}" aria-selected="${k===active}" tabindex="${k===active?'0':'-1'}">${H(k,label)}</button>`).join('')}</nav>
@@ -222,7 +224,7 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
       if(next!==hash){history.replaceState(null,'',next);hash=location.hash}
     }
     if(requested!==selected||initialTab&&initialTab!==(params.get('tab')||'overview'))reflectTab(selected)
-    const root=$('#view').querySelector('.ow');const buttons=[...root.querySelectorAll('[data-ow-tab]')]
+    const root=$('#view').querySelector('.ow');if(d.capabilities?.sales===true&&d.contact?.id){const channelRoot=root.querySelector('[data-order-contact-channels]');if(channelRoot)mountContactChannels(channelRoot,d.contact.id,{compact:true,current})}const buttons=[...root.querySelectorAll('[data-ow-tab]')]
     const revealTab=()=>{const nav=root.querySelector('.ow-tabs'),button=buttons.find(b=>b.dataset.owTab===selected);if(!nav||!button)return;const box=nav.getBoundingClientRect(),item=button.getBoundingClientRect();if(item.left<box.left)nav.scrollLeft+=item.left-box.left-5;else if(item.right>box.right)nav.scrollLeft+=item.right-box.right+5}
     revealTab();requestAnimationFrame(()=>{if(current())revealTab()})
     let revisionsMounted=false,trackingMounted=false,nextMounted=false,nextEvidence=null,trackState=null,nextSeq=0

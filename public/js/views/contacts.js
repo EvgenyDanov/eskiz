@@ -1,7 +1,8 @@
+import {mountContactChannels} from './contact-channels.js'
 import { importCounterpartiesXlsx, counterpartyCard } from './contact-counterparty.js'
 import { t as salesT, th as salesH } from '../i18n.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
-import { api, $, $$, esc, money, money0, fmtDate, relTime, pill, setPage, empty, modal, closeModal, confirmModal, formData, toast, go, initials, on , onOnce, onceClick, copyText, moreMenu } from '../core.js'
+import { api, $, $$, esc, money, money0, fmtDate, relTime, pill, setPage, empty, modal, closeModal, confirmModal, formData, toast, go, initials, on , onOnce, onceClick, copyText, moreMenu, routeToken, routeIsCurrent } from '../core.js'
 import { billingFields, bindBillingFields } from '../shared/billing-recipients.js'
 
 
@@ -348,9 +349,11 @@ export function contactForm(c, after) {
 }
 
 export async function contactDetailView(id) {
+  const token=routeToken()
   const d = await api.get(`/api/contacts/${id}`)
   const c = d.contact
   const imported = window.__me?.can_manage === false ? null : await api.get(`/api/contacts/${id}/counterparty`).then(x => x.counterparty).catch(() => null)
+  if(!routeIsCurrent(token))return
   // One primary (a new estimate for them), the everyday two beside it, the rest under More — and
   // Delete no longer sits a thumb-width from the button people press all day.
   const item = 'style="justify-content:flex-start;text-align:left"'
@@ -387,6 +390,7 @@ export async function contactDetailView(id) {
           <div class="muted" style="font-size:13px;white-space:pre-wrap">${esc(c.notes)}</div></div>` : ''}
       </div></div>
 
+      <section class="card" id="contact-channels"></section>
       ${counterpartyCard(imported)}
       <div class="kpis" style="margin:0">
         <div class="kpi"><div class="lbl">${htr("contacts.list.lifetime", "Lifetime")}</div><div class="val">${money0(d.stats.lifetime)}</div></div>
@@ -422,6 +426,7 @@ export async function contactDetailView(id) {
     </div>
   </div>`
 
+  mountContactChannels($('#contact-channels'),c.id,{editable:window.__me?.can_manage===true})
   onOnce($('#view'), '[data-go]', (_e, t) => go(t.dataset.go))
   $('#edit').onclick = () => contactForm(c, () => contactDetailView(id))
   /* One link for everything this customer holds — estimates, proofs, invoices, jobs — instead of a
