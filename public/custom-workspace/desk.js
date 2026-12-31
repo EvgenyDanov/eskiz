@@ -146,6 +146,8 @@ export function scopedInvoiceAmount(value,currency,precision,lang='ru'){
 }
 Object.assign(words.ru,{taskSpec:'ТЗ к этому заданию',taskSpecTitle:'Технические сведения позиции',taskSpecVersion:'Версия ТЗ',taskSpecQuantity:'Количество по позиции',taskSpecHint:'Показаны только проверенные технические сведения назначенной позиции. Это не полный снимок ТЗ, не разрешение на запуск производства и не доступ к файлам.',taskSpecUnavailable:'Технические сведения временно недоступны. Позиция не подтверждена, ТЗ изменено или требуется проверка руководителя.',taskSpecComplete:'После завершения задания технические сведения больше недоступны.',taskSpecClose:'Скрыть сведения',taskSpecMissing:'Доступ к техническим сведениям этого задания больше не предоставлен. Обновите список задач.'})
 Object.assign(words.en,{taskSpec:'Specification for this task',taskSpecTitle:'Technical item details',taskSpecVersion:'Specification version',taskSpecQuantity:'Item quantity',taskSpecHint:'Only verified technical details of the assigned item are shown. This is not a full specification, authorization to start production or access to files.',taskSpecUnavailable:'Technical details are currently unavailable. The item is not verified, the specification changed, or manager review is required.',taskSpecComplete:'Technical details are no longer available after completing the task.',taskSpecClose:'Hide details',taskSpecMissing:'Technical details of this task are no longer available to you. Refresh the task list.'})
+Object.assign(words.ru,{taskArtwork:'Файлы для этой операции',taskArtworkClose:'Скрыть файлы',taskArtworkUnavailable:'Подтверждённые файлы недоступны. Обновите задание или обратитесь к руководителю.',taskArtworkBusy:'Сервисы проверки файлов заняты. Повторите чуть позже.',taskArtworkHint:'Только файлы, явно проверенные для этой операции. Скачанный файл нельзя отозвать.',taskArtworkLabel:'Макет',taskArtworkDownload:'Скачать',taskArtworkKiB:'КиБ'})
+Object.assign(words.en,{taskArtwork:'Files for this operation',taskArtworkClose:'Hide files',taskArtworkUnavailable:'Verified files are unavailable. Refresh the task or contact your manager.',taskArtworkBusy:'File verification is busy. Please try again shortly.',taskArtworkHint:'Only files explicitly reviewed for this operation. A downloaded file cannot be revoked.',taskArtworkLabel:'Artwork',taskArtworkDownload:'Download',taskArtworkKiB:'KiB'})
 const uid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)
 export function handoffReference(value,origin=''){
  const v=String(value??'').trim();if(uid(v))return v
@@ -1260,10 +1262,11 @@ export function mountDesk(root){
  }
  function workHeading(d){return `<h2>${E(d.job_number||d.number||'—')} · ${E(d.item_name)}</h2><p>${E(d.sku)}</p>`}
  function canReadTaskSpec(){return Array.isArray(me?.capabilities)&&['production.tasks.work','production.tasks.specification.read'].every(id=>me.capabilities.some(g=>g.id===id&&g.scope==='own'))}
+ function canReadTaskArtwork(){return canReadTaskSpec()&&me.capabilities.some(g=>g.id==='production.tasks.artwork.read'&&g.scope==='own')}
  function workRow(t,detail=false,held=false){
   const q=t.quantity,valid=q&&Number.isSafeInteger(q.quantity_minor)&&Number.isSafeInteger(t.completed_minor)&&Number.isInteger(q.precision)&&q.precision>=0&&q.precision<=3,actionable=detail&&valid&&Number.isSafeInteger(t.task_id)&&t.task_id>0&&Number.isSafeInteger(t.revision)&&t.revision>=0
   const label=Object.hasOwn(words[lang],t.state)?H(t.state):H('unavailable'),fmt=n=>valid?quantity(n,q.precision,q.unit):'—'
-  return `<article class="desk-work-task" data-work-task="${E(t.task_id)}"><div class="desk-heading"><div><b>${E(t.title)}</b><p>${E(t.department_name||t.department_id||'')}</p></div><span class="desk-readonly">${label}</span></div>${valid?`<progress value="${E(t.completed_minor)}" max="${E(q.quantity_minor)}"></progress><div class="desk-work-count"><span>${H('done')}: <b>${fmt(t.completed_minor)} / ${fmt(q.quantity_minor)}</b></span><span>${H('remaining')}: <b>${fmt(t.remaining_minor)}</b></span></div>`:''}${t.planned_window?`<p>${H('planned')}: ${E(t.planned_window.local_start)} – ${E(t.planned_window.local_end)} (${E(t.planned_window.timezone)})</p>`:''}${detail&&valid&&canReadTaskSpec()&&Number.isSafeInteger(t.task_id)&&t.task_id>0?(t.completed_minor>=q.quantity_minor?`<p class="desk-note" data-work-spec-complete>${H('taskSpecComplete')}</p>`:held?`<p class="desk-note" data-work-spec-held>${H('taskSpecUnavailable')}</p>`:`<div class="desk-work-spec"><button type="button" class="desk-button" data-work-spec-open aria-expanded="false" aria-controls="work-spec-${t.task_id}">${H('taskSpec')}</button><div id="work-spec-${t.task_id}" data-work-spec-content hidden aria-live="polite"></div></div>`):''}${actionable?`<div class="desk-work-actions">${!held&&t.state==='candidate'?`<button class="desk-primary" data-work-action="start">${H('start')}</button>`:''}${t.running===true?`<button class="desk-button" data-work-action="pause">${H('pause')}</button>`:''}</div>${!held&&t.running===true&&t.state==='running'&&Number.isSafeInteger(t.available_minor)&&t.available_minor>0?`<form class="desk-form desk-report" data-work-report><label>${H('quantity')} · ${H('available')}: ${fmt(t.available_minor)}<input name="amount" inputmode="decimal" type="text" autocomplete="off" maxlength="24" required></label><p>${H('reportHelp')}</p><button class="desk-primary" type="submit">${H('finish')}</button><p class="desk-error" role="alert" hidden></p></form>`:''}`:''}</article>`
+  return `<article class="desk-work-task" data-work-task="${E(t.task_id)}"><div class="desk-heading"><div><b>${E(t.title)}</b><p>${E(t.department_name||t.department_id||'')}</p></div><span class="desk-readonly">${label}</span></div>${valid?`<progress value="${E(t.completed_minor)}" max="${E(q.quantity_minor)}"></progress><div class="desk-work-count"><span>${H('done')}: <b>${fmt(t.completed_minor)} / ${fmt(q.quantity_minor)}</b></span><span>${H('remaining')}: <b>${fmt(t.remaining_minor)}</b></span></div>`:''}${t.planned_window?`<p>${H('planned')}: ${E(t.planned_window.local_start)} – ${E(t.planned_window.local_end)} (${E(t.planned_window.timezone)})</p>`:''}${detail&&valid&&canReadTaskSpec()&&Number.isSafeInteger(t.task_id)&&t.task_id>0?(t.completed_minor>=q.quantity_minor?`<p class="desk-note" data-work-spec-complete>${H('taskSpecComplete')}</p>`:held?`<p class="desk-note" data-work-spec-held>${H('taskSpecUnavailable')}</p>`:`<div class="desk-work-spec"><button type="button" class="desk-button" data-work-spec-open aria-expanded="false" aria-controls="work-spec-${t.task_id}">${H('taskSpec')}</button><div id="work-spec-${t.task_id}" data-work-spec-content hidden aria-live="polite"></div></div>`):''}${detail&&valid&&canReadTaskArtwork()&&!held&&t.completed_minor<q.quantity_minor&&Number.isSafeInteger(t.task_id)&&t.task_id>0?`<div class="desk-work-spec"><button type="button" class="desk-button" data-work-artwork-open aria-expanded="false" aria-controls="work-artwork-${t.task_id}">${H('taskArtwork')}</button><div id="work-artwork-${t.task_id}" data-work-artwork-content hidden aria-live="polite"></div></div>`:''}${actionable?`<div class="desk-work-actions">${!held&&t.state==='candidate'?`<button class="desk-primary" data-work-action="start">${H('start')}</button>`:''}${t.running===true?`<button class="desk-button" data-work-action="pause">${H('pause')}</button>`:''}</div>${!held&&t.running===true&&t.state==='running'&&Number.isSafeInteger(t.available_minor)&&t.available_minor>0?`<form class="desk-form desk-report" data-work-report><label>${H('quantity')} · ${H('available')}: ${fmt(t.available_minor)}<input name="amount" inputmode="decimal" type="text" autocomplete="off" maxlength="24" required></label><p>${H('reportHelp')}</p><button class="desk-primary" type="submit">${H('finish')}</button><p class="desk-error" role="alert" hidden></p></form>`:''}`:''}</article>`
  }
  async function renderWork(panel,n,current){
   const base='/api/custom-workspace/my-tasks'
@@ -1303,6 +1306,52 @@ export function mountDesk(root){
         if(!s||Object.keys(s).length!==safeKeys.length||!safeKeys.every(k=>Object.hasOwn(s,k))||!Number.isSafeInteger(s.specification_number)||s.specification_number<1||typeof s.job_number!=='string'||!/^JOB-[0-9]{1,15}$/.test(s.job_number)||s.job_number!==d.job_number||typeof s.sku!=='string'||s.sku!==d.sku||!Number.isSafeInteger(s.quantity_minor)||s.quantity_minor<=0||s.unit!=='piece'||s.precision!==0||!s.sizes||typeof s.sizes!=='object'||Array.isArray(s.sizes)||Object.entries(s.sizes).some(([k,v])=>!CUSTOM_ORDER_SIZES.includes(k)||!Number.isSafeInteger(v)||v<0)||Object.values(s.sizes).filter(v=>v>0).length!==1||Object.values(s.sizes).reduce((a,b)=>a+b,0)!==s.quantity_minor)throw Error('Specification mismatch')
         specContent.innerHTML=`<section class="desk-work-spec-card"><h3>${H('taskSpecTitle')}</h3><dl class="desk-spec-summary"><div><dt>${H('taskSpecVersion')}</dt><dd>${E(s.specification_number)}</dd></div><div><dt>${H('order')}</dt><dd>${E(s.job_number)}</dd></div><div><dt>${H('sku')}</dt><dd>${E(s.sku)}</dd></div><div><dt>${H('taskSpecQuantity')}</dt><dd>${quantity(s.quantity_minor,s.precision,s.unit)}</dd></div></dl><h4>${H('size')}</h4><div class="desk-size-list">${Object.entries(s.sizes).filter(([,v])=>v>0).map(([k,v])=>`<span>${E(k)} · ${quantity(v,s.precision,s.unit)}</span>`).join('')}</div><p class="desk-note">${H('taskSpecHint')}</p></section>`
        }catch(e){if(!alive())return;if(e.status===401){unavailable();return}if(e.status===403){close();boot();return}specContent.innerHTML=`<p class="desk-note" role="status">${H(e.status===404?'taskSpecMissing':'taskSpecUnavailable')}</p>`}
+      }
+     }
+     const artButton=box.querySelector('[data-work-artwork-open]'),artContent=box.querySelector('[data-work-artwork-content]')
+     if(artButton&&artContent){
+      let ticket=0,controller=null
+      const close=()=>{ticket++;controller?.abort();controller=null;artContent.replaceChildren();artContent.hidden=true;artButton.setAttribute('aria-expanded','false');artButton.textContent=T('taskArtwork')}
+      const showError=e=>{
+       if(e.status===401){unavailable();return}
+       if(e.status===403){close();boot();return}
+       artContent.innerHTML=`<p class="desk-note" role="status">${H(e.status===429?'taskArtworkBusy':'taskArtworkUnavailable')}</p>`
+      }
+      artButton.onclick=async()=>{
+       if(busy||!current()||!canReadTaskArtwork())return
+       if(!artContent.hidden){close();return}
+       const mine=++ticket,expectedUid=workUid,alive=()=>current()&&artContent.isConnected&&mine===ticket&&workUid===expectedUid
+       const path=base+'/'+encodeURIComponent(expectedUid)+'/'+t.task_id+'/artwork'
+       artContent.hidden=false;artButton.setAttribute('aria-expanded','true');artButton.textContent=T('taskArtworkClose');artContent.innerHTML=`<p role="status">${H('loading')}</p>`
+       try{
+        const list=await request(path);if(!alive())return
+        const extensions=['.png','.jpg','.jpeg','.webp','.svg','.pdf','.eps','.ai','.psd','.tif','.tiff','.dst','.pes','.jef','.exp'],validFile=(f,i)=>f&&Object.keys(f).length===4&&
+         /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(f.uid)&&f.number===i+1&&Number.isSafeInteger(f.size)&&f.size>0&&f.size<=16*1024*1024&&extensions.includes(f.extension)
+        if(!list||Object.keys(list).length!==1||!Array.isArray(list.files)||!list.files.length||list.files.length>20||!list.files.every(validFile)||new Set(list.files.map(f=>f.uid)).size!==list.files.length)throw Error('Artwork mismatch')
+        artContent.innerHTML=`<section class="desk-work-spec-card"><p class="desk-note">${H('taskArtworkHint')}</p>${list.files.map(f=>`<div class="desk-work-count"><span>${H('taskArtworkLabel')} ${f.number} · ${E(f.extension.slice(1).toUpperCase())} · ${Math.ceil(f.size/1024)} ${H('taskArtworkKiB')}</span><button type="button" class="desk-button" data-work-artwork-file="${E(f.uid)}">${H('taskArtworkDownload')}</button></div>`).join('')}</section>`
+        for(const button of artContent.querySelectorAll('[data-work-artwork-file]'))button.onclick=async()=>{
+         if(controller||!alive()||!canReadTaskArtwork())return
+         const file=list.files.find(f=>f.uid===button.dataset.workArtworkFile);if(!file)return
+         const active=new AbortController();controller=active
+         const gone=new MutationObserver(()=>{if(!alive())active.abort()})
+         gone.observe(root,{childList:true,subtree:true})
+         const leave=()=>active.abort()
+         window.addEventListener('pagehide',leave,{once:true})
+         const controls=[...artContent.querySelectorAll('[data-work-artwork-file]')];controls.forEach(b=>b.disabled=true)
+         try{
+          const r=await fetch(path+'/files/'+file.uid,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:active.signal})
+          if(!alive())return
+          if(!r.ok)throw Object.assign(Error('Artwork unavailable'),{status:r.status})
+          const filename='artwork-'+file.number+file.extension
+          if(r.headers.get('content-type')!=='application/octet-stream'||r.headers.get('content-disposition')!=='attachment; filename="'+filename+'"'||r.headers.get('content-length')!==String(file.size))throw Error('Artwork mismatch')
+          const blob=await r.blob();if(!alive())return
+          if(blob.size!==file.size)throw Error('Artwork size mismatch')
+          const link=document.createElement('a'),url=URL.createObjectURL(blob)
+          link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
+         }catch(e){if(alive()&&e.name!=='AbortError')showError(e)}
+         finally{gone.disconnect();window.removeEventListener('pagehide',leave);if(controller===active)controller=null;controls.forEach(b=>{if(b.isConnected)b.disabled=false})}
+        }
+       }catch(e){if(alive())showError(e)}
       }
      }
      box.querySelectorAll('[data-work-action]').forEach(b=>b.onclick=()=>action(t,b.dataset.workAction))

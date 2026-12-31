@@ -21,7 +21,7 @@ try{
  assert.equal(f.db.prepare('SELECT count(*) n FROM task_artwork_review_events').get().n,1)
  assert.deepEqual(take(),before)
  await f.restart()
- const current=await f.get(path);assert.equal(current.eligible,true);assert.equal(current.history.length,1);assert.equal(current.worker_downloads_enabled,false)
+ const current=await f.get(path);assert.equal(current.eligible,true);assert.equal(current.history.length,1);assert.equal(current.worker_downloads_enabled,process.platform==='linux')
  assert.equal((await f.post(200,path,b)).replayed,true)
  await f.post(201,path,{action:'revoke',revision:current.revision,request_id:randomUUID(),reason:'Synthetic withdrawal'})
  assert.deepEqual(take(),before);assert.deepEqual(f.db.prepare('PRAGMA foreign_key_check').all(),[])

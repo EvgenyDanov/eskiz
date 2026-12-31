@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto'
 import {dirname,join} from 'node:path'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {makeArtworkFixture} from './helpers/task-artwork-review-fixture.mjs'
-test('owner records explicitly reviewed files for one task, no employee downloads or collateral writes',{timeout:150000},async()=>{
+test('owner records explicitly reviewed files for one task, no download without separate grant and no collateral writes',{timeout:150000},async()=>{
  const f=await makeArtworkFixture()
  try{
   const path=f.reviewPath(0),other=f.reviewPath(1)
@@ -33,7 +33,7 @@ test('owner records explicitly reviewed files for one task, no employee download
   assert.deepEqual(take(),before)
   assert.equal(f.db.prepare('SELECT count(*) n FROM task_artwork_review_events').get().n,0)
   const b=f.body(preview),first=await f.post(201,path,b)
-  assert.equal(first.event.action,'bind');assert.equal(first.worker_downloads_enabled,false);assert.deepEqual(first.event.files.map(x=>x.id),[f.file1.id])
+  assert.equal(first.event.action,'bind');assert.equal(first.worker_downloads_enabled,process.platform==='linux');assert.deepEqual(first.event.files.map(x=>x.id),[f.file1.id])
   assert.equal((await f.post(200,path,b)).replayed,true)
   await f.request(409,'POST',path,{...b,file_ids:[f.file2.id]})
   await f.request(409,'POST',path,f.body(preview))
@@ -51,6 +51,7 @@ test('owner records explicitly reviewed files for one task, no employee download
   const changed=Buffer.from(original);changed[changed.length-2]=65;writeFileSync(file,changed)
   assert.equal((await f.get(path)).eligible,false);await f.request(409,'POST',path,f.body(p))
   writeFileSync(file,original)
+  await new Promise(r=>setTimeout(r,2100))
   // Completion of a different exact operation cannot be confused with this review.
   const secondPath='/custom-workspace/my-tasks/'+f.d.uid+'/'+f.e.tasks[1].task_id
   const details=await f.get('/custom-workspace/my-tasks/'+f.d.uid,f.otherActor.cookie)

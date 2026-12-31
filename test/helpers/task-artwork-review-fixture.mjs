@@ -4,7 +4,7 @@ import {makeStatsFixture} from './production-stats-fixture.mjs'
 
 const source=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="navy"/></svg>')
 const eps=n=>Buffer.from('%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 144 144\n% synthetic '+n+'\nshowpage\n%%EOF\n')
-export async function makeArtworkFixture(previousRuntime=null){
+export async function makeArtworkFixture(previousRuntime=null,{productionSize=0,oversize=false}={}){
  const f=await makeStatsFixture({ESKIZ_CUSTOM_ACCESS_PILOT:'1'},previousRuntime)
  try{
  const request=async(status,method,path,body,cookie=f.owner)=>{
@@ -20,11 +20,11 @@ export async function makeArtworkFixture(previousRuntime=null){
   return post(200,path,form)
  }
  const pass='Synthetic-Task-Artwork-58',work={id:'production.tasks.work',scope:'own'},spec={id:'production.tasks.specification.read',scope:'own'}
+ const loginMember=async(email,password=pass)=>{const login=await request(200,'POST','/auth/login',{email,password},'');return login.headers.getSetCookie().find(c=>c.startsWith('psc_session=')).split(';')[0]}
  const role=(await post(201,'/custom-access/roles',{name:'Synthetic Artwork Worker',grants:[work,spec]})).role
  const makeMember=async name=>{
   const email=name+'@example.test',account=(await post(201,'/custom-access/accounts',{name,email,password:pass,role_id:role.id,department_codes:[]})).account
-  const login=await request(200,'POST','/auth/login',{email,password:pass},'')
-  return {...account,cookie:login.headers.getSetCookie().find(c=>c.startsWith('psc_session=')).split(';')[0]}
+  return {...account,cookie:await loginMember(email)}
  }
  const actor=await makeMember('task-artworker'),otherActor=await makeMember('task-artworker-two')
  const buyer=await post(200,'/contacts',{name:'Synthetic Buyer'})
@@ -36,11 +36,13 @@ export async function makeArtworkFixture(previousRuntime=null){
  await post(200,'/art/'+proof.id+'/decide',{decision:'approved',by:'Synthetic customer'})
  let state=await get('/jobs/'+job.id+'/art-production')
  state=await upload('/jobs/'+job.id+'/art-assets',source,'original.svg','image/svg+xml',{revision:state.revision,role:'source'})
- state=await upload('/jobs/'+job.id+'/art-assets',eps('cut'),'cut.eps','application/postscript',{revision:state.revision,role:'production'})
+ const cut=productionSize?Buffer.concat([eps('cut'),Buffer.alloc(productionSize-eps('cut').length,32)]):eps('cut')
+ state=await upload('/jobs/'+job.id+'/art-assets',cut,'cut.eps','application/postscript',{revision:state.revision,role:'production'})
  state=await upload('/jobs/'+job.id+'/art-assets',eps('sew'),'sew.eps','application/postscript',{revision:state.revision,role:'production'})
  state=await upload('/jobs/'+job.id+'/art-assets',eps('unreleased'),'unreleased.eps','application/postscript',{revision:state.revision,role:'production'})
- const [file1,file2,file3]=state.production_files,src=state.source_files[0]
- const releaseBody={revision:state.revision,proof_id:proof.id,production_asset_ids:[file1.id,file2.id],source_asset_ids:[src.id],reviewed_confirmed:true,specs:{method:'Screen print',print_width:30,print_height:40,units:'cm'}}
+ if(oversize)state=await upload('/jobs/'+job.id+'/art-assets',Buffer.concat([eps('oversize'),Buffer.alloc(16*1024*1024,32)]),'oversize.eps','application/postscript',{revision:state.revision,role:'production'})
+ const [file1,file2,file3,bigFile]=state.production_files,src=state.source_files[0]
+ const releaseBody={revision:state.revision,proof_id:proof.id,production_asset_ids:[file1.id,file2.id,...(bigFile?[bigFile.id]:[])],source_asset_ids:[src.id],reviewed_confirmed:true,specs:{method:'Screen print',print_width:30,print_height:40,units:'cm'}}
  state=await post(200,'/jobs/'+job.id+'/art-release',releaseBody)
  const legacy='/order-workspace/job/'+job.id+'/spec-revisions'
  const approve=async()=>{
@@ -57,8 +59,11 @@ export async function makeArtworkFixture(previousRuntime=null){
  const e=(await post(201,executionPath,{...inputs,review_sha256:preview.review_sha256,verified_release:true,release_note:'Synthetic reviewed',request_id:randomUUID()})).execution
  const assign=async(t,m)=>{const live=(await get(executionPath)).tasks[t];return post(201,executionPath+'/tasks/'+live.task_id,{action:'assign',assigned_id:m?.id??null,revision:live.revision,request_id:randomUUID()})}
  await assign(0,actor);await assign(1,otherActor)
+ // The serving proof rejects the current coarse ctime tick. The fixture has
+ // just uploaded files, unlike an operator reviewing a real finalized release.
+ await new Promise(r=>setTimeout(r,2100))
  const reviewPath=t=>'/custom-access/production-task-artwork/'+d.uid+'/'+e.tasks[t].task_id
  const body=(review,ids=[file1.id])=>({action:'bind',revision:review.revision,review_sha256:review.review_sha256,file_ids:ids,reviewed_confirmed:true,reason:'Synthetic review',request_id:randomUUID()})
- return {...f,request,post,get,actor,otherActor,pass,proof,job,d,e,assign,executionPath,reviewPath,body,file1,file2,file3,src,releaseBody,approve}
+ return {...f,request,post,get,actor,otherActor,pass,role,work,spec,loginMember,cut,bigFile,proof,job,d,e,assign,executionPath,reviewPath,body,file1,file2,file3,src,releaseBody,approve}
  }catch(e){await f.close();throw e}
 }
