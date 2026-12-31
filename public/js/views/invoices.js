@@ -101,6 +101,7 @@ export async function invoiceDetailView(id) {
     ${chaseable ? `<button class="btn" id="reqpay">${htr("invoices.pay.request", "Request payment")}</button>` : ''}
     ${chaseable ? `<button class="btn ghost" id="pay">${htr("invoices.pay.record", "Record payment")}</button>` : ''}
     ${i.status === 'void' || i.payment_review ? '' : `<button class="btn ghost" id="send">${htr("invoices.send.action", "Email invoice")}</button>`}
+    ${manager ? `<a class="btn" href="#/invoices/${id}/print-forms">Счёт на оплату / печать</a>` : ''}
     ${moreMenu(moreItems)}`,
     `<a href="#/invoices">${htr("invoices.title", "Invoices")}</a> /`)
 

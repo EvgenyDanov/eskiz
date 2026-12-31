@@ -101,6 +101,7 @@ import { estimateTermsIn, commercialEstimateChanged, invalidateEstimateApproval,
 import { qrSvg } from './lib/qr.mjs'
 import { parseCsv, mapContactRow, detectColumns, mapOrderRows, summarizeImport, interruptedImportReport, strictImportStatus, importOrderStatus, importPaymentState, importMapping, isLateNumberHeader, applyImportMapping } from './lib/csv.mjs'
 import { writeContactImport } from './lib/contact-import.mjs'
+import { registerDocumentFormRoutes } from './lib/document-forms.mjs'
 import { registerContactCounterpartyRoutes } from './lib/contact-counterparty-routes.mjs'
 import { quoteScreenPrint, pricingMatrix, embroideryMatrix, dtfMatrix } from './public/js/shared/pricing.js'
 import { isCurrencyCode, isLocale } from './public/js/shared/format.js'
@@ -3217,6 +3218,7 @@ app.post('/api/import/contacts', uploadMem.single('file'), reTenant, requireRole
 }))
 
 registerContactCounterpartyRoutes(app,{requireRole,reTenant})
+registerDocumentFormRoutes(app,{requireRole})
 
 app.post('/api/contacts/:id/note', wrap((req, res) => {
   const id = +req.params.id

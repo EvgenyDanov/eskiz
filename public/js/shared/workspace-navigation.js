@@ -126,6 +126,7 @@ const contextualPath=path=>{
  if(/^\/(jobs|work-order\/job|production-demands\/job)\//.test(path)||path==='/do/job'||path==='/do/mockup')return '/board'
  if(path.startsWith('/work-order/estimate/')||path==='/do/estimate')return '/estimates'
  if(path==='/do/invoice')return '/invoices'
+ if(path==='/document-forms')return '/settings'
  if(/^\/production-execution\/[a-f0-9-]{36}$/.test(path))return '/production-execution/mine'
  if(/^\/handling-transfers\/\d+$/.test(path))return '/handling-transfers/mine'
  if(path==='/production-demands/detached')return '/production-demands/stock'

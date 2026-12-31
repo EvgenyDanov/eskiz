@@ -22,6 +22,7 @@ import { pricingView } from './views/pricing.js'
 import { matricesView, matrixEditor } from './views/matrices.js'
 import { contactsView, contactDetailView } from './views/contacts.js'
 import { estimatesView, estimateEditor, estimateDetailView } from './views/estimates.js'
+import { documentFormsView, invoiceFormsView } from './views/document-forms.js'
 import { invoicesView, invoiceDetailView } from './views/invoices.js'
 import { boardView, jobDetailView } from './views/board.js'
 import { mockupComposerView } from './views/mockup-composer.js'
@@ -167,6 +168,8 @@ route(/^\/estimates\/(\d+)\/edit$/, estimateEditor)
 route(/^\/estimates\/(\d+)$/, estimateDetailView)
 route(/^\/stores$/, storesView)
 route(/^\/stores\/(\d+)$/, storeDetailView)
+route(/^\/document-forms$/, documentFormsView)
+route(/^\/invoices\/(\d+)\/print-forms$/, invoiceFormsView)
 route(/^\/invoices$/, invoicesView)
 route(/^\/invoices\/(\d+)$/, invoiceDetailView)
 route(/^\/roi$/, roiView)
