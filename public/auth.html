@@ -123,7 +123,7 @@
   </div>
 
   <script>
-    const JOB_RETURN_HASH = /^#\/lookup\?code=E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$/.test(location.hash) ? location.hash : /^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|handling-units\/[a-f0-9-]{36}|handling-groups\/[a-f0-9-]{36}|warehouse-picks(?:\/[a-f0-9-]{36})?|quarantine(?:\/[a-f0-9-]{36})?|warehouse-transfers(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash) ? location.hash : ''
+    const JOB_RETURN_HASH = /^#\/lookup\?code=E(?:[0-9A-HJKMNP-TV-Z]{22}|[0-9A-HJKMNP-TV-Z]{31}[048CGMRW])$/.test(location.hash) ? location.hash : /^#\/(?:production\/jobs\/\d+|storage\/[a-f0-9-]{36}|handling-units\/[a-f0-9-]{36}|handling-groups\/[a-f0-9-]{36}|warehouse-picks(?:\/[a-f0-9-]{36})?|quarantine(?:\/[a-f0-9-]{36})?|warehouse-transfers(?:\/[a-f0-9-]{36})?)(?:\?shop=[a-zA-Z0-9_-]+)?$/.test(location.hash) ? location.hash : ''
     const RESET_TOKEN = new URLSearchParams(location.search).get('token') || ''
     let M = location.pathname === '/reset' && RESET_TOKEN ? 'reset' : location.pathname === '/signup' ? 'signup' : 'login'
     const $ = (id) => document.getElementById(id)

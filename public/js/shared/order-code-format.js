@@ -1,4 +1,4 @@
-export const unifiedOrderCodePattern=/^E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$/
+export const unifiedOrderCodePattern=/^E(?:[0-9A-HJKMNP-TV-Z]{22}|[0-9A-HJKMNP-TV-Z]{31}[048CGMRW])$/
 export const normalizeUnifiedOrderCode=value=>{
  if(typeof value!=='string'||value.length>60)return null
  const normalized=value.trim().toUpperCase().replace(/[ -]/g,'')

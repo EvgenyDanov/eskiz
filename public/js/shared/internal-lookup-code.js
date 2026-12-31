@@ -11,7 +11,7 @@ export function parseInternalLookup(input,{origins=[],tenant=null}={}){
  const raw=input.trim();if(!raw)return error('lookup_invalid')
  let hash=null
  if(/^https?:\/\//i.test(raw)){
-  const publicRoot=/^(https?:\/\/[^\s/?#\\]+)\/(E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW])$/.exec(raw)
+  const publicRoot=/^([Hh][Tt][Tt][Pp][Ss]?:\/\/[^\s/?#\\]+)\/(E(?:[0-9A-HJKMNP-TV-Z]{22}|[0-9A-HJKMNP-TV-Z]{31}[048CGMRW]))$/.exec(raw)
   if(publicRoot){
    if(!originOf(publicRoot[1])||!origins.map(originOf).includes(originOf(publicRoot[1])))return error('lookup_origin')
    return {type:'unified',value:publicRoot[2]}

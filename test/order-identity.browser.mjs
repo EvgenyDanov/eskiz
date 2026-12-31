@@ -14,8 +14,8 @@ function decode(path,expected,compressedWidth,occlude=false){
  const r=spawnSync(process.env.PSC_ORDER_QR_ZBAR,[fileURLToPath(new URL('./helpers/decode-order-qr.py',import.meta.url)),path,...(compressedWidth?[String(compressedWidth)]:[]),...(occlude?['occlude']:[])],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout),expected)
 }
 try{
- for(const [lang,theme,mobile,publicExpected] of [['ru','light',false,true],['en','dark',true,true],['ru','dark',true,false]]){
-  if(!publicExpected)await f.restart('')
+ for(const [lang,theme,mobile,publicExpected,origin] of [['ru','light',false,true],['en','dark',true,true],['ru','dark',true,true,'https://xn--e1afmkfd.xn--p1ai:8443'],['ru','dark',true,false]]){
+  if(origin||!publicExpected)await f.restart(origin||'')
   const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block',acceptDownloads:true,colorScheme:theme,locale:lang==='ru'?'ru-RU':'en-US'}),evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},iso=await isolateBrowser(context,f.server.base,evidence),page=await context.newPage(),errors=[]
   page.on('pageerror',err=>errors.push(err.message))
   try{
@@ -38,7 +38,8 @@ try{
    if(publicExpected)assert.equal(await block.locator('[data-qr-scope=internal]').count(),0)
    else assert.match(await block.innerText(),lang==='ru'?/Не отправлять клиенту/:/Do not send it to the customer/)
 
-   const identity=await f.expect(200,'/api/jobs/'+job.id+'/order-identity'),expected=identity.public_url||identity.number
+   const identity=await f.expect(200,'/api/jobs/'+job.id+'/order-identity'),expected=identity.public_url||identity.number,encoded=publicExpected?new URL(expected).origin.toUpperCase()+new URL(expected).pathname:expected
+   if(publicExpected){assert.equal(new URL(encoded).href,new URL(expected).href);if(origin)assert.equal(new URL(encoded).origin,origin);else assert.equal(QRCode.create(encoded,{errorCorrectionLevel:'M'}).modules.size,29)}
    assert.equal((await block.locator('.ow-code-number').innerText()).replace(/ /g,''),identity.number)
    assert.equal(await img.getAttribute('src'),identity.qr);await page.waitForFunction(()=>document.querySelector('[data-order-qr-image]')?.naturalWidth>0)
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'page horizontal overflow')
@@ -46,7 +47,7 @@ try{
    const labelSvg=Buffer.from(identity.qr.split(',')[1],'base64').toString();assert(labelSvg.includes('aria-label="QR · '+identity.number+'"'))
    assert.match(labelSvg,/data-qr-style="rounded"/)
    const geometry=/translate\(([\d.]+) ([\d.]+)\) scale\((\d+)\)/.exec(labelSvg).slice(1).map(Number)
-   const medium=QRCode.create(expected,{errorCorrectionLevel:'M'}).modules,extra=publicExpected?medium:QRCode.create(expected,{errorCorrectionLevel:'Q'}).modules
+   const medium=QRCode.create(encoded,{errorCorrectionLevel:'M'}).modules,extra=publicExpected?medium:QRCode.create(encoded,{errorCorrectionLevel:'Q'}).modules
    const matrix=extra.size===medium.size?extra:medium
    const points=[]
    for(let r=-4;r<matrix.size+4;r++)for(let col=-4;col<matrix.size+4;col++){
@@ -66,7 +67,7 @@ try{
    },{geometry,points})
    assert.equal(mismatch,0,'all matrix centers, full quiet zone and reserved square corners remain exact')
 
-   const stem='qr-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')
+   const stem='qr-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')+(origin?'-punycode-port':'')
    if(screenshots&&publicExpected===true){await page.screenshot({path:join(screenshots,stem+'.png'),animations:'disabled'})}
    if(screenshots&&!publicExpected)await page.screenshot({path:join(screenshots,stem+'-internal.png'),animations:'disabled'})
    await block.locator('[data-copy-order-number]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),identity.number)
@@ -75,12 +76,12 @@ try{
    await page.getByText(publicExpected?(lang==='ru'?'QR с номером скопирован. Вставьте в мессенджер.':'QR image copied. Paste it into your messenger.'):(lang==='ru'?'Служебный QR скопирован. Используйте только внутри ЭСКИЗ.':'Service QR copied. Use it inside Eskiz only.'),{exact:true}).first().waitFor()
    const bytes=await page.evaluate(async()=>{const items=await navigator.clipboard.read(),item=items.find(i=>i.types.includes('image/png'));return Array.from(new Uint8Array(await (await item.getType('image/png')).arrayBuffer()))})
    const copied=Buffer.from(bytes);assert.equal(copied.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert(copied.length>10000)
-   const clipboardFile=join(f.dir,stem+'-copied.png');writeFileSync(clipboardFile,copied);decode(clipboardFile,expected);decode(clipboardFile,expected,240);decode(clipboardFile,expected,240,true)
-   const pngDownload=page.waitForEvent('download');await block.locator('[data-download-order-png]').click();const dl=await pngDownload,downloadFile=join(f.dir,stem+'-download.png');await dl.saveAs(downloadFile);decode(downloadFile,expected)
+   const clipboardFile=join(f.dir,stem+'-copied.png');writeFileSync(clipboardFile,copied);decode(clipboardFile,encoded);decode(clipboardFile,encoded,240);decode(clipboardFile,encoded,240,true)
+   const pngDownload=page.waitForEvent('download');await block.locator('[data-download-order-png]').click();const dl=await pngDownload,downloadFile=join(f.dir,stem+'-download.png');await dl.saveAs(downloadFile);decode(downloadFile,encoded)
    const svgDownload=page.waitForEvent('download');await block.locator('[data-download-order-svg]').click();const sdl=await svgDownload,svgFile=join(f.dir,stem+'.svg');await sdl.saveAs(svgFile);assert(readFileSync(svgFile,'utf8').includes('aria-label="QR · '+identity.number+'"'))
    // Full graphic copied/downloaded also contains readable order number visually below the QR.
    if(screenshots){writeFileSync(join(screenshots,stem+'-label.png'),copied);writeFileSync(join(screenshots,stem+'-label.svg'),labelSvg)}
-   const visual=join(f.dir,stem+'-display.png');await img.screenshot({path:visual});decode(visual,expected)
+   const visual=join(f.dir,stem+'-display.png');await img.screenshot({path:visual});decode(visual,encoded)
    // Navigate another tab: identity is still on the same visible workspace, not a fold.
    await page.locator('#ow-tab-production').click();assert(await block.isVisible());assert.equal((await block.locator('.ow-code-number').innerText()).replace(/ /g,''),identity.number)
    // Explicit clipboard failure produces honest fallback, no success toast.

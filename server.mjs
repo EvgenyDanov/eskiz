@@ -10589,7 +10589,7 @@ const trackingPublicHeaders=(req,res,next)=>{
 }
 const trackingUnavailable=res=>res.status(404).json({error:pt('Order status unavailable. Ask the shop for a new link.','Статус недоступен. Запросите новую ссылку у организации.')})
 const trackingRoute=['/p/order-status/:publicId','/p/o']
-const unifiedRootPath=/^\/E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$/
+const unifiedRootPath=/^\/E(?:[0-9A-HJKMNP-TV-Z]{22}|[0-9A-HJKMNP-TV-Z]{31}[048CGMRW])$/
 const compactTrackingRoute=req=>req.path==='/p/o'
 app.get([...trackingRoute,unifiedRootPath],trackingPublicHeaders,wrap((req,res)=>{
   const rootCode=unifiedRootPath.test(req.path)?req.path.slice(1):null

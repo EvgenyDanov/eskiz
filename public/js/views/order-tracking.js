@@ -7,7 +7,7 @@ const own=(o,k)=>Object.hasOwn(o,k)
 const el=(tag,text='',cls='')=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
 const validUrl=value=>{
   if(typeof value!=='string')return false
-  try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&((/^\/E[0-9A-HJKMNP-TV-Z]{6}[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$/.test(u.pathname)&&!u.search&&!u.hash)||(/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(u.pathname)&&/^\?s=[a-z0-9][a-z0-9-]{0,80}$/.test(u.search)&&/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash)))}catch{return false}
+  try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&((/^\/E(?:[0-9A-HJKMNP-TV-Z]{22}|[0-9A-HJKMNP-TV-Z]{31}[048CGMRW])$/.test(u.pathname)&&!u.search&&!u.hash)||(/^\/p\/(?:o|order-status\/[a-f0-9]{32})$/.test(u.pathname)&&/^\?s=[a-z0-9][a-z0-9-]{0,80}$/.test(u.search)&&/^#k=[A-Za-z0-9_-]{43}$/.test(u.hash)))}catch{return false}
 }
 const validQr=x=>typeof x==='string'&&x.length<100_000&&/^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/.test(x)
 export const orderTrackingPlaceholder=d=>d.kind==='job'&&d.capabilities?.sales===true?'<section class="ow-card ow-tracking" data-order-tracking tabindex="-1"></section>':''

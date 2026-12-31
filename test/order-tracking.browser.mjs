@@ -41,7 +41,7 @@ try{
    await card.getByRole('button',{name:mobile?rotate:create,exact:true}).click()
    await card.getByRole('button',{name:confirm,exact:true}).click()
    const url=await card.locator('#ow-tracking-url').inputValue({timeout:15000})
-   assert.match(url,/\/E[0-9A-HJKMNP-TV-Z]{32}$/)
+   assert.match(url,/\/E[0-9A-HJKMNP-TV-Z]{22}$/)
    assert(await card.locator('img').evaluate(img=>img.complete&&img.naturalWidth>=180&&img.naturalHeight>img.naturalWidth))
    assert.equal(await card.locator('label').getAttribute('for'),'ow-tracking-url')
    assert(await card.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'mobile card overflow')
