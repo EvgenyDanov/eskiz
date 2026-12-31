@@ -88,3 +88,11 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .desk-handoff-values dt{font-size:.85rem;color:var(--muted)}
 .desk-handoff-values dd{margin:4px 0 0;font-weight:650}
 @media(max-width:600px){.desk-handoff-values{grid-template-columns:1fr}}
+.desk-defect-values{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.desk-defect-values>div{border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0;overflow-wrap:anywhere}
+.desk-defect-values dt{font-size:.8rem;color:var(--muted)}
+.desk-defect-values dd{margin:4px 0 0;font-weight:650}
+.desk-defect-filter{display:flex;align-items:flex-end;gap:12px}
+.desk-defect-filter label{display:grid;gap:5px;flex:1}
+.desk-defect-filter select{min-height:40px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--txt);width:100%}
+@media(max-width:680px){.desk-defect-values{grid-template-columns:repeat(2,minmax(0,1fr))}}
