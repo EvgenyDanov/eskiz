@@ -20,7 +20,7 @@ test('Сравнение роли использует тот же сервер�
   const grants=Object.entries({
    'sales.orders.read':'department','sales.contacts.read':'department','sales.orders.create':'own','sales.orders.edit':'department',
    'sales.specifications.read':'department','sales.specifications.preview':'department','sales.contacts.channels.edit':'department',
-   'production.tasks.read':'department','production.tasks.specification.read':'own','procurement.requests.receive':'all',
+   'production.tasks.read':'department','production.tasks.specification.read':'own','production.tasks.artwork.read':'own','procurement.requests.receive':'all','finance.invoice_proposals.prepare':'own',
    'warehouse.cells.read':'all','finance.invoices.read':'all','warehouse.defects.report':'own'
   }).map(([id,scope])=>({id,scope}))
   let role=(await req(201,'POST','/api/custom-access/roles',{name:'SECRET_TARGET_LABEL',grants})).data.role
@@ -76,11 +76,11 @@ test('Сравнение роли использует тот же сервер�
   const effective=p=>p.effective_grants.map(g=>g.id),reason=(p,id)=>p.suppressed_grants.find(g=>g.id===id)?.reason
   assert.deepEqual(new Set(effective(none)),new Set(['warehouse.cells.read','finance.invoices.read']))
   assert.equal(reason(none,'production.tasks.read'),'route_department_required');assert.equal(reason(none,'sales.orders.read'),'department_required')
-  assert.equal(reason(none,'procurement.requests.receive'),'prerequisite_missing')
-  assert(effective(unmapped).includes('sales.orders.read'));assert(effective(unmapped).includes('sales.specifications.preview'));assert(!effective(unmapped).includes('production.tasks.read'))
+  assert.equal(reason(none,'procurement.requests.receive'),'prerequisite_missing');assert.equal(reason(none,'finance.invoice_proposals.prepare'),'prerequisite_missing');assert.equal(reason(none,'production.tasks.artwork.read'),'prerequisite_missing')
+  assert(effective(unmapped).includes('finance.invoice_proposals.prepare'));assert(effective(unmapped).includes('sales.orders.read'));assert(effective(unmapped).includes('sales.specifications.preview'));assert(!effective(unmapped).includes('production.tasks.read'))
   assert.equal(reason(unmapped,'sales.orders.create'),'prerequisite_missing')
   assert.equal(reason(unmapped,'sales.contacts.channels.edit'),'prerequisite_missing')
-  assert(effective(mapped).includes('production.tasks.read'));assert.equal(reason(mapped,'production.tasks.specification.read'),'prerequisite_missing')
+  assert(effective(mapped).includes('production.tasks.read'));assert.equal(reason(mapped,'production.tasks.specification.read'),'prerequisite_missing');assert.equal(reason(mapped,'production.tasks.artwork.read'),'prerequisite_missing')
   assert.deepEqual(mapped.workspace_layout.hidden,['warehouse.cells.read']);assert.equal(mapped.workspace_layout.start,'sales.orders.read')
   assert.equal(none.workspace_layout.start,'finance.invoices.read')
   assert.deepEqual(profile.effective_grants,[]);assert.equal(profile.workspace_layout.start,'profile')
@@ -90,6 +90,13 @@ test('Сравнение роли использует тот же сервер�
   const c=await login('comparison-control@example.test',pass),me=(await req(200,'GET','/api/auth/me',undefined,c)).data
   assert.deepEqual(me.capabilities,mapped.effective_grants);assert.deepEqual(me.workspace_layout,mapped.workspace_layout)
   await req(403,'GET',options(target),undefined,c);await req(403,'GET',preview(target)+'?'+query(role),undefined,c)
+  const artRole=(await req(201,'POST','/api/custom-access/roles',{name:'Exact own production and prices',grants:['production.tasks.work','production.tasks.specification.read','production.tasks.artwork.read','finance.invoice_proposals.prepare','sales.orders.read'].map(id=>({id,scope:'own'}))})).data.role
+  const complete=await read(artRole)
+  assert.deepEqual(new Set(effective(complete)),new Set(['production.tasks.work','production.tasks.specification.read','production.tasks.artwork.read','finance.invoice_proposals.prepare','sales.orders.read']))
+  const artAccount=(await req(201,'POST','/api/custom-access/accounts',{name:'Complete comparison',email:'art-comparison@example.test',password:pass,role_id:artRole.id,department_codes:[]})).data.account
+  const artMe=(await req(200,'GET','/api/auth/me',undefined,await login('art-comparison@example.test',pass))).data
+  assert.deepEqual(artMe.capabilities,complete.effective_grants);assert.deepEqual(artMe.workspace_layout,complete.workspace_layout)
+
   // Changed department/layout/role and staff status invalidate the earlier snapshot.
   await req(200,'PATCH','/api/custom-access/roles/'+role.id+'/workspace',{revision:role.workspace_layout.revision,role_revision:role.revision,order:role.workspace_layout.order,hidden:[],start:'sales.orders.read'})
   await req(409,'GET',preview(target)+'?'+query(role,[sales]))
