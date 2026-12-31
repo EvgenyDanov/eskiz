@@ -1,3 +1,4 @@
+import {resourceRegistryDialog} from './production-resource-registry.js'
 import {departmentRosterDialog} from './department-roster.js'
 import {routeStarterState,renderRouteStarter,routeStarterInput,routeStarterAction} from './route-rule-starter.js'
 import {calendarState,renderDepartmentCalendar,calendarInput,calendarAction} from './department-calendar.js'
@@ -7,6 +8,7 @@ import { parseMinor, minorText } from '../shared/inventory-quantity.js'
 import {SPEC_FACT_KEYS,variantFactKey} from '../shared/route-facts.js'
 
 const en = {
+ departmentResources:'Physical resources',departmentResourcesActive:'Archive active resources first',
  setup:'Production settings', setupHelp:'Work centers, opening calendars and release conditions.', policyCurrent:'Loaded release condition: {mode}',
  factValues:'Values used in rules: {values}', reservedValues:'System parameters: supply_source (manufactured, purchased, from_stock), demand_kind (customer_order, stock_replenishment), and variant_id (integer). These are provided by the demand.',
  title:'Production rules', intro:'Configure reusable operations once. The proposed route is calculated separately for each demand from its facts and the saved rules.',
@@ -151,10 +153,10 @@ function registryPanel(state){
  return `<datalist id="rr-route-departments">${[...routeOptions].map(([id,label])=>`<option value="${E(id)}" label="${E(label)}"></option>`).join('')}</datalist>
  <details class="rr-card rr-departments" ${state.registryOpen?'open':''}><summary>${H('departmentRegistry')}</summary>${describe('departmentRegistryHelp')}
  ${state.registryMessage?`<p role="status">${E(state.registryMessage)}</p>`:''}
- <div class="rr-history">${rows.length?rows.map(d=>`<section class="rr-condition"><strong>${E(d.code)}</strong> · ${H(d.archived?'departmentArchived':d.can_archive?'departmentAvailable':'departmentInUse')}
+ <div class="rr-history">${rows.length?rows.map(d=>`<section class="rr-condition"><strong>${E(d.code)}</strong> · ${H(d.archived?'departmentArchived':d.can_archive?'departmentAvailable':d.has_active_resources?'departmentResourcesActive':'departmentInUse')}
  <label class="rr-field"><span>${H('departmentName')}</span><input class="input" data-dept-name="${E(d.code)}" maxlength="120" value="${E(state.departmentNames?.get(d.code)??d.name)}" ${d.archived?'readonly':''}></label>
  <p class="rr-muted">${H('departmentLegacy')}: ${E(d.legacy_department??T('departmentNone'))}<br>${H('departmentRoute')}: ${E(d.route_department_id??T('departmentNone'))}</p>
- ${action('dept-roster',d.code,'departmentRoster')} ${!d.archived?action('dept-rename',d.code,'departmentRename')+(d.can_archive?action('dept-archive',d.code,'departmentArchive'):''):''}</section>`).join(''):describe('departmentEmpty')}</div>
+ ${action('dept-resources',d.code,'departmentResources')} ${action('dept-roster',d.code,'departmentRoster')} ${!d.archived?action('dept-rename',d.code,'departmentRename')+(d.can_archive?action('dept-archive',d.code,'departmentArchive'):''):''}</section>`).join(''):describe('departmentEmpty')}</div>
  <div class="rr-grid"><label class="rr-field"><span>${H('departmentCode')}</span><input class="input" data-dept-field="code" maxlength="80" value="${E(f.code)}"></label>
  <label class="rr-field"><span>${H('departmentName')}</span><input class="input" data-dept-field="name" maxlength="120" value="${E(f.name)}"></label>
  <label class="rr-field"><span>${H('departmentLegacy')}</span><select class="input" data-dept-field="legacy_department">${[['',T('departmentNone')],...sources.filter(x=>x.source==='legacy'&&!rows.some(d=>d.legacy_department===x.label)).map(x=>[x.label,x.label])].map(([id,label])=>option(id,label,f.legacy_department||'')).join('')}</select></label>
@@ -269,7 +271,7 @@ export async function productionRulesView(){
     state.departmentForm={}
    }else await api.put('/api/production/departments/'+encodeURIComponent(code),{revision:d.revision,...(actionName==='dept-archive'?{archived:true}:{name:updatedName})})
    state.registry=await api.get('/api/production/departments');state.departmentNames.delete(code);state.starter.result=null;if(state.calendar.data){const updated=state.registry.departments.find(d=>d.code===state.calendar.data.department.code);if(updated){state.calendar.data.department=updated;if(updated.archived)state.calendar.preview=null}}state.registryMessage=T('departmentSaved')
-  }catch{state.registryMessage=T('departmentError')}
+  }catch(e){state.registryMessage=T(e.data?.code==='department_resources_active'?'departmentResourcesActive':'departmentError')}
   finally{if(current()){state.busy=false;display()}}
  }
  async function savePaymentPolicy(){
@@ -339,6 +341,7 @@ export async function productionRulesView(){
   const a=el.dataset.rrAction,p=el.dataset.rrTarget??''
   state.registryOpen=view.querySelector('.rr-departments')?.open??false
   if(a==='open-config'){const panel=view.querySelector('.rr-config');if(panel){panel.open=true;panel.querySelector('summary')?.focus();panel.scrollIntoView({block:'start'})}return}
+  if(a==='dept-resources'){resourceRegistryDialog(p,current,async()=>{try{const registry=await api.get('/api/production/departments');if(current()){state.registry=registry;display()}}catch{}});return}
   if(a==='dept-roster'){departmentRosterDialog(p,current);return}
   if(a==='payment-policy-save'){savePaymentPolicy();return}
   if(a==='dept-create'||a==='dept-rename'){saveDepartment(a,p);return}
