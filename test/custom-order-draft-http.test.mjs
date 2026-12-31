@@ -37,7 +37,7 @@ test('Право изменения доказанного черновика з
    const id=f.db.prepare('SELECT job_id FROM sales_order_identities WHERE order_uid=?').get(order.order_uid).job_id
    return {id,uid:order.order_uid,path:base+'/'+order.order_uid+'/draft',body:b}
   }
-  const main=await create('Свой черновик'),other=await create('Другой отдел'),workflow=await create('Шаблон'),spec=await create('ТЗ'),demand=await create('Потребность'),stage=await create('История статуса')
+  const main=await create('Свой черновик'),other=await create('Другой отдел'),workflow=await create('Шаблон'),spec=await create('ТЗ'),demand=await create('Потребность'),stage=await create('История статуса'),finance=await create('Выставленный счет')
   const assign=async(o,department_code)=>req(200,'PATCH','/api/custom-access/orders/'+o.uid+'/responsibility',{revision:1,member_id:department_code==='DRAFT-A'?a.id:null,department_code})
   await assign(main,'DRAFT-A');await assign(other,'DRAFT-B')
   const first=(await req(200,'GET',main.path,undefined,a.cookie)).data
@@ -75,6 +75,10 @@ test('Право изменения доказанного черновика з
   const current=(await req(200,'GET',main.path,undefined,a.cookie)).data
   assert.notEqual(current.revision,saved.revision)
   await req(409,'PUT',main.path,bodyOf(saved),a.cookie)
+  f.db.exec("CREATE TRIGGER fixture_abort_draft_audit BEFORE INSERT ON activities WHEN NEW.description LIKE 'Изменён черновик заказа сотрудником %' BEGIN SELECT RAISE(ABORT,'audit fixture rollback'); END;")
+  await req(500,'PUT',main.path,{...bodyOf(current),notes:'Тест отката'},a.cookie)
+  assert.deepEqual((await req(200,'GET',main.path,undefined,a.cookie)).data,current)
+  f.db.exec('DROP TRIGGER fixture_abort_draft_audit')
   const retried=(await req(200,'POST',base,main.body,a.cookie)).data
   assert.equal(retried.replayed,true);assert.equal(retried.order.order_uid,main.uid)
   // Existing quote/spec or production work, even without launch, closes the editor.
@@ -86,18 +90,24 @@ test('Право изменения доказанного черновика з
   await req(200,'POST','/api/production/jobs/'+workflow.id+'/workflow',{revision:0,template_ids:[template]})
   await req(200,'PATCH','/api/jobs/'+stage.id+'/stage',{stage:'production'})
   await req(200,'PATCH','/api/jobs/'+stage.id+'/stage',{stage:'new'})
+  const review=(await req(200,'GET','/api/invoices/new/order/'+finance.id)).data
+  const invoice=(await req(201,'POST','/api/invoices',{request_id:randomUUID(),job_id:finance.id,base:review.base,contact_id:c.id,currency:review.currency,tax_mode:'none',tax_rate:0,basis:'Synthetic agreement',due_date:f.today,verified:true,prices:[50]})).data
+  await req(409,'GET',finance.path,undefined,a.cookie)
+  await req(200,'POST','/api/invoices/'+invoice.id+'/void',{reason:'Fixture void'})
+  assert.equal(f.db.prepare('SELECT invoice_id FROM jobs WHERE id=?').get(finance.id).invoice_id,null)
   const blockedBefore=take()
-  for(const o of [spec,workflow,demand,stage]){
+  for(const o of [spec,workflow,demand,stage,finance]){
    const r=await req(409,'GET',o.path,undefined,a.cookie);assert.deepEqual(r.data,{code:'custom_order_draft_closed'})
    await req(409,'PUT',o.path,bodyOf(current),a.cookie)
   }
   assert.deepEqual(take(),blockedBefore)
   const legacy=(await req(200,'POST','/api/jobs',{contact_id:c.id,title:'Private legacy job',notes:'Sensitive raw legacy text'})).data
   const legUid=f.db.prepare('SELECT order_uid FROM sales_order_identities WHERE job_id=?').get(legacy.id).order_uid
+  const afterLegacy=take()
   await req(409,'GET',base+'/'+legUid+'/draft',undefined,all.cookie)
   await req(200,'PATCH','/api/custom-access/roles/'+ownRole.id,{revision:ownRole.revision,name:ownRole.name,grants:ownRole.grants.filter(g=>g.id!==edit('all').id)})
   await req(401,'PUT',main.path,bodyOf(current),a.cookie)
   const fresh=await login(a.email,password);await req(403,'GET',main.path,undefined,fresh)
-  assert.deepEqual(take(),blockedBefore)
+  assert.deepEqual(take(),afterLegacy)
  }finally{await f.close()}
 })
