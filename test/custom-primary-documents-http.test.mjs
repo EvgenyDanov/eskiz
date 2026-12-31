@@ -15,7 +15,7 @@ test('Draft primary documents use the exact direct invoice and legal parties, ne
  const login=async(email,password)=>(await req(200,'POST','/api/auth/login',{email,password},'')).headers.getSetCookie().find(c=>c.startsWith('psc_session=')).split(';')[0]
  const password='Synthetic-Primary-Draft-59',orderRead={id:'sales.orders.read',scope:'all'},contactRead={id:'sales.contacts.read',scope:'all'},grant={id:'finance.primary_documents.prepare',scope:'own'}
  const account=async(name,grants,owner=f.owner)=>{const role=(await req(201,'POST','/api/custom-access/roles',{name,grants},owner)).data.role,email=name+'@example.test';const {account:a}=(await req(201,'POST','/api/custom-access/accounts',{name,email,password,role_id:role.id,department_codes:[]},owner)).data;return {...a,role,cookie:await login(email,password)}}
- const a=await account('primary-author',[orderRead,contactRead,grant]),other=await account('primary-other',[orderRead,contactRead,grant]),noContact=await account('primary-no-contact',[orderRead,grant]),noGrant=await account('primary-no-grant',[orderRead,contactRead]),ownContact=await account('primary-own-contact',[orderRead,{id:'sales.contacts.read',scope:'own'},grant])
+ const a=await account('primary-author',[orderRead,contactRead,grant,{id:'sales.orders.create',scope:'own'},{id:'finance.invoices.issue',scope:'own'}]),other=await account('primary-other',[orderRead,contactRead,grant]),noContact=await account('primary-no-contact',[orderRead,grant]),noGrant=await account('primary-no-grant',[orderRead,contactRead]),ownContact=await account('primary-own-contact',[orderRead,{id:'sales.contacts.read',scope:'own'},grant])
  const foreign=await login('stats-other-owner@example.test',f.secrets[1]),foreignUser=await account('primary-foreign',[orderRead,contactRead,grant],foreign)
  f.db.prepare("INSERT INTO settings(key,value) VALUES('currency','RUB') ON CONFLICT(key) DO UPDATE SET value='RUB'").run()
  const c=(await req(200,'POST','/api/contacts',{name:'SECRET_BUYER',email:'private@example.test',phone:'+12345678',notes:'SECRET_NOTE'})).data
@@ -37,7 +37,26 @@ test('Draft primary documents use the exact direct invoice and legal parties, ne
   if(save)await f.expect(200,'/invoices/'+i.id+'/print-forms',body,f.manager.cookie)
   return {j,i,order_uid,path:'/api/custom-workspace/orders/'+order_uid+'/primary-documents',legacy:'/api/primary-documents/jobs/'+j.id,body}
  }
- const o=await create(),none=await create(false),exclusive=await create(true,a,'exclusive'),noTax=await create(true,a,'none'),forContact=await create(true,ownContact)
+ // Integration path: same employee actually creates and issues a scoped order
+ // invoice through the new reviewed issuance route. Only the separate owner
+ // print-form action is used until restricted print permission is implemented.
+ const createScoped=async()=>{
+  const order=(await req(201,'POST','/api/custom-workspace/orders',{request_id:randomUUID(),contact_uid,title:'Заказ менеджера',due_date:f.today,line_sizes:[{catalog_variant_id:f.variant.id,sku:'PRIVATE-STATS-SKU',sizes:{M:3},description:'Тираж <script>alert(1)</script>'}]},a.cookie)).data.order
+  const order_uid=order.order_uid,j=f.db.prepare('SELECT * FROM jobs WHERE id=(SELECT job_id FROM sales_order_identities WHERE order_uid=?)').get(order_uid)
+  const issuePath='/api/custom-workspace/orders/'+order_uid+'/invoice-issue',path='/api/custom-workspace/orders/'+order_uid+'/primary-documents',legacy='/api/primary-documents/jobs/'+j.id
+  const source=(await req(200,'GET',issuePath,undefined,a.cookie)).data
+  const terms={action:'preview',source:source.source_proof,currency:'RUB',prices_minor:[12200],due_date:f.today,tax_rate_minor:2200,tax_mode:'included',basis:'Проверяемый тираж'}
+  const review=(await req(200,'POST',issuePath,terms,a.cookie)).data
+  const issued=(await req(201,'POST',issuePath,{...terms,action:'issue',request_id:randomUUID(),review:review.review,confirmed:true},a.cookie)).data.issued
+  assert.equal(issued.issued_total_minor,36600)
+  const i=f.db.prepare('SELECT id FROM invoices WHERE invoice_number=?').get(issued.invoice_number)
+  assert.equal((await req(200,'GET',path,undefined,a.cookie)).data.source,null)
+  await req(403,'POST','/api/invoices/'+i.id+'/print-forms',{seller_id:seller.id,seller_version:1,template_id:'ru-invoice',template_version:2},a.cookie)
+  const body={seller_id:seller.id,seller_version:1,template_id:'ru-invoice',template_version:2}
+  await f.expect(200,'/invoices/'+i.id+'/print-forms',body)
+  return {j,i,order_uid,path,legacy,body}
+ }
+ const o=await createScoped(),none=await create(false),exclusive=await create(true,a,'exclusive'),noTax=await create(true,a,'none'),forContact=await create(true,ownContact)
  let r=(await req(200,'GET',o.path,undefined,a.cookie)).data
  assert.ok(r.source,JSON.stringify(r))
  assert.deepEqual(r.source.possible,['upd1','upd2','torg12'])
