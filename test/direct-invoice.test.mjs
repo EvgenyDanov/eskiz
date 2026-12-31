@@ -13,7 +13,7 @@ test('direct invoices use immutable commercial terms, exact job binding, tenant 
  const baseline=Object.fromEntries(['estimates','jobs','invoices','payments','email_log','inventory_documents','production_execution_plans'].map(t=>[t,count(t)]))
  await expect(403,'/invoices',body,worker.cookie)
  await expect(404,'/invoices',body,foreign.cookie)
- for(const bad of [{verified:false},{currency:'ZZZ'},{tax_rate:null},{tax_mode:'included'},{tax_rate:0},{due_date:'2026-02-31'},{items:[{description:'bad',qty:1.5,unit:'piece',unit_price:100}]},{items:[{description:'bad',qty:1,unit:'piece',unit_price:0}]},{items:[{description:'bad',qty:1,unit:'piece',unit_price:100.001}]}]){
+ for(const bad of [{verified:false},{currency:'ZZZ'},{tax_rate:null},{tax_mode:'mixed'},{tax_rate:0},{due_date:'2026-02-31'},{items:[{description:'bad',qty:1.5,unit:'piece',unit_price:100}]},{items:[{description:'bad',qty:1,unit:'piece',unit_price:0}]},{items:[{description:'bad',qty:1,unit:'piece',unit_price:100.001}]}]){
   const r=await req('/invoices',{...body,...bad,request_id:randomUUID()},manager.cookie);assert.ok([400,409].includes(r.status),JSON.stringify(r.body))
  }
  assert.equal(count('invoices'),baseline.invoices)

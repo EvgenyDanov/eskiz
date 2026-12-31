@@ -78,7 +78,7 @@ export async function invoiceDetailView(id) {
   const [i, cfg] = await Promise.all([api.get(`/api/invoices/${id}`), api.get('/api/settings')])
   if (!routeIsCurrent(nav)) return
   const up = (() => { try { return JSON.parse(cfg.settings.size_upcharges) } catch { return {} } })()
-  const direct=i.direct_commercial?JSON.parse(i.direct_commercial):null
+  const direct=i.direct_commercial?JSON.parse(i.direct_commercial):null,included=direct?.tax_mode==='included'
   const bal = i.amount_due - i.amount_paid
   const pct = i.amount_due ? Math.min(100, (i.amount_paid / i.amount_due) * 100) : 0
   // Only break the total out when subtotal + tax genuinely reconciles to what the invoice asks for.
@@ -113,19 +113,19 @@ export async function invoiceDetailView(id) {
         <a class="dim" href="#/contacts/${i.contact_id}" style="font-size:13px">${esc(i.contact_name || '')} →</a></div>
       ${direct?.basis?`<p class="card-b dim">${htr("invoices.direct.reference","Reference / contract")}: ${esc(direct.basis)}</p>`:''}
       ${i.items.length ? `<table class="tbl stack doc-lines">
-        <thead><tr><th>${htr("invoices.detail.description", "Description")}</th><th class="num">${htr("invoices.detail.qty", "Qty")}</th><th class="num">${htr("invoices.detail.rate", "Rate")}</th><th class="num">${htr("invoices.detail.amount", "Amount")}</th></tr></thead>
+        <thead><tr><th>${htr("invoices.detail.description", "Description")}</th><th class="num">${htr("invoices.detail.qty", "Qty")}</th><th class="num">${included?htr("invoices.direct.gross-price","Unit price incl. tax"):htr("invoices.detail.rate", "Rate")}</th><th class="num">${included?htr("invoices.direct.gross-amount","Amount incl. tax"):htr("invoices.detail.amount", "Amount")}</th></tr></thead>
         <tbody>${i.items.map((it) => {
           const extra = lineUpcharge(it, up)
           return `<tr>
           <td><div style="font-weight:600">${esc(direct?it.description:plainPrintSpec(it.description))}</div><div class="dim" style="font-size:12px">${esc(it.detail || '')}</div>
             ${it.sizes && sizeTotal(it.sizes) > 0 ? `<div class="dim" style="font-size:12px">${esc(sizeSummary(it.sizes))}</div>` : ''}</td>
-          <td class="num" data-label="${htr("invoices.detail.qty", "Qty")}">${lineQty(it) || ''}${it.unit?` ${esc(invoiceUnitLabel(it.unit))}`:''}</td><td class="num" data-label="${htr("invoices.detail.rate", "Rate")}">${money(it.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} ${htr("invoices.detail.sizes", "sizes")}</div>` : ''}</td>
-          <td class="num" data-label="${htr("invoices.detail.amount", "Amount")}"><strong>${money(lineAmount(it, up))}</strong></td></tr>`
+          <td class="num" data-label="${htr("invoices.detail.qty", "Qty")}">${lineQty(it) || ''}${it.unit?` ${esc(invoiceUnitLabel(it.unit))}`:''}</td><td class="num" data-label="${included?htr("invoices.direct.gross-price","Unit price incl. tax"):htr("invoices.detail.rate", "Rate")}">${money(it.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} ${htr("invoices.detail.sizes", "sizes")}</div>` : ''}</td>
+          <td class="num" data-label="${included?htr("invoices.direct.gross-amount","Amount incl. tax"):htr("invoices.detail.amount", "Amount")}"><strong>${money(included?it.gross_amount:lineAmount(it, up))}</strong></td></tr>`
         }).join('')}</tbody></table>` : ''}
       <div class="card-b">
         <div class="totbox" style="margin-top:0">
-          ${reconciles ? `<div><span>${htr("invoices.detail.subtotal", "Subtotal")}</span><span>${money(i.subtotal)}</span></div>
-          <div><span>${htr("invoices.detail.tax", "Tax")}${i.tax_rate ? ` (${i.tax_rate}%)` : ''}</span><span>${money(i.tax)}</span></div>` : ''}
+          ${reconciles ? `<div><span>${included?htr("invoices.direct.net-subtotal","Total excluding tax"):htr("invoices.detail.subtotal", "Subtotal")}</span><span>${money(i.subtotal)}</span></div>
+          <div><span>${included?htr("invoices.direct.included-tax","Tax included"):htr("invoices.detail.tax", "Tax")}${i.tax_rate ? ` (${i.tax_rate}%)` : ''}</span><span>${money(i.tax)}</span></div>` : ''}
           ${i.credit_base ? `<div><span>${htr("invoices.detail.original", "Original invoice")}</span><span>${money(i.credit_base.amount_due)}</span></div>${i.credits.filter(c=>!c.cancelled_at).map(c=>`<div><span>${htr("invoices.credit.line", "Credit: {reason}", {reason:c.reason})}${c.tax_cents ? " " + htr("invoices.credit.includes-tax", "(includes {amount} tax)", {amount:money(c.tax_cents/100)}) : ''}</span><span>-${money((c.subtotal_cents+c.tax_cents)/100)}</span></div>`).join('')}` : ''}
           <div><span>${htr("invoices.detail.invoice-total", "Invoice total")}</span><span>${money(i.amount_due)}</span></div>
           <div><span>${htr("invoices.list.paid", "Paid")}</span><span style="${i.amount_paid > 0 ? 'color:var(--accent)' : ''}">${money(i.amount_paid)}</span></div>

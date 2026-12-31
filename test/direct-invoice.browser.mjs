@@ -6,6 +6,7 @@ const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE).h
 const f=await makeStatsFixture();let browser
 try{
  const {db,server,manager,worker}=f
+ db.prepare("INSERT INTO settings(key,value) VALUES('currency','RUB'),('locale','ru-RU') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run()
  const buyer=Number(db.prepare("INSERT INTO contacts(name,email) VALUES('Synthetic browser buyer','invoice-browser@example.test')").run().lastInsertRowid)
  const job=Number(db.prepare("INSERT INTO jobs(contact_id,job_number,title,status,stage,line_sizes,sizes) VALUES(?,'JOB-BROWSER-DI','Synthetic browser order','active','new',?,?)").run(buyer,JSON.stringify([{description:'The original job position',sizes:{M:3,L:2}}]),'{"M":3,"L":2}').lastInsertRowid)
  browser=await chromium.launch({headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false})
@@ -28,6 +29,18 @@ try{
  await p.locator('[data-price]').nth(1).fill('30');assert.equal(await p.locator('#di-confirm').isChecked(),false);await p.locator('#di-confirm').check()
  await p.locator('#di-save').click();await p.waitForURL(/#\/invoices\/\d+$/);await p.getByText('Synthetic first position',{exact:true}).waitFor();await p.getByText('Synthetic workshop hour',{exact:true}).waitFor()
  assert.equal(db.prepare("SELECT count(*) n FROM invoices WHERE direct_commercial IS NOT NULL").get().n,1)
+ // Independent synthetic gross invoice: exact included rate at total and labels, no double tax.
+ await p.goto(server.base+'/#/invoices/new');await p.locator('#di-form').waitFor()
+ await p.locator('#di-buyer').selectOption(String(buyer))
+ await p.locator('[data-desc]').fill('Синтетическая позиция А');await p.locator('[data-qty]').fill('1');await p.locator('[data-price]').fill('91729,56')
+ await p.locator('#di-add').click();await p.locator('[data-desc]').nth(1).fill('Синтетическая позиция Б');await p.locator('[data-qty]').nth(1).fill('2');await p.locator('[data-price]').nth(1).fill('317,29')
+ await p.locator('#di-mode').selectOption('included');await p.locator('#di-rate').fill('5')
+ const taxPreview=(await p.locator('#di-total').textContent()).replace(/\s/g,'')
+ assert.ok(taxPreview.includes('4398,29'));assert.ok(taxPreview.includes('92364,14'));assert.ok(taxPreview.includes('87965,85'))
+ assert.equal(await p.getByText('Цена с НДС',{exact:true}).count(),2);assert.equal(await p.getByText('Сумма с НДС',{exact:true}).count(),2)
+ await p.locator('#di-confirm').check();await p.locator('#di-mode').selectOption('exclusive');assert.equal(await p.locator('#di-confirm').isChecked(),false);assert.equal(await p.locator('[data-price]').first().inputValue(),'91729,56')
+ await p.locator('#di-mode').selectOption('included');await p.locator('#di-confirm').check();await p.locator('#di-save').click();await p.waitForURL(/#\/invoices\/\d+$/);await p.getByText('Синтетическая позиция А',{exact:true}).waitFor();await p.getByText('В том числе НДС (5%)',{exact:true}).waitFor()
+ const included=db.prepare("SELECT direct_commercial,amount_due FROM invoices WHERE json_extract(direct_commercial,'$.tax_mode')='included'").get();assert.equal(included.amount_due,92364.14);assert.equal(JSON.parse(included.direct_commercial).tax,4398.29)
  await d.end()
  const m=await open(manager,true,'ru'),q=m.page
  await q.goto(server.base+`/#/invoices/new?job=${job}`);await q.locator('#di-form').waitFor()

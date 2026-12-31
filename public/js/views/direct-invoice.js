@@ -1,3 +1,4 @@
+import {includedLineGross,includedTaxTotals} from '../shared/included-tax.js'
 import {t,th} from '../i18n.js'
 import {api,$,esc,go,setPage,today,money,toast,routeToken,routeIsCurrent,guardLeave,fmtDate,shopLocale,confirmModal} from '../core.js'
 import {computeTotals,lineAmount} from '../shared/pricing.js'
@@ -45,7 +46,7 @@ export async function directInvoiceView(){
  ${box(H('reference','Reference / contract'),'di-basis',input('di-basis',`type="text" maxlength="300" value="${esc(job?.job_number||'')}"`))}
  </div><p class="dim">${H('supplier-note','Choose the legal supplier and bank details when preparing the print form. This record is not a ready payment form.')} ${H('today-number','The invoice date and number are assigned on issue. Currency')}: <strong>${esc(currency)}</strong>. ${job?H('exact','Order quantities are fixed. Confirm the invoice name and full price for every position.'):''}</p></section>
  <section class="card card-b"><div class="di-head"><h2>${H('positions','Invoice positions')}</h2>${job?'':`<button type="button" class="btn" id="di-add">+ ${H('add','Add position')}</button>`}</div><div id="di-lines"></div></section>
- <section class="card card-b"><div class="di-grid"><div><h2>${H('tax','Tax treatment')}</h2>${box(H('tax-mode','Choose how tax is calculated'),'di-mode',`<select id="di-mode" class="input"><option value="">${H('choose','Choose explicitly')}</option><option value="none">${H('none','No tax')}</option><option value="exclusive">${H('exclusive','Tax added to unit prices')}</option></select>`)}<div id="di-tax-field" hidden>${box(H('rate','Tax rate (%)'),'di-rate',input('di-rate','type="text" inputmode="decimal" autocomplete="off"'))}</div><p class="dim">${H('tax-note','Tax is not inferred. Confirm the applicable treatment and rate. Prices including tax are not supported in this form.')}</p></div><div><h2>${H('totals','Total')}</h2><div class="totbox" id="di-total" role="status">—</div></div></div>
+ <section class="card card-b"><div class="di-grid"><div><h2>${H('tax','Tax treatment')}</h2>${box(H('tax-mode','Choose how tax is calculated'),'di-mode',`<select id="di-mode" class="input"><option value="">${H('choose','Choose explicitly')}</option><option value="none">${H('none','No tax')}</option><option value="exclusive">${H('exclusive','Tax added to unit prices')}</option><option value="included">${H('included','Tax included in unit prices')}</option></select>`)}<div id="di-tax-field" hidden>${box(H('rate','Tax rate (%)'),'di-rate',input('di-rate','type="text" inputmode="decimal" autocomplete="off"'))}</div><p class="dim">${H('tax-note','Tax is not inferred. Confirm the applicable treatment and rate. In included mode, the entered unit price already contains tax; it is not added again.')}</p></div><div><h2>${H('totals','Total')}</h2><div class="totbox" id="di-total" role="status">—</div></div></div>
  <label class="di-confirm"><input id="di-confirm" type="checkbox"> ${H('verify','I confirm the buyer, positions, prices and tax. Issue this invoice without sending it or recording a payment.')}</label><p class="dim">${H('issued','Issued prices and positions are immutable. If the invoice is wrong, use the existing credit or void workflow.')}</p><p id="di-error" role="alert" hidden></p><div class="di-head"><button type="submit" class="btn primary" id="di-save" disabled>${H('issue','Issue invoice')}</button>${button('#/invoices',H('cancel','Cancel'))}</div></section></form>`
  $('#view').innerHTML=form
  const root=$('#di-form'),lines=$('#di-lines'), mode=$('#di-mode'),rate=$('#di-rate'),save=$('#di-save'),verify=$('#di-confirm'),error=$('#di-error'),buyer=$('#di-buyer')
@@ -55,20 +56,23 @@ export async function directInvoiceView(){
  const paint=(rows)=>{lines.innerHTML=rows.map(addRow).join('');lines.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{const r=readRaw();r.splice(Number(b.dataset.remove),1);paint(r.length?r:[{description:'',unit:'piece',qty:'1',unit_price:''}]);changed()})}
  function values(){
   const elements=[...lines.querySelectorAll('.di-line')]
-  const items=elements.map(r=>({description:r.querySelector('[data-desc]').value.trim(),unit:r.querySelector('[data-unit]').value,qty:amount(r.querySelector('[data-qty]'),3),unit_price:amount(r.querySelector('[data-price]'),2),taxable:mode.value==='exclusive'}))
+  const items=elements.map(r=>({description:r.querySelector('[data-desc]').value.trim(),unit:r.querySelector('[data-unit]').value,qty:amount(r.querySelector('[data-qty]'),3),unit_price:amount(r.querySelector('[data-price]'),2),taxable:mode.value!=='none'}))
   const valid=it=>!!it.description && Number.isFinite(it.qty)&&it.qty>0&&it.qty<=100000&&(!['piece','set'].includes(it.unit)||Number.isInteger(it.qty))&&Number.isFinite(it.unit_price)&&it.unit_price>=0&&it.unit_price<=1e8
-  items.forEach((it,i)=>elements[i].querySelector('[data-line-total]').textContent=valid(it)?money(lineAmount(it,{})):'—')
+  items.forEach((it,i)=>{let line='—';try{if(valid(it))line=money(mode.value==='included'?includedLineGross(it):lineAmount(it,{}))}catch{}elements[i].querySelector('[data-line-total]').textContent=line})
   const tax_rate=mode.value==='none'?0:amount(rate,2),c=contacts.find(c=>c.id===Number(buyer.value))
-  if(digits!==2||!items.length||items.some(it=>!valid(it))||!c||!mode.value||!Number.isFinite(tax_rate)||tax_rate<0||tax_rate>100||mode.value==='exclusive'&&(tax_rate===0||c.tax_exempt)||!$('#di-due').value)return null
-  const total=computeTotals(items,tax_rate,{})
+  if(digits!==2||!items.length||items.some(it=>!valid(it))||!c||!mode.value||!Number.isFinite(tax_rate)||tax_rate<0||tax_rate>100||mode.value!=='none'&&(tax_rate===0||c.tax_exempt)||!$('#di-due').value)return null
+  let total;try{total=mode.value==='included'?includedTaxTotals(items,tax_rate):computeTotals(items,tax_rate,{})}catch{return null}
   if(total.total<=0||total.total>1e9)return null
   return {items,tax_rate,total,contact_id:c.id}
  }
  function draw(){
   const datePreview=$('#di-date-preview');if(datePreview)datePreview.textContent=$('#di-due').value?fmtDate($('#di-due').value):''
-  $('#di-tax-field').hidden=mode.value!=='exclusive'
+  const included=mode.value==='included'
+  $('#di-tax-field').hidden=!['exclusive','included'].includes(mode.value)
+  lines.querySelectorAll('label[for^=di-price-]').forEach(label=>label.textContent=included?T('gross-price','Unit price incl. tax'):T('price','Unit price'))
+  lines.querySelectorAll('[data-line-total]').forEach(el=>el.previousElementSibling.textContent=included?T('gross-amount','Amount incl. tax'):T('line-total','Amount'))
   const v=values();save.disabled=busy||!v||!verify.checked
-  $('#di-total').innerHTML=v?`<div><span>${H('subtotal','Subtotal')}</span><span>${money(v.total.subtotal)}</span></div><div><span>${H('tax-amount','Tax amount')}</span><span>${money(v.total.tax)}</span></div><div class="g"><span>${H('total-due','Total due')}</span><strong>${money(v.total.total)}</strong></div>`:H('complete','Complete buyer, prices, quantities and tax to review totals.')
+  $('#di-total').innerHTML=v?`<div><span>${included?H('net-subtotal','Total excluding tax'):H('subtotal','Subtotal')}</span><span>${money(v.total.subtotal)}</span></div><div><span>${included?H('included-tax','Tax included'):H('tax-amount','Tax amount')}</span><span>${money(v.total.tax)}</span></div><div class="g"><span>${H('total-due','Total due')}</span><strong>${money(v.total.total)}</strong></div>`:H('complete','Complete buyer, prices, quantities and tax to review totals.')
  }
  function changed(){dirty=true;verify.checked=false;draw()}
  paint(initial);draw()

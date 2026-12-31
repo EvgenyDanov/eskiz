@@ -10447,7 +10447,8 @@ const billedTo = (inv, c) => `<div class="to">${pt("Billed to","Получате
  * Autopilot invoice) renders nothing rather than a misleading placeholder line.
  */
 function itemsTable(inv) {
-  const items = invoiceCommercialSource(inv)?.items || []
+  const commercial=invoiceCommercialSource(inv),included=inv.direct_commercial&&commercial?.tax_mode==='included'
+  const items = commercial?.items || []
   if (!items.length) return ''
   const up = getUpcharges()
   const rows = items.map((i) => {
@@ -10457,9 +10458,9 @@ function itemsTable(inv) {
       + `${i.sizes && sizeTotal(i.sizes) > 0 ? `<div class="detail">${esc(sizeSummary(i.sizes))}</div>` : ''}</td>`
       + `<td class="num">${esc(lineQty(i) || '')}</td>`
       + `<td class="num">${money(i.unit_price)}${extra ? `<div class="detail">+${money(extra)} ${pt("sizes","за размеры")}</div>` : ''}</td>`
-      + `<td class="num">${money(lineAmount(i, up))}</td></tr>`
+      + `<td class="num">${money(included?i.gross_amount:lineAmount(i, up))}</td></tr>`
   }).join('')
-  return `<table><thead><tr><th>${pt("Description","Описание")}</th><th class="num">${pt("Qty","Кол-во")}</th><th class="num">${pt("Rate","Цена")}</th><th class="num">${pt("Amount","Сумма")}</th></tr></thead><tbody>${rows}</tbody></table>`
+  return `<table><thead><tr><th>${pt("Description","Описание")}</th><th class="num">${pt("Qty","Кол-во")}</th><th class="num">${included?pt("Rate incl. tax","Цена с НДС"):pt("Rate","Цена")}</th><th class="num">${included?pt("Amount incl. tax","Сумма с НДС"):pt("Amount","Сумма")}</th></tr></thead><tbody>${rows}</tbody></table>`
 }
 
 /**
@@ -10477,16 +10478,16 @@ function itemsTable(inv) {
  * worse lie than no breakdown at all.
  */
 function invoiceTotals(inv, balance, s, c) {
-  const e = invoiceCommercialSource(inv)
+  const e = invoiceCommercialSource(inv),included=inv.direct_commercial&&e?.tax_mode==='included'
   const sub = Number(e?.subtotal)
   const tax = Number(e?.tax) || 0
   const reconciles = !!e && Number.isFinite(sub)
     && Math.abs(round2(sub + tax) - (inv.direct_commercial && inv.credit_base ? JSON.parse(inv.credit_base).amount_due : (Number(inv.amount_due) || 0))) <= 0.005
   const credit=invoiceCreditSummary(inv)
   const head = reconciles
-    ? `<div><span>${pt("Subtotal","Подытог")}</span><span>${money(sub)}</span></div>`
-      + (Math.abs(tax) > 0.005
-        ? `<div><span>${pt("Tax","Налог")} (${esc(e.tax_rate ?? s.tax_rate)}%)</span><span>${money(tax)}</span></div>`
+    ? `<div><span>${included?pt("Total excluding tax","Итого без НДС"):pt("Subtotal","Подытог")}</span><span>${money(sub)}</span></div>`
+      + (included || Math.abs(tax) > 0.005
+        ? `<div><span>${included?pt("Tax included","В том числе НДС"):pt("Tax","Налог")} (${esc(e.tax_rate ?? s.tax_rate)}%)</span><span>${money(tax)}</span></div>`
         : `<div><span>${pt("Tax","Налог")}</span><span>${c?.tax_exempt ? pt("Exempt (resale)","Без налога") : money(0)}</span></div>`)
     : ''
   return `<div class="totals">${head}${credit.credit_base ? `<div><span>${pt("Original invoice","Исходный счёт")}</span><span>${money(credit.credit_base.amount_due)}</span></div>${credit.credits.filter(c=>!c.cancelled_at).map(c=>`<div><span>${pt("Credit:","Корректировка:")} ${esc(c.reason)}${c.tax_cents ? ` (${pt("includes","включая")} ${money(c.tax_cents/100)} ${pt("tax","налог")})` : ''}</span><span>-${money((c.subtotal_cents+c.tax_cents)/100)}</span></div>`).join('')}` : ''}<div><span>${pt("Invoice total","Сумма счёта")}</span><span>${money(inv.amount_due)}</span></div>`

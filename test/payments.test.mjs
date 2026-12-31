@@ -113,6 +113,19 @@ test('signed callbacks reconcile both gateways atomically without the customer r
     refund('re_fixture_pending',firstCs,1000,'pending');assert.equal((await refundHook('re_fixture_pending')).status,200);assert.equal(paid(first.id),100)
     assert.equal((await req('/api/invoices/'+first.id+'/payment-review',{note:'Reviewed'})).status,409)
     refund('re_fixture_pending',firstCs,1000,'succeeded');assert.equal((await refundHook('re_fixture_pending')).status,200);assert.equal(paid(first.id),90)
+    // A gross-priced invoice is charged exactly once on its full amount; a verified refund
+    // changes cash, not the original issued gross/net/tax snapshot.
+    const grossBuyer=Number(d.prepare("INSERT INTO contacts(name,email) VALUES('Synthetic included-tax buyer','gross-fixture@example.test')").run().lastInsertRowid)
+    const grossCreate=await req('/api/invoices',{request_id:crypto.randomUUID(),contact_id:grossBuyer,currency:'CAD',tax_mode:'included',tax_rate:5,basis:'Synthetic gross test',due_date:'2099-01-01',verified:true,items:[{description:'Synthetic service',qty:1,unit:'service',unit_price:100}]})
+    assert.equal(grossCreate.status,201,await grossCreate.clone().text());const grossResult=await grossCreate.json(),grossDetail=await json('/api/invoices/'+grossResult.id,undefined,'GET')
+    const grossInvoice={id:grossResult.id,path:grossDetail.pay_link.replace(/^https?:\/\/[^/]+/,'')},grossSnapshot=grossDetail.direct_commercial
+    assert.equal(grossDetail.tax,4.76);assert.equal(grossDetail.subtotal,95.24);assert.equal(grossDetail.amount_due,100)
+    await checkout(grossInvoice);const grossCs=state().last.id;assert.equal(state().sessions[grossCs].amount_total,10000)
+    assert.equal((await stripeHook(grossCs)).status,200);assert.equal(paid(grossInvoice.id),100)
+    refund('re_fixture_included',grossCs,1234);assert.equal((await refundHook('re_fixture_included')).status,200);assert.equal(paid(grossInvoice.id),87.66)
+    const grossAfter=await json('/api/invoices/'+grossInvoice.id,undefined,'GET');assert.equal(grossAfter.amount_due,100);assert.equal(grossAfter.direct_commercial,grossSnapshot);assert.equal(grossAfter.tax,4.76)
+    assert(grossAfter.payment_review);assert.equal((await fetch(base+grossInvoice.path)).status,409)
+    assert.equal((await refundHook('re_fixture_included')).status,200);assert.equal(paid(grossInvoice.id),87.66)
     // A refund can arrive first: original payment and reversal commit together, with no receipt automation.
     const refundCustomer=Number(d.prepare("INSERT INTO contacts(name,email) VALUES('Refunded fixture','refund@example.test')").run().lastInsertRowid)
     const beforeRefund=await invoice(refundCustomer);await checkout(beforeRefund);const earlyCs=state().last.id
