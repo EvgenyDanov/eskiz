@@ -2145,7 +2145,11 @@ app.get('/api/auth/me', wrap((req, res) => {
     res.set('Cache-Control','private, no-store')
     const effective=effectiveWorkspaceAccess(customAccess,req.tenant.id,req.member.id)
     if(!effective||!genuineProfile(req))return res.status(403).json({code:'custom_access_forbidden'})
-    return res.json({authed:true,role:'custom',member:{name:req.member.name,email:req.member.email,role:'custom'},role_name:effective.role_name,capabilities:effective.capabilities,workspace_layout:effective.workspace_layout,workspace:'/custom-workspace',can_manage:false,is_owner:false,can_edit_profile:true})
+    // Non-authorizing browser draft namespace; never a token or a raw account UID.
+    // Key rotation or a different immutable account/tenant gives another namespace.
+    const draftIdentity=effective.capabilities.some(g=>g.id==='sales.orders.create'&&g.scope==='own')?customAccess.accountIdentity(req.tenant.id,req.member.id):null
+    const draft_scope=draftIdentity?crypto.createHmac('sha256',SECRET).update(JSON.stringify(['eskiz-private-order-draft-v1',req.tenant.id,req.tenant.slug,draftIdentity])).digest('base64url'):null
+    return res.json({authed:true,role:'custom',member:{name:req.member.name,email:req.member.email,role:'custom'},role_name:effective.role_name,capabilities:effective.capabilities,...(draft_scope?{draft_scope}:{}),workspace_layout:effective.workspace_layout,workspace:'/custom-workspace',can_manage:false,is_owner:false,can_edit_profile:true})
   }
   if(req.role==='worker') {
     res.set('Cache-Control','private, no-store')

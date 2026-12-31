@@ -76,9 +76,16 @@ test('custom manager can see only explicitly assigned contacts and create exactl
   const body={request_id:randomUUID(),contact_uid:uid[0],title:'Synthetic custom order',notes:'Private brief input',line_sizes:[{catalog_variant_id:f.variant.id,sku:'PRIVATE-STATS-SKU',sizes:{M:4},decoration:'DTF'}]}
   const allowedMe=(await request(200,'GET','/api/auth/me',undefined,creator.cookie)).data
   assert(allowedMe.capabilities.some(g=>g.id==='sales.orders.create'))
+  assert.match(allowedMe.draft_scope,/^[A-Za-z0-9_-]{43}$/)
+  const sameAccount=await login(creator.email,password)
+  assert.equal((await request(200,'GET','/api/auth/me',undefined,sameAccount)).data.draft_scope,allowedMe.draft_scope)
+  const otherCreator=await roleUser('other-draft-scope',[readContact('own'),readOrder('own'),createGrant])
+  const otherMarker=(await request(200,'GET','/api/auth/me',undefined,otherCreator.cookie)).data.draft_scope
+  assert.match(otherMarker,/^[A-Za-z0-9_-]{43}$/);assert.notEqual(otherMarker,allowedMe.draft_scope)
+  assert.equal((await request(200,'GET','/api/auth/me')).data.draft_scope,undefined)
   for(const user of [noContact,noOrder]){
    const me=(await request(200,'GET','/api/auth/me',undefined,user.cookie)).data
-   assert(!me.capabilities.some(g=>g.id==='sales.orders.create'))
+   assert(!me.capabilities.some(g=>g.id==='sales.orders.create'));assert.equal(me.draft_scope,undefined)
    await request(403,'GET',catalog+'?q=PRIVATE-STATS-SKU',undefined,user.cookie)
    await request(403,'POST',orders,body,user.cookie)
   }
@@ -106,7 +113,8 @@ test('custom manager can see only explicitly assigned contacts and create exactl
   const j=f.db.prepare('SELECT j.* FROM jobs j JOIN sales_order_identities i ON i.job_id=j.id WHERE i.order_uid=?').get(issued.order.order_uid)
   assert.equal(j.contact_id,ids[0]);assert.equal(j.invoice_id,null);assert.equal(j.estimate_id,null);assert.equal(j.stage,'new')
   assert.equal(JSON.parse(j.line_sizes)[0].catalog_variant_id,f.variant.id)
-  assert.equal(f.db.prepare('SELECT member_id FROM sales_order_responsibility WHERE order_uid=?').get(issued.order.order_uid).member_id,creator.account.id)
+  const responsibility=f.db.prepare('SELECT member_id,member_uid FROM sales_order_responsibility WHERE order_uid=?').get(issued.order.order_uid)
+  assert.equal(responsibility.member_id,creator.account.id);assert(!JSON.stringify(allowedMe).includes(responsibility.member_uid))
   const code=f.db.prepare('SELECT public_generation FROM order_code_identities WHERE job_id=?').get(j.id)
   assert(code);assert.equal(code.public_generation,null)
   assert.equal((await request(200,'POST',orders,body,creator.cookie)).data.replayed,true)
@@ -123,6 +131,7 @@ test('custom manager can see only explicitly assigned contacts and create exactl
   await request(200,'PATCH','/api/custom-access/roles/'+creator.role.id,{revision:creator.role.revision,name:'No create now',grants:[readOrder('own'),readContact('own')]})
   assert.equal((await request(200,'GET','/api/auth/me',undefined,creator.cookie)).data.authed,false)
   const fresh=await login(creator.email,password)
+  assert.equal((await request(200,'GET','/api/auth/me',undefined,fresh)).data.draft_scope,undefined)
   await request(403,'POST',orders,{...body,request_id:randomUUID()},fresh)
   await request(403,'GET',catalog+'?q=PRIVATE-STATS-SKU',undefined,fresh)
   // Deletion and ID reuse cannot transfer responsibility for contacts either.
