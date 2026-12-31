@@ -30,7 +30,7 @@ test('Чтение счетов по отдельному финансовому
   const cfg=(await req(200,'GET','/api/settings')).data.settings,currency=cfg.currency
   const contact=(await req(200,'POST','/api/contacts',{name:'SECRET_CONTACT',email:'SECRET_EMAIL@example.test',phone:'+12345678',notes:'SECRET_NOTE'})).data
   const issue=async(extra={})=>(await req(201,'POST','/api/invoices',{request_id:randomUUID(),contact_id:contact.id,currency,tax_mode:'none',tax_rate:0,basis:'SECRET_BASIS',due_date:f.today,verified:true,items:[{description:'SECRET_ITEM_DESCRIPTION',qty:5,unit:'piece',unit_price:200}],...extra})).data
-  const direct=await issue({tax_mode:'included',tax_rate:5}),manual=await issue(),processor=await issue(),mismatch=await issue(),reviewPending=await issue(),cacheMismatch=await issue()
+  const direct=await issue({tax_mode:'included',tax_rate:5}),manual=await issue(),processor=await issue(),mismatch=await issue(),reviewPending=await issue(),cacheMismatch=await issue(),unknownAttempt=await issue()
   const detailPath=x=>base+'/'+x.id+'?number='+x.invoice_number
   const detail=async(x,user=reader)=>(await req(200,'GET',detailPath(x),undefined,user.cookie)).data
   const initial=await detail(direct)
@@ -87,6 +87,16 @@ test('Чтение счетов по отдельному финансовому
   assert.equal((await detail(reviewPending)).invoice.ledger_state,'review_required')
   f.db.prepare("UPDATE invoices SET amount_paid=200,status='partial' WHERE id=?").run(cacheMismatch.id)
   assert.equal((await detail(cacheMismatch)).invoice.ledger_state,'ledger_incomplete')
+  f.db.prepare("INSERT INTO payment_attempts(reference,provider,invoice_id,amount_cents,currency,kind,status,created_at) VALUES(?,'stripe',?,10000,?,'balance','unknown_legacy_state',?)").run(randomUUID(),unknownAttempt.id,currency,'2026-01-01 10:00:00')
+  assert.equal((await detail(unknownAttempt)).invoice.ledger_state,'ledger_incomplete')
+  // An old corrupted duplicate transaction on another invoice cannot make
+  // either invoice's payment appear reconciled.
+  const ref=f.db.prepare('SELECT stripe_session FROM payments WHERE invoice_id=? ORDER BY id LIMIT 1').get(processor.id).stripe_session
+  f.db.prepare("INSERT INTO payments(invoice_id,amount,method,stripe_session) VALUES(?,1000,'card',?)").run(cacheMismatch.id,ref)
+  assert.equal((await detail(processor)).invoice.ledger_state,'ledger_incomplete')
+  f.db.prepare('DELETE FROM payments WHERE invoice_id=? AND stripe_session=?').run(cacheMismatch.id,ref)
+  assert.equal((await detail(processor)).invoice.ledger_state,'verified')
+
   // A raw arbitrary legacy identifier is not surfaced or searchable.
   const badId=Number(f.db.prepare("INSERT INTO invoices(invoice_number,contact_id,status,amount_due) VALUES('SECRET_LEGACY_NUMBER',?,'unpaid',123)").run(contact.id).lastInsertRowid)
   const list=(await req(200,'GET',base,undefined,reader.cookie)).data
