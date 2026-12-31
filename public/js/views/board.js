@@ -38,8 +38,16 @@ const decorationLabels = {"Screen Print": "board.press","DTF Transfer": "board.d
 const stageLabel = (key, fallback) => stageLabels[key] ? tr(...stageLabels[key]) : fallback
 const decorationLabel = (value) => decorationLabels[value] ? tr(decorationLabels[value], value) : value
 
-const boardState = { filter: 'all', assignee: 'all', status: '' }
+const boardState = { filter: 'all', assignee: 'all', status: '', q: '', mode: 'board' }
 let boardVisit=0
+const normalize=text=>String(text??'').normalize('NFKC').toLowerCase().replace(/ё/g,'е')
+export function boardMatches(job,q) {
+  const tokens=normalize(q).trim().split(/\s+/).filter(Boolean)
+  const text=[job.job_number,job.title,job.contact_name,job.company,job.assigned_to,job.garment].map(normalize).join(' ')
+  return tokens.every(token=>text.includes(token))
+}
+const filteredColumns=(columns,q)=>columns.map(c=>{const jobs=c.jobs.filter(j=>boardMatches(j,q));return {...c,jobs,pieces:jobs.reduce((sum,j)=>sum+j.pieces,0)}})
+
 
 export async function boardView() {
   // Late mutation completions and realtime events must not navigate away from another view.
@@ -72,49 +80,52 @@ export async function boardView() {
 
   const chip = (k, label, n) => `<button type="button" data-f="${k}" class="${boardState.filter === k ? 'on' : ''}" aria-pressed="${boardState.filter === k}">${label}${n != null ? ` <span>${n}</span>` : ''}</button>`
 
-  $('#view').innerHTML = `<div class="boardbar">
-      <div class="tabs" id="bfilter" role="group" aria-label="${trh("board.filterBoard","Filter the board")}">
-        ${chip('all', trh('board.all','All'), d.counts.all)}${chip('week', trh("board.week","This week"))}${chip('rush', trh("board.rush","Rush"), d.counts.rush)}
-        ${chip('late', trh("board.late","Late"), d.counts.late)}${chip('unpaid', trh("board.unpaid","Unpaid"), d.counts.unpaid)}
-      </div>
-      <select class="input" id="bassign" aria-label="${trh("board.assigneeFilter","Show jobs assigned to")}" style="max-width:170px">
-        <option value="all">${trh("board.everyone","Everyone")}</option>
-        ${d.assignees.map((a) => `<option ${a === boardState.assignee ? 'selected' : ''}>${esc(a)}</option>`).join('')}
-      </select>
-      ${statuses.length ? `<select class="input" id="bstatus" aria-label="${trh("board.status-filter","Show jobs with status")}" style="max-width:190px">
-        <option value="">${trh("board.any-status","Any status")}</option>
-        ${statuses.map((s) => `<option value="${s.id}" ${String(s.id) === boardState.status ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
-      </select>` : ''}
-      <div class="sp"></div>
-      <span class="dim" style="font-size:12px">${trph("board.floorPieces",d.columns.reduce((n,c)=>n+c.pieces,0),{"one":"{count} piece on the floor","other":"{count} pieces on the floor"})}</span>
+  const activeFilters=()=>boardState.filter!=='all'||boardState.assignee!=='all'||!!boardState.status||!!boardState.q.trim()
+  const renderResults=()=>{
+    const columns=filteredColumns(d.columns,boardState.q)
+    const total=columns.reduce((n,c)=>n+c.jobs.length,0),pieces=columns.reduce((n,c)=>n+c.pieces,0)
+    $('#board-results-count').textContent=tr('board.results','Orders: {count} · Pieces: {pieces}',{count:total,pieces})
+    $('#board-reset').disabled=!activeFilters()
+    $('#board-result').innerHTML=boardState.mode==='list'
+      ? (total?`<div class="card"><table class="tbl stack"><thead><tr><th>${trh('board.listOrder','Order')}</th><th>${trh('board.listCustomer','Customer')}</th><th>${trh('board.listStage','Stage')}</th><th>${trh('board.listDue','Due date')}</th><th>${trh('board.listPieces','Pieces')}</th></tr></thead><tbody>${columns.flatMap(c=>c.jobs.map(j=>`<tr><td data-label="${trh('board.listOrder','Order')}"><a class="board-row-link" href="#/work-order/job/${j.id}">${esc(j.title)}</a><div class="board-row-meta"><span class="mono">${esc(j.job_number)}</span><a class="dim board-detail-link" href="#/jobs/${j.id}">${trh('board.openJob','Job details')}</a></div></td><td data-label="${trh('board.listCustomer','Customer')}">${esc(j.contact_name||'—')}</td><td data-label="${trh('board.listStage','Stage')}"><span class="tag">${esc(stageLabel(c.key,c.label))}</span></td><td data-label="${trh('board.listDue','Due date')}"><span class="due ${dueClass(j.due_date)}">${esc(dueLabel(j.due_date))}</span></td><td data-label="${trh('board.listPieces','Pieces')}">${j.pieces}</td></tr>`)).join('')}</tbody></table></div>`:empty('board',tr('board.noMatches','No matching orders'),tr('board.tryReset','Clear filters or create an order.')))
+      : `<nav class="col-jump" id="col-jump" aria-label="${trh('board.columns','Board columns')}">${columns.map((c,i)=>`<button type="button" data-jump="${c.key}"${i?'':' aria-current="true"'}>${esc(stageLabel(c.key,c.label))}<b>${c.jobs.length}</b></button>`).join('')}</nav><div class="board" id="board">${columns.map(c=>`<div class="col" data-stage="${c.key}"><div class="col-h"><div class="bar" style="background:${STAGE_COLOR[c.key]}"></div><div class="nm">${esc(stageLabel(c.key,c.label))}</div><span class="pcs" ${c.pieces?'':'hidden'}>${c.pieces} ${trh('board.unitShort','pc')}</span><div class="ct">${c.jobs.length}</div></div><div class="col-b" data-drop="${c.key}">${c.jobs.map(j=>card(j,d.stages.map(s=>({...s,label:stageLabel(s.key,s.label)})),statuses)).join('')||`<div class="col-empty">${activeFilters()?trh('board.noMatches','No matching orders'):trh('board.dropJob','Drop a job here')}</div>`}</div></div>`).join('')}</div>`
+    if(boardState.mode==='board'){
+      wireColumnJump()
+      wireDnd()
+      on($('#board'), '.jcard', (e, t) => {
+        if (dragEndedAt && Date.now() - dragEndedAt < 250) return
+        if (!e.target.closest('[data-nodrag]')) go(`/jobs/${t.dataset.id}`)
+      })
+      on($('#board'), '[data-move]', async (_e,t)=>{
+        try{await saveJobStatus({id:t.dataset.move,stage:t.dataset.stage},t.value);toast(tr('board.status-updated','Status updated'))}
+        catch(err){toast(err.message,true)}
+        boardView()
+      },'change')
+    }
+  }
+  $('#view').innerHTML=`<div class="board-daily-controls">
+    <div class="board-search-row">
+      <label class="board-search-label" for="board-search">${trh('board.searchLabel','Find an order')}<input class="input" type="search" id="board-search" autocomplete="off" maxlength="160" placeholder="${trh('board.searchHint','Order number, customer or title')}" value="${esc(boardState.q)}"></label>
+      <div class="tabs board-mode" role="group" aria-label="${trh('board.viewMode','View')}">${['board','list'].map(k=>`<button type="button" data-mode="${k}" class="${boardState.mode===k?'on':''}" aria-pressed="${boardState.mode===k}">${k==='board'?trh('board.modeBoard','Board'):trh('board.modeList','List')}</button>`).join('')}</div>
     </div>
-    <nav class="col-jump" id="col-jump" aria-label="${trh("board.columns","Board columns")}">${d.columns.map((c, i) => `<button type="button" data-jump="${c.key}"${i ? '' : ' aria-current="true"'}>${esc(stageLabel(c.key,c.label))}<b>${c.jobs.length}</b></button>`).join('')}</nav>
-    <div class="board" id="board">
-    ${d.columns.map((c) => `<div class="col" data-stage="${c.key}">
-      <div class="col-h"><div class="bar" style="background:${STAGE_COLOR[c.key]}"></div>
-        <div class="nm">${esc(stageLabel(c.key,c.label))}</div>
-        ${c.pieces ? `<span class="pcs" title="${trph("board.stagePieces",c.pieces,{"one":"{count} piece in this stage","other":"{count} pieces in this stage"})}">${c.pieces >= 1000 ? `${(c.pieces / 1000).toFixed(1)}k` : c.pieces} ${trh("board.unitShort","pc")}</span>` : ''}
-        <div class="ct">${c.jobs.length}</div></div>
-      <div class="col-b" data-drop="${c.key}">${c.jobs.map(j=>card(j,d.stages.map(s=>({...s,label:stageLabel(s.key,s.label)})),statuses)).join('') || ("<div class=\"col-empty\">" + trh("board.dropJob","Drop a job here") + "</div>")}</div>
-    </div>`).join('')}
-  </div>`
-
-  on($('#bfilter'), '[data-f]', (_e, t) => { boardState.filter = t.dataset.f; boardView() })
-  $('#bassign').onchange = (e) => { boardState.assignee = e.target.value; boardView() }
-  if ($('#bstatus')) $('#bstatus').onchange = (e) => { boardState.status = e.target.value; boardView() }
-  wireColumnJump()
-  if (keep) { const back = $(keep); if (back) { back.focus?.(); back.scrollIntoView?.({ block: 'nearest' }) } }
-
-  wireDnd()
-  on($('#board'), '.jcard', (e, t) => {
-    if (dragEndedAt && Date.now() - dragEndedAt < 250) return // Перетаскивание, а не клик.
-    if (!e.target.closest('[data-nodrag]')) go(`/jobs/${t.dataset.id}`)
-  })
-  on($('#board'), '[data-move]', async (_e, t) => {
-    try { await saveJobStatus({ id: t.dataset.move, stage: t.dataset.stage }, t.value); toast(tr("board.status-updated","Status updated")) }
-    catch (err) { toast(err.message, true) }
-    boardView()
-  }, 'change')
+    <div class="boardbar">
+      <div class="tabs" id="bfilter" role="group" aria-label="${trh('board.filterBoard','Filter the board')}">
+        ${chip('all', trh('board.all','All'), d.counts.all)}${chip('week',trh('board.week','This week'))}${chip('rush',trh('board.rush','Rush'),d.counts.rush)}${chip('late',trh('board.late','Late'),d.counts.late)}${chip('unpaid',trh('board.unpaid','Unpaid'),d.counts.unpaid)}
+      </div>
+      <select class="input" id="bassign" aria-label="${trh('board.assigneeFilter','Show jobs assigned to')}"><option value="all">${trh('board.everyone','Everyone')}</option>${d.assignees.map(a=>`<option ${a===boardState.assignee?'selected':''}>${esc(a)}</option>`).join('')}</select>
+      ${statuses.length?`<select class="input" id="bstatus" aria-label="${trh('board.status-filter','Show jobs with status')}"><option value="">${trh('board.any-status','Any status')}</option>${statuses.map(s=>`<option value="${s.id}" ${String(s.id)===boardState.status?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}
+      <button class="btn ghost" type="button" id="board-reset">${trh('board.reset','Clear filters')}</button>
+      <span class="dim" role="status" id="board-results-count" aria-live="polite"></span>
+    </div>
+  </div><div id="board-result" class="board-result"></div>`
+  on($('#bfilter'),'[data-f]',(_e,t)=>{boardState.filter=t.dataset.f;boardView()})
+  $('#bassign').onchange=e=>{boardState.assignee=e.target.value;boardView()}
+  if($('#bstatus'))$('#bstatus').onchange=e=>{boardState.status=e.target.value;boardView()}
+  $('#board-search').oninput=e=>{boardState.q=e.target.value;renderResults()}
+  on($('.board-mode'),'[data-mode]',(_e,b)=>{boardState.mode=b.dataset.mode;for(const x of $$('.board-mode button')){const on=x.dataset.mode===boardState.mode;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on))}renderResults()})
+  $('#board-reset').onclick=()=>{Object.assign(boardState,{q:'',filter:'all',assignee:'all',status:''});boardView()}
+  renderResults()
+  if(keep){const back=$(keep);if(back){back.focus?.();back.scrollIntoView?.({block:'nearest'})}}
 }
 
 /** Phone: name the columns across the top, and keep the lit one in step with the one on screen. */
@@ -141,10 +152,10 @@ function card(j, stages = [], statuses = []) {
     : j.art_status === 'approved' ? ("<span class=\"pill green\">" + trh("board.artOk","art ok") + "</span>")
     : j.art_status === 'rejected' ? ("<span class=\"pill red\">" + trh("board.changes","changes") + "</span>")
     : j.art_count ? ("<span class=\"pill gray\">" + trh("board.art","art") + "</span>") : ''
-  return `<div class="jcard ${j.rush ? 'rush' : ''}" data-id="${j.id}">
+  return `<div class="jcard ${j.rush ? 'rush' : ''}" data-id="${j.id}" data-pieces="${j.pieces||0}">
     ${j.rush ? ("<div class=\"rushb\">" + trh("board.rushBadge","RUSH") + "</div>") : ''}
     <div class="jn">${esc(j.job_number)}</div>
-    <div class="ti">${esc(j.title)}</div>
+    <div class="ti"><a data-nodrag class="board-title-link" href="#/jobs/${j.id}">${esc(j.title)}</a></div>
     <div class="cn">${esc(j.contact_name || '—')}</div>
     ${j.pieces ? `<div class="jpc"><strong>${j.pieces}</strong> ${trh("board.unitShort","pc")}${j.garment ? ` · ${esc(String(j.garment).split('—')[0].trim())}` : ''}</div>` : ''}
     <div class="ft">
@@ -253,7 +264,7 @@ function wireDnd() {
     // загрузки заказ возвращался в допечатную подготовку. Отмена теперь отправляет обратное
     // перемещение, сервер всегда хранит последнее показанное оператору состояние.
     api.patch(`/api/jobs/${s.id}/stage`, { stage })
-      .then(() => { if (stage === 'complete') boardView() })
+      .then(() => { boardView() })
       .catch((err) => { toast(err.message, true); boardView() })
     undoable(tr("board.moved","Moved to {v0}",{v0:col.querySelector('.nm').textContent}), {
       undo: async () => {

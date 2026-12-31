@@ -56,3 +56,44 @@
 .js-save { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); padding: var(--sp-6) 0; background: var(--bg); border-top: 1px solid var(--line); font-size: var(--fs-sm); } .js-save a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 900px) { .js-save { position: static; } }
 @media (max-width: 640px) { .js-col { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); } .js-col h2 { margin: 0; } .js-row { flex-wrap: wrap; } .js-n { order: 9; width: 100%; } }
+
+/* Search first, then narrow the same dataset; the list is a real table and
+   the board retains a scrollable stage view. */
+.board-daily-controls{display:grid;gap:12px;margin-bottom:12px;min-width:0}
+.board-search-row{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.board-search-label{display:grid;gap:5px;font-weight:650;font-size:13px;color:var(--txt-2);flex:1 1 270px;max-width:480px}
+.board-search-label .input{width:100%;min-height:44px}
+.board-mode{flex:none}.board-mode button{min-height:44px}
+.board-daily-controls .boardbar{gap:8px;margin:0}
+.board-daily-controls .boardbar .input{width:auto;max-width:190px;min-height:40px}
+.board-daily-controls .boardbar #board-results-count{font-size:13px;margin-left:auto}
+.board-result{min-width:0}.board-result .board:last-child{min-height:0}
+.board-title-link,.board-row-link{color:var(--txt);text-decoration:none;font-weight:650;overflow-wrap:anywhere}
+.board-title-link:hover,.board-row-link:hover,.board-detail-link:hover{text-decoration:underline;text-underline-offset:3px}
+.board-title-link:focus-visible,.board-row-link:focus-visible,.board-detail-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.board-row-link{display:inline-block;padding-block:6px}.board-detail-link{display:inline-block;padding-block:4px}
+@media(min-width:901px){
+  .main:has(> .view > .board-result > .board){height:100vh;height:100dvh}
+  .view:has(> .board-result > .board){flex:1;min-height:0;max-width:none;display:flex;flex-direction:column;padding-bottom:var(--sp-5)}
+  .board-result:has(> .board){display:flex;flex-direction:column;flex:1;min-height:0}
+  .board-result>.board{flex:1;align-items:stretch;min-height:320px}
+  .board-result>.board>.col{max-height:none;min-height:0}
+}
+@media(max-width:800px){
+ .board-search-label{max-width:none}.board-mode{flex:1;justify-content:stretch}.board-mode button{flex:1}
+ .board-daily-controls .boardbar .tabs{max-width:100%;overflow:auto}
+ .board-daily-controls .boardbar .tabs button,.board-mode button,.board-daily-controls .input,.board-daily-controls .btn,.col-jump button{min-height:48px}
+ .board-daily-controls .boardbar #board-results-count{margin-left:0;width:100%}
+ .board-result .board-row-link,.board-result .board-detail-link{min-height:44px;display:inline-flex;align-items:center}
+}
+.board-row-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.board-row-link{padding-block:2px}.board-detail-link{padding-block:2px}
+@media(max-width:800px){
+ .board-search-row{display:grid;grid-template-columns:minmax(0,1fr)}
+ .board-search-label,.board-mode{min-width:0;width:100%;max-width:100%}
+ .board-mode{display:flex}.board-mode button{flex:1;min-width:0}
+ .board-daily-controls .boardbar .tabs{width:100%;min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto}
+ .board-row-meta .board-detail-link{min-height:44px}
+}
+.board-daily-controls{grid-template-columns:minmax(0,1fr)}
+.board-daily-controls .board-search-row,.board-daily-controls .boardbar{min-width:0;max-width:100%}

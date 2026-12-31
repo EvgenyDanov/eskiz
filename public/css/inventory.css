@@ -42,3 +42,15 @@
 .inv-head .btn{width:auto;white-space:normal;max-width:100%;text-align:center}
 .inv-field .input{min-height:39px}
 @media(max-width:700px){.inv-head{padding:12px}.inv-field .input{min-height:44px}.inv-head .btn{min-height:40px}}
+.inv-result-count{margin:0}.inv-filter .btn{min-height:44px}
+.inv-filter .input:focus-visible,.inv-filter .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:700px){.inv-filter .inv-field{flex-basis:100%}.inv-filter .btn{min-height:48px;flex:1}.inv-tabs button,.inv-field .input{min-height:48px}}
+.inv-search-tools{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.inv-search-tools .inv-filter{flex:1;min-width:0}
+.inv-search-tools>.btn{min-height:44px}
+@media(max-width:700px){
+ .inv-head h2{display:none}
+ .inv-head{gap:7px}.inv-head p{font-size:13px}
+ .inv-search-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end}
+ .inv-search-tools>.btn{min-height:48px}
+}
