@@ -1,3 +1,4 @@
+import {modulesTitle} from './modules.js'
 import {coreOnlyUI} from '../shared/core-mode.js'
 import { teamH } from '../shared/team-access.js'
 import { unitsFor } from '../shared/units.js'
@@ -378,7 +379,7 @@ export async function settingsView() {
   })()
 
   $('#view').innerHTML = `<div class="settings-workspace stack"><nav class="settings-jumps" aria-label="${trh("misc.sections","Settings sections")}">
-      <a href="#/setup">${trh("misc.setupGuide","Setup guide")}</a><a href="#/branding">${trh("misc.branding","Logo & colors")}</a>${["owner","manager"].includes(d.role)?`<a href="#/document-forms">${trh("invoices.document-forms","Templates & seller details")}</a>`: ""}<button type="button" data-settings-jump="shop">${trh("misc.shop","Shop")}</button><button type="button" data-settings-jump="costing">${trh("misc.costing","Costing")}</button><button type="button" data-settings-jump="delivery">${trh("misc.emailSms","Email & SMS")}</button><button type="button" data-settings-jump="ai">${trh("misc.ai","AI")}</button><button type="button" data-settings-jump="slack">Slack</button><button type="button" data-settings-jump="modes">${trh("misc.advancedControls","Advanced controls")}</button></nav>
+      <a href="#/setup">${trh("misc.setupGuide","Setup guide")}</a><a href="#/branding">${trh("misc.branding","Logo & colors")}</a>${d.role==='owner'&&me.can_edit_profile===true?`<a href="#/modules">${esc(modulesTitle())}</a>`:''}${["owner","manager"].includes(d.role)?`<a href="#/document-forms">${trh("invoices.document-forms","Templates & seller details")}</a>`: ""}<button type="button" data-settings-jump="shop">${trh("misc.shop","Shop")}</button><button type="button" data-settings-jump="costing">${trh("misc.costing","Costing")}</button><button type="button" data-settings-jump="delivery">${trh("misc.emailSms","Email & SMS")}</button><button type="button" data-settings-jump="ai">${trh("misc.ai","AI")}</button><button type="button" data-settings-jump="slack">Slack</button><button type="button" data-settings-jump="modes">${trh("misc.advancedControls","Advanced controls")}</button></nav>
     <div class="card"><div class="card-h"><h3>${trh("misc.shop","Shop")}</h3></div><div class="card-b" id="shop">
       <div class="field">
         <label>${trh("misc.yourLogo","Your logo")}</label>

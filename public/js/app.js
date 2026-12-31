@@ -1,3 +1,4 @@
+import {modulesView} from './views/modules.js'
 import { productionExecutionView, assignedExecutionsView } from './views/production-execution.js'
 import { productionWorkloadView } from './views/production-workload.js'
 import { productionStatsView } from './views/production-stats.js'
@@ -201,6 +202,7 @@ route(/^\/activity$/, activityView)
 route(/^\/outbox$/, outboxView)
 route(/^\/automations$/, automationsView)
 route(/^\/settings$/, settingsView)
+route(/^\/modules$/, modulesView)
 route(/^\/profile$/, profileView)
 route(/^\/team$/, teamView)
 route(/^\/team\/departments$/, companyDepartmentsView)
