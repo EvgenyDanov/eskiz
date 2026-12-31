@@ -43,33 +43,29 @@ test('every guided screen is routed, and Home and actions use centralized task h
   assert.match(read('public/index.html'), /\/css\/guided\.css\?v=__ASSET_V__/, 'the stylesheet is version-stamped like the rest')
 })
 
-test('workspace menus include every previous destination exactly once and keep existing permission guards', async () => {
- const {DESTINATIONS,destinationsFor,navigationModel,defaultWorkspace,setWorkspace,WORKSPACES}=await import('../public/js/shared/workspace-navigation.js')
- const old=['/','/cml-dispatch','/conversations','/contacts','/estimates','/board','/calendar','/studio','/run','/invoices','/admin','/admin/updates','/orders','/stores','/followups','/pipeline','/reorders','/autopilot','/art','/production','/to-order','/purchasing','/catalog','/storage','/inventory','/production-rules','/capacity','/scan','/dtf','/gangsheet','/job-statuses','/costing','/reports','/pricing','/profit-planner','/roi','/books','/auto-follow-ups','/automations','/receptionist','/tv','/products','/activity','/outbox','/developers','/billing','/support','/move-in','/setup','/settings']
+test('section menus categorize every destination exactly once and keep permission guards',async()=>{
+ const {DESTINATIONS,destinationsFor,navigationModel,defaultWorkspace,workspaceFor,GROUPS,destinationForPath}=await import('../public/js/shared/workspace-navigation.js')
+ const old=['/','/cml-dispatch','/conversations','/contacts','/estimates','/board','/calendar','/studio','/run','/invoices','/admin','/admin/updates','/orders','/stores','/followups','/pipeline','/reorders','/autopilot','/art','/production','/to-order','/purchasing','/catalog','/storage','/inventory','/production-rules','/capacity','/scan','/dtf','/gangsheet','/job-statuses','/costing','/reports','/pricing','/profit-planner','/roi','/books','/auto-follow-ups','/automations','/receptionist','/tv','/products','/activity','/outbox','/developers','/billing','/support','/move-in','/setup','/settings','/dashboard','/production-workload','/handling-groups']
  assert.ok(old.every(h=>DESTINATIONS.some(n=>n.href===h)))
- assert.ok(DESTINATIONS.some(n=>n.href==='/warehouse-picks'))
- assert.ok((await import('../public/js/shared/workspace-navigation.js')).GROUPS.find(g=>g.id==='production').hrefs.includes('/tv'),'the valued department wallboard stays in the primary production group')
- const roles=[{role:'owner',is_owner:true,is_admin:true,can_manage:true,slug:'nav-owner'},{role:'manager',is_admin:true,can_manage:true,slug:'nav-manager'},{role:'staff',is_admin:true,can_manage:false,slug:'nav-staff'}]
+ assert.ok(GROUPS.find(g=>g.id==='production').hrefs.includes('/tv'))
+ const roles=[{role:'owner',is_owner:true,is_admin:true,can_manage:true},{role:'manager',is_admin:true,can_manage:true},{role:'staff',is_admin:true,can_manage:false}]
  assert.deepEqual(roles.map(defaultWorkspace),['lead','orders','floor'])
- for(const me of roles)for(const w of WORKSPACES){
-  setWorkspace(me,w.id)
-  const m=navigationModel(me,true),all=[m.home,...m.pinned,...m.groups.flatMap(g=>g.items),...m.secondary.flatMap(g=>g.items)].map(n=>n.href)
+ assert.deepEqual(roles.map(m=>workspaceFor(m).id),['lead','orders','floor'])
+ for(const me of roles){
+  const model=navigationModel(me,true),all=model.groups.flatMap(g=>g.items).map(n=>n.href)
   assert.equal(new Set(all).size,all.length)
   assert.deepEqual([...all].sort(),destinationsFor(me,true).map(n=>n.href).sort())
-  assert.ok(m.pinned.length<=4)
-  assert.ok(!m.pinned.some(x=>x.href==='/support'||x.href==='/billing'))
-  assert.ok(!m.groups.find(g=>g.id==='production')?.items.some(x=>['/inventory','/catalog','/storage'].includes(x.href)))
+  assert.ok(!model.groups.some(g=>g.id==='other'),'no uncategorized destinations')
+  assert.ok(model.groups.find(g=>g.id==='catalog').items.every(n=>!['/inventory','/procurement'].includes(n.href)))
   if(me.role!=='owner')assert.ok(!all.includes('/billing')&&!all.includes('/admin')&&!all.includes('/admin/updates'))
-  if(me.role==='staff')assert.ok(!all.includes('/production-rules')&&!all.includes('/production-stats')&&!all.includes('/handling-units')&&!all.includes('/roi'))
+  if(me.role==='staff')assert.ok(!all.includes('/production-rules')&&!all.includes('/production-stats')&&!all.includes('/handling-units')&&!all.includes('/roi')&&!all.includes('/payments'))
  }
- assert.ok(read('public/js/app.js').includes('aria-expanded="${expanded}" aria-controls='),'accessible disclosure control')
- assertLabel('nav.group.orders','Orders','Заказы')
- assertLabel('nav.group.customers','Customers','Клиенты')
- assertLabel('nav.group.production','Production','Производство')
- assertLabel('nav.group.warehouse','Inventory & purchasing','Склад и закупки')
- assertLabel('nav.group.finance','Finance','Финансы')
- assertLabel('nav.group.settings','Settings','Настройки')
- assertLabel('nav.workspace.extra','More tools','Другие инструменты')
+ for(const [path,href,section] of [['/work-order/job/2','/board','orders'],['/catalog/items/1','/catalog','catalog'],['/storage/00000000-0000-0000-0000-000000000000','/storage','warehouse'],['/production/jobs/42','/production','production'],['/production/workflows','/production/workflows','production'],['/admin/updates','/admin/updates','settings'],['/costing/jobs/2','/costing','finance'],['/matrices/3','/pricing','catalog']]){
+  assert.equal(destinationForPath(path).href,href); assert.equal(navigationModel(roles[0],true,'pro',path).section.id,section)
+ }
+ assert.equal(navigationModel(roles[2],false,'pro','/admin/updates').active,null)
+ assert.ok(read('public/js/app.js').includes('aria-current="page"'),'accessible page selection')
+ assertLabel('nav.sections.company','Company','Компания');assertLabel('nav.sections.catalog','Catalog','Номенклатура');assertLabel('nav.sections.purchasing','Purchasing','Закупки');assertLabel('nav.sections.warehouse','Warehouse','Склад')
 })
 
 test('"ready to bill" leaves out estimates that already carry a live invoice', () => {

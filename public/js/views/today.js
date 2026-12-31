@@ -175,8 +175,3 @@ export function insightsCard(i) {
     </div>
   </div>`
 }
-
-if(typeof window!=='undefined')window.addEventListener('psc:workspace',()=>{
- const target=document.querySelector('.home-launch .daily-workspace')
- if(target&&/^#?\/?$/.test(location.hash)){const me=window.__me||{};target.outerHTML=dailyTiles(me,window.__EDITION);const overview=document.querySelector('.home-overview');if(overview)overview.open=!['floor','warehouse'].includes(workspaceFor(me).id)}
-})

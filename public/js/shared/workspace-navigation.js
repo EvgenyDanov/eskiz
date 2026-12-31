@@ -1,8 +1,9 @@
 // One directory for navigation and command search. Workspace presets change discovery, not authorization.
-import { store } from '../core.js'
+
 const NAV = [
   { href: '/cml-dispatch', ico: 'board', name: "Dispatch center", labelKey: 'nav.dispatch' },
   { href: '/', ico: 'home', name: "Home", labelKey: 'nav.home' },
+  { href: '/dashboard', ico:'roi', name:'Overview', labelKey:'nav.sections.overview' },
   { href: '/conversations', ico: 'conversations', name: "Messages", labelKey: 'nav.messages', badge: 'unread' },
   { href: '/contacts', ico: 'customers', name: "Customers", labelKey: 'nav.customers' },
   { href: '/estimates', ico: 'estimates', name: "Estimates", labelKey: 'nav.estimates' },
@@ -11,6 +12,7 @@ const NAV = [
   { href: '/studio', ico: 'studio', name: "Studio", labelKey: 'nav.studio' },
   { href: '/run', ico: 'run', name: "Run Next", labelKey: 'nav.run' },
   { href: '/invoices', ico: 'invoices', name: "Invoices", labelKey: 'nav.invoices', badge: 'open_invoices' },
+  { href: '/payments', ico:'billing', name:'Payment setup', labelKey:'nav.sections.paymentSetup', manage:true },
   { label: 'Admin', labelKey: 'nav.admin', section: true, admin: true },
   { href: '/admin', ico: 'admin', name: "Control Room", labelKey: 'nav.control_room', admin: true },
   { href: '/admin/updates', ico: 'settings', name: "System updates", labelKey: 'updates.title', admin: true, operator: true },
@@ -36,12 +38,14 @@ const TOOLS = [
   { href: '/storage', ico: 'products', name: 'Storage locations', labelKey:'storage.title' },
   { href: '/warehouse-picks', ico: 'cart', name:'Order picking', labelKey:'warehouse-picks.title' },
   { href: '/quarantine', ico:'products', name:'Defects & quarantine', labelKey:'quarantine.title' },
-  { href: '/warehouse-transfers', ico:'scan', name:'Warehouse transfers', labelKey:'warehouse-transfers.title' },
-  { href: '/inventory', ico: 'products', name: 'Inventory', labelKey: 'inventory.title' },
+  { href: '/warehouse-transfers', ico:'scan', name:'Warehouse transfers', labelKey:'warehouse-transfers.title',navLabelKey:'nav.sections.transfers' },
+  { href: '/inventory', ico: 'products', name: 'Inventory', labelKey: 'inventory.title',navLabelKey:'nav.sections.stock' },
   { href: '/production-execution/mine', ico:'board', name:'My tasks', labelKey:'nav.workspace.myTasks' },
   { href: '/handling-transfers/mine', ico:'scan', name:'My handoffs', labelKey:'nav.workspace.handoffs' },
   { href: '/handling-units', ico:'products', name:'Handling units', labelKey:'handling.title', manage:true },
   { href: '/production-demands/stock', ico:'products', name:'Stock replenishment', labelKey:'production-demands.stock', manage:true },
+  { href: '/production-workload', ico:'capacity', name:'Department planning', labelKey:'nav.sections.workload', manage:true },
+  { href: '/handling-groups', ico:'products', name:'Handling groups', labelKey:'nav.sections.handlingGroups', manage:true },
   { href: '/production-stats', ico:'roi', name:'Production statistics', labelKey:'nav.workspace.stats', manage:true },
   { href: '/production/workflows', ico:'settings', name:'Workflows', labelKey:'nav.workflowsShort', manage:true },
   { href: '/suppliers', ico:'cart', name:'Suppliers', labelKey:'nav.workspace.suppliers', manage:true },
@@ -93,55 +97,57 @@ export const WORKSPACES=Object.freeze([
  {id:'floor',label:'Production floor',labelKey:'nav.workspace.floor',hrefs:['/production-execution/mine','/lookup','/handling-transfers/mine','/production']},
  {id:'lead',label:'Management',labelKey:'nav.workspace.lead',hrefs:['/cml-dispatch','/board','/production-stats','/reports']}
 ])
+// Navigation is an information architecture, not a role or mutable workspace. Each
+// destination has exactly one section. First items are the everyday work; later
+// items are revealed only in that section's More menu. Direct URLs are unchanged.
 export const GROUPS=Object.freeze([
- {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/estimates','/calendar']},
- {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/conversations']},
- {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/handling-transfers/mine','/production','/cml-dispatch','/art','/production-stats','/tv','/lookup','/scan']},
- {id:'warehouse',ico:'products',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/warehouse-picks','/inventory','/storage','/catalog','/quarantine','/warehouse-transfers','/handling-units','/production-demands/stock','/procurement','/purchasing']},
- {id:'finance',ico:'invoices',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/reports']},
- {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/team','/production-rules','/production/workflows','/setup','/admin','/admin/updates']}
-])
-export const SECONDARY=Object.freeze([
- {id:'sales',labelKey:'nav.group.orders',name:'Orders',hrefs:['/orders','/pipeline','/stores','/reorders','/followups','/auto-follow-ups','/autopilot','/outbox']},
- {id:'production',labelKey:'nav.group.production',name:'Production',hrefs:['/studio','/run','/capacity','/dtf','/gangsheet','/job-statuses']},
- {id:'warehouse',labelKey:'nav.group.warehouse',name:'Inventory & purchasing',hrefs:['/to-order','/suppliers','/products']},
- {id:'finance',labelKey:'nav.group.finance',name:'Finance',hrefs:['/pricing','/roi','/profit-planner','/costing']},
- {id:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/move-in','/automations','/receptionist','/activity','/developers','/billing','/support']}
+ {id:'company',ico:'home',labelKey:'nav.sections.company',name:'Company',hrefs:['/','/dashboard','/activity']},
+ {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/estimates','/orders','/calendar','/stores','/reorders','/autopilot','/job-statuses']},
+ {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/conversations','/pipeline','/followups','/outbox','/auto-follow-ups']},
+ {id:'catalog',ico:'products',labelKey:'nav.sections.catalog',name:'Catalog',hrefs:['/catalog','/products','/pricing']},
+ {id:'purchasing',ico:'cart',labelKey:'nav.sections.purchasing',name:'Purchasing',hrefs:['/procurement','/purchasing','/to-order','/suppliers']},
+ {id:'warehouse',ico:'scan',labelKey:'nav.sections.warehouse',name:'Warehouse',hrefs:['/inventory','/storage','/warehouse-picks','/warehouse-transfers','/quarantine','/handling-units','/handling-groups','/production-demands/stock']},
+ {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/production','/tv','/handling-transfers/mine','/production-workload','/cml-dispatch','/production-stats','/production-rules','/production/workflows','/art','/studio','/run','/capacity','/scan','/lookup','/dtf','/gangsheet']},
+ {id:'finance',ico:'invoices',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/payments','/reports','/costing','/roi','/profit-planner']},
+ {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/team','/setup','/move-in','/automations','/receptionist','/developers','/billing','/admin','/admin/updates','/support']}
 ])
 export function defaultWorkspace(me={}){
  return me.is_owner||me.role==='owner'||me.single_tenant?'lead':me.can_manage||me.role==='manager'?'orders':'floor'
 }
-const valid=id=>WORKSPACES.some(x=>x.id===id)
-// Save only browser-local preference, scoped to organization and member. Identity hash is not an authorization mechanism.
-const keyFor=me=>{
- const id=String(me.slug??'single')+'|'+String(me.member?.email??me.role??'owner')
- let h=2166136261;for(const c of id){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}
- return 'eskiz-workspace-'+(h>>>0).toString(36)
-}
-const inMemory=new Map()
-export function workspaceFor(me={}){
- const key=keyFor(me);let id=inMemory.get(key)
- id=id||store.get(key)
- return WORKSPACES.find(x=>x.id===(valid(id)?id:defaultWorkspace(me)))||WORKSPACES[0]
-}
-export function setWorkspace(me,id){
- if(!valid(id))return
- const key=keyFor(me)
- inMemory.set(key,id)
- store.set(key,id)
- if(typeof window!=='undefined')window.dispatchEvent?.(new Event('psc:workspace'))
-}
+// Role-based quick links on Home and the create/actions dialog are separate from
+// the navigation header. Retired browser-local workspace preferences are ignored.
+export function workspaceFor(me={}){return WORKSPACES.find(x=>x.id===defaultWorkspace(me))||WORKSPACES[0]}
 export function workspaceLinks(me,operator,edition='pro'){
  const byHref=new Map(destinationsFor(me,operator).map(n=>[n.href,n]))
  const hrefs=edition==='lite'?['/orders','/estimates','/invoices','/contacts']:workspaceFor(me).hrefs
  return hrefs.map(h=>byHref.get(h)).filter(Boolean)
 }
-export function navigationModel(me={},operator=false,edition='pro'){
+const contextualPath=path=>{
+ if(/^\/(jobs|work-order\/job|production-demands\/job)\//.test(path)||path==='/do/job'||path==='/do/mockup')return '/board'
+ if(path.startsWith('/work-order/estimate/')||path==='/do/estimate')return '/estimates'
+ if(path==='/do/invoice')return '/invoices'
+ if(/^\/production-execution\/[a-f0-9-]{36}$/.test(path))return '/production-execution/mine'
+ if(/^\/handling-transfers\/\d+$/.test(path))return '/handling-transfers/mine'
+ if(path==='/production-demands/detached')return '/production-demands/stock'
+ if(/^\/matrices(?:\/|$)/.test(path))return '/pricing'
+ if(['/branding','/shipping-labels','/agent-keys','/slack-assistant','/welcome'].includes(path))return '/settings'
+ return path
+}
+// Longest matching destination prevents /production shadowing /production/workflows,
+// and /admin shadowing system updates. Contextual detail routes have one parent.
+export function destinationForPath(path,items=DESTINATIONS){
+ path=contextualPath(String(path||'/').replace(/^#/,'').split('?')[0])
+ return items.filter(n=>path===n.href||(n.href!=='/'&&path.startsWith(n.href+'/'))).sort((a,b)=>b.href.length-a.href.length)[0]||null
+}
+export function navigationModel(me={},operator=false,edition='pro',path='/'){
  const allowed=destinationsFor(me,operator),byHref=new Map(allowed.map(n=>[n.href,n]))
- const pinned=workspaceLinks(me,operator,edition),used=new Set(['/',...pinned.map(x=>x.href)])
- const resolveGroups=groups=>groups.map(g=>({...g,items:g.hrefs.map(h=>byHref.get(h)).filter(n=>n&&!used.has(n.href)).map(n=>{used.add(n.href);return n})})).filter(g=>g.items.length)
- const groups=resolveGroups(GROUPS),secondary=resolveGroups(SECONDARY)
+ const groups=GROUPS.map(g=>({...g,items:g.hrefs.map(h=>byHref.get(h)).filter(Boolean)})).filter(g=>g.items.length)
+ const used=new Set(groups.flatMap(g=>g.items.map(n=>n.href)))
+ // Future additions must be intentionally categorized; fail gracefully while
+ // the registry coverage test reports a missing assignment to maintainers.
  const remainder=allowed.filter(n=>!used.has(n.href))
- if(remainder.length)secondary.push({id:'remainder',labelKey:'nav.workspace.other',name:'Other',items:remainder})
- return {home:byHref.get('/'),pinned,groups,secondary}
+ if(remainder.length)groups.push({id:'other',ico:'menu',labelKey:'nav.workspace.other',name:'Other',items:remainder})
+ const active=destinationForPath(path,allowed)
+ const section=groups.find(g=>g.items.some(n=>n.href===active?.href))||groups.find(g=>g.id===(String(path).split('?')[0]==='/profile'?'settings':'company'))||groups[0]
+ return {groups,section,active}
 }

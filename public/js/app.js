@@ -3,7 +3,6 @@ import { productionWorkloadView } from './views/production-workload.js'
 import { productionStatsView } from './views/production-stats.js'
 import { initLanguage, getLanguage, requestLanguageChange, t, th, tph } from './i18n.js'
 import { cmlDispatchView } from './views/cml-dispatch.js'
-import { mountDesktopNavigation } from './shared/desktop-navigation.js'
 import { agentKeysView } from './views/agent-keys.js'
 import { slackOperatorView } from './views/slack-operator.js'
 import { shippingLabelsSetupView } from './views/shipping-labels.js'
@@ -82,7 +81,7 @@ import { moveInView } from './views/move-in.js'
 import { jobStatusesView } from './views/job-statuses.js'
 import { toOrderView } from './views/to-order.js'
 import { actionMenuTiles } from './shared/tasks.js'
-import { navigationModel, destinationsFor, workspaceFor, workspaceLinks, setWorkspace, WORKSPACES } from './shared/workspace-navigation.js'
+import { navigationModel } from './shared/workspace-navigation.js'
 
 // Навигация ориентирована на задачи. Раньше в шести разделах было 39
 // пересекающихся пунктов. Теперь видны только повседневные экраны
@@ -199,111 +198,67 @@ route(/^\/admin$/, adminView)
 route(/^\/admin\/updates$/, updatesView)
 
 let badges = {}
-
-// Главная мобильная навигация — нижняя панель в зоне большого пальца.
-// Пять доступных пунктов; «Ещё» открывает боковое меню.
-/**
- * Предпочтительный порядок мобильных вкладок для каждой редакции. Фильтрация через
- * visibleNav() оставляет только доступные редакции и тарифу маршруты. Раньше вкладки
- * расширенной доски и входящих показывались в lite, хотя там не было
- * соответствующих экранов, а боковая панель на узком экране скрыта.
- */
-function tabbarItems() {
- const me=window.__me||{},allowed=destinationsFor(me,isUpdateOperator(me))
- const home=allowed.find(n=>n.href==='/')
- return [home,...workspaceLinks(me,isUpdateOperator(me),window.__EDITION).slice(0,3)].filter(Boolean).concat({more:true,ico:'menu',name:'More',labelKey:'nav.more'})
-}
-
-/**
- * Одна пиктограмма навигации. ico в NAV/TABBAR_PREF — имя спрайта (например
- * invoices), а не символ текста. Формы находятся во встроенном SVG в начале
- * index.html. stroke="currentColor" наследует цвет ссылки; правила hover,
- * .on, .hot и тем оформления в app.css остаются неизменными.
- */
+let lastNavPath = null, lastSectionId = null
+const narrowSectionNav = matchMedia('(max-width: 760px)')
+const compactSectionNav = matchMedia('(max-width: 1100px)')
 const icon = (name, cls) => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`
-
-function isActive(href,path) {
- if(href==='/'||href==='/admin'||href==='/production')return path===href||(href==='/production'&&path.startsWith('/production/jobs/'))
- if(href==='/board')return path===href||path.startsWith('/jobs/')||path.startsWith('/work-order/job/')||path.startsWith('/production-demands/job/')
- if(href==='/estimates')return path===href||path.startsWith(href+'/')||path.startsWith('/work-order/estimate/')
- if(href==='/production-execution/mine')return path===href||/^\/production-execution\/[a-f0-9-]{36}$/.test(path)
- if(href==='/production-demands/stock')return path===href||path==='/production-demands/detached'
- if(href==='/handling-transfers/mine')return path===href||/^\/handling-transfers\/\d+$/.test(path)
- return path===href||path.startsWith(href+'/')
+const navFocusKey = el => el?.closest?.('[data-nav-section],a[data-nav-page],summary[data-nav-more]')?.getAttribute('data-nav-section') || el?.closest?.('a[data-nav-page]')?.getAttribute('href') || (el?.closest?.('summary[data-nav-more]')?'more':null)
+const scrollToItem = (container, item) => {
+  if (!container || !item) return
+  const left=container.getBoundingClientRect().left, right=left+container.clientWidth, rect=item.getBoundingClientRect()
+  if(rect.left<left)container.scrollLeft+=rect.left-left-6
+  else if(rect.right>right)container.scrollLeft+=rect.right-right+6
 }
-
-/**
- * Дополнительные инструменты свёрнуты до запроса. Раньше
- * владельцу приходилось прочитывать все пункты в поисках
- * расчёта, включая инструменты, которыми он, возможно,
- * никогда не воспользуется. Все пункты по-прежнему
- * доступны в один клик, по ⌘K или адресу, но меню
- * начинается с ежедневных экранов.
- */
-// Every destination has one owner group. The route and permission metadata above remain canonical.
-let lastNavPath = null, openGroup = null
-
+function closeNavMore(returnFocus=false) {
+  const menu=$('#section-links .section-more[open]')
+  if(menu){menu.open=false;if(returnFocus)menu.querySelector('summary')?.focus()}
+}
 function drawNav() {
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/'
   const me=window.__me||{}
-  const {home,pinned,groups,secondary}=navigationModel(me,isUpdateOperator(me),window.__EDITION)
-  const workspace=workspaceFor(me)
-  const extra={id:'extra',ico:'menu',labelKey:'nav.workspace.extra',name:'More tools',items:secondary.flatMap(g=>g.items)}
-  const allGroups=[...groups,...(extra.items.length?[extra]:[])]
-  // Route changes reveal its parent, but a manual collapse is not undone by a badge refresh.
-  if (lastNavPath !== path) {
-    openGroup = allGroups.find(g=>g.items.some(n=>isActive(n.href,path)))?.id || null
-    lastNavPath = path
+  const {groups,section,active}=navigationModel(me,isUpdateOperator(me),window.__EDITION,path)
+  const changed=path!==lastNavPath||section?.id!==lastSectionId
+  lastNavPath=path;lastSectionId=section?.id
+  const nav=$('#nav'),sub=$('#section-links'),picker=$('#section-select')
+  if(!nav||!sub||!picker)return
+  const focused=navFocusKey(document.activeElement)
+  const wasMoreOpen=!changed&&!!sub.querySelector('.section-more[open]')
+  const primaryScroll=nav.scrollLeft,secondaryScroll=sub.querySelector('.section-visible')?.scrollLeft||0
+  const name=g=>th(g.labelKey,g.name)
+  const count=(n)=>Number(badges[n.badge])||0
+  const total=g=>g.items.reduce((sum,n)=>sum+count(n),0)
+  const groupLink=g=>`<a href="#${g.items[0].href}" data-nav-section="${g.id}" class="section-link${section?.id===g.id?' is-current':''}"${section?.id===g.id?' aria-current="true"':''}>${icon(g.ico,'ico')}<span>${name(g)}</span>${total(g)?`<span class="section-count">${esc(total(g))}</span>`:''}</a>`
+  nav.innerHTML=groups.map(groupLink).join('')
+  nav.scrollLeft=primaryScroll
+  picker.innerHTML=groups.map(g=>`<option value="${g.id}"${g.id===section?.id?' selected':''}>${name(g)}${total(g)?` (${esc(total(g))})`:''}</option>`).join('')
+  picker.onchange=()=>{
+    const group=groups.find(g=>g.id===picker.value)
+    picker.value=section?.id||'' // A leave guard may cancel the transition.
+    if(group&&group.id!==section?.id)location.hash='#'+group.items[0].href
   }
-  const profileLink = $('#profile-link')
-  if (profileLink?.hasAttribute('href')) {
-    if (path === '/profile') profileLink.setAttribute('aria-current','page')
+  const pageLink=n=>`<a data-nav-page href="#${n.href}" class="section-page${active?.href===n.href?' is-current':''}"${active?.href===n.href?' aria-current="page"':''}>${th(n.navLabelKey||n.labelKey,n.name)}${count(n)?`<span class="section-count">${esc(count(n))}</span>`:''}</a>`
+  const items=section?.items||[],limit=narrowSectionNav.matches?2:compactSectionNav.matches?5:8
+  let visible=items.slice(0,limit)
+  // Long lists don't conceal the active item in More after a deep link.
+  if(active&&!visible.includes(active)&&items.some(n=>n.href===active.href))visible=[...visible.slice(0,limit-1),active]
+  const rest=items.filter(n=>!visible.some(v=>v.href===n.href))
+  sub.innerHTML=`<div class="section-visible">${visible.map(pageLink).join('')}</div>${rest.length?`<details class="section-more"${wasMoreOpen?' open':''}><summary data-nav-more>${th('nav.more','More')} <span class="section-more-count">${esc(rest.length)}</span><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></summary><div class="section-more-panel">${rest.map(pageLink).join('')}</div></details>`:''}`
+  const scroller=sub.querySelector('.section-visible');scroller.scrollLeft=secondaryScroll
+  if(changed){scrollToItem(nav,nav.querySelector('.is-current'));scrollToItem(scroller,scroller.querySelector('.is-current'))}
+  if(focused){const target=[...nav.querySelectorAll('[data-nav-section]'),...sub.querySelectorAll('[data-nav-page],[data-nav-more]')].find(el=>navFocusKey(el)===focused&&!el.closest('details:not([open]) .section-more-panel'));if(target)target.focus({preventScroll:true})}
+  const profileLink=$('#profile-link')
+  if(profileLink?.hasAttribute('href')){
+    if(path==='/profile')profileLink.setAttribute('aria-current','page')
     else profileLink.removeAttribute('aria-current')
   }
-  const nav = $('#nav')
-  const focused = nav.contains(document.activeElement) ? document.activeElement.getAttribute('data-nav-group') || document.activeElement.getAttribute('href') || document.activeElement.id : null
-  const scroll = nav.scrollTop
-  const link = (n) => {
-    const on = isActive(n.href, path)
-    const c = badges[n.badge]
-    return `<a href="#${n.href}" class="${on ? 'on' : ''} ${n.hot ? 'hot' : ''}"${on ? ' aria-current="page"' : ''}>${icon(n.ico, 'ico')}<span class="nav-title">${th(n.labelKey, n.name)}</span>${n.hot ? '<span class="hotdot"></span>' : ''}${c ? `<span class="count">${esc(c)}</span>` : ''}</a>`
-  }
-  nav.innerHTML = (home?`<div class="nav-primary-home">${link(home)}</div>`:'') +
-    `<div class="nav-workspace"><label for="nav-workspace-select">${th('nav.workspace.label','Workspace')}</label><select id="nav-workspace-select" aria-label="${th('nav.workspace.label','Workspace')}">${WORKSPACES.map(w=>`<option value="${w.id}"${w.id===workspace.id?' selected':''}>${th(w.labelKey,w.label)}</option>`).join('')}</select><small>${th('nav.workspace.hint','Changes shortcuts only')}</small></div>
-    <div class="nav-pinned" aria-label="${th('nav.workspace.daily','Daily work')}">${pinned.map(link).join('')}</div>
-    <div class="nav-all-label">${th('nav.workspace.sections','All sections')}</div>`+allGroups.map(g=>{
-    const expanded=openGroup===g.id, active=g.items.some(n=>isActive(n.href,path));const count=g.items.reduce((sum,n)=>sum+(Number(badges[n.badge])||0),0)
-    const items=g.id==='extra'?secondary.map(cat=>`<div class="nav-extra-label">${th(cat.labelKey,cat.name)}</div>${cat.items.map(link).join('')}`).join(''):g.items.map(link).join('')
-    return `<div class="nav-group${active?' current':''}"><button type="button" class="nav-group-trigger" data-nav-group="${g.id}" aria-expanded="${expanded}" aria-controls="nav-group-${g.id}">${icon(g.ico,'ico')}<span class="nav-title">${th(g.labelKey,g.name)}</span>${count&&!expanded?`<span class="count">${esc(count)}</span>`:''}<svg class="nav-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="nav-group-items" id="nav-group-${g.id}"${expanded?'':' hidden'}>${items}</div></div>`
-  }).join('')
-  nav.querySelector('#nav-workspace-select').onchange=e=>{lastNavPath=null;setWorkspace(me,e.currentTarget.value)}
-  nav.querySelectorAll('[data-nav-group]').forEach(button=>button.onclick=()=>{openGroup=openGroup===button.dataset.navGroup?null:button.dataset.navGroup;drawNav()})
-  nav.scrollTop=scroll
-  if(focused) [...nav.querySelectorAll('[data-nav-group],a,#nav-workspace-select')].find(el=>(el.getAttribute('data-nav-group')||el.getAttribute('href')||el.id)===focused&&!el.closest('[hidden]'))?.focus({preventScroll:true})
-  drawTabbar(path)
-  updateActionLabel()
+  // The global create menu stays in the same position in every section.
+  const label=$('#new-trigger .lbl'),button=$('#new-trigger')
+  if(label&&button){label.textContent=t('shell.new','New');button.title=t('shell.new_title','Make an estimate, a mockup, a follow-up…')}
 }
-
-function updateActionLabel(){
- const label=$('#new-trigger .lbl'),button=$('#new-trigger')
- if(!label||!button)return
- const operational=['floor','warehouse'].includes(workspaceFor(window.__me||{}).id)
- label.textContent=operational?t('nav.workspace.actions','Actions'):t('shell.new','New')
- button.title=operational?t('nav.workspace.actionsTitle','Daily actions and creation'):t('shell.new_title','Make an estimate, a mockup, a follow-up…')
-}
-window.addEventListener('psc:workspace',drawNav)
-
-function drawTabbar(path) {
-  const el = $('#tabbar'); if (!el) return
-  el.innerHTML = tabbarItems().map((t) => {
-    if (t.more) return `<a href="#" data-more="1" role="button" aria-haspopup="menu" aria-controls="sidebar" aria-expanded="false" aria-label="${th('nav.more','More')}">${icon(t.ico, 'tico')}${th(t.labelKey,t.name)}</a>`
-    const on = isActive(t.href, path)
-    const c = badges[t.badge]
-    return `<a href="#${t.href}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${icon(t.ico, 'tico')}${th(t.labelKey,t.name)}${c ? '<span class="tdot"></span>' : ''}</a>`
-  }).join('')
-  const more = el.querySelector('[data-more]')
-  if (more) more.onclick = (e) => { e.preventDefault(); toggleDrawer(more) }
-}
+narrowSectionNav.addEventListener('change',drawNav)
+compactSectionNav.addEventListener('change',drawNav)
+document.addEventListener('click',e=>{if(!e.target.closest?.('.section-more'))closeNavMore()})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#section-links .section-more[open]')){e.preventDefault();closeNavMore(true)}})
 // Имя и аватар ведут в личный профиль только при обычном входе сотрудника.
 function drawProfileCard(organization, role) {
   const link = $('#profile-link'), member = window.__me?.member
@@ -399,7 +354,7 @@ function allowedRoute() {
 }
 
 async function navigate() {
-  closeDrawer({ silent: true }) // Выбор пункта в выдвижном меню закрывает его, не перехватывая фокус.
+  closeNavMore() // Вариант меню выбранного раздела закрывается при переходе.
   closeSearch() // Иначе палитра остаётся на новой странице при переходе назад или вперёд.
   // Перед уходом спрашиваем текущий экран, разрешено ли его перерисовать:
   // изменение hash — единственный механизм навигации, через него проходят
@@ -465,96 +420,15 @@ window.addEventListener('psc:update-access', drawNav)
  * назначаем им роль кнопки, фокусируемость и Enter/Space.
  */
 
-const sidebar = $('#sidebar')
-const menuBtn = $('#menu-btn')
-
-/** Превращаем нефокусируемый div в доступную с клавиатуры кнопку, сохраняя обработку клика. */
-function asButton(el, label, onActivate) {
-  if (!el) return
-  el.setAttribute('role', 'button')
-  el.setAttribute('tabindex', '0')
-  if (label && !el.getAttribute('aria-label')) el.setAttribute('aria-label', label)
-  el.addEventListener('click', onActivate)
-  el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); onActivate(e) }
-  })
+/** Convert the retained search trigger to an accessible keyboard button. */
+function asButton(el,label,onActivate){
+  if(!el)return
+  el.setAttribute('role','button');el.setAttribute('tabindex','0')
+  if(label&&!el.getAttribute('aria-label'))el.setAttribute('aria-label',label)
+  el.addEventListener('click',onActivate)
+  el.addEventListener('keydown',e=>{if(['Enter',' ','Spacebar'].includes(e.key)){e.preventDefault();onActivate(e)}})
 }
-
-// Мобильное боковое меню выдвигается при ширине менее 900 px. Добавляем фон, закрытие
-// по Escape и клику снаружи, aria-expanded и удержание клавиатурного фокуса
-// внутри. После закрытия фокус возвращается к открывшему элементу.
-let drawerReturnFocus = null
-let backdrop = document.getElementById('drawer-backdrop')
-if (!backdrop) {
-  backdrop = document.createElement('div')
-  backdrop.id = 'drawer-backdrop'
-  backdrop.className = 'drawer-backdrop'
-  backdrop.hidden = true
-  document.body.appendChild(backdrop)
-}
-backdrop.addEventListener('click', () => closeDrawer())
-
-const drawerOpen = () => sidebar?.classList.contains('open')
-
-/** Видимые элементы контейнера, доступные через Tab, для удержания и первоначальной установки фокуса. */
-function focusablesIn(container) {
-  return [...container.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-    .filter((el) => !el.hasAttribute('hidden') && el.offsetParent !== null)
-}
-
-function setToggles(expanded) {
-  menuBtn?.setAttribute('aria-expanded', String(expanded))
-  document.querySelectorAll('[data-more]').forEach((m) => m.setAttribute('aria-expanded', String(expanded)))
-}
-
-function openDrawer(opener) {
-  if (!sidebar || drawerOpen()) return
-  drawerReturnFocus = opener || menuBtn
-  sidebar.classList.add('open')
-  backdrop.hidden = false
-  setToggles(true)
-  focusablesIn(sidebar)[0]?.focus()
-}
-
-function closeDrawer(opts) {
-  backdrop.hidden = true
-  if (!sidebar || !drawerOpen()) return
-  sidebar.classList.remove('open')
-  setToggles(false)
-  const back = drawerReturnFocus
-  drawerReturnFocus = null
-  // При навигации закрываем без возврата фокуса: он принадлежит новой странице, а не кнопке меню.
-  if (!opts?.silent && back && document.contains(back) && back.offsetParent !== null) back.focus()
-}
-
-function toggleDrawer(opener) { drawerOpen() ? closeDrawer() : openDrawer(opener) }
-
-// Escape закрывает меню; Tab циклически перемещается внутри него.
-document.addEventListener('keydown', (e) => {
-  if (!drawerOpen()) return
-  if (e.key === 'Escape') { e.preventDefault(); closeDrawer(); return }
-  if (e.key !== 'Tab') return
-  const f = focusablesIn(sidebar)
-  if (!f.length) return
-  const first = f[0], last = f[f.length - 1]
-  if (!sidebar.contains(document.activeElement)) { e.preventDefault(); first.focus() }
-  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
-  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
-})
-
-menuBtn?.setAttribute('aria-controls', 'sidebar')
-menuBtn?.setAttribute('aria-haspopup', 'menu')
-setToggles(false)
-asButton(menuBtn, 'Menu', () => toggleDrawer(menuBtn))
-const desktopNav = mountDesktopNavigation({
-  translate: t,
-  root: document.documentElement, sidebar, button: $('#desktop-nav-toggle'),
-  media: matchMedia('(min-width: 901px)'),
-  read: () => store.get('psc-desktop-navigation'),
-  write: (value) => store.set('psc-desktop-navigation', value),
-  closeMobileDrawer: () => closeDrawer({ silent: true }),
-})
-asButton($('#search-trigger'), 'Search', openSearch)
+asButton($('#search-trigger'),'Search',openSearch)
 
 // Ссылка пропуска навигации — первый фокусируемый элемент, скрытый визуально до фокуса.
 // Переносит фокус в основной контент, не вмешиваясь в hash-маршрутизатор.
@@ -735,8 +609,9 @@ function applyShellLanguage() {
   attrs('app-language',[['aria-label','language.label','Interface language'],['title','language.label','Interface language']])
   if (lang) { lang.value = getLanguage(); lang.disabled = false }
   attrs('logout-btn',[['title','shell.sign_out','Sign out'],['aria-label','shell.sign_out','Sign out']])
-  attrs('menu-btn',[['title','nav.menu','Menu'],['aria-label','nav.menu','Menu']])
-  attrs('tabbar',[['aria-label','nav.primary','Primary']])
+  attrs('nav',[['aria-label','nav.sections.primary','Main sections']])
+  attrs('section-links',[['aria-label','nav.sections.subpages','Section pages']])
+  label('section-select-label','nav.sections.primary','Main sections')
   const skip = document.querySelector('.skip-link')
   if (skip) skip.textContent = t('nav.skip_content','Skip to content')
   const search = $('#search-trigger')
@@ -745,7 +620,6 @@ function applyShellLanguage() {
     const text = [...search.childNodes].find(node => node.nodeType === 3 && node.textContent.trim())
     if (text) text.textContent = ' ' + t('shell.search_placeholder','Search…') + ' '
   }
-  desktopNav?.render()
 }
 const languageReady = initLanguage().then(result => {
   applyShellLanguage()

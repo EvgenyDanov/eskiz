@@ -52,7 +52,7 @@ try{
  const command=async(p,action,reference,qty)=>{await button(p,action).click();await f(p).locator('input[name=reference]').fill(reference);if(qty)await f(p).locator('input[name=quantity]').fill(qty);await f(p).locator('input[name=confirmed]').check();await save(p)}
  const pc=await context(manager,false),p=pc.p,detail=server.base+'/#/procurement/demand/'+demand.uid
  await p.goto(server.base+'/#/work-order/job/'+job);await p.locator('#ow-tab-production').click();await p.locator('a[href="#/production-demands/job/'+job+'"]').click();await p.locator('a[href="#/procurement/demand/'+demand.uid+'"]').click();await p.locator('.pc-list').waitFor();await p.waitForURL(detail)
- assert.equal(await p.locator('#nav a[href="#/procurement"][aria-current=page]').count(),1)
+ assert.equal(await p.locator('#section-links a[href="#/procurement"][aria-current=page]').count(),1)
  await create(p,'2,5',true)
  await p.locator('.pc-supplier-snapshot a[href="#/contacts/'+supplier+'"]').waitFor();assert.equal(db.prepare('SELECT contact_id FROM procurement_counterparties').get().contact_id,supplier)
  assert.equal(db.prepare('SELECT count(*) n FROM inventory_documents').get().n,1)
@@ -121,7 +121,7 @@ try{
  assert.equal(db.prepare('SELECT count(*) n FROM procurement_receipt_evidence').get().n,4)
  await shot(m,'procurement-mobile-received');await phone.end()
  const sf=await context(staff,true,'ru'),s=sf.p;await s.goto(detail);await s.getByRole('alert').getByText(/Закупки доступны/).waitFor()
- assert.equal(await s.locator('#nav a[href="#/procurement"]').count(),0);assert.equal(await s.locator('[data-procurement-action=receive]').count(),0)
+ assert.equal(await s.locator('#section-links a[href="#/procurement"]').count(),0);assert.equal(await s.locator('[data-procurement-action=receive]').count(),0)
  await sf.end()
  console.log('Procurement browser: manager order-demand entry, exact structured counterparty through receipt, evidence and placement, draft, external confirmation, partial stock receipt, cancel remainder, queue, mobile confirmed receipt, immutable receipt document declarations and correction/void, stock exact, staff denial; no external traffic.')
 }catch(e){console.error(redact(e.stack||e,secrets));process.exitCode=1}

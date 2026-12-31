@@ -79,8 +79,8 @@ try{
  }
  const desktop=await context(owner,false,'ru'),p=desktop.p
  await p.goto(server.base+'/#/')
- await p.locator('[data-nav-group=finance]').click()
- await p.locator('#nav a[href="#/reports"]').click()
+ await p.locator('[data-nav-section=finance]').click()
+ await p.locator('#section-links a[href="#/reports"]').click()
  await p.locator('#rpt-page').waitFor()
  await p.locator('a[href*="range=custom"]').click()
  await p.locator('#rpt-from').fill('2025-03-01');await p.locator('#rpt-to').fill('2025-03-31')

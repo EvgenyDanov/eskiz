@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>__BRAND_NAME__</title>
   <link rel="stylesheet" href="/css/app.css?v=__ASSET_V__">
-  <link rel="stylesheet" href="/css/desktop-navigation.css?v=__ASSET_V__">
   <link rel="stylesheet" href="/css/icons.css?v=__ASSET_V__">
   <link rel="stylesheet" href="/css/production.css?v=__ASSET_V__">
   <link rel="stylesheet" href="/css/cml-dispatch.css?v=__ASSET_V__">
@@ -23,6 +22,7 @@
   <link rel="stylesheet" href="/css/job-status.css?v=__ASSET_V__">
   <link rel="stylesheet" href="/css/to-order.css?v=__ASSET_V__">
   <link rel="stylesheet" href="/css/profile.css?v=__ASSET_V__">
+  <link rel="stylesheet" href="/css/section-navigation.css?v=__ASSET_V__">
   <link rel="icon" href="__FAVICON__">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#0b0d10">
@@ -334,33 +334,36 @@
   </svg>
 
   <div class="app">
-    <aside class="sidebar" id="sidebar">
-      <div class="brand">
-        <img id="brand-logo" alt="" hidden>
-        <h1><span class="dot"></span> <span id="brand-name">__BRAND_NAME__</span></h1>
-        <div class="sub" id="brand-tag">__BRAND_TAG__</div>
-      </div>
-      <nav class="nav" id="nav"></nav>
-      <div class="shopcard">
-        <a class="profile-link" id="profile-link">
-          <div class="av" id="shop-initials" aria-hidden="true">PS</div>
-          <div style="flex:1;min-width:0">
-            <div class="nm" id="shop-name">Your shop</div>
-            <div class="rl" id="shop-role">Team access</div>
-          </div>
-          <span class="profile-chevron" aria-hidden="true" hidden>›</span>
+    <header class="business-header" id="sidebar">
+      <div class="section-bar">
+        <a class="brand" href="#/">
+          <img id="brand-logo" alt="" hidden>
+          <span class="brand-title"><span class="dot" aria-hidden="true"></span><span id="brand-name">__BRAND_NAME__</span></span>
+          <span class="sub" id="brand-tag">__BRAND_TAG__</span>
         </a>
-        <button class="logout-btn" id="logout-btn" title="Sign out" aria-label="Sign out" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-logout"></use></svg></button>
+        <nav class="section-nav" id="nav" aria-label="Main sections"></nav>
+        <div class="section-picker">
+          <label for="section-select" class="sr-only" id="section-select-label">Main sections</label>
+          <select class="input" id="section-select" aria-labelledby="section-select-label"></select>
+        </div>
+        <div class="shopcard">
+          <a class="profile-link" id="profile-link">
+            <div class="av" id="shop-initials" aria-hidden="true">PS</div>
+            <div class="profile-summary">
+              <div class="nm" id="shop-name">Your shop</div>
+              <div class="rl" id="shop-role">Team access</div>
+            </div>
+            <span class="profile-chevron" aria-hidden="true" hidden>›</span>
+          </a>
+          <button class="logout-btn" id="logout-btn" title="Sign out" aria-label="Sign out" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-logout"></use></svg></button>
+        </div>
       </div>
-      __HOST_BADGE__
-      __SOURCE_LINK__
-    </aside>
+      <nav class="section-subnav" id="section-links" aria-label="Section pages"></nav>
+    </header>
 
     <div class="main">
       <a class="trialbar" id="trialbar" href="#/billing" hidden></a>
       <header class="topbar">
-        <button class="desktop-nav-toggle icon-btn" id="desktop-nav-toggle" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Hide navigation" title="Hide navigation"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-sidebar"></use></svg></button>
-        <div class="menu-btn" id="menu-btn" title="Menu"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-menu"></use></svg></div>
         <div class="crumb" id="crumb"></div>
         <h2 id="page-title">Dashboard</h2>
         <div class="spacer"></div>
@@ -378,7 +381,8 @@
       </header>
       <main class="view" id="view"></main>
     </div>
-    <nav class="tabbar" id="tabbar" aria-label="Primary"></nav>
+    <footer class="business-credit">__HOST_BADGE__
+      __SOURCE_LINK__</footer>
   </div>
 
   <div id="modal-root"></div>

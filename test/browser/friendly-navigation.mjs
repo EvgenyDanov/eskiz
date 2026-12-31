@@ -38,50 +38,56 @@ try{
  }
  const screenshot=(p,name)=>p.screenshot({path:join(output,name+'.png'),fullPage:true,animations:'disabled'})
  const assertNoOverflow=async p=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal overflow')
- const navSelect=p=>p.locator('#nav-workspace-select')
- const pinned=p=>p.locator('#nav .nav-pinned a').evaluateAll(a=>a.map(x=>x.getAttribute('href')))
- const active=(p,href)=>p.locator('#nav a[href="#'+href+'"][aria-current=page]').waitFor({state:'attached'})
- const nav=p=>p.locator('#nav a').evaluateAll(a=>a.map(x=>x.getAttribute('href')))
- const unique=async p=>{const all=await nav(p);assert.equal(all.length,new Set(all).size)}
- const openGroup=async(p,id)=>{const trigger=p.locator('[data-nav-group="'+id+'"]');if(await trigger.getAttribute('aria-expanded')==='false')await trigger.click();assert.equal(await trigger.getAttribute('aria-expanded'),'true')}
+ const navSelect=p=>p.locator('#section-select')
+ const active=(p,href)=>p.locator('#section-links a[href="#'+href+'"][aria-current=page]').waitFor({state:'visible'})
+ const nav=p=>p.locator('#section-links a[data-nav-page]').evaluateAll(a=>a.map(x=>x.getAttribute('href')))
+ const unique=async p=>{const all=await nav(p);assert.equal(all.length,new Set(all).size);assert.equal(await p.locator('#section-links a[aria-current=page]').count(),1)}
+ const section=async(p,id)=>{
+  if(await navSelect(p).isVisible())await navSelect(p).selectOption(id)
+  else await p.locator('#nav [data-nav-section="'+id+'"]').click()
+  await p.locator('#nav [data-nav-section="'+id+'"][aria-current=true]').waitFor({state:'attached'})
+ }
+ const choose=async(p,href)=>{
+  const link=p.locator('#section-links a[href="#'+href+'"]');assert.equal(await link.count(),1)
+  if(!await link.isVisible())await p.locator('#section-links summary[data-nav-more]').click()
+  await link.click();await active(p,href)
+ }
+ const allSections=['company','orders','customers','catalog','purchasing','warehouse','production','finance','settings']
  const desktop=await context(owner,false),p=desktop.p
  await p.goto(server.base+'/#/');await p.locator('.daily-workspace').waitFor()
- assert.equal(await navSelect(p).inputValue(),'lead')
- assert.deepEqual(await pinned(p),['#/cml-dispatch','#/board','#/production-stats','#/reports'])
- await unique(p);await assertNoOverflow(p);await screenshot(p,'leader-home')
- await p.locator('#nav .nav-pinned a[href="#/production-stats"]').click();await p.waitForURL('**/#/production-stats');await active(p,'/production-stats')
- await navSelect(p).selectOption('warehouse');assert.equal(p.url().split('#')[1],'/production-stats');await active(p,'/production-stats');assert.equal(await p.locator('[data-nav-group="production"]').getAttribute('aria-expanded'),'true')
- assert.deepEqual(await pinned(p),['#/warehouse-picks','#/storage','#/inventory','#/catalog'])
- await p.locator('#nav .nav-pinned a[href="#/storage"]').click();await p.locator('.storage').waitFor();await p.locator('#sl-warehouse').selectOption(String(warehouse.id));await p.locator('#sl-addresses a[href="#/storage/'+cell.uid+'"]').click();await p.locator('.sl-qr').waitFor()
- await active(p,'/storage');await screenshot(p,'warehouse-cell')
- await p.locator('#new-trigger').click();await p.locator('.modal .daily-workspace').waitFor();assert.equal(await p.locator('.modal [data-workspace-action="/storage"]').count(),1);await p.locator('.modal .other-actions summary').click();await p.locator('.modal [data-task=newjob]').waitFor();await p.keyboard.press('Escape')
- await p.goto(server.base+'/#/');await p.locator('.daily-workspace').waitFor();assert.equal(await navSelect(p).inputValue(),'warehouse');assert.equal(await p.locator('.home-launch [data-workspace-action="/storage"]').count(),1)
- await openGroup(p,'extra');assert.equal(await p.locator('.nav-group-trigger[aria-expanded=true]').count(),1);await screenshot(p,'warehouse-extras')
- // Secondary direct link opens its parent automatically and remains a real page.
- await p.goto(server.base+'/#/products');await active(p,'/products');assert.equal(await p.locator('[data-nav-group=extra]').getAttribute('aria-expanded'),'true')
- await unique(p)
- await p.locator('#search-trigger').click();await p.locator('#cmd-q').fill('Адресное хранение');await p.locator('#cmd-list [role=option]').filter({hasText:'Адресное хранение'}).first().click();await p.waitForURL('**/#/storage')
+ assert.deepEqual(await p.locator('#nav [data-nav-section]').evaluateAll(a=>a.map(x=>x.dataset.navSection)),allSections)
+ assert.equal(await p.locator('#nav-workspace-select').count(),0)
+ assert.equal(await p.locator('#nav').evaluate(el=>el.scrollWidth<=el.clientWidth+2),true,'all primary sections fit at 1440')
+ await active(p,'/');await unique(p);await assertNoOverflow(p);await screenshot(p,'company-light')
+ await section(p,'warehouse');await active(p,'/inventory');await unique(p)
+ assert.ok(!(await nav(p)).includes('#/procurement')&&!(await nav(p)).includes('#/catalog'))
+ await choose(p,'/storage');await p.locator('.storage').waitFor();await p.locator('#sl-warehouse').selectOption(String(warehouse.id));await p.locator('#sl-addresses a[href="#/storage/'+cell.uid+'"]').click();await p.locator('.sl-qr').waitFor();await active(p,'/storage');await screenshot(p,'warehouse-light')
+ await section(p,'production');await active(p,'/production-execution/mine');await unique(p)
+ await p.locator('#section-links summary[data-nav-more]').click();assert.equal(await p.locator('#section-links details[open]').count(),1);await screenshot(p,'production-more-light');await p.keyboard.press('Escape');assert.equal(await p.locator('#section-links details[open]').count(),0)
+ await choose(p,'/production-stats');await active(p,'/production-stats');assert.equal(await p.locator('#section-links .section-visible a[href="#/production-stats"]').count(),1)
+ await p.goto(server.base+'/#/products');await active(p,'/products');assert.equal(await p.locator('#nav [data-nav-section=catalog][aria-current=true]').count(),1)
+ await p.locator('#search-trigger').click();await p.locator('#cmd-q').fill('Адресное хранение');await p.locator('#cmd-list [role=option]').filter({hasText:'Адресное хранение'}).first().click();await p.waitForURL('**/#/storage');await active(p,'/storage')
  await desktop.end()
  const orders=await context(manager,false,'ru','dark'),m=orders.p
- await m.goto(server.base+'/#/');await m.locator('.daily-workspace').waitFor();assert.equal(await navSelect(m).inputValue(),'orders')
- assert.deepEqual(await pinned(m),['#/board','#/estimates','#/contacts','#/conversations']);await assertNoOverflow(m);await screenshot(m,'manager-home')
- await m.locator('.home-launch [data-workspace-action="/board"]').click();await m.locator('.jcard[data-id="'+job+'"] a[href="#/work-order/job/'+job+'"]').click();await m.locator('.ow').waitFor();await active(m,'/board')
+ await m.goto(server.base+'/#/');await m.locator('.daily-workspace').waitFor();await assertNoOverflow(m);await screenshot(m,'company-dark')
+ await section(m,'orders');await m.locator('.jcard[data-id="'+job+'"] a[href="#/work-order/job/'+job+'"]').click();await m.locator('.ow').waitFor();await active(m,'/board')
  await m.locator('#new-trigger').click();assert.equal(await m.locator('.modal .task-grid.big [data-task]').first().getAttribute('data-task'),'newjob');await m.keyboard.press('Escape')
- await openGroup(m,'extra');await m.locator('#nav a[href="#/orders"]').click();await active(m,'/orders');assert.equal(await m.locator('#nav a[href="#/board"][aria-current=page]').count(),0)
+ await choose(m,'/orders');assert.equal(await m.locator('#section-links a[href="#/board"][aria-current=page]').count(),0);await screenshot(m,'orders-dark')
+ await m.setViewportSize({width:1024,height:768});await assertNoOverflow(m);assert.equal(await navSelect(m).isVisible(),true);await section(m,'warehouse');await active(m,'/inventory');await assertNoOverflow(m);await screenshot(m,'warehouse-1024')
  await orders.end()
- const phone=await context(staff,true,'en','dark'),f=phone.p
- await f.goto(server.base+'/#/');await f.locator('.daily-workspace').waitFor();assert.equal(await navSelect(f).inputValue(),'floor');assert.equal(await f.locator('.home-overview').evaluate(x=>x.open),false)
- assert.deepEqual(await pinned(f),['#/production-execution/mine','#/lookup','#/handling-transfers/mine','#/production'])
- assert.equal(await f.locator('#tabbar a[href="#/production-execution/mine"]').count(),1)
- await assertNoOverflow(f);await screenshot(f,'floor-mobile')
- await f.locator('#tabbar a[href="#/production-execution/mine"]').click();await f.locator('.ex-page').waitFor();await active(f,'/production-execution/mine')
- await f.locator('#tabbar [data-more]').click();await f.locator('.sidebar.open').waitFor();await screenshot(f,'floor-mobile-menu')
- await navSelect(f).selectOption('warehouse');assert.equal(await f.locator('#tabbar a[href="#/storage"]').count(),1);await unique(f)
- const allowed=await nav(f);for(const h of ['#/production-stats','#/production-rules','#/handling-units','#/admin','#/billing'])assert.ok(!allowed.includes(h),h)
- await f.locator('#nav .nav-pinned a[href="#/storage"]').click();await f.locator('.storage').waitFor()
- // Direct external QR route has exactly one active item, retains permissions and fits screen.
- await f.goto(server.base+'/#/storage/'+cell.uid);await f.locator('.sl-qr').waitFor();assert.equal(await f.locator('[data-storage-action=place]').count(),0);await active(f,'/storage');await assertNoOverflow(f);await screenshot(f,'warehouse-mobile-staff')
+ const phone=await context(staff,true,'ru','dark'),f=phone.p
+ await f.goto(server.base+'/#/');await f.locator('.daily-workspace').waitFor();assert.equal(await navSelect(f).inputValue(),'company');assert.equal(await f.locator('.home-overview').evaluate(x=>x.open),false)
+ assert.deepEqual(await f.locator('.home-launch [data-workspace-action]').evaluateAll(a=>a.map(x=>x.getAttribute('data-workspace-action'))),['/production-execution/mine','/lookup','/handling-transfers/mine','/production'])
+ await assertNoOverflow(f);await screenshot(f,'staff-mobile-home')
+ await section(f,'production');await f.locator('.ex-page').waitFor();await active(f,'/production-execution/mine');await unique(f)
+ const allowed=await nav(f);for(const h of ['#/production-stats','#/production-rules','#/production-workload'])assert.ok(!allowed.includes(h),h)
+ await f.locator('#section-links summary[data-nav-more]').click();assert.equal(await f.locator('#section-links details[open]').count(),1);await screenshot(f,'staff-mobile-production');await f.keyboard.press('Escape')
+ await section(f,'warehouse');await active(f,'/inventory');assert.ok(!(await nav(f)).includes('#/handling-units'));await choose(f,'/storage');await f.locator('.storage').waitFor()
+ await f.goto(server.base+'/#/storage/'+cell.uid);await f.locator('.sl-qr').waitFor();assert.equal(await f.locator('[data-storage-action=place]').count(),0);await active(f,'/storage');await assertNoOverflow(f);await screenshot(f,'staff-mobile-warehouse')
+ assert.equal(await f.locator('#profile-link').getAttribute('href'),null,'synthetic sessions may not edit personal profiles')
  await phone.end()
- console.log('PASS desktop owner/manager, mobile staff, four presets, direct routes, search, actions, persisted preference, role filtering, no overflow',output)
+ const phoneOwner=await context(owner,true,'ru','light'),o=phoneOwner.p
+ await o.goto(server.base+'/#/');await o.locator('.daily-workspace').waitFor();await o.locator('#profile-link').click();await o.waitForURL('**/#/profile');await assertNoOverflow(o);await screenshot(o,'owner-mobile-profile');await phoneOwner.end()
+ console.log('PASS desktop owner/manager, mobile staff, nine sections, contextual More, deep links, search, actions, role filtering, no overflow',output)
 }catch(e){console.error(redact(e.stack||e,secrets));process.exitCode=1}
 finally{for(const guard of guards)await guard.close();await browser?.close();db?.close();control?.close();await server.close();rmSync(temp,{recursive:true,force:true})}

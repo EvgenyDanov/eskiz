@@ -158,9 +158,12 @@ test('theme-dependent colours come from tokens, and the light palettes agree', (
   assert.match(brand, /meta\[name="theme-color"\]/); assert.match(brand, /setTheme\(next\)/)
 })
 
-test('the sidebar toggle is a compact icon button with an accessible name', () => {
-  const shell = read('public/index.html')
-  assert.match(shell, /<button class="desktop-nav-toggle icon-btn" id="desktop-nav-toggle" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Hide navigation"[^>]*><svg class="ico"[^>]*><use href="#i-sidebar"><\/use><\/svg><\/button>/)
+test('desktop section navigation and mobile section picker are semantic and accessible', () => {
+  const shell=read('public/index.html')
+  assert.match(shell, /<nav class="section-nav" id="nav" aria-label="Main sections"/)
+  assert.match(shell, /<select class="input" id="section-select" aria-labelledby="section-select-label"/)
+  assert.match(shell, /<nav class="section-subnav" id="section-links" aria-label="Section pages"/)
+  assert.doesNotMatch(shell,/desktop-nav-toggle|nav-workspace-select/)
 })
 
 test('the router paints a skeleton on entering a view but not on a realtime re-run of the same view', () => {

@@ -36,7 +36,6 @@ try{
       page.on('pageerror',error=>jsErrors.push(String(error.message||error)))
       await page.goto(server.base+'/#/')
       await page.locator('#profile-link[href="#/profile"]').waitFor({state:'attached'})
-      if(mobile)await page.locator('#menu-btn').click()
       await page.locator('#profile-link').click()
       await page.locator('#profile-info-form').waitFor()
       await guard.waitForIdle({quietMs:500,timeoutMs:10000})
@@ -118,6 +117,6 @@ try{
     }finally{await guard.close()}
   }
   assert.deepEqual(jsErrors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])
-  console.log('PASS Chrome profile owner/manager/staff, RU/EN, sidebar entry, responsive mobile, escaped name, password form and rotated session; no errors or external requests')
+  console.log('PASS Chrome profile owner/manager/staff, RU/EN, header entry, responsive mobile, escaped name, password form and rotated session; no errors or external requests')
 }catch(error){console.error(redact(error.stack||error,secrets));process.exitCode=1}
 finally{await browser?.close();await server?.close();const absolute=realpathSync(temp);assert.equal(dirname(absolute),realpathSync(tmpdir()));assert(basename(absolute).startsWith('eskiz-profile-browser-'));rmSync(absolute,{recursive:true,force:true,maxRetries:10,retryDelay:200})}

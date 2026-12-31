@@ -278,7 +278,7 @@ export async function tvView() {
   document.getElementById('view').innerHTML = ("<div class=\"dim\">" + pxh("prod-extra.tv.shop-tv-is-on-screen-press-esc-to-leave","Shop TV is on screen. Press Esc to leave.") + "</div>")
   const shop = document.getElementById('shop-name')?.textContent || ''
   const logo = document.getElementById('brand-logo')
-  const source = document.querySelector('.sidebar a.source-link')
+  const source = document.querySelector('.business-credit a.source-link')
 
   const root = document.createElement('div')
   root.className = 'tv loading'

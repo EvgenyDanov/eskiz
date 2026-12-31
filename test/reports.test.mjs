@@ -28,7 +28,7 @@ test('the Reports screen is routed, in the Money tools, and styled', () => {
   const staff = { role:'staff', can_manage:false }
   assert.ok(destinationsFor(manager).some(n => n.href === '/reports' && n.manage && n.labelKey === 'nav.reports'))
   const model = navigationModel(manager)
-  assert.ok([...model.pinned,...model.groups.flatMap(g=>g.items),...model.secondary.flatMap(g=>g.items)].some(n=>n.href==='/reports'))
+  assert.ok(model.groups.flatMap(g=>g.items).some(n=>n.href==='/reports'))
   assert.ok(!destinationsFor(staff).some(n => n.href === '/reports'))
   assert.match(read('public/lang/en.ini'), /^nav\.reports=Reports\r?$/m)
   assert.match(read('public/lang/ru.ini'), /^nav\.reports=Отчёты\r?$/m)

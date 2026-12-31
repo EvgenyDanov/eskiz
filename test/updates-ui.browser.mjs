@@ -101,7 +101,7 @@ try {
       } else await page.goto(server.base+'/#/admin/updates')
       if(operator!=='admin'){
         await page.getByText(operator==='unknown'?'Не удалось подтвердить полномочия оператора сервера.':'Экран доступен только оператору сервера.',{exact:true}).waitFor()
-        assert.equal(await page.locator('#nav a[href="#/admin/updates"]').count(),0)
+        assert.equal(await page.locator('#section-links a[href="#/admin/updates"]').count(),0)
         assert.equal(await page.locator('#upd-repo').count(),0)
         assert.equal(await page.locator('#upd-install').count(),0)
         assert.equal(calls.length,['support','unknown'].includes(operator)?1:0,'only operator capability probe allowed')
@@ -114,9 +114,9 @@ try {
       assert.equal(await page.locator('#upd-check').isDisabled(),true)
       assert.equal(await page.locator('#upd-install').isVisible(),false)
       assert.equal(await page.locator('#upd-repo').textContent(),enabled.repository)
-      assert.equal(await page.locator('#nav a[href="#/admin/updates"]').count(),1)
-      assert.equal(await page.locator('#nav a[aria-current="page"]').count(),1)
-      assert.equal(await page.locator('#nav a[aria-current="page"]').getAttribute('href'),'#/admin/updates')
+      assert.equal(await page.locator('#section-links a[href="#/admin/updates"]').count(),1)
+      assert.equal(await page.locator('#section-links a[aria-current="page"]').count(),1)
+      assert.equal(await page.locator('#section-links a[aria-current="page"]').getAttribute('href'),'#/admin/updates')
       disabled=false
       await page.locator('#upd-refresh').click()
       if(selectable){

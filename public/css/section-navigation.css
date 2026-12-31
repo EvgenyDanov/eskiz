@@ -1,0 +1,87 @@
+/* Organization-wide two-level navigation. Theme tokens are shared with the rest of the
+   application; neither header row is a permanently dark surface. */
+.app { display:flex; flex-direction:column; min-height:100dvh; }
+.main { min-width:0; flex:1 0 auto; padding-bottom:0; }
+.topbar { position:relative; top:auto; z-index:15; background:var(--bg); border-bottom:1px solid var(--line); padding-top:var(--sp-4); }
+.topbar h2 { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.business-header { position:sticky; top:0; z-index:35; background:var(--panel); border-bottom:1px solid var(--line); padding-top:3px; min-width:0; }
+.section-bar { display:flex; align-items:center; gap:clamp(8px,1vw,18px); padding:0 clamp(10px,1.3vw,24px); min-height:65px; min-width:0; }
+.business-header .brand { display:flex; flex:none; align-items:center; gap:8px; border:0; padding:8px 0; white-space:nowrap; max-width:142px; color:var(--txt); }
+.business-header .brand-title { display:flex; align-items:center; gap:8px; font-size:17px; font-weight:750; max-width:100%; min-width:0; }
+.business-header .brand-title #brand-name { overflow:hidden; text-overflow:ellipsis; }
+.business-header #brand-logo { max-width:100px; max-height:34px; margin:0; object-fit:contain; }
+.business-header .brand:has(#brand-logo:not([hidden])) .brand-title { display:none; }
+.business-header .brand .sub { display:none; }
+.business-header .brand .dot { width:8px; height:8px; box-shadow:none; flex:none; }
+.section-nav { display:flex; align-self:stretch; align-items:stretch; flex:1 1 0; min-width:0; overflow-x:auto; scrollbar-width:thin; gap:2px; }
+.section-link { position:relative; display:flex; flex:1 0 auto; flex-direction:column; align-items:center; justify-content:center; min-width:62px; gap:4px; white-space:nowrap; padding:8px 8px; font-size:clamp(11px,.91vw,13px); font-weight:550; color:var(--txt-2); border-radius:9px 9px 0 0; line-height:1.2; }
+.section-link>.ico { width:22px; height:22px; }
+.section-link:hover { background:var(--panel-2); color:var(--txt); }
+.section-link.is-current { color:var(--accent-text); background:var(--accent-glow); font-weight:700; }
+.section-link.is-current::after { content:''; position:absolute; bottom:0; left:12px; right:12px; height:3px; border-radius:3px 3px 0 0; background:var(--accent); }
+.section-count { display:inline-grid; place-items:center; min-width:18px; padding:1px 5px; background:var(--panel-2); border:1px solid var(--line); border-radius:999px; font-size:10px; font-weight:650; color:var(--txt-2); font-variant-numeric:tabular-nums; line-height:1.35; }
+.section-link>.section-count { position:absolute; right:4px; top:5px; }
+.section-link.is-current .section-count,.section-page.is-current .section-count { color:var(--accent-text); background:var(--panel); border-color:color-mix(in srgb,var(--accent) 45%,var(--line)); }
+.business-header .shopcard { flex:0 1 190px; min-width:100px; padding:0 0 0 11px; border:0; border-left:1px solid var(--line); gap:8px; }
+.business-header .profile-link { flex:1; min-width:0; gap:8px; padding:4px; margin:0; }
+.business-header .profile-link[href]:hover { background:var(--panel-2); }
+.business-header .profile-link[href]:focus-visible { outline:2px solid var(--accent); outline-offset:0; }
+.business-header .profile-summary { min-width:0; flex:1; }
+.business-header .shopcard .nm { color:var(--txt); font-size:12px; }
+.business-header .shopcard .rl { color:var(--txt-2); font-size:11px; }
+.business-header .shopcard .av { background:var(--accent-glow); color:var(--accent-text); border:1px solid var(--line); width:34px; height:34px; }
+.business-header .profile-chevron { display:none; }
+.business-header .logout-btn { width:32px; height:32px; border-color:var(--line-2); color:var(--txt-2); }
+.section-picker { display:none; }
+.section-subnav { position:relative; display:flex; align-items:stretch; gap:10px; min-height:44px; padding-inline:clamp(10px,1.3vw,24px); background:var(--bg-2); border-top:1px solid var(--line); }
+.section-visible { display:flex; gap:4px; align-items:stretch; flex:1; min-width:0; overflow-x:auto; scrollbar-width:thin; }
+.section-page { position:relative; display:flex; align-items:center; gap:7px; flex:none; min-height:43px; padding:8px 13px; font-size:13px; white-space:nowrap; color:var(--txt-2); font-weight:550; }
+.section-page:hover { color:var(--txt); background:var(--panel-2); }
+.section-page.is-current { color:var(--accent-text); font-weight:700; background:var(--accent-glow); }
+.section-visible>.section-page.is-current::after { content:''; position:absolute; bottom:0; height:2px; left:12px; right:12px; background:var(--accent); border-radius:2px; }
+.section-more { flex:none; align-self:center; position:static; }
+.section-more summary { display:flex; align-items:center; gap:6px; min-height:36px; border:1px solid var(--line-2); background:var(--panel); color:var(--txt-2); border-radius:var(--r-md); padding:5px 10px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; list-style:none; }
+.section-more summary::-webkit-details-marker { display:none; }
+.section-more summary:hover,.section-more[open] summary { border-color:var(--accent); color:var(--accent-text); }
+.section-more summary .ico { width:13px;height:13px; }
+.section-more[open] summary .ico { transform:rotate(180deg); }
+.section-more-count { font-size:11px;color:var(--txt-3); }
+.section-more-panel { position:absolute; top:calc(100% + 6px); right:clamp(10px,1.3vw,24px); z-index:36; min-width:240px; width:max-content; max-width:calc(100vw - 24px); max-height:min(65vh,450px); overflow:auto; background:var(--panel); border:1px solid var(--line-2); border-radius:var(--r-lg); box-shadow:var(--shadow); padding:6px; }
+.section-more-panel .section-page { min-height:38px; white-space:normal; overflow-wrap:anywhere; border-radius:var(--r-sm); justify-content:space-between; }
+.section-link:focus-visible,.section-page:focus-visible,.section-more summary:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.business-credit { display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; padding:5px var(--sp-8) max(5px,env(safe-area-inset-bottom)); gap:8px; background:var(--bg); border-top:1px solid var(--line); }
+.business-credit .source-link,.business-credit .host-badge { border:0; color:var(--txt-2); margin:0; padding:3px 0; font-size:11px; }
+.business-credit a:hover { color:var(--accent-text); text-decoration:underline; }
+@media (max-width:1100px) {
+  .section-bar { gap:12px; min-height:56px; }
+  .section-nav { display:none; }
+  .section-picker { display:flex; flex:1 1 0; min-width:0; max-width:420px; }
+  .section-picker .input { min-height:42px; font-weight:650; min-width:0; }
+  .business-header .shopcard { flex:0 1 170px; margin-left:auto; }
+}
+@media (max-width:760px) {
+  .business-header { position:relative; }
+  .section-bar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 10px; padding-block:5px 8px; }
+  .business-header .brand { max-width:100%; padding:0; }
+  .business-header .brand-title { font-size:17px; }
+  .business-header .shopcard { border:0; min-width:0; max-width:100%; margin-left:auto; padding:0; gap:6px; }
+  .business-header .profile-link { min-height:44px; }
+  .business-header .profile-summary { max-width:100px; }
+  .business-header .shopcard .rl { display:none; }
+  .business-header .logout-btn { width:44px; height:44px; }
+  .section-picker { grid-column:1/-1; grid-row:2; max-width:none; }
+  .section-picker .input { min-height:44px; }
+  .section-subnav { gap:5px; padding-inline:8px; }
+  .section-page { padding:9px 8px; min-height:44px; font-size:12px; }
+  .section-more summary { min-height:44px; padding:6px 8px; }
+  .section-more-panel { right:8px; }
+  .section-more-panel .section-page { min-height:44px; }
+  .main .topbar { position:relative; gap:8px; }
+  .main .topbar h2 { flex:1 0 100%; font-size:var(--fs-lg); white-space:normal; overflow:visible; text-overflow:clip; }
+  .main .topbar #page-actions:not(:empty) { flex:1 0 100%; justify-content:flex-start; }
+  .business-credit { padding-inline:var(--sp-6); }
+}
+@media (max-width:360px) {
+ .business-header .profile-summary { display:none; }
+ .business-header .brand-title { font-size:15px; }
+}
