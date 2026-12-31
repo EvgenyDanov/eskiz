@@ -14,7 +14,7 @@ const fixture=(count,kind,sellerType='entrepreneur')=>{
 const text=pdf=>{const out=spawnSync('pdftotext',['-layout','-','-'],{input:pdf,encoding:'utf8'});assert.equal(out.status,0,out.stderr);return out.stdout}
 try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}});await page.route('**/*',r=>r.abort('blockedbyclient'))
- for(const [count,kind,type] of [[1,'upd1','entrepreneur'],[42,'upd1','company'],[1,'upd2','company']]){
+ for(const [count,kind,type] of [[1,'upd1','entrepreneur'],[2,'upd1','entrepreneur'],[42,'upd1','company'],[1,'upd2','company']]){
   const snap=fixture(count,kind,type),html=renderIssuedUpd(snap);assert(!html.includes('ЧЕРНОВИК'));await page.setContent(html,{waitUntil:'domcontentloaded'});await page.locator('[data-upd-form]').waitFor();assert.equal(await page.locator('.signature-line').evaluateAll(xs=>xs.every(x=>!x.textContent.trim())),true)
   const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true}),raw=text(pdf),pages=raw.split('\f').filter(p=>p.trim())
   assert.equal(await page.locator('tbody tr:not(.total)').count(),count)
@@ -24,8 +24,8 @@ try{
   if(kind==='upd2'){assert.match(raw,/Статус 2/);assert.doesNotMatch(raw,/Счёт-фактура № УПД-2027/)}
   for(let i=1;i<=count;i++)assert(raw.includes('позиция '+String(i).padStart(3,'0')),'Missing printed row '+i)
   if(process.env.PSC_UPD_PRINT_DIR){mkdirSync(process.env.PSC_UPD_PRINT_DIR,{recursive:true});writeFileSync(join(process.env.PSC_UPD_PRINT_DIR,kind+'-'+count+'.pdf'),pdf);await page.screenshot({path:join(process.env.PSC_UPD_PRINT_DIR,kind+'-'+count+'.png'),fullPage:true,animations:'disabled'})}
-  if(count===1)assert.equal(pages.length,1,'One-line UPD should fit a single landscape A4 page');else assert(pages.length>=2)
-  if(count>1)for(const p of pages){assert.match(p,/Статус 1/);assert.match(p,/УПД-2027-000001/)}
+  if(count<=2)assert.equal(pages.length,1,'Typical one- or two-line UPD should fit a single landscape A4 page');else assert(pages.length>=2)
+  if(count>2)for(const p of pages){assert.match(p,/Статус 1/);assert.match(p,/УПД-2027-000001/)}
 
   console.log('PASS printable UPD',kind,type,count,'rows',pages.length,'pages')
  }
