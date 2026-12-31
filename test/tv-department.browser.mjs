@@ -2,7 +2,7 @@
  * PSC_PLAYWRIGHT_MODULE=/absolute/path/index.mjs PSC_CHROMIUM_PATH=/usr/bin/chromium node test/tv-department.browser.mjs
  */
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -131,6 +131,7 @@ try{
  assert.equal(await qp.locator('[data-cycle]').getAttribute('aria-pressed'),'true')
  assert.equal(await qp.evaluate(()=>new URLSearchParams(location.hash.split('?')[1]).get('cycle')),'1')
  assert.equal(await qp.evaluate(()=>new URLSearchParams(location.hash.split('?')[1]).get('money')),'0')
+ if(process.env.PSC_DAY_SCREENSHOTS){const dir=process.env.PSC_DAY_SCREENSHOTS;mkdirSync(dir,{recursive:true});await qp.screenshot({path:join(dir,'wallboard-scoped.png')})}
  await qp.waitForFunction(old=>document.querySelector('.tv-lane[data-stage=ready] .tv-lane-b')?.scrollTop!==old,offset,{timeout:16000})
  await qp.mouse.move(8,8)
  await qp.locator('[data-department]').selectOption('route:sewing')

@@ -1,5 +1,6 @@
 /** Real synthetic manager browser: dynamic period and task-window diagnostics. */
 import assert from 'node:assert/strict'
+import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {pathToFileURL} from 'node:url'
@@ -23,7 +24,7 @@ try{
   await p.locator('#workload-filter input[name=from]').fill(w.from);await p.locator('#workload-filter input[name=to]').fill(w.to)
   await p.locator('#workload-filter button').click()
   const short=p.locator('.workload-window-review .review-short_if_serial');await short.waitFor()
-  assert.match(await short.innerText(),lang==='ru'?/Одного последовательного ресурса/:/One serial resource/)
+  assert.match(await short.innerText(),lang==='ru'?/Для одного ресурса не хватает времени/:/One serial resource/)
   assert.match(await p.locator('.workload-window-review .review-elapsed').innerText(),lang==='ru'?/окно уже истекло/:/window already elapsed/)
   await p.locator('.workload-window-review summary').click()
   assert.match(await p.locator('.workload-window-review').innerText(),lang==='ru'?/не прогноз и не подтверждение срока/:/Not a forecast or confirmed date/)
@@ -31,6 +32,7 @@ try{
   await task.locator('details').filter({has:p.locator('.workload-tasks')}).locator('summary').click()
   assert.match(await task.locator('.workload-window-task.review-short_if_serial').innerText(),/20[^\d]+.*30/s)
   assert(await p.locator('.workload-page').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'workload mobile overflow')
+  if(process.env.PSC_DAY_SCREENSHOTS){const dir=process.env.PSC_DAY_SCREENSHOTS;mkdirSync(dir,{recursive:true});await p.locator('.workload-window-review').screenshot({path:join(dir,`workload-review-${lang}.png`)})}
   await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[]);await c.close()
  }
  console.log('Window review browser: exact RU/EN diagnostics and task detail, mobile layout, no outside traffic.')

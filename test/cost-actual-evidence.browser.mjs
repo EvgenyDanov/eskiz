@@ -1,5 +1,6 @@
 /** Synthetic browser smoke, no external traffic. */
 import assert from 'node:assert/strict'
+import {mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -7,6 +8,8 @@ import {makeActualEvidenceFixture} from './helpers/cost-actual-evidence-fixture.
 import {isolateBrowser,redact} from './browser/isolation.mjs'
 const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE||join(tmpdir(),'eskiz-browser-tools','node_modules','playwright','index.mjs')).href)
 const f=await makeActualEvidenceFixture();let browser
+// The fixture uses explicit Russian regional settings independently of UI language.
+for(const [key,value] of [['locale','ru-RU'],['currency','RUB'],['timezone','Europe/Moscow']])f.db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,value)
 try{
  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
  async function context(cookie,lang,mobile){
@@ -30,6 +33,7 @@ try{
   assert(!body.includes('567.89 CHF'));assert(!body.includes('OTHER JOB PRIVATE'))
   assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Evidence panel overflows')
   await panel.locator('[data-evidence-refresh]').click();await panel.locator('.prod-task').first().waitFor()
+  if(process.env.PSC_DAY_SCREENSHOTS){const dir=process.env.PSC_DAY_SCREENSHOTS;mkdirSync(dir,{recursive:true});await panel.locator(':scope > summary').scrollIntoViewIfNeeded();await p.screenshot({path:join(dir,`purchase-evidence-${lang}.png`)})}
   await c.end()
  }
  const staff=await context(f.worker.cookie,'en',true)
