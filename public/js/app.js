@@ -12,7 +12,7 @@ import { profileView } from './views/profile.js'
 import { teamView } from './views/team.js'
 import { companyDepartmentsView } from './views/company-departments.js'
 import { companyAccessView } from './views/company-access.js'
-import { companyOrderAccessView } from './views/company-order-access.js'
+import { companyOrderAccessView, companyContactAccessView } from './views/company-order-access.js'
 import { applyShopBranding,toggleShopTheme } from './shop-branding.js'
 import {suppliersView} from './views/suppliers.js'
 import {costingView,costingSettingsView,jobCostingView} from './views/costing.js'
@@ -206,6 +206,8 @@ route(/^\/team\/departments$/, companyDepartmentsView)
 route(/^\/team\/roles$/, ()=>companyAccessView('roles'))
 route(/^\/team\/roles\/orders$/, ()=>companyOrderAccessView())
 route(/^\/team\/roles\/orders\/([a-f0-9]{32})$/, companyOrderAccessView)
+route(/^\/team\/roles\/contacts$/, ()=>companyContactAccessView())
+route(/^\/team\/roles\/contacts\/([a-f0-9]{32})$/, companyContactAccessView)
 route(/^\/team\/workspaces$/, ()=>companyAccessView('workspaces'))
 route(/^\/admin$/, adminView)
 route(/^\/admin\/updates$/, updatesView)
