@@ -1,0 +1,62 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+import {configuredOrderTrackingOrigin} from '../lib/order-identity.mjs'
+import {qrLabelSvg,qrRuns} from '../lib/qr.mjs'
+import {makeIdentityFixture} from './helpers/order-identity-fixture.mjs'
+
+test('public origin is explicit HTTPS, not office LAN/Host; graphic has real matrix with white quiet zone and escaped order number',()=>{
+ for(const o of ['', 'http://example.com','https://127.0.0.1','https://[::1]','https://192.168.0.128','https://eskiz.local','https://localhost','https://localhost.evil.test','https://user:pw@example.com','https://example.com/path','https://example.com/?k=1','https://example.com/#fragment'])assert.equal(configuredOrderTrackingOrigin(o),null,o)
+ assert.equal(configuredOrderTrackingOrigin('https://eskiz.example.com/'),'https://eskiz.example.com')
+ assert.equal(configuredOrderTrackingOrigin('http://127.0.0.1:3333',{demoLoopback:true}),'http://127.0.0.1:3333')
+ const value='JOB-TEST<&',svg=qrLabelSvg(value,value),{size,runs}=qrRuns(value)
+ assert.match(svg,/JOB-TEST&lt;&amp;<\/tspan>/);assert(!svg.includes('JOB-TEST<&'));assert.match(svg,new RegExp('width="'+(size+8)+'" height="'+(size+8)+'" fill="#fff"'))
+ assert(svg.includes(runs.map(({row,col,len})=>`M${col+4} ${row+4}h${len}v1h-${len}z`).join('')))
+ assert.match(qrLabelSvg(value,value,{publicStatus:true}),/СТАТУС ЗАКАЗА/)
+})
+
+test('new manager order gets durable number and scoped customer QR exactly once; LAN and old/staff orders stay internal', {timeout:120000},async()=>{
+ const f=await makeIdentityFixture()
+ try{
+  const structured=(title)=>({request_id:randomUUID(),contact_id:f.contact,title,line_sizes:[{description:'PRIVATE_SYNTHETIC_ART',sizes:{M:3}}]})
+  const ep=j=>'/api/jobs/'+j.id+'/order-identity',track=j=>'/api/jobs/'+j.id+'/order-tracking'
+  const data=structured('LAN order'),old=await f.expect(201,'/api/jobs/create/structured',data)
+  const legacyOld=await f.expect(200,'/api/jobs',{contact_id:f.contact,title:'LAN draft'})
+  for(const j of [old,legacyOld]){
+   assert.match(j.job_number,/^JOB-/)
+   const r=await f.req(ep(j));assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/)
+   const i=await r.json();assert.equal(i.number,j.job_number);assert.equal(i.kind,'internal');assert.equal(i.public_url,null);assert.equal(i.public_available,false);assert.equal(i.public_state,'absent');assert.match(Buffer.from(i.qr.split(',')[1],'base64').toString(),new RegExp(j.job_number+'</tspan>'))
+   assert.equal((await f.req(track(j),{action:'create',generation:0})).status,409)
+  }
+  assert.equal((await f.req(ep(old),undefined,null)).status,401)
+  assert.equal((await f.req('/api/jobs/9000000/order-identity')).status,404)
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM order_tracking_links').get().n,0)
+  await f.restart('https://192.168.0.128')
+  const office=await f.expect(201,'/api/jobs/create/structured',structured('Private IP order'));assert.equal((await f.expect(200,ep(office))).kind,'internal')
+  await f.restart('https://eskiz.example.com')
+  const replay=await f.expect(200,'/api/jobs/create/structured',data);assert.equal(replay.job_number,old.job_number);assert.equal(replay.id,old.id);assert.equal(replay.replayed,true)
+  assert.equal((await f.expect(200,ep(old))).public_state,'absent')
+  const input=structured('Public order'),job=await f.expect(201,'/api/jobs/create/structured',input),draft=await f.expect(200,'/api/jobs',{contact_id:f.contact,title:'Public draft'}),staff=await f.expect(200,'/api/jobs',{contact_id:f.contact,title:'Staff draft'},f.staff)
+  const a=await f.expect(200,ep(job)),b=await f.expect(200,ep(draft))
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM order_tracking_links').get().n,2)
+  for(const i of [a,b]){
+   assert.equal(i.kind,'public');assert.equal(i.public_state,'active');assert.equal(i.show_work_activity,false);const u=new URL(i.public_url);assert.equal(u.origin,'https://eskiz.example.com');assert.match(u.hash,/^#k=[A-Za-z0-9_-]{43}$/)
+   const svg=Buffer.from(i.qr.split(',')[1],'base64').toString();assert(svg.includes(i.number));assert(svg.includes('СТАТУС ЗАКАЗА'));assert(!svg.includes(i.public_url));assert(!svg.includes('PRIVATE_SYNTHETIC'))
+   const p=await f.expect(200,u.pathname+u.search,{k:new URLSearchParams(u.hash.slice(1)).get('k')},null)
+   assert.deepEqual(Object.keys(p).sort(),['history','history_truncated','number','stage']);assert.equal(p.number,i.number);assert.equal(p.stage,'received');assert(!JSON.stringify(p).includes('PRIVATE_SYNTHETIC'))
+  }
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM order_tracking_work_scopes').get().n,0)
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM order_tracking_events').get().n,2)
+  assert.equal((await f.expect(200,ep(job),undefined,f.staff)).kind,'internal');assert.equal((await f.expect(200,ep(staff))).public_state,'absent')
+  const same=await f.expect(200,'/api/jobs/create/structured',input);assert.equal(same.job_number,job.job_number);assert.equal((await f.expect(200,ep(job))).public_url,a.public_url);assert.equal(f.db.prepare('SELECT COUNT(*) n FROM order_tracking_events').get().n,2)
+  // Deliberate revocation and expiry are never silently reissued; old link is inaccessible.
+  await f.expect(200,track(job),{action:'revoke',generation:1})
+  assert.equal((await f.expect(200,ep(job))).kind,'internal')
+  const u=new URL(a.public_url);assert.equal((await f.req(u.pathname+u.search,{k:new URLSearchParams(u.hash.slice(1)).get('k')},null)).status,404)
+  f.db.prepare('UPDATE order_tracking_links SET expires_at=? WHERE job_id=?').run('2020-01-01 00:00:00',draft.id)
+  assert.equal((await f.expect(200,ep(draft))).public_state,'expired');assert.equal((await f.expect(200,ep(draft))).kind,'internal')
+  assert.equal((await f.expect(200,'/api/jobs/create/structured',input)).id,job.id);assert.equal((await f.expect(200,ep(job))).public_state,'revoked')
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM order_tracking_events').get().n,3)
+  await f.restart('');assert.equal((await f.expect(200,ep(job))).public_available,false);assert.equal((await f.expect(200,ep(old))).kind,'internal')
+ }finally{await f.close()}
+})

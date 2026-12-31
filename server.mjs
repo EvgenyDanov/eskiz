@@ -36,6 +36,7 @@ import { forgetMember } from './lib/member-cleanup.mjs'
 import { orderWorkspace } from './lib/order-workspace.mjs'
 import { lineEditorProjection,prepareLineMetadata,technicalLineFields } from './lib/job-line-metadata.mjs'
 import { orderTracking, changeOrderTracking, publicOrderStatus } from './lib/order-tracking.mjs'
+import { configuredOrderTrackingOrigin, issueNewOrderStatus, orderIdentity } from './lib/order-identity.mjs'
 import {readPickup,verifyPickup,changePickup} from './lib/pickup-proof.mjs'
 import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent } from './lib/spec-revisions.mjs'
 import { registerProductionRoutes } from './lib/production-routes.mjs'
@@ -99,7 +100,7 @@ import { plainPrintSpec } from './public/js/shared/plain-words.js'
 import { isScreenPrintMethod } from './public/js/shared/capacity-scope.js'
 import { reorderRadar, snoozeReorder, unsnoozeReorder } from './lib/reorder.mjs'
 import { estimateTermsIn, commercialEstimateChanged, invalidateEstimateApproval, recordEstimateApproval, estimateApprovalHistory, latestAcceptedEstimate, assertEstimateRevision } from './lib/estimate-approvals.mjs'
-import { qrSvg } from './lib/qr.mjs'
+import { qrSvg,qrLabelSvg } from './lib/qr.mjs'
 import { parseCsv, mapContactRow, detectColumns, mapOrderRows, summarizeImport, interruptedImportReport, strictImportStatus, importOrderStatus, importPaymentState, importMapping, isLateNumberHeader, applyImportMapping } from './lib/csv.mjs'
 import { writeContactImport } from './lib/contact-import.mjs'
 import { registerDocumentFormRoutes } from './lib/document-forms.mjs'
@@ -4860,9 +4861,15 @@ app.get('/api/order-workspace/:kind/:id', wrap((req,res)=>{
   } catch(e) { if(e.status)return res.status(e.status).json({error:e.message}); throw e; }
 }))
 
-// Public status sharing is explicit and manager-only. The ordinary order number remains the same.
+// Customer status is manager-only, initially issued for new authenticated manager-created
+// orders when the operator configured an eligible public HTTPS origin. Rotation/revocation remain explicit.
 // The bearer is in a URL fragment (never in an HTTP path/query/referrer), sent only in a POST body.
 const trackingContext = req => ({secret:SECRET,slug:curSlug(),actor:{id:req.member?.id??null,name:req.member?.name||'Shop operator'}})
+const configuredStatusOrigin=(demoLoopback=false)=>configuredOrderTrackingOrigin(process.env.PSC_PUBLIC_URL,{demoLoopback:demoLoopback&&process.env.PSC_DEMO==='1'})
+const autoStatusForNewJob=req=>job=>{
+ const origin=configuredStatusOrigin()
+ if(origin&&AUTH_ENABLED&&req.member?.id&&hasRole(req,'manager'))issueNewOrderStatus(job,{...trackingContext(req),origin})
+}
 const trackingManager = (req,res,next) => {
   res.set('Cache-Control','private, no-store');res.set('Referrer-Policy','no-referrer')
   if(!AUTH_ENABLED)return res.status(403).json({error:'Enable staff authentication before sharing order status.',code:'tracking_auth_required'})
@@ -4871,18 +4878,28 @@ const trackingManager = (req,res,next) => {
 const trackingPrivateRoute = fn => wrap((req,res)=>{
   try {
     const id=/^[1-9]\d*$/.test(req.params.id)?Number(req.params.id):NaN
-    let origin
-    try {const u=new URL(trustedOrigin(req));if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash&&u.origin.length<=512)origin=u.origin}catch{}
+    // Explicit local demo links remain available for isolated demos. Real installs must
+    // configure an eligible public HTTPS URL, not a learned LAN/Host-header value.
+    const origin=configuredStatusOrigin(true)
     if(req.method==='POST'&&['create','rotate'].includes(req.body?.action)&&!origin)return res.status(409).json({error:'Set a valid public web address.',code:'tracking_public_origin'})
     const result=fn(id,req,trackingContext(req));const {path,...meta}=result
-    if(!path)return res.json({...meta,url:null,qr:null})
+    if(!path)return res.json({...meta,url:null,qr:null,...(!origin?{origin_unavailable:true}:{})})
     if(!origin)return res.json({...meta,url:null,qr:null,origin_unavailable:true})
-    const url=origin+path,qr='data:image/svg+xml;base64,'+Buffer.from(qrSvg(url,{size:180,label:'QR'})).toString('base64')
+    const url=origin+path,qr='data:image/svg+xml;base64,'+Buffer.from(qrLabelSvg(url,result.number,{publicStatus:true})).toString('base64')
     res.json({...meta,url,qr})
   }catch(e){if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code});throw e}
 })
 app.get('/api/jobs/:id/order-tracking',trackingManager,trackingPrivateRoute((id,req,ctx)=>orderTracking(id,ctx)))
 app.post('/api/jobs/:id/order-tracking',trackingManager,trackingPrivateRoute((id,req,ctx)=>changeOrderTracking(id,req.body,ctx)))
+app.get('/api/jobs/:id/order-identity',requireRole('staff'),wrap((req,res)=>{
+ res.set('Cache-Control','private, no-store');res.set('Referrer-Policy','no-referrer')
+ const id=/^[1-9]\d*$/.test(req.params.id)?Number(req.params.id):NaN
+ if(!Number.isSafeInteger(id))return res.status(400).json({error:'Invalid order reference.'})
+ const manager=AUTH_ENABLED&&!!req.member&&hasRole(req,'manager')
+ const model=orderIdentity(id,{manager,origin:configuredStatusOrigin(),trackingCtx:trackingContext(req)})
+ if(!model)return res.status(404).json({error:'Order not found.'})
+ res.json(model)
+}))
 
 // Separate, manager-only recipient verification. No endpoint is public and the
 // customer status bearer is never accepted. QR payload is plain code text.
@@ -4992,7 +5009,7 @@ app.get('/api/jobs/create/variants',requireRole('manager'),wrap((req,res)=>{
 }))
 app.post('/api/jobs/create/structured',requireRole('manager'),wrap((req,res)=>{
  try{const actor=AUTH_ENABLED?(req.member?.id?'member:'+req.member.id:null):'local-shop'
- const job=createStructuredJob(req.body,actor);res.set('Cache-Control','private, no-store');res.status(job.replayed?200:201).json(job)}
+ const job=createStructuredJob(req.body,actor,autoStatusForNewJob(req));res.set('Cache-Control','private, no-store');res.status(job.replayed?200:201).json(job)}
  catch(e){if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code});throw e}
 }))
 
@@ -5022,10 +5039,10 @@ app.post('/api/jobs', wrap((req, res) => {
   // Complete was stored 'active' and sat on the floor, booking press time, forever.
   const stage = STAGE_KEYS.includes(b.stage) ? b.stage : 'new'
   const grid = gridFromQuantities(str(b.quantities))
-  const job=createJobRecord({contactId,estimateId:links.estimate_id,invoiceId:links.invoice_id,title:str(b.title)||'Untitled job',stage,
+  const job=tx(()=>{const created=createJobRecord({contactId,estimateId:links.estimate_id,invoiceId:links.invoice_id,title:str(b.title)||'Untitled job',stage,
     decoration:str(b.decoration)||'Screen Print',garment:str(b.garment).trim()||null,quantities:str(b.quantities),grid,
     dueDate:String(b.due_date||'').trim()||null,notes:str(b.notes),assignedTo:str(b.assigned_to),rush:!!b.rush,
-    shippingAddress:Object.hasOwn(b,'shipping_address')?addresses.shipping_address:null})
+    shippingAddress:Object.hasOwn(b,'shipping_address')?addresses.shipping_address:null});autoStatusForNewJob(req)(created);return created})
   res.json(job)
 }))
 

@@ -21,7 +21,7 @@ export async function mountOrderTracking(panel,d,current,onState=()=>{}){
   function render(){
     if(!current())return
     begin()
-    onState(data&&own(states,data.state)&&Number.isSafeInteger(data.generation)&&data.generation>=0?{state:data.state,can_create:data.can_create===true,origin_unavailable:data.origin_unavailable===true}:null)
+    onState(data&&own(states,data.state)&&Number.isSafeInteger(data.generation)&&data.generation>=0?{state:data.state,generation:data.generation,can_create:data.can_create===true,origin_unavailable:data.origin_unavailable===true}:null)
     if(!data||!own(states,data.state)||!Number.isSafeInteger(data.generation)||data.generation<0){root.append(el('p',T('unavailable','Status sharing unavailable.')));return}
     const active=data.state==='active',created=data.state!=='absent',url=active&&validUrl(data.url)?data.url:null,qr=url&&validQr(data.qr)?data.qr:null
     root.append(el('p',T('scope','A private status link for this production job only, using the existing order number. No customer files, payments or collection rights.'),'ow-muted'))
@@ -33,7 +33,7 @@ export async function mountOrderTracking(panel,d,current,onState=()=>{}){
     root.append(dl)
     if(url){
       const share=el('div','','ow-tracking-share')
-      if(qr){const block=el('div','','ow-tracking-qr'),img=el('img');img.src=qr;img.width=180;img.height=180;img.alt=T('qr','Customer status QR code');const download=link(T('download','Download QR'),qr);download.download='order-status-qr.svg';block.append(el('strong',String(data.number||'')),img,download);share.append(block)}
+      if(qr){const block=el('div','','ow-tracking-qr'),img=el('img');img.src=qr;img.width=180;img.alt=T('qr','Customer status QR code');const download=link(T('download','Download QR'),qr);download.download='order-status-qr.svg';block.append(img,download);share.append(block)}
       const block=el('div','','ow-tracking-link'),label=el('label',T('url','Status link')),input=el('input');input.id='ow-tracking-url';input.value=url;input.readOnly=true;label.htmlFor=input.id
       const row=el('div','','ow-action-grid'),preview=link(T('preview','Preview'),url);preview.target='_blank';preview.rel='noopener noreferrer';row.append(button(T('copy','Copy link'),()=>copyText(url),true),preview)
       block.append(label,input,row,el('small',T('privacy','Anyone holding this link can view the status until expiration or revocation. Share only with the intended customer.')));share.append(block);root.append(share)
@@ -41,8 +41,8 @@ export async function mountOrderTracking(panel,d,current,onState=()=>{}){
     if(data.origin_unavailable)root.append(el('p',T('origin','Set a valid public web address before sharing.'),'ow-notice'))
     if(!data.can_create)root.append(el('p',T('customerRequired','This job needs an order number and customer before sharing status.'),'ow-muted'))
     const row=el('div','','ow-action-grid'),choose=a=>{confirming=a;workChoice=a==='rotate'&&data.show_work_activity===true;render();root.querySelector('[data-tracking-confirm]')?.focus()}
-    if(!created&&data.can_create)row.append(button(T('create','Create link'),()=>choose('create'),true))
-    if(created&&data.can_create)row.append(button(T('rotate','Reissue link'),()=>choose('rotate')))
+    if(!created&&data.can_create&&!data.origin_unavailable)row.append(button(T('create','Create link'),()=>choose('create'),true))
+    if(created&&data.can_create&&!data.origin_unavailable)row.append(button(T('rotate','Reissue link'),()=>choose('rotate')))
     if(created&&data.state!=='revoked')row.append(button(T('revoke','Revoke link'),()=>choose('revoke')))
     if(row.childNodes.length)root.append(row)
     if(confirming){

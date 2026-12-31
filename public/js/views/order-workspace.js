@@ -4,6 +4,7 @@ import {orderHandlingPlaceholder,mountOrderHandling} from './order-handling-unit
 import { api, $, esc, fmtDate, shopLocale, shopNumber, setPage, routeToken, routeIsCurrent, announce } from '../core.js'
 import { t, th } from '../i18n.js'
 import { specRevisionsPlaceholder, mountSpecRevisions } from './spec-revisions.js'
+import { orderIdentityPlaceholder, mountOrderIdentity } from './order-identity.js'
 import { orderTrackingPlaceholder, mountOrderTracking } from './order-tracking.js'
 import {pickupProofPlaceholder,mountPickupProof} from './pickup-proof.js'
 import {openJobLineEditor,jobLineT} from './job-line-editor.js'
@@ -183,7 +184,7 @@ export function renderOrderWorkspace(d, requested='overview') {
   const views={overview,items,revisions:specRevisionsPlaceholder,production,purchasing,finance,documents}
   const warns=arr(d.warnings)
   return `<section class="ow" aria-label="${H('workspace','Order workspace')}">
-    <header class="ow-hero"><div class="ow-identity"><div class="ow-overline">${H('workspace','Order workspace')} · <span class="mono">${esc(number)}</span></div><h2>${esc(title)}</h2><div class="ow-hero-status">${pill(j?stage(j.stage):status(e?.status))}${j?.rush?pill(T('rush','Rush'),'warn'):''}${progress?pill(T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}),progress.resolved===progress.total?'good':'neutral'):''}</div></div><div class="ow-hero-actions">${link(L.job,T('nextEdit','Open order details'))}${L.job?link(L.estimate,T('openEstimate','Open estimate')):''}${link(L.contact,T('openContact','Open customer'))}</div>
+    <header class="ow-hero"><div class="ow-identity"><div class="ow-overline">${H('workspace','Order workspace')}${j?.job_number?'':` · <span class="mono">${esc(number)}</span>`}</div><h2>${esc(title)}</h2><div class="ow-hero-status">${pill(j?stage(j.stage):status(e?.status))}${j?.rush?pill(T('rush','Rush'),'warn'):''}${progress?pill(T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}),progress.resolved===progress.total?'good':'neutral'):''}</div></div><div class="ow-hero-right">${orderIdentityPlaceholder(d)}<div class="ow-hero-actions">${link(L.job,T('nextEdit','Open order details'))}${L.job?link(L.estimate,T('openEstimate','Open estimate')):''}${link(L.contact,T('openContact','Open customer'))}</div></div>
       <dl class="ow-hero-details">${info(T('customer','Customer'),customer)}${info(T('due','Due'),date(j?.due_date))}${info(T('responsible','Responsible'),value(j?.assigned_to))}${info(T('status','Status'),j?status(j.status):status(e?.status))}</dl>
       ${L.contact?'<section class="cc-order" data-order-contact-channels></section>':''}
     </header>
@@ -227,7 +228,7 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     const root=$('#view').querySelector('.ow');if(d.capabilities?.sales===true&&d.contact?.id){const channelRoot=root.querySelector('[data-order-contact-channels]');if(channelRoot)mountContactChannels(channelRoot,d.contact.id,{compact:true,current})}const buttons=[...root.querySelectorAll('[data-ow-tab]')]
     const revealTab=()=>{const nav=root.querySelector('.ow-tabs'),button=buttons.find(b=>b.dataset.owTab===selected);if(!nav||!button)return;const box=nav.getBoundingClientRect(),item=button.getBoundingClientRect();if(item.left<box.left)nav.scrollLeft+=item.left-box.left-5;else if(item.right>box.right)nav.scrollLeft+=item.right-box.right+5}
     revealTab();requestAnimationFrame(()=>{if(current())revealTab()})
-    let revisionsMounted=false,trackingMounted=false,nextMounted=false,nextEvidence=null,trackState=null,nextSeq=0
+    let revisionsMounted=false,trackingMounted=false,nextMounted=false,nextEvidence=null,trackState=null,nextSeq=0,refreshIdentity=()=>{}
     const enhanced=shouldReviewExact(d)
     const redrawNext=()=>{if(current()&&enhanced&&nextEvidence)renderEnhancedNext(root.querySelector('[data-ow-next]'),chooseOrderNext(d,nextEvidence,trackState))}
     const mountNext=()=>{if(nextMounted||!enhanced||selected!=='overview')return;nextMounted=true;nextEvidence=null;const n=++nextSeq,fresh=()=>current()&&n===nextSeq;renderEnhancedNext(root.querySelector('[data-ow-next]'),null);collectOrderEvidence(d,path=>api.get(path),fresh).then(e=>{if(fresh()&&e){nextEvidence=e;redrawNext()}}).catch(()=>{if(fresh()){nextEvidence={spec:{error:500}};redrawNext()}})}
@@ -246,7 +247,8 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
       const focusTracking=new URLSearchParams(location.hash.split('?')[1]||'').get('focus')==='tracking'
       if(focusTracking){const details=panel.querySelector('[data-ow-fold="tracking"]');if(details)details.open=true}
       mountOrderTracking(panel,d,current,state=>{
-        trackState=state;redrawNext()
+        const before=trackState;trackState=state;redrawNext()
+        if(before&&JSON.stringify(before)!==JSON.stringify(state)||before&&state===null)refreshIdentity()
         const label=state?t('order-workspace.tracking.state.'+state.state,state.state):T('secondaryUnavailable','Unable to check')
         updateFold('tracking',label+(state?.origin_unavailable?' · '+T('trackingOriginWarning','Public address required'):''),{open:!state||state.origin_unavailable,error:!state||state.origin_unavailable===true})
       }).then(()=>{if(current()&&focusTracking&&selected==='overview'){const target=panel.querySelector('[data-order-tracking]');target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true})}})
@@ -255,6 +257,7 @@ export async function orderWorkspaceView(kind,rawId,initialTab) {
     }}}
     const choose=(key,focus=false)=>{if(!current()||!available.includes(key))return;if(key==='overview'&&selected!==key){nextMounted=false;nextSeq++}selected=key;reflectTab(key);for(const b of buttons){const on=b.dataset.owTab===key;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;root.querySelector('#ow-panel-'+b.dataset.owTab).hidden=!on;if(on&&focus)b.focus({preventScroll:true})} revealTab();mountRevisions();mountTracking();mountNext() }
     for(const b of buttons){b.addEventListener('click',()=>choose(b.dataset.owTab));b.addEventListener('keydown',e=>{const i=available.indexOf(b.dataset.owTab);let n;if(e.key==='ArrowRight')n=(i+1)%available.length;else if(e.key==='ArrowLeft')n=(i+available.length-1)%available.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=available.length-1;else return;e.preventDefault();choose(available[n],true)})}
+    refreshIdentity=mountOrderIdentity(root,d,current,()=>{choose('overview');const fold=root.querySelector('[data-ow-fold="tracking"]');if(fold){fold.open=true;fold.scrollIntoView({block:'start'});fold.querySelector('summary')?.focus({preventScroll:true})}})
     mountRevisions();mountTracking();mountNext()
     const editLines=root.querySelector('#ow-edit-lines');if(editLines)editLines.onclick=()=>openJobLineEditor(id,{after:()=>{if(current())orderWorkspaceView(kind,id,'items')}})
     root.querySelector('[data-ow-estimate-draft]')?.addEventListener('click',()=>openOrderEstimateDraft(id,{after:()=>{if(current())orderWorkspaceView(kind,id,'finance')}}))

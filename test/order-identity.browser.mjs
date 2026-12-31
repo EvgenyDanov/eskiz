@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import {pathToFileURL,fileURLToPath} from 'node:url'
+import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {spawnSync} from 'node:child_process'
+import {makeIdentityFixture} from './helpers/order-identity-fixture.mjs'
+import {isolateBrowser} from './browser/isolation.mjs'
+const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE).href)
+const f=await makeIdentityFixture('https://eskiz.example.com'),browser=await chromium.launch({executablePath:process.env.PSC_CHROMIUM_PATH||undefined,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})
+const screenshots=process.env.PSC_ORDER_IDENTITY_SCREENSHOTS;if(screenshots)mkdirSync(screenshots,{recursive:true})
+function decode(path,expected){
+ if(!process.env.PSC_ORDER_QR_ZBAR)return
+ const r=spawnSync(process.env.PSC_ORDER_QR_ZBAR,[fileURLToPath(new URL('./helpers/decode-order-qr.py',import.meta.url)),path],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout),expected)
+}
+try{
+ for(const [lang,theme,mobile,publicExpected] of [['ru','light',false,true],['en','dark',true,true],['ru','dark',true,false]]){
+  if(!publicExpected)await f.restart('')
+  const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block',acceptDownloads:true,colorScheme:theme,locale:lang==='ru'?'ru-RU':'en-US'}),evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},iso=await isolateBrowser(context,f.server.base,evidence),page=await context.newPage(),errors=[]
+  page.on('pageerror',err=>errors.push(err.message))
+  try{
+   await context.addCookies([{name:'psc_session',value:f.manager.split('=')[1],url:f.server.base,httpOnly:true,sameSite:'Lax'}])
+   await page.addInitScript(({lang,theme})=>{localStorage.setItem('eskiz-interface-language',lang);localStorage.setItem('psc-theme',theme)},{lang,theme})
+   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:f.server.base})
+   await page.goto(f.server.base+'/#/do/job');await page.locator('#order-create').waitFor()
+   await page.locator('#job-customer-search').fill('identity-client@example.test')
+   await page.locator('#job-customer').selectOption(String(f.contact))
+   const title='Synthetic QR '+lang+' '+theme+' '+String(publicExpected)
+   await page.locator('[name=title]').fill(title)
+   // Both the structured manager create and the no-position full-page legacy draft.
+   if(publicExpected){const line=page.locator('[data-oc-line]').first();await line.locator('[data-oc-field=description]').fill('Synthetic shirt');await line.locator('[data-size-name]').fill('M');await line.locator('[data-size-count]').fill('4')}
+   await page.locator('#save').click()
+   const block=page.locator('[data-order-identity]'),img=block.locator('[data-order-qr-image]');await img.waitFor({state:'visible'})
+   const job=f.db.prepare('SELECT * FROM jobs WHERE title=?').get(title);assert(job)
+   assert.equal(await block.locator('.ow-code-number').innerText(),job.job_number)
+   assert.equal(await page.locator('html').getAttribute('lang'),lang);assert.equal(await page.locator('html').getAttribute('data-theme'),theme)
+   assert.equal(await block.locator('[data-qr-scope]').getAttribute('data-qr-scope'),publicExpected?'public':'internal')
+   const identity=await f.expect(200,'/api/jobs/'+job.id+'/order-identity'),expected=identity.public_url||job.job_number
+   assert.equal(await img.getAttribute('src'),identity.qr);await page.waitForFunction(()=>document.querySelector('[data-order-qr-image]')?.naturalWidth>0)
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'page horizontal overflow')
+   assert(await block.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'identity card overflow')
+   const labelSvg=Buffer.from(identity.qr.split(',')[1],'base64').toString();assert(labelSvg.includes(job.job_number+'</tspan>'))
+   const stem='qr-'+lang+'-'+theme+(mobile?'-mobile':'-desktop')
+   if(screenshots&&publicExpected===true){await page.screenshot({path:join(screenshots,stem+'.png'),animations:'disabled'})}
+   if(screenshots&&!publicExpected)await page.screenshot({path:join(screenshots,stem+'-internal.png'),animations:'disabled'})
+   await block.locator('[data-copy-order-number]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),job.job_number)
+   if(publicExpected){await block.locator('[data-copy-order-link]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),expected)}else assert.equal(await block.locator('[data-copy-order-link]').count(),0)
+   await block.locator('[data-copy-order-qr]').click()
+   await page.getByText(lang==='ru'?'QR с номером скопирован. Вставьте в мессенджер.':'QR image copied. Paste it into your messenger.',{exact:true}).first().waitFor()
+   const bytes=await page.evaluate(async()=>{const items=await navigator.clipboard.read(),item=items.find(i=>i.types.includes('image/png'));return Array.from(new Uint8Array(await (await item.getType('image/png')).arrayBuffer()))})
+   const copied=Buffer.from(bytes);assert.equal(copied.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert(copied.length>10000)
+   const clipboardFile=join(f.dir,stem+'-copied.png');writeFileSync(clipboardFile,copied);decode(clipboardFile,expected)
+   const pngDownload=page.waitForEvent('download');await block.locator('[data-download-order-png]').click();const dl=await pngDownload,downloadFile=join(f.dir,stem+'-download.png');await dl.saveAs(downloadFile);decode(downloadFile,expected)
+   const svgDownload=page.waitForEvent('download');await block.locator('[data-download-order-svg]').click();const sdl=await svgDownload,svgFile=join(f.dir,stem+'.svg');await sdl.saveAs(svgFile);assert(readFileSync(svgFile,'utf8').includes(job.job_number+'</tspan>'))
+   // Full graphic copied/downloaded also contains readable order number visually below the QR.
+   if(screenshots){writeFileSync(join(screenshots,stem+'-label.png'),copied);writeFileSync(join(screenshots,stem+'-label.svg'),labelSvg)}
+   const visual=join(f.dir,stem+'-display.png');await img.screenshot({path:visual});decode(visual,expected)
+   // Navigate another tab: identity is still on the same visible workspace, not a fold.
+   await page.locator('#ow-tab-production').click();assert(await block.isVisible());assert.equal(await block.locator('.ow-code-number').innerText(),job.job_number)
+   // Explicit clipboard failure produces honest fallback, no success toast.
+   await page.evaluate(()=>Object.defineProperty(navigator.clipboard,'write',{configurable:true,value:()=>Promise.reject(Error('Denied synthetic clipboard'))}))
+   await block.locator('[data-copy-order-qr]').click();assert.match(await block.locator('.ow-code-message').innerText(),lang==='ru'?/Копирование картинки здесь недоступно/:/Image copying is unavailable/)
+   assert.deepEqual(errors,[]);await iso.waitForIdle();assert.deepEqual(evidence.blockedRequests,[]);assert.deepEqual(evidence.networkErrors,[])
+   console.log('PASS',stem,publicExpected?'public':'internal','saved order, tabs, clipboard image/text, SVG+PNG download, decoder')
+  }finally{await iso.close();await context.close()}
+ }
+}finally{await browser.close();await f.close()}

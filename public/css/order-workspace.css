@@ -78,7 +78,7 @@
 @media(max-width:850px){.ow-sr-layout{grid-template-columns:1fr}.ow-sr-list{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.ow-sr-list>h3,.ow-sr-list>.ow-empty{grid-column:1/-1}}
 @media(max-width:520px){.ow-sr-capture,.ow-sr-columns,.ow-sr-fields,.ow-sr-list{grid-template-columns:1fr}.ow-sr-object>div{grid-template-columns:minmax(0,1fr);gap:2px}.ow-sr-actions>.btn{flex:1 1 auto}.ow-sr-capture .btn{width:100%}}
 .ow-sr-warnings{margin:0;padding-left:17px;display:grid;gap:4px}
-.ow-tracking-share{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;margin:12px 0 16px}.ow-tracking-qr{display:grid;gap:8px;justify-items:center;flex:none}.ow-tracking-qr img{display:block;width:180px;height:180px;border-radius:4px;background:#fff}.ow-tracking-link{display:grid;gap:9px;min-width:0;flex:1 1 270px}.ow-tracking-link input{width:100%;min-width:0}.ow-tracking-link small{overflow-wrap:anywhere}.ow-tracking-history{margin-top:16px}.ow-tracking-history summary{cursor:pointer;margin-bottom:8px}
+.ow-tracking-share{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;margin:12px 0 16px}.ow-tracking-qr{display:grid;gap:8px;justify-items:center;flex:none}.ow-tracking-qr img{display:block;width:180px;height:auto;border-radius:4px;background:#fff}.ow-tracking-link{display:grid;gap:9px;min-width:0;flex:1 1 270px}.ow-tracking-link input{width:100%;min-width:0}.ow-tracking-link small{overflow-wrap:anywhere}.ow-tracking-history{margin-top:16px}.ow-tracking-history summary{cursor:pointer;margin-bottom:8px}
 
 /* Keep the one suggested action above the overview metrics, without crowding the header. */
 .ow-next-card{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;border-left:3px solid var(--accent);gap:13px}.ow-next-copy{flex:1 1 270px;min-width:0}.ow-next-copy h3{margin:0 0 6px;font-size:16px;line-height:1.3}.ow-next-card .ow-next{flex:0 1 auto}.ow-next-card .ow-next .btn{min-height:44px}
@@ -134,3 +134,24 @@
 .ow-next-detail .ow-next-facts{margin-top:0}
 @media(max-width:520px){.ow-next-card{grid-template-columns:minmax(0,1fr)}.ow-next-card .ow-next{grid-column:1;grid-row:auto}.ow-next-detail{grid-row:auto}.ow-next-copy{min-width:0}}
 .ow-tracking-work-choice{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-weight:600;line-height:1.45}.ow-tracking-work-choice input{flex:none;margin-top:3px}.ow-tracking-work-choice+small{display:block;margin:4px 0 10px;color:var(--txt-2,#687481);line-height:1.45}
+
+/* Durable order identity — appears above all tabs. QR art is white even in dark mode,
+   with its quiet zone and caption inside the image. No decoration overlays the code. */
+.ow-hero-right{display:grid;align-content:start;gap:12px;min-width:0}
+.ow-order-code{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,160px);gap:14px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel-2);min-width:0}
+.ow-code-meta{min-width:0;display:grid;gap:7px;align-content:start;overflow-wrap:anywhere;grid-column:1}
+.ow-code-top{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+.ow-code-label{font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;color:var(--txt-2)}
+.ow-code-number{font-size:clamp(20px,2.4vw,27px);font-weight:750;color:var(--txt);line-height:1.15;overflow-wrap:anywhere}
+.ow-code-copy-number{font-size:11px;min-height:30px;padding:4px 8px}
+.ow-code-badge{font-size:11px;line-height:1.3;font-weight:650;justify-self:start;padding:4px 7px;border-radius:20px;background:var(--panel);border:1px solid var(--line-2);color:var(--txt-2)}
+.ow-code-badge.is-public{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 30%,var(--line));background:color-mix(in srgb,var(--ok) 8%,var(--panel))}
+.ow-code-meta>.ow-muted{font-size:11.5px;line-height:1.35}
+.ow-code-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:3px}.ow-code-actions .btn{min-height:32px;padding:5px 9px;font-size:11.5px;line-height:1.25;white-space:normal}
+.ow-code-manage{border:0;background:transparent;color:var(--accent-text);font:inherit;font-size:11.5px;text-align:left;cursor:pointer;text-decoration:underline;padding:4px 0;white-space:normal}
+.ow-code-art{grid-column:2;width:100%;display:grid;justify-items:center;align-content:center;min-width:0}
+.ow-code-art img{width:100%;height:auto;max-width:180px;display:block;background:white;border-radius:9px;box-shadow:0 2px 6px #0001;user-select:auto}
+.ow-code-message:empty{display:none}.ow-code-message{font-size:11px;color:var(--txt-2);line-height:1.4}
+.ow-code-copy-number:focus-visible,.ow-code-manage:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (min-width:851px){.ow-hero:has([data-order-identity]){grid-template-columns:minmax(0,1fr) minmax(400px,1fr)}}
+@media (max-width:520px){.ow-order-code{gap:9px;padding:9px;grid-template-columns:minmax(0,1fr) minmax(110px,142px)}.ow-code-art img{max-width:142px}.ow-code-top{display:grid;grid-template-columns:minmax(0,1fr)}.ow-code-copy-number{justify-self:start}.ow-code-number{font-size:20px}.ow-code-actions .btn{min-height:36px}}
