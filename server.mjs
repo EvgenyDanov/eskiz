@@ -133,6 +133,7 @@ import { registerProductionStatsRoutes } from './lib/production-stats-routes.mjs
 import { registerCatalogImportPreviewRoutes } from './lib/catalog-import-preview-routes.mjs'
 import { registerConstructorManifestPreviewRoutes } from './lib/constructor-manifest-preview-routes.mjs'
 import { createJobRecord } from './lib/job-create.mjs'
+import { createStructuredJob,structuredJobVariants } from './lib/structured-job-create.mjs'
 import { registerCatalogImportRoutes } from './lib/catalog-import-routes.mjs'
 import { registerProcurementRoutes } from './lib/procurement-routes.mjs'
 import {materialDemandCandidates,confirmMaterialDemand,materialDemandRebindPreview,confirmMaterialDemandRebind} from './lib/spec-material-demand.mjs'
@@ -4902,6 +4903,19 @@ const gridFromQuantities = (q) => {
   const g = parseSizeRun(String(q || ''))
   return sizeTotal(g) > 0 ? JSON.stringify(g) : null
 }
+
+// Full-page creation uses the same piece-variant rules as the existing line editor,
+// but it never pre-creates an empty order. One receipt and one order commit together.
+app.get('/api/jobs/create/variants',requireRole('manager'),wrap((req,res)=>{
+ try{if(Object.keys(req.query).some(k=>k!=='q'))return res.status(400).json({error:'Unsupported catalog filters.',code:'structured_job_invalid'})
+ res.set('Cache-Control','private, no-store');res.json(structuredJobVariants(req.query.q))}
+ catch(e){if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code});throw e}
+}))
+app.post('/api/jobs/create/structured',requireRole('manager'),wrap((req,res)=>{
+ try{const actor=AUTH_ENABLED?(req.member?.id?'member:'+req.member.id:null):'local-shop'
+ const job=createStructuredJob(req.body,actor);res.set('Cache-Control','private, no-store');res.status(job.replayed?200:201).json(job)}
+ catch(e){if(e.status&&e.expose)return res.status(e.status).json({error:e.message,code:e.code});throw e}
+}))
 
 app.post('/api/jobs', wrap((req, res) => {
   const b = req.body || {}
