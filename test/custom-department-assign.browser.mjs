@@ -44,7 +44,7 @@ try{
  assert.equal(await custom.locator('[data-work-action],[data-work-report]').count(),0)
  const w=await login(worker.email,'light',false);await w.locator('[data-work-open="'+p.d.uid+'"]').click();const task=w.locator('[data-work-task="'+sew.task_id+'"]');await task.locator('[data-work-action=start]').click()
  await task.locator('[data-work-report]').waitFor();await custom.locator('[data-assign-refresh]').click();await custom.getByText('В работе — изменение недоступно',{exact:true}).waitFor();assert.equal(await custom.locator('[data-assign-form]').count(),0)
- await task.locator('[name=amount]').fill('2');await task.locator('[data-work-report] button').click();await task.locator('[data-work-action=start]').click();await task.locator('[data-work-report]').waitFor();await task.locator('[name=amount]').fill('3');await task.locator('[data-work-report] button').click();await task.getByText('Выполнено',{exact:true}).waitFor()
+ await task.locator('[name=amount]').fill('2');await task.locator('[data-work-report] button[type=submit]').click();await task.locator('[data-work-action=start]').click();await task.locator('[data-work-report]').waitFor();await task.locator('[name=amount]').fill('3');await task.locator('[data-work-report] button[type=submit]').click();await task.getByText('Выполнено',{exact:true}).waitFor()
  await custom.locator('[data-assign-refresh]').click();await custom.getByText('Выполнено',{exact:true}).waitFor();assert.equal(await custom.locator('[data-assign-form]').count(),0);await shot(custom,'leader-completed-mobile')
  await custom.locator('[data-assign-back]').click();await open(q.d.uid,second.task_id);await form.locator('[name=assigned_id]').selectOption(String(worker.id))
  await canonical(q.d.uid,second.task_id,worker2.id)
