@@ -76,3 +76,16 @@
 @media(max-width:760px){.ca-workspace-columns{grid-template-columns:minmax(0,1fr)}.ca-workspace-selector-actions{justify-content:flex-start}.ca-workspace-selector-actions [data-preview-actual-role]{flex:1 0 100%}}
 
 .ca-permission-groups{display:grid;gap:12px}.ca-permission-group{border:1px solid var(--line);border-radius:10px;padding:8px;display:grid;gap:7px;min-width:0;margin:0}.ca-permission-group legend{font-weight:700;color:var(--txt);padding:0 6px}.ca-real-permission{grid-template-columns:minmax(0,1.3fr) minmax(140px,.7fr);gap:12px;padding:9px;align-items:center}.ca-real-permission p{margin:3px 0;font-size:12px;line-height:1.4}.ca-real-permission select{width:100%;min-width:0}@media(max-width:600px){.ca-real-permission{grid-template-columns:minmax(0,1fr);gap:5px}}
+
+/* Permission filters affect only the visible rows; the role draft is unchanged. */
+.ca-permission-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin:4px 0}
+.ca-permission-tools .ca-permission-check{display:flex;align-items:center;gap:7px;min-height:38px;white-space:nowrap}
+.ca-permission-check input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.ca-permission-actions{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--txt-2);font-size:12px}
+.ca-permission-details{border:1px solid var(--line);border-radius:10px;min-width:0;background:var(--panel)}
+.ca-permission-details>summary{cursor:pointer;min-height:44px;padding:12px 10px;font-weight:650;color:var(--txt);line-height:1.45}
+.ca-permission-details>summary small{float:right;color:var(--txt-2);font-size:12px;font-weight:500;max-width:48%;text-align:right}
+.ca-permission-details>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:8px}
+.ca-permission-details>.ca-permission-group{border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px}
+.ca-permission-details[hidden],.ca-real-permission[hidden],[data-permission-no-match][hidden]{display:none!important}
+@media(max-width:600px){.ca-permission-tools{grid-template-columns:minmax(0,1fr)}.ca-permission-tools .ca-permission-check{min-height:30px}}
