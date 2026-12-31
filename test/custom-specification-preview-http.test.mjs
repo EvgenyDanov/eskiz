@@ -55,7 +55,7 @@ test('Предпросмотр живых позиций ТЗ не выдаёт 
   const initial=await show(a)
   assert.equal(initial.baseline.number,1);assert.equal(initial.baseline.status,'recorded')
   assert.deepEqual(initial.comparison.changes,[]);assert(initial.comparison.visible_only)
-  assert.equal(initial.can_capture,false);assert.equal(initial.capture_reason,'custom_spec_capture_requires_full_review')
+  assert.equal(initial.projection_complete,false);assert.equal(initial.approval_verified,false);assert.equal(initial.can_capture,false);assert.equal(initial.capture_reason,'custom_spec_capture_requires_full_review')
   const noBaseline=await show(empty);assert.equal(noBaseline.baseline,null);assert.equal(noBaseline.comparison,null);assert(noBaseline.current)
   assert.equal((await show(legacyOnly)).current_reason,'custom_spec_preview_requires_structured')
   assert.equal((await show(b,dep)).baseline.number,1);assert.equal((await show(b,exact)).baseline.number,1);assert.equal((await show(c,all)).baseline.number,1)
