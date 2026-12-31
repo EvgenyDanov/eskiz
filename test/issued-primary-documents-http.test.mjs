@@ -30,7 +30,11 @@ test('Scoped manager creates exact numbered unsigned paper UPD; tax, scope, date
  assert.equal((await req(200,'GET',o.path,undefined,a.cookie)).data.source,null)
  await req(409,'POST',o.path,{...b,request_id:randomUUID()},a.cookie);await req(409,'POST',o.path,{...b,kind:'upd2',ip_registration:''},a.cookie);await req(409,'POST',o2.legacy,b2,legacyManager) // sequence was consumed by other order; reload before issue.
  const refreshed=(await req(200,'GET',o2.legacy,undefined,legacyManager)).data;assert.notEqual(refreshed.source.next_number,r2.source.next_number)
- const d2=(await req(201,'POST',o2.legacy,bodyFor(refreshed,'upd2'),legacyManager)).data.document;assert.equal(d2.number,refreshed.source.next_number)
+ const goods={...bodyFor(refreshed,'upd2'),classifications:['goods','goods'],shipper:'seller',consignee:'buyer',buyer_acceptance_date:refreshed.source.document_date,receipt_responsible:{name:'Получатель И.И.',position:'Кладовщик'},buyer_document_responsible:{name:'Ответственный И.И.',position:'Менеджер'}}
+ const d2=(await req(201,'POST',o2.legacy,goods,legacyManager)).data.document;assert.equal(d2.number,refreshed.source.next_number)
+ const goodsStored=JSON.parse(f.db.prepare('SELECT snapshot FROM issued_primary_documents WHERE document_uid=?').get(d2.document_uid).snapshot);assert.equal(goodsStored.acceptance_asserted,true);assert.equal(goodsStored.signed,false);assert.equal(goodsStored.tax_mode,'none');assert.equal(goodsStored.rows[0].classification,'goods');assert.equal(goodsStored.shipper,'seller');assert.equal(goodsStored.consignee,'buyer')
+ const goodsPrint=(await req(200,'GET',o2.legacy+'/'+d2.document_uid+'/print',undefined,legacyManager)).data;assert.match(goodsPrint,/он же/);assert.match(goodsPrint,/Передаточный документ/);assert.match(goodsPrint,/Кладовщик/)
+
  const path=o.path+'/'+d.document_uid+'/print',html=await req(200,'GET',path,undefined,a.cookie)
  assert.match(html.data,/УПД/);assert.match(html.data,/подготовлен для подписания/i);assert.match(html.data,/5б/);assert.match(html.data,/ОГРНИП/);assert.match(html.data,/796/);assert.match(html.data,/48,76/);assert.match(html.data,/5851,43/);assert.match(html.data,/&lt;script&gt;/);assert.doesNotMatch(html.data,/<script>alert\(1\)|PRIVATE-BANK|12345678901234567890|private@example.test/)
  assert.match(html.headers.get('content-security-policy'),/script-src 'self'/)
@@ -44,6 +48,13 @@ test('Scoped manager creates exact numbered unsigned paper UPD; tax, scope, date
  f.db.prepare("UPDATE invoices SET status='void' WHERE id=?").run(o.inv.id);const history=(await req(200,'GET',o.path,undefined,a.cookie)).data;assert.equal(history.rows[0].source_current,false);assert.equal((await req(200,'GET',path,undefined,a.cookie)).data,html.data)
  await req(200,'PATCH','/api/custom-access/orders/'+o.uid+'/responsibility',{revision:1,member_id:other.id,department_code:null});await req(404,'GET',path,undefined,a.cookie);assert.equal((await req(200,'GET',path,undefined,other.cookie)).data,html.data)
  await req(200,'PATCH','/api/custom-access/roles/'+other.role.id,{revision:other.role.revision,name:other.role.name,grants:other.role.grants.filter(g=>g.id!=='finance.primary_documents.issue')});await req(401,'GET',path,undefined,other.cookie)
+ // Another legal seller has its own chronological sequence, company status1 requires both signers.
+ const company=await f.expect(200,'/document-forms/sellers',{expected_version:0,value:{...f.obj,type:'company',name:'ООО Исполнитель',inn:'9876543210',kpp:'987654321',director:'Директор И.И.'}},f.manager.cookie)
+ await req(200,'PUT',f.policyPath,{...f.policy,revision:1,seller_id:company.id,seller_version:1})
+ const corporate=await f.create('exclusive',22),corporateSource=(await req(200,'GET',corporate.path,undefined,a.cookie)).data,corpBody={...bodyFor(corporateSource),ip_registration:''}
+ assert.equal(corporateSource.source.seller.type,'company');assert.equal(corporateSource.source.next_number,d.number);await req(400,'POST',corporate.path,corpBody,a.cookie)
+ const corp=(await req(201,'POST',corporate.path,{...corpBody,accountant_signer:{name:'Бухгалтер И.И.',position:'Главный бухгалтер'}},a.cookie)).data.document,corpSaved=JSON.parse(f.db.prepare('SELECT snapshot FROM issued_primary_documents WHERE document_uid=?').get(corp.document_uid).snapshot)
+ assert.equal(corpSaved.tax_rate,22);assert.equal(corpSaved.tax_minor,204468);assert.equal(corpSaved.total_minor,1133868);assert.equal(corpSaved.accountant_signer.name,'Бухгалтер И.И.');assert.equal(corpSaved.ip_registration,'')
  // A buyer identity change must not leak the old party through the current-order scope.
  const secondBuyer=(await req(200,'POST','/api/contacts',{name:'Another buyer'})).data;f.db.prepare('UPDATE jobs SET contact_id=? WHERE id=?').run(secondBuyer.id,o.j.id);await req(409,'GET',o.legacy+'/'+d.document_uid+'/print',undefined,legacyManager);assert.equal((await req(200,'GET',registry+'/'+d.document_uid+'/print')).data,html.data)
  }finally{await f.close()}
