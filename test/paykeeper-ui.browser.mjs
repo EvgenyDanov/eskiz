@@ -3,6 +3,8 @@
 // actual payment requests or navigation to the payment link may occur.
 import assert from 'node:assert/strict'
 import {pathToFileURL} from 'node:url'
+import {mkdirSync} from 'node:fs'
+import {join} from 'node:path'
 import {makeStatsFixture} from './helpers/production-stats-fixture.mjs'
 import {isolateBrowser,appRequestAllowed} from './browser/isolation.mjs'
 const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE).href)
@@ -11,6 +13,7 @@ const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},context
 const origin='https://synthetic.server.paykeeper.ru',link=origin+'/bill/123456789/',proof='9'.repeat(64),meta={invoice_number:'СЧ-900',currency:'RUB',total_minor:123450,checked_at:'2026-12-31T21:40:00Z'}
 let moduleState={id:'paykeeper',version:'1',installed:false,configured:false,enabled:false,requested_enabled:false,revision:0,origin:null,tenant_id:3,tenant_slug:'synthetic',unresolved_count:0,webhook_configured:false}
 let state={enabled:false}
+const shot=async(p,name)=>{if(process.env.PSC_PAYKEEPER_SCREEN_DIR){mkdirSync(process.env.PSC_PAYKEEPER_SCREEN_DIR,{recursive:true});await p.screenshot({path:join(process.env.PSC_PAYKEEPER_SCREEN_DIR,name+'.png'),fullPage:true,animations:'disabled'})}}
 const reply=(route,obj)=>route.fulfill({status:200,json:obj})
 const make=async(cookie,mobile=false,lang='ru',theme='light')=>{
  const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,locale:lang==='ru'?'ru-RU':'en-GB',serviceWorkers:'block',colorScheme:theme});const iso=await isolateBrowser(context,f.server.base,evidence),page=await context.newPage(),errors=[];contexts.push({context,iso,errors});context.on('page',p=>p.on('pageerror',err=>errors.push(err.message)));page.on('pageerror',err=>errors.push(err.message))
@@ -49,7 +52,7 @@ try{
  assert.equal(await owner.locator('[data-mod-action=enable]').isDisabled(),true)
  await owner.getByText('ESKIZ_PAYKEEPER_PASSWORD',{exact:true}).waitFor();await owner.getByText('ESKIZ_PAYKEEPER_SLUG',{exact:true}).waitFor()
  moduleState={...moduleState,configured:true,origin};await owner.locator('[data-mod-refresh]').click();await owner.locator('[data-mod-action=test]').waitFor();await owner.locator('[data-mod-action=test]').click();await owner.getByText('Подключение подтверждено.',{exact:true}).waitFor()
- await owner.locator('[data-mod-action=enable]').click();await owner.locator('[data-mod-action=disable]').waitFor()
+ await owner.locator('[data-mod-action=enable]').click();await owner.locator('[data-mod-action=disable]').waitFor();await shot(owner,'modules-owner')
  await owner.locator('[data-mod-action=disable]').click();await owner.locator('[data-mod-action=uninstall]').waitFor()
  await owner.locator('[data-mod-action=uninstall]').click();await owner.locator('[data-mod-action=install]').waitFor()
  // The actual role editor must label the nested permission and surface prerequisites.
@@ -64,15 +67,15 @@ try{
  const uid=f.db.prepare('SELECT order_uid FROM sales_order_identities WHERE job_id=?').get(j.id).order_uid
  await req('PATCH','/api/custom-access/orders/'+uid+'/responsibility',{revision:0,member_id:a.id,department_code:null})
  // Ordinary manager: no card when disabled, then the correct order status and amount.
- const manager=await make(f.manager.cookie);await setupPaymentRoutes(manager,'/api/jobs/'+j.id+'/paykeeper')
+ const managerLogin=await req('POST','/api/auth/login',{email:'stats-manager@example.test',password:f.secrets[1]},'');const managerCookie=managerLogin.headers.getSetCookie().find(c=>c.startsWith('psc_session=')).split(';')[0];const manager=await make(managerCookie);await setupPaymentRoutes(manager,'/api/jobs/'+j.id+'/paykeeper')
  await manager.goto(f.server.base+'/#/work-order/job/'+j.id);const legacy=manager.locator('[data-legacy-paykeeper]');await legacy.waitFor({state:'attached'});assert.equal(await legacy.isVisible(),false)
  state={enabled:true,state:'ready',invoice_number:meta.invoice_number,currency:'RUB',total_minor:meta.total_minor,proof}
  await manager.locator('#ow-refresh').click();await legacy.locator('[data-pk-create]').waitFor();assert.equal(await legacy.locator('[type=submit]').isDisabled(),true)
  await legacy.locator('[name=confirmed]').check();await legacy.locator('[type=submit]').click();await legacy.locator('[data-pk-state="awaiting_payment"]').waitFor()
- await legacy.locator('[data-pk-copy]').click();await legacy.getByText('Ссылка скопирована',{exact:true}).waitFor();assert.equal(await manager.evaluate(()=>window.syntheticClipboard),link)
+ await shot(manager,'manager-awaiting');await legacy.locator('[data-pk-copy]').click();await legacy.getByText('Ссылка скопирована',{exact:true}).waitFor();assert.equal(await manager.evaluate(()=>window.syntheticClipboard),link)
  state={enabled:true,history:true,state:'paid',...meta,refresh_available:true}
  await legacy.locator('[data-pk-refresh]').click();await legacy.locator('[data-pk-state="paid"]').waitFor();assert.equal(await legacy.locator('[data-pk-copy]').count(),0)
- assert.match(await legacy.innerText(),/Последняя проверка PayKeeper/);assert.match(await legacy.innerText(),/не к банковской выписке/)
+ assert.match(await legacy.innerText(),/Последняя проверка PayKeeper/);assert.match(await legacy.innerText(),/не к банковской выписке/);await shot(manager,'manager-paid')
  state={enabled:true,history:true,state:'awaiting_payment',...meta,refresh_available:true,link_withheld:true}
  await legacy.locator('[data-pk-refresh]').click();await legacy.locator('[data-pk-state="awaiting_payment"]').waitFor();assert.equal(await legacy.locator('[data-pk-copy]').count(),0);assert.match(await legacy.innerText(),/больше не доступна для копирования/)
  // A real custom session sees the nested panel (not a new navigation section).
@@ -84,7 +87,7 @@ try{
  await custom.locator('[data-tab=profile]').click();await custom.locator('[data-preferences] [name=language]').selectOption('en');await custom.locator('[data-preferences] [name=theme]').selectOption('dark');await custom.locator('[data-preferences] [type=submit]').click();await custom.waitForFunction(()=>document.documentElement.lang==='en')
  await custom.locator('[data-tab=orders]').click();await custom.locator('[data-order-open="'+uid+'"]').click();const panel=custom.locator('[data-order-paykeeper]')
  await panel.getByRole('heading',{name:'PayKeeper payment',exact:true}).waitFor();await panel.locator('[data-pk-state="partial_refund"]').waitFor()
- assert.equal(await panel.locator('[data-pk-copy]').count(),0);assert.equal(await custom.locator('[data-tab=paykeeper]').count(),0)
+ assert.equal(await panel.locator('[data-pk-copy]').count(),0);assert.equal(await custom.locator('[data-tab=paykeeper]').count(),0);await shot(custom,'custom-mobile-refund')
  state={enabled:false,history:true,state:'unknown',...meta,refresh_available:false};await custom.locator('[data-order-refresh]').click();await panel.locator('[data-pk-state="unknown"]').waitFor();assert.match(await panel.innerText(),/module is disabled/);assert.equal(await panel.locator('[data-pk-refresh]').count(),0)
  state={enabled:false};await custom.locator('[data-order-refresh]').click();await panel.waitFor({state:'hidden'})
  assert.equal(writes.filter(x=>x.action==='create').length,1)
