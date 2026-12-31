@@ -63,7 +63,6 @@ function drawPick() {
       <p class="guide-hint">${salesH("sales-extra.do-invoice.sent-but-not-approved-online-if-they-said-yes-by-phone-or-email-pick-it-and-we-ll-mark-it-approved","Sent but not approved online. If they said yes by phone or email, pick it and we’ll mark it approved.")}</p>
       ${sent.length ? `<div class="cp-list" role="list" id="inv-sent">${sent.map((e) => estRow(e, salesT("sales-extra.do-invoice.they-said-yes","They said yes"))).join('')}</div>`
         : `<p class="dim">${salesH("sales-extra.do-invoice.no-estimates-waiting-on-the-customer","No estimates waiting on the customer.")}</p>`}
-      <p class="guide-hint" style="margin-top:var(--sp-6)">${salesH("sales-extra.do-invoice.billing-something-new","Billing something new?")} <a href="#/invoices/new">${salesH("invoices.direct.title","New invoice")} →</a></p>
     </section>
   </div>`
   on($('#inv-ready'), '[data-est]', (_e, t) => pick(+t.dataset.est, false))
