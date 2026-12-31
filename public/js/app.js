@@ -82,7 +82,7 @@ import { runNextView } from './views/run-next.js'
 import { moveInView } from './views/move-in.js'
 import { jobStatusesView } from './views/job-statuses.js'
 import { toOrderView } from './views/to-order.js'
-import { actionMenuTiles } from './shared/tasks.js'
+import { actionMenuTiles } from './shared/create-actions.js'
 import { navigationModel } from './shared/workspace-navigation.js'
 
 // Навигация ориентирована на задачи. Раньше в шести разделах было 39
@@ -258,7 +258,7 @@ function drawNav() {
   }
   // The global create menu stays in the same position in every section.
   const label=$('#new-trigger .lbl'),button=$('#new-trigger')
-  if(label&&button){label.textContent=t('shell.new','New');button.title=t('shell.new_title','Make an estimate, a mockup, a follow-up…')}
+  if(label&&button){label.textContent=t('shell.new','New');button.title=t('shell.new_title','Create an order, document or record')}
 }
 narrowSectionNav.addEventListener('change',drawNav)
 compactSectionNav.addEventListener('change',drawNav)
@@ -451,13 +451,26 @@ if (viewEl && !document.querySelector('.skip-link')) {
 
 $('#asst-trigger').onclick = () => openAssistant()
 
-/** Кнопка создания верхней панели: те же действия, что на главной, доступны с любого экрана. */
+/** Создание записей с любого рабочего экрана. Ссылки открывают настоящие формы,
+ * а существующая навигация спрашивает разрешение уйти из несохранённого черновика. */
 function openTaskMenu() {
-  modal({
-    title: t('shell.task_menu','What do you want to do?'), wide: true,
-    body: actionMenuTiles(window.__me || {}, window.__EDITION === 'lite' ? 'lite' : 'pro'),
-    // Плитка — обычная ссылка; изменение hash закрывает диалог через navigate().
+  const bg=modal({
+    title: t('shell.task_menu','Create'),
+    body: actionMenuTiles(window.__me || {}, window.__EDITION === 'lite' ? 'lite' : 'pro',location.hash),
+    onMount:root=>{
+      root.querySelector('.modal')?.classList.add('create-dialog')
+      // Re-selecting the same full-page creation form must not discard a draft
+      // or leave the menu sitting on top of it. Contextual dialogs still reopen.
+      root.addEventListener('click',e=>{
+        const link=e.target.closest?.('[data-create-action]'),href=link?.getAttribute('href')
+        if(!e.defaultPrevented&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&
+           ['#/do/job','#/do/estimate','#/invoices/new'].includes(href)&&location.hash.split('?')[0]===href){
+          e.preventDefault();closeModal()
+        }
+      })
+    },
   })
+  bg.querySelector('[data-create-action]')?.focus()
 }
 $('#new-trigger')?.addEventListener('click', openTaskMenu)
 window.addEventListener('psc:tasks', openTaskMenu)

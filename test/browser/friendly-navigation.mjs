@@ -71,7 +71,7 @@ try{
  const orders=await context(manager,false,'ru','dark'),m=orders.p
  await m.goto(server.base+'/#/');await m.locator('.daily-workspace').waitFor();await assertNoOverflow(m);await screenshot(m,'company-dark')
  await section(m,'orders');await m.locator('.jcard[data-id="'+job+'"] a[href="#/work-order/job/'+job+'"]').click();await m.locator('.ow').waitFor();await active(m,'/board')
- await m.locator('#new-trigger').click();assert.equal(await m.locator('.modal .task-grid.big [data-task]').first().getAttribute('data-task'),'newjob');await m.keyboard.press('Escape')
+ await m.locator('#new-trigger').click();assert.equal(await m.locator('.modal.create-dialog [data-create-action]').first().getAttribute('data-create-action'),'newjob');await m.keyboard.press('Escape')
  await choose(m,'/orders');assert.equal(await m.locator('#section-links a[href="#/board"][aria-current=page]').count(),0);await screenshot(m,'orders-dark')
  await m.setViewportSize({width:1024,height:768});await assertNoOverflow(m);assert.equal(await navSelect(m).isVisible(),true);await section(m,'warehouse');await active(m,'/inventory');await assertNoOverflow(m);await screenshot(m,'warehouse-1024')
  await orders.end()

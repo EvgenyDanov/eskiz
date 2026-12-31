@@ -34,7 +34,7 @@ export async function productionDemandsView(scope='stock',rawId) {
  const id=num(rawId),ticket=++visit,token=routeToken(),current=()=>ticket===visit&&routeIsCurrent(token)
  if(!['job','stock','detached'].includes(scope)||scope==='job'&&!id)return
  styles()
- const endpoint=path(scope,id);let page=1,loadSeq=0
+ const endpoint=path(scope,id);let page=1,loadSeq=0,openNew=scope==='stock'&&new URLSearchParams(location.hash.split('?')[1]||'').get('new')==='1'
  const title=scope==='job'?T('job'):scope==='detached'?T('detached'):T('stock')
  const back=scope==='job'?`<a class="btn ghost" href="#/work-order/job/${id}">${H('backJob')}</a>`:`<a class="btn ghost" href="#/inventory">${H('backInventory')}</a>`
  setPage(title,`${back}<button class="btn ghost" id="pd-refresh" type="button">${H('refresh')}</button>`)
@@ -53,6 +53,7 @@ export async function productionDemandsView(scope='stock',rawId) {
     if(b.dataset.pageKey==='demand'){page=num(b.dataset.page)||1;render()}
     if(b.dataset.pick){const drow=d.rows.find(x=>x.uid===b.dataset.pick);if(drow&&drow.source==='from_stock'&&drow.status==='open'&&drow.replacement_source_open!==false&&drow.spec_material_source_open!==false)pickingPreviewDialog(drow,current)}
     if(b.dataset.cancel){const drow=d.rows.find(x=>x.uid===b.dataset.cancel);if(drow&&d.can_manage)cancelDemand(drow,current,render)}})
+   if(openNew){openNew=false;history.replaceState(null,'','#/production-demands/stock');if(canCreate)newDemand(endpoint,scope,current,()=>{page=1;render()})}
   }catch(e){if(current()&&seq===loadSeq)$('#view').innerHTML=`<section class="pd"><p role="alert">${H([403,404].includes(e.status)?'unavailable':'failed')}</p></section>`}
  }
  $('#pd-refresh').onclick=render

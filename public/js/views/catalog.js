@@ -64,6 +64,11 @@ export async function catalogView(){
    else if(manage&&a==='xlsx')reviewCatalogDialog(current,refresh)
    else if(manage&&a==='export')downloadCatalog(b,current)
   })
+  const newItem=new URLSearchParams(location.hash.split('?')[1]||'').get('new')==='1'
+  if(newItem&&current()){
+   history.replaceState(null,'','#/catalog')
+   if(manage)itemDialog(null,groups,current,x=>{location.hash=itemUrl(x.id)},selected?.id??null)
+  }
  }catch(e){if(current()){root.innerHTML='<section class="catalog"><div class="card cat-empty" role="alert">'+H(e.status===403?'errorAccess':'errorLoad')+btn('retry','retry')+'</div></section>';root.querySelector('[data-cat-action=retry]').onclick=catalogView}}
 }
 let detailPage=1,detailId=0

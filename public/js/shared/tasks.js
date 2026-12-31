@@ -74,8 +74,6 @@ export function dailyTiles(me={},edition='pro'){
  return `<a class="task-tile" href="#${n.href}" data-workspace-action="${n.href}"><span class="task-ic"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${n.ico}"></use></svg></span><span class="task-t">${th(n.labelKey,n.name)}</span><span class="task-s">${th('nav.workspace.action.'+key,desc)}</span></a>`
  }).join('')}</div></div>`
 }
-export function actionMenuTiles(me,edition){
- const primaryKeys=edition==='lite'?['estimate','invoice','customer']:['newjob','estimate','customer']
- const legacy=taskTiles(me,edition,{primaryKeys})
- return legacy
-}
+// Compatibility for already-open/cached app shells: the Create button uses
+// the create-only directory, never the older general-purpose shortcut list.
+export {actionMenuTiles} from './create-actions.js'

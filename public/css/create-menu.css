@@ -1,0 +1,32 @@
+/* A compact directory of create-only actions, using the existing theme tokens.
+   Keep the common modal's keyboard trap, focus restoration and lifecycle. */
+.modal.create-dialog{max-width:480px;border-radius:16px}
+.create-dialog .modal-h{padding:16px 20px}
+.create-dialog .modal-h h3{font-size:20px;letter-spacing:-.02em}
+.create-dialog .modal-h .x{min-width:36px;min-height:36px;border-radius:8px;color:var(--txt-2)}
+.create-dialog .modal-h .x:hover{background:var(--panel-2);color:var(--txt)}
+.create-dialog .modal-b{padding:10px 14px 14px}
+.create-menu{display:grid;gap:7px;min-width:0}
+.create-group{min-width:0;border-bottom:1px solid var(--line);padding:4px 0 8px}
+.create-group:last-child{border-bottom:0;padding-bottom:0}
+.create-group h4{margin:2px 6px 5px;font-size:12px;font-weight:650;color:var(--txt-2);letter-spacing:.015em}
+.create-action-list{display:grid;gap:2px;margin:0;padding:0;list-style:none}
+.create-action{display:grid;grid-template-columns:34px minmax(0,1fr) 16px;align-items:center;gap:10px;min-height:45px;padding:5px 7px;text-decoration:none;color:var(--txt);border-radius:8px;border:1px solid transparent;transition:background .12s,border-color .12s}
+.create-action:hover{background:var(--panel-2);border-color:var(--line)}
+.create-action:focus-visible,.create-more summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.create-action-icon{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:8px;color:var(--accent-text,var(--txt));background:var(--panel-2)}
+.create-action-icon svg{width:18px;height:18px}
+.create-action-copy{display:grid;gap:2px;min-width:0}
+.create-action-copy b{font-size:14px;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
+.create-action-copy small{color:var(--txt-2);font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.create-action-chevron{width:15px;height:15px;color:var(--txt-3)}
+.create-more{padding-top:2px}
+.create-more summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;min-height:42px;padding:9px 7px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:650;color:var(--txt);line-height:1.35}
+.create-more summary::-webkit-details-marker{display:none}
+.create-more summary:hover{background:var(--panel-2)}
+.create-more summary svg{width:16px;height:16px;flex:none;color:var(--txt-2);transition:transform .12s}
+.create-more[open] summary svg{transform:rotate(180deg)}
+.create-more[open] .create-action-list{padding-top:2px}
+.create-empty{padding:8px;color:var(--txt-2);line-height:1.5}
+@media(max-width:520px){.modal-bg:has(.create-dialog){padding:12px}.create-dialog .modal-h{padding:12px 14px}.create-dialog .modal-b{padding:7px 10px 12px}.create-action{min-height:46px}.create-more summary{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.create-action,.create-more summary svg{transition:none}}
