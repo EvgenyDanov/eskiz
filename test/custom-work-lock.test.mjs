@@ -57,5 +57,14 @@ test('own work authorization holds control write lock until command returns; cha
   assert.throws(()=>first.withDepartmentAssignAccess(1,2,()=>true,()=>ran++),e=>e.code==='custom_access_forbidden')
   assert.throws(()=>first.withDepartmentAssignAccess(1,2,()=>false,()=>ran++),e=>e.code==='custom_access_forbidden')
   assert.equal(ran,1)
+  const noDept=first.summary(1).roles.find(r=>r.id===role.id)
+  const contactRole=first.updateRole(1,actor,role.id,{revision:noDept.revision,name:'Create contact',grants:[{id:'sales.contacts.create',scope:'own'},{id:'sales.contacts.read',scope:'own'}]}).role
+  const stopContact=()=>other.updateRole(1,actor,contactRole.id,{revision:contactRole.revision,name:'No contact',grants:[]})
+  const resultContact=first.withSalesContactCreateAccess(1,2,()=>true,(a,uid)=>{assert.throws(stopContact,/database is locked/);return uid})
+  assert.match(resultContact,/^[a-f0-9-]{36}$/)
+  stopContact()
+  assert.throws(()=>first.withSalesContactCreateAccess(1,2,()=>true,()=>ran++),e=>e.code==='custom_access_forbidden')
+  assert.throws(()=>first.withSalesContactCreateAccess(1,2,()=>false,()=>ran++),e=>e.code==='custom_access_forbidden')
+  assert.equal(ran,1)
  }finally{if(prior===undefined)delete process.env.ESKIZ_CUSTOM_ACCESS_PILOT;else process.env.ESKIZ_CUSTOM_ACCESS_PILOT=prior;second.close();db.close();rmSync(root,{recursive:true,force:true})}
 })
