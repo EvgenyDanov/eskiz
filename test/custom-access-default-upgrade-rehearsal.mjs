@@ -50,7 +50,7 @@ try{
    assert.equal(m.authed,true);assert.equal(m.role,role)
    result[role]={role:m.role,owner:m.is_owner,manage:m.can_manage,profile:m.can_edit_profile}
   }
-  for(const role of ['owner','manager','staff'])await request(200,'GET','/api/jobs',undefined,people[role])
+  for(const role of ['owner','manager','staff'])await request(200,'GET','/api/orders',undefined,people[role])
   await request(200,'GET','/api/worker/tasks',undefined,people.worker)
   return result
  }
