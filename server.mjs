@@ -85,7 +85,7 @@ import {
   openTenantDb, withTenant, getTenantByEmbedKey, getTenantBySlug, tenantOrderCodeLocator, tenantByOrderCodeLocator, tenantOpen, saveOnboarding, tenantPublic,
   billingState as legacyBillingState, setSubscription, getTenantById, getTenantByStripeCustomer,
   getPlatformConfig, setPlatformConfig, isAdminEmail,
-  listMembers, addMember, customAccess, paykeeperStore, moduleCatalogStore, addCustomMember, updateMember, deleteMember, getMemberById, scopedWorkerIdentity, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
+  listMembers, addMember, customAccess, paykeeperStore, paykeeperConfigStore, moduleCatalogStore, addCustomMember, updateMember, deleteMember, getMemberById, scopedWorkerIdentity, ROLES, ROLE_RANK, readMemberProfile, readMemberAvatar, writeMemberProfile,
   activeTenantSlugs, automationTenantSlugs, purgeExpiredSessions, enrollNurture, stopNurtureByToken,
   listTenantsAdmin, setTenantStatus, deleteTenantWithHostingCheck,
   verifyMemberPassword, setMemberPassword, setWorkerPassword, setPassword, MIN_PASSWORD,
@@ -10058,8 +10058,9 @@ registerCustomAccessRoutes(app,{access:customAccess,directOrderReview,recordDire
 
 const freshPaykeeper=req=>{const tok=parseCookies(req).psc_session,s=getSession(tok);return s?.member?.role===req.role&&s.member.id===req.member?.id&&s.tenant.id===req.tenant?.id&&usage.sessionSource(tok)==='member'}
 registerModuleCatalogRoutes(app,{store:moduleCatalogStore,canRemove:(tenant,id)=>id==='paykeeper'&&!paykeeperStore.module(tenant).enabled,canInstall:(tenant,id)=>id==='paykeeper'&&(!paykeeperStore.module(tenant).enabled||!!moduleCatalogStore.policy(tenant)),freshOwner:req=>req.role==='owner'&&genuineProfile(req)&&freshPaykeeper(req)})
-registerPaykeeperRoutes(app,{store:paykeeperStore,releaseStore:moduleCatalogStore,access:customAccess,effectiveWorkspaceAccess,securedMember:genuineProfile,
+registerPaykeeperRoutes(app,{store:paykeeperStore,configStore:paykeeperConfigStore,releaseStore:moduleCatalogStore,access:customAccess,effectiveWorkspaceAccess,securedMember:genuineProfile,
  freshOwner:req=>req.role==='owner'&&freshPaykeeper(req),freshLegacy:req=>['owner','manager'].includes(req.role)&&freshPaykeeper(req),freshWorker:req=>req.role==='custom'&&freshPaykeeper(req),
+ verifyOwnerPassword:(req,password)=>verifyMemberPassword(req.member.id,password),reauthLimit:rateLimit({max:8,keyFn:req=>String(req.tenant?.id||'anonymous')+':'+String(req.member?.id||'anonymous'),bucket:'paykeeper-config-reauth'}),
  getTenantById,withTenant,notifyLimit:slackLimit,formParser:express.urlencoded({extended:false,limit:'16kb',parameterLimit:32})})
 
 // This is an observational checklist only. No account conversion is exposed.
@@ -12047,6 +12048,15 @@ server.headersTimeout = 35000
  * page — which carries a full stack trace and absolute server paths straight to the browser.
  */
 app.use((err, req, res, _next) => {
+  // The parser can attach portions of malformed JSON to its exception message.
+  // Never log or reflect a submitted payment API credential/current password,
+  // even when middleware fails before the sensitive route handler runs.
+  if(['/api/modules/paykeeper/config','/paykeeper/notify'].includes(String(req.path||'').toLowerCase().replace(/\/+$/,''))){
+    const status=Number(err?.status||err?.statusCode)||500
+    console.error('PayKeeper sensitive request failed')
+    if(res.headersSent){try{res.end()}catch{};return}
+    res.set('Cache-Control','private, no-store');return res.status(status>=400&&status<=599?status:500).json({code:'paykeeper_invalid'})
+  }
   // The stack, like the other three handlers in this file (fatalStartup, unhandledRejection,
   // uncaughtException) — this was the only one that dropped it, and it is the one that catches
   // every unexpected throw out of every route, so every 500 in production was a single
