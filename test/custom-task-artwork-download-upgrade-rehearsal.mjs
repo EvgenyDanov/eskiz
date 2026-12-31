@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {resolve} from 'node:path'
+import {randomUUID} from 'node:crypto'
 import {makeArtworkFixture} from './helpers/task-artwork-review-fixture.mjs'
 if(!process.argv[2])throw Error('Provide previous 07e owner-review runtime checkout.')
 if(process.platform!=='linux')throw Error('Serving rehearsal needs a supported Linux local filesystem.')
@@ -10,6 +11,18 @@ try{
  assert.equal(f.db.prepare("SELECT count(*) n FROM sqlite_master WHERE name='task_artwork_source_epochs'").get().n,0)
  await f.restart()
  const p=await f.get(ownerPath);assert.equal(p.history.length,1);assert.equal(p.eligible,true);assert.equal(p.worker_downloads_enabled,false)
+ // A new epoch is an internal source marker, not a workflow dependency. An
+ // older runtime's schema-probing draft guard must still allow a new untouched
+ // order created under this release to be read/edited after rollback.
+ const salesRole=(await f.post(201,'/custom-access/roles',{name:'Synthetic draft',grants:[{id:'sales.orders.read',scope:'own'},{id:'sales.orders.create',scope:'own'},{id:'sales.orders.edit',scope:'own'},{id:'sales.contacts.read',scope:'all'}]})).role
+ const salesAccount=(await f.post(201,'/custom-access/accounts',{name:'Synthetic sales',email:'art-draft-regression@example.test',password:f.pass,role_id:salesRole.id,department_codes:[]})).account
+ const seller=await f.loginMember(salesAccount.email),customer=await f.post(200,'/contacts',{name:'Synthetic draft customer'})
+ const contact_uid=f.db.prepare('SELECT contact_uid FROM sales_contact_identities WHERE contact_id=?').get(customer.id).contact_uid
+ const newOrder=(await f.post(201,'/custom-workspace/orders',{request_id:randomUUID(),contact_uid,title:'Synthetic draft from new runtime',due_date:'2027-01-15',notes:'',line_sizes:[{catalog_variant_id:f.variant.id,sku:f.variant.sku,sizes:{M:2},description:'Synthetic'}]},seller)).order
+ const draftPath='/custom-workspace/orders/'+newOrder.order_uid+'/draft',draftId=f.db.prepare('SELECT job_id FROM sales_order_identities WHERE order_uid=?').get(newOrder.order_uid).job_id
+ assert(f.db.prepare('SELECT revision FROM task_artwork_source_epochs WHERE source_job_key=?').get(draftId).revision>0)
+ const draft=await f.get(draftPath,seller);assert.equal(draft.title,'Synthetic draft from new runtime')
+
  await f.request(200,'PATCH','/custom-access/roles/'+f.role.id,{revision:f.role.revision,name:f.role.name,grants:[f.work,f.spec,{id:'production.tasks.artwork.read',scope:'own'}]})
  const worker=await f.loginMember(f.actor.email)
  await f.request(409,'GET',path,undefined,worker)
@@ -17,14 +30,17 @@ try{
  const file=(await f.get(path,worker)).files[0]
  const data=await fetch(f.server.base+'/api'+path+'/files/'+file.uid,{headers:{Cookie:worker}})
  assert.equal(data.status,200);assert.deepEqual(Buffer.from(await data.arrayBuffer()),f.cut)
- const before=f.db.prepare('SELECT revision FROM task_artwork_source_epochs WHERE job_id=?').get(f.job.id)?.revision??0
+ const before=f.db.prepare('SELECT revision FROM task_artwork_source_epochs WHERE source_job_key=?').get(f.job.id)?.revision??0
  await f.restart(true)
  await f.request(403,'GET',path,undefined,worker)
  await f.request(403,'GET',path+'/files/'+file.uid,undefined,worker)
+ const oldDraft=await f.get(draftPath,seller);assert.equal(oldDraft.revision,draft.revision)
+ const changedDraft=(await f.request(200,'PUT',draftPath,{revision:oldDraft.revision,title:'Synthetic edit on previous runtime',due_date:oldDraft.due_date,notes:oldDraft.notes},seller)).data
+ assert.notEqual(changedDraft.revision,oldDraft.revision);assert.equal(changedDraft.title,'Synthetic edit on previous runtime')
  // Older runtime still cannot evade the current schema's change latch.
  await f.request(200,'PUT','/jobs/'+f.job.id,{title:'Synthetic temporarily changed on old runtime'})
  await f.request(200,'PUT','/jobs/'+f.job.id,{title:f.job.title})
- assert((f.db.prepare('SELECT revision FROM task_artwork_source_epochs WHERE job_id=?').get(f.job.id)?.revision??0)>before)
+ assert((f.db.prepare('SELECT revision FROM task_artwork_source_epochs WHERE source_job_key=?').get(f.job.id)?.revision??0)>before)
  await f.restart()
  await f.request(200,'GET',path.replace('/artwork','/specification'),undefined,worker)
  await f.request(409,'GET',path,undefined,worker)
