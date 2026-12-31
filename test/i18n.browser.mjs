@@ -34,7 +34,7 @@ try {
   const session=login.headers.getSetCookie().find(c=>c.startsWith('psc_session='))?.split(';')[0].slice('psc_session='.length)
   assert(session)
   secrets.push(session)
-  browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true})
+  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
   const check=async (mobile)=>{
     const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
     const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]}
@@ -95,7 +95,8 @@ try {
       page.off('dialog',accept)
       assert(dialogs.includes('confirm'),'Explicit confirmation missing')
       assert.equal(new URL(page.url()).hash,route)
-      assert.equal(await page.evaluate(()=>localStorage.getItem('eskiz-interface-language')),'en')
+      assert.equal(await page.evaluate(()=>window.__me.profile_preferences.language),'en')
+      assert.equal(await page.evaluate(()=>localStorage.getItem('eskiz-interface-language')),null,'Authenticated language is saved in the employee profile, not browser storage')
       assert.equal(await page.locator('#section-links a[href="#/estimates"]').innerText(),'Estimates')
       assert.equal(await lang.getAttribute('aria-label'),'Interface language')
       assert.equal(await lang.inputValue(),'en')
@@ -111,7 +112,8 @@ try {
       await page.locator('#notes').waitFor()
       page.off('dialog',accept)
       assert.equal(await page.locator('#section-links a[href="#/estimates"]').innerText(),'Предложения')
-      assert.equal(await page.evaluate(()=>localStorage.getItem('eskiz-interface-language')),'ru')
+      assert.equal(await page.evaluate(()=>window.__me.profile_preferences.language),'ru')
+      assert.equal(await page.evaluate(()=>localStorage.getItem('eskiz-interface-language')),null,'Authenticated language is saved in the employee profile, not browser storage')
       assert.equal(await lang.inputValue(),'ru')
       assert.equal(await page.locator('html').getAttribute('data-theme'),newTheme)
       assert(await theme.isVisible())
