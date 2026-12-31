@@ -22,7 +22,35 @@ test('custom warehouse work changes only addressed allocations: explicit confirm
   const foreign=await login('stats-other-owner@example.test',f.secrets[1])
   const foreignRole=(await request(201,'POST','/api/custom-access/roles',{name:'Foreign warehouse',grants:[{id:'warehouse.address.work',scope:'all'}]},foreign)).data.role
   const foreignUser=await account('custom-address-foreign',foreignRole,foreign)
-  assert.deepEqual((await request(200,'GET','/api/auth/me',undefined,wUser.cookie)).data.capabilities,[{id:'warehouse.address.work',scope:'all'}])
+  const me=(await request(200,'GET','/api/auth/me',undefined,wUser.cookie)).data
+  assert.deepEqual(me.capabilities,[{id:'warehouse.address.work',scope:'all'}])
+  assert.match(me.draft_scope,/^[A-Za-z0-9_-]{43}$/)
+  const same=await login(wUser.email,password)
+  assert.equal((await request(200,'GET','/api/auth/me',undefined,same)).data.draft_scope,me.draft_scope)
+  assert.equal((await request(200,'GET','/api/auth/me',undefined,reader.cookie)).data.draft_scope,undefined)
+  const otherMarker=(await request(200,'GET','/api/auth/me',undefined,foreignUser.cookie)).data.draft_scope
+  assert.match(otherMarker,/^[A-Za-z0-9_-]{43}$/);assert.notEqual(otherMarker,me.draft_scope)
+  const localOther=await account('custom-address-other',role)
+  assert.notEqual((await request(200,'GET','/api/auth/me',undefined,localOther.cookie)).data.draft_scope,me.draft_scope)
+  assert.equal((await request(200,'GET','/api/auth/me')).data.draft_scope,undefined)
+  const salesGrants=[{id:'sales.orders.read',scope:'own'},{id:'sales.contacts.read',scope:'own'},{id:'sales.orders.create',scope:'own'}]
+  const dualRole=(await request(201,'POST','/api/custom-access/roles',{name:'Dual draft namespaces',grants:[...role.grants,...salesGrants]})).data.role
+  const dual=await account('custom-address-dual',dualRole)
+  const dualMe=(await request(200,'GET','/api/auth/me',undefined,dual.cookie)).data
+  assert(dualMe.capabilities.some(g=>g.id==='sales.orders.create'));assert(dualMe.capabilities.some(g=>g.id==='warehouse.address.work'))
+  const salesOnly=(await request(200,'PATCH','/api/custom-access/roles/'+dualRole.id,{revision:dualRole.revision,name:dualRole.name,grants:salesGrants})).data.role
+  const salesCookie=await login(dual.email,password)
+  const salesMe=(await request(200,'GET','/api/auth/me',undefined,salesCookie)).data
+  assert.equal(salesMe.draft_scope,dualMe.draft_scope)
+  assert(!salesMe.capabilities.some(g=>g.id==='warehouse.address.work'))
+  await request(403,'POST',cmd,{},salesCookie)
+  await request(200,'PATCH','/api/custom-access/roles/'+dualRole.id,{revision:salesOnly.revision,name:dualRole.name,grants:role.grants})
+  const warehouseOnly=await login(dual.email,password)
+  const warehouseMe=(await request(200,'GET','/api/auth/me',undefined,warehouseOnly)).data
+  assert.equal(warehouseMe.draft_scope,dualMe.draft_scope)
+  assert(!warehouseMe.capabilities.some(g=>g.id==='sales.orders.create'))
+  await request(403,'POST','/api/custom-workspace/orders',{},warehouseOnly)
+  // Marker is not an API credential and has no use in the canonical command body.
   const item=(await f.expect(201,'/catalog/items',{article:'CUSTOM-WH',name:'Ткань',kind:'product',unit:'kg',precision:3,supplier:'PRIVATE-SUPPLIER',external_code:'PRIVATE-EXTERNAL-WH-009',prices:{currency:'RUB',sale_minor:99999}})).item
   const v=(await f.expect(201,'/catalog/items/'+item.id+'/variants',{sku:'CUSTOM-WH-BLUE',parameters:{color:'Blue'},barcodes:[{type:'EAN13',code:'0000000012348'}]})).variant
   const w=(await f.expect(201,'/inventory/warehouses',{code:'CUSTOM-W',name:'Первый склад'})).warehouse
@@ -53,6 +81,8 @@ test('custom warehouse work changes only addressed allocations: explicit confirm
   const write=(status,body,cookie=wUser.cookie,headers={})=>request(status,'POST',cmd,body,cookie,headers)
   await write(409,place(1))
   await write(403,place(1),reader.cookie)
+  await write(400,{...place(1),draft_scope:me.draft_scope})
+  await write(403,place(1),reader.cookie,{'Authorization':'Bearer '+me.draft_scope})
   await write(404,place(1),foreignUser.cookie)
   await write(400,{...place(1),physical_confirmed:false})
   await write(400,{...place(1),reason:''})
@@ -113,6 +143,7 @@ test('custom warehouse work changes only addressed allocations: explicit confirm
   await write(401,race)
   const newCookie=await login(wUser.email,password)
   await write(403,race,newCookie)
+  assert.equal((await request(200,'GET','/api/auth/me',undefined,newCookie)).data.draft_scope,undefined)
   assert.equal(changed.data.role.grants.length,0)
   assert.deepEqual(snapshot(),reservationSnapshot)
  }finally{await f.close()}
