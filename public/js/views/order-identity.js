@@ -1,4 +1,4 @@
-import {api,esc,copyText,toast,fmtDate} from '../core.js'
+import {api,esc,copyText,copyPng,toast,fmtDate} from '../core.js'
 import {t} from '../i18n.js'
 const T=(k,f,p)=>t('order-workspace.identity.'+k,f,p)
 const H=(k,f)=>esc(T(k,f))
@@ -44,9 +44,7 @@ export function mountOrderIdentity(root,d,current,manage){
   const copyQR=button(T('copyQr','Copy QR image'),async()=>{
     copyQR.disabled=true;message.textContent=''
     try{
-     if(!globalThis.isSecureContext||!navigator.clipboard?.write||typeof ClipboardItem!=='function')throw Error('unavailable')
-     // Initiate clipboard write directly under the user's click; Safari accepts promise-valued items.
-     await navigator.clipboard.write([new ClipboardItem({'image/png':png()})])
+     if(!await copyPng(png))throw Error('unavailable')
      if(current())toast(T('imageCopied','QR image copied. Paste it into your messenger.'))
     }catch{if(current())message.textContent=T('copyImageFallback','Image copying is unavailable here. Right-click or long-press the QR image and choose Copy image, or download PNG.')}
     finally{if(current())copyQR.disabled=false}

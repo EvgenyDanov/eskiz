@@ -427,6 +427,18 @@ export async function copyText(text, okMsg = t('common.copied','Copied')) {
   return false
 }
 
+/** Copy the actual rendered PNG under the current click; false means no clipboard write occurred.
+ * Browsers without a secure image clipboard must offer manual copy/download, not a success toast. */
+export async function copyPng(makePng) {
+  try {
+    if (!globalThis.isSecureContext || !navigator.clipboard?.write || typeof ClipboardItem !== 'function') return false
+    // Promise-valued items keep the image rasterization within the originating user activation.
+    await navigator.clipboard.write([new ClipboardItem({'image/png':makePng()})])
+    return true
+  } catch { return false }
+}
+
+
 export function modal({ title, body, footer = '', wide = false, onMount }) {
   // Запоминаем фокус до closeModal(), чтобы диалог поверх диалога вернул
   // его к самому первому элементу, а не удаляемому узлу.
