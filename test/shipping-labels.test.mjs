@@ -38,7 +38,7 @@ function child(code, env = {}) {
     const rejects = async (p, re) => { let e = null; try { await p } catch (x) { e = x } assert.ok(e, 'expected a refusal'); if (typeof re === 'function') assert.ok(re(e), e.message); else if (re) assert.match(e.message + ' ' + (e.code || ''), re); return e }
   `
   try {
-    const run = spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', prelude + code], {
+    const run = spawnSync(process.execPath, ['--import',new URL('./helpers/legacy-addons-test.mjs',import.meta.url).href,'--no-warnings', '--input-type=module', '-e', prelude + code], {
       env: { ...process.env, PSC_DB: ':memory:', TZ: 'UTC', ...env }, encoding: 'utf8', timeout: 60000,
     })
     assert.equal(run.status, 0, `${run.stderr}\n${run.stdout}`)

@@ -16,12 +16,12 @@ const legacy = new Set([
   'eskiz-brand-compat','eskiz-brand-http','eskiz-nurture-config','export-security-http',
   'guided-flows','mockup-compositions-http','project-support-http','proof-approvals-http',
   'proof-decision-boundaries-http','purchase-order-confirmation','purchase-order-http',
-  'release-210-http','scoped-worker-http','shipping-labels-http','slack-operator-http',
+  'release-210-http','scoped-worker-http','shipping-labels-http','shipping-labels','slack-operator-http',
   'stage-idempotency-http','stock-http','stock',
   // Historical payment providers, subscription/hosted billing and online stores.
   'billing-recipients','hosting-checkouts-http','hosting-checkouts','collection-provider-clients','stripe-errors','hosting-deletion-http','hosting-deletion','merch-stores',
   'money-correctness-http','payment-collection-http','payments','platform-subscription-events',
-  'quickbooks-connect-http','store-payments-http'
+  'quickbooks-connect-http','quickbooks-void','store-payments-http'
 ].map(n=>n+'.test.mjs'))
 const all = readdirSync(new URL('../test/', import.meta.url)).filter(n=>n.endsWith('.test.mjs')).sort()
 for (const name of legacy) if (!all.includes(name)) throw Error('Missing regression file: '+name)

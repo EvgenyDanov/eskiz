@@ -5,7 +5,9 @@ import {requestAuthorize} from '../lib/authorizenet.mjs'
 import * as qbo from '../lib/quickbooks.mjs'
 import * as drive from '../lib/gdrive.mjs'
 import * as slack from '../lib/slack.mjs'
-import {psSoap} from '../lib/suppliers.mjs'
+import {testAi} from '../lib/ai.mjs'
+import {easypost} from '../lib/label-provider-easypost.mjs'
+import {ssResolveStyle,psSoap} from '../lib/suppliers.mjs'
 
 test('core transport boundary refuses every old provider credential before making even a single request',async t=>{
  let requests=0
@@ -20,7 +22,10 @@ test('core transport boundary refuses every old provider credential before makin
  ()=>qbo.exchangeCode(token),()=>qbo.companyInfo(active),
  ()=>drive.exchangeCode(token),()=>drive.storageQuota(active),()=>drive.uploadFile({...active,name:'fixture',buffer:Buffer.from('fixture'),mimeType:'text/plain'}),
  ()=>slack.postMessage({token:'xoxb-fixture',channel:'fixture',text:'fixture'}),()=>slack.testAuth('xoxb-fixture'),
- ()=>psSoap({endpoint:'https://example.test',action:'fixture',xml:'<fixture/>'})
+ ()=>psSoap({endpoint:'https://example.test',action:'fixture',xml:'<fixture/>'}),
+ ()=>ssResolveStyle('Synthetic 123',{ss_account:'fixture',ss_api_key:'fixture'}),
+ ()=>easypost.check({key:'EZTKfixture'}),()=>easypost.downloadLabel('https://easypost-files.s3.us-west-2.amazonaws.com/files/a.png'),
+ ()=>testAi({provider:'openai',key:'sk-fixture',model:'gpt-4o'})
  ])await assert.rejects(call,{code:'optional_module_disabled'})
  assert.equal(requests,0)
 })
