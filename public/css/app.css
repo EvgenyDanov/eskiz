@@ -2157,6 +2157,10 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
 .di-line p { overflow-wrap:anywhere; margin:7px 0 0; }
 .di-line button { align-self:center; }
 .di-static { padding:10px 0; display:block; overflow-wrap:anywhere; }
+.di-page #di-total { width:min(100%,400px); }
+.di-page #di-total > div { gap:16px; }
+.di-page #di-total > div > :last-child { white-space:nowrap; flex-shrink:0; }
+.di-page .di-date-caption { display:block; margin-top:5px; font-size:var(--fs-sm); }
 .di-confirm { display:flex; align-items:start; gap:10px; padding:16px 0; }
 .di-confirm input { margin-top:3px; flex:none; }
 #di-error { color:var(--red); overflow-wrap:anywhere; }

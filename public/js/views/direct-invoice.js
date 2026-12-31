@@ -1,5 +1,5 @@
 import {t,th} from '../i18n.js'
-import {api,$,esc,go,setPage,today,money,toast,routeToken,routeIsCurrent,guardLeave} from '../core.js'
+import {api,$,esc,go,setPage,today,money,toast,routeToken,routeIsCurrent,guardLeave,fmtDate,shopLocale} from '../core.js'
 import {computeTotals,lineAmount} from '../shared/pricing.js'
 
 const T=(k,en)=>t('invoices.direct.'+k,en), H=(k,en)=>th('invoices.direct.'+k,en)
@@ -36,7 +36,7 @@ export async function directInvoiceView(){
  <section class="card card-b"><h2>${H('details','Invoice details')}</h2><div class="di-grid">
  ${box(H('seller','Organization (reference)'),'di-seller',`<div class="di-static" id="di-seller">${esc(s.shop_name||'—')}</div>`)}
  ${box(H('buyer','Buyer'),'di-buyer',`<select class="input" id="di-buyer" ${job?'disabled':''}><option value="">${H('pick-buyer','Choose customer')}</option>${options}</select>`)}
- ${box(H('due','Payment due'),'di-due',input('di-due',`type="date" value="${date()}" required`))}
+ ${box(H('due','Payment due'),'di-due',input('di-due',`type="date" value="${date()}" required`)+(shopLocale()==='ru-RU'?'<small class="dim di-date-caption" id="di-date-preview"></small>':''))}
  ${box(H('reference','Reference / contract'),'di-basis',input('di-basis',`type="text" maxlength="300" value="${esc(job?.job_number||'')}"`))}
  </div><p class="dim">${H('supplier-note','Choose the legal supplier and bank details when preparing the print form. This record is not a ready payment form.')} ${H('today-number','The invoice date and number are assigned on issue. Currency')}: <strong>${esc(currency)}</strong>. ${job?H('exact','Order quantities are fixed. Confirm the invoice name and full price for every position.'):''}</p></section>
  <section class="card card-b"><div class="di-head"><h2>${H('positions','Invoice positions')}</h2>${job?'':`<button type="button" class="btn" id="di-add">+ ${H('add','Add position')}</button>`}</div><div id="di-lines"></div></section>
@@ -59,6 +59,7 @@ export async function directInvoiceView(){
   return {items,tax_rate,total,contact_id:c.id}
  }
  function draw(){
+  const datePreview=$('#di-date-preview');if(datePreview)datePreview.textContent=$('#di-due').value?fmtDate($('#di-due').value):''
   $('#di-tax-field').hidden=mode.value!=='exclusive'
   const v=values();save.disabled=busy||!v||!verify.checked
   $('#di-total').innerHTML=v?`<div><span>${H('subtotal','Subtotal')}</span><span>${money(v.total.subtotal)}</span></div><div><span>${H('tax-amount','Tax amount')}</span><span>${money(v.total.tax)}</span></div><div class="g"><span>${H('total-due','Total due')}</span><strong>${money(v.total.total)}</strong></div>`:H('complete','Complete buyer, prices, quantities and tax to review totals.')

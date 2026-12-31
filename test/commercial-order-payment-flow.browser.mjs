@@ -7,13 +7,13 @@ const f=await makeStatsFixture();let browser
 try{
  const {db,server,manager,worker}=f
  const buyer=Number(db.prepare("INSERT INTO contacts(name,email) VALUES('Тестовый покупатель','invoice-browser@example.test')").run().lastInsertRowid)
- db.prepare("INSERT INTO settings(key,value) VALUES('currency','RUB') ON CONFLICT(key) DO UPDATE SET value='RUB'").run()
+ db.prepare("INSERT INTO settings(key,value) VALUES('currency','RUB'),('locale','ru-RU') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run()
  const seller={type:'company',tax_label:'vat',name:'ООО «Демонстрация»',address:'Пример адреса',inn:'1111111111',kpp:'123456789',bank:'Пример банка',bik:'123456789',bank_account:'12345678901234567890',bank_corr:'09876543210987654321'}
  await f.expect(200,'/document-forms/sellers',{expected_version:0,value:seller},manager.cookie)
  const job=Number(db.prepare("INSERT INTO jobs(contact_id,job_number,title,status,stage,line_sizes,sizes) VALUES(?,'JOB-BROWSER-DI','Тестовый заказ','active','new',?,?)").run(buyer,JSON.stringify([{description:'Футболка с печатью',sizes:{M:3,L:2}}]),'{"M":3,"L":2}').lastInsertRowid)
  browser=await chromium.launch({headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false})
  async function open(who,mobile,lang){
-  const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:920},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'}),evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(context,server.base,evidence),page=await context.newPage(),errors=[]
+  const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:920},isMobile:mobile,hasTouch:mobile,locale:'ru-RU',serviceWorkers:'block'}),evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(context,server.base,evidence),page=await context.newPage(),errors=[]
   page.on('pageerror',e=>errors.push(String(e.message||e)))
   await context.addCookies([{name:'psc_session',value:who.cookie.split('=')[1],url:server.base,httpOnly:true,sameSite:'Lax'}])
   await context.addInitScript(lang=>localStorage.setItem('eskiz-interface-language',lang),lang)
@@ -24,7 +24,8 @@ try{
  await p.goto(server.base+'/#/invoices/new?job='+job);await p.locator('#di-form').waitFor()
  await p.locator('[data-desc]').fill('Футболка с логотипом');await p.locator('[data-price]').fill('450');await p.locator('#di-mode').selectOption('none')
  await p.locator('#di-confirm').check()
- if(process.env.PSC_FORM_SCREENSHOTS)await p.screenshot({path:process.env.PSC_FORM_SCREENSHOTS+'/direct-invoice-create.png',fullPage:true})
+ assert.match(await p.locator('#di-date-preview').innerText(),/\d{2}\.\d{2}\.\d{4}/)
+ if(process.env.PSC_FORM_SCREENSHOTS){await p.evaluate(()=>scrollTo(0,0));await p.screenshot({path:process.env.PSC_FORM_SCREENSHOTS+'/direct-invoice-create.png'});await p.locator('#di-total').scrollIntoViewIfNeeded();await p.screenshot({path:process.env.PSC_FORM_SCREENSHOTS+'/direct-invoice-totals.png'})}
  await p.locator('#di-save').click();await p.waitForURL(/#\/invoices\/\d+$/);await p.getByText('Футболка с логотипом',{exact:true}).waitFor()
  const href=await p.locator('a[href$="/print-forms"]').getAttribute('href')
  assert.equal(await p.locator('a[href$="/print-forms"]').count(),1)
