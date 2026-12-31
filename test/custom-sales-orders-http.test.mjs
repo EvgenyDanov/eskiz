@@ -67,10 +67,26 @@ test('custom sales orders scoped by explicit owner-managed identity and departme
   await request(404,'GET',list+'/'+uid[1],undefined,own.cookie)
   const detail=(await request(200,'GET',list+'/'+uid[0],undefined,own.cookie)).data
   assert.deepEqual(Object.keys(detail.order).sort(),['due_date','job_number','order_uid','quantity','stage','status','title'])
-  assert.deepEqual(detail.positions,[{description:'Synthetic garment',sizes:{M:4},qty:4}])
-  assert(!JSON.stringify(detail).includes('PRIVATE')&&!JSON.stringify(detail).includes('99999'))
+  assert.deepEqual(detail.positions,[{description:'Позиция 1',sizes:{M:4},qty:4}])
+  assert(!JSON.stringify(detail).includes('PRIVATE')&&!JSON.stringify(detail).includes('99999')&&!JSON.stringify(detail).includes('Synthetic garment'));assert.equal(detail.order.job_number,null);assert.equal(detail.order.title,'Заказ')
   for(const payload of [detail,await getList(own.cookie),await getList(global.cookie)]){const text=JSON.stringify(payload);assert(!/customer_name|contact_id|email|phone|private@example.test|PRIVATE-CONTACT|1234567890/.test(text))}
   for(const path of ['/api/jobs/'+ids[0],'/api/contacts/'+contact,'/api/orders','/api/invoices','/api/order-workspace/job/'+ids[0],'/api/export/all.json'])await request(403,'GET',path,undefined,own.cookie)
+  // Real convert route derives the title from the customer's name without any supplied title.
+  const estimate=(await request(200,'POST','/api/estimates',{contact_id:contact,items:[]})).data
+  const quoted=(await request(200,'GET','/api/estimates/'+estimate.id)).data
+  const converted=(await request(200,'POST','/api/estimates/'+estimate.id+'/convert',{commercial_revision:quoted.commercial_revision})).data
+  const derived=f.db.prepare('SELECT id,job_number,title FROM jobs WHERE id=?').get(converted.job_id)
+  assert(derived.title.includes('PRIVATE-CONTACT'))
+  const convertedUid=f.db.prepare('SELECT order_uid FROM sales_order_identities WHERE job_id=?').get(derived.id).order_uid
+  await request(200,'PATCH',assign(convertedUid),{revision:0,member_id:own.account.id,department_code:'SALES-A'})
+  const safeConverted=(await request(200,'GET',list+'/'+convertedUid,undefined,own.cookie)).data
+  assert.equal(safeConverted.order.title,'Заказ № '+derived.job_number)
+  assert(!JSON.stringify(safeConverted).includes('PRIVATE-CONTACT'))
+  assert.equal((await getList(own.cookie,'?q=PRIVATE-CONTACT')).total,0)
+  assert.equal((await getList(global.cookie,'?q=PRIVATE-CONTACT')).total,0)
+  assert.equal((await getList(own.cookie,'?q='+derived.job_number)).total,1)
+  assert.equal((await request(200,'GET','/api/custom-access/orders?q=PRIVATE-CONTACT')).data.total,1)
+  await request(200,'PATCH',assign(convertedUid),{revision:1,member_id:null,department_code:null})
   const foreignOwner=await login('stats-other-owner@example.test',f.secrets[1])
   const foreign=await createRole('foreign-sales','all',[],foreignOwner)
   const foreignJob=(await request(200,'POST','/api/jobs',{contact_id:contact,title:'PRIVATE-FOREIGN-ORDER',quantities:'4 M'},foreignOwner)).data
@@ -78,7 +94,7 @@ test('custom sales orders scoped by explicit owner-managed identity and departme
   const foreignIdentity=(await request(200,'GET','/api/custom-access/orders/resolve?job_id='+foreignJob.id+'&job_number='+encodeURIComponent(foreignJob.job_number),undefined,foreignOwner)).data
   assert.notEqual(foreignIdentity.order_uid,uid[0]);await request(404,'GET',list+'/'+foreignIdentity.order_uid,undefined,global.cookie)
   const foreignDetail=(await request(200,'GET',list+'/'+foreignIdentity.order_uid,undefined,foreign.cookie)).data
-  assert.equal(foreignDetail.order.title,'PRIVATE-FOREIGN-ORDER')
+  assert.equal(foreignDetail.order.title,'Заказ № '+foreignJob.job_number);assert(!JSON.stringify(foreignDetail).includes('PRIVATE-FOREIGN-ORDER'))
   assert(!JSON.stringify(await getList(global.cookie)).includes('PRIVATE-FOREIGN-ORDER'))
   await request(404,'GET',list+'/'+uid[0],undefined,foreign.cookie)
   await request(409,'PATCH',assign(uid[0]),{revision:1,member_id:foreign.account.id,department_code:null})
