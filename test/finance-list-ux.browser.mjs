@@ -80,6 +80,12 @@ try {
     await page.locator('#tabs [data-s=all]').click();await page.locator('#list .doc-list').waitFor()
     await isolation.waitForIdle()
    }
+   if(mobile){
+    await page.goto(f.server.base+'/#/estimates/new');await page.locator('#items .qtycell').waitFor()
+    const content=await page.locator('#items .qtycell,#items .rate-cell,#items .amt').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n,'::before').content))
+    assert.deepEqual(content,lang==='ru'?['"Кол-во"','"Цена"','"Сумма"']:['"Qty"','"Rate"','"Amount"'])
+    await isolation.waitForIdle()
+   }
    assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])
    console.log('PASS',lang,mobile?'mobile':'desktop',theme,'lists, search, exact total, keyboard, sort, error recovery')
   }finally{await isolation.close()}

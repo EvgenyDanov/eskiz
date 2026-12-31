@@ -279,13 +279,13 @@ export async function estimateEditor(id) {
       <input class="input" data-f="description" aria-label="${trh("estimates.descriptionLine","Description, line {line}",{line:i+1})}" value="${esc(it.description)}" placeholder="${gridded ? trh("estimates.exampleGarment","Gildan 5000 Tee, 2 color front") : trh("estimates.exampleSetup","Screen setup, 3 screens")}">
       <input class="input" data-f="detail" aria-label="${trh("estimates.detailLine","Detail or decoration, line {line}",{line:i+1})}" value="${esc(it.decoration_pricing ? it.decoration_pricing.notes || '' : it.detail || '')}" placeholder="${gridded ? trh("estimates.exampleBlack","Black, 2 colors front") : trh("estimates.oneTimeCharge","One-time charge")}">
       ${gridded
-        ? `<div class="qtycell" title="${trh("estimates.setByGrid","Set by the size grid")}">${lineQty(it)}<span class="dim" style="font-size:10px"> ${trh("estimates.piecesUnit","pcs")}</span></div>`
-        : `<div class="qty-wrap"><input class="input num" data-f="qty" ${rule ? 'readonly' : ''} type="number" min="0" aria-label="${trh("estimates.quantityLine","Quantity, line {line}",{line:i+1})}" value="${esc(it.qty)}"></div>`}
-      <div class="rate-cell">
+        ? `<div class="qtycell" data-label="${trh("estimates.quantity","Qty")}" title="${trh("estimates.setByGrid","Set by the size grid")}">${lineQty(it)}<span class="dim" style="font-size:10px"> ${trh("estimates.piecesUnit","pcs")}</span></div>`
+        : `<div class="qty-wrap" data-label="${trh("estimates.quantity","Qty")}"><input class="input num" data-f="qty" ${rule ? 'readonly' : ''} type="number" min="0" aria-label="${trh("estimates.quantityLine","Quantity, line {line}",{line:i+1})}" value="${esc(it.qty)}"></div>`}
+      <div class="rate-cell" data-label="${trh("estimates.rate","Rate")}">
         <input class="input num" data-f="unit_price" ${rule ? 'readonly' : ''} ${it.decoration_pricing ? ("readonly title=\"" + trh("estimates.combinedRate","Combined garment and location rate. Edit the garment rate or each location below.") + "\"") : ''} type="number"${gridded ? ' min="0"' : ''} step="0.01" aria-label="${trh("estimates.rateLine","Rate, line {line}",{line:i+1})}" value="${esc(it.unit_price)}">
         <button class="mx-btn" ${rule || it.decoration_pricing ? 'disabled' : ''} data-mx="${i}" type="button" title="${it.matrix ? trh("estimates.matrixPriced","Priced from {v0}: {v1} × {v2}. Click to change.",{v0:it.matrix.name,v1:it.matrix.row,v2:it.matrix.col}) : trh("estimates.matrixPriceHint","Price this line from one of your price matrices")}" aria-label="${trh("estimates.matrixPrice","Price from a matrix")}">▦</button>
       </div>
-      <div class="amt">${displayLineAmount(it, up)}</div>
+      <div class="amt" data-label="${trh("estimates.amount","Amount")}">${displayLineAmount(it, up)}</div>
       <button class="del" data-del="${i}" title="${trh("estimates.removeLine","Remove line")}" aria-label="${trh("estimates.removeLineAria","Remove line {line}",{line:i+1})}">&times;</button>
     </div>
     ${rule ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;background:var(--surface);border-bottom:1px solid var(--line)">

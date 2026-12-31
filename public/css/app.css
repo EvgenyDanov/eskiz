@@ -2096,9 +2096,9 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
     position: absolute; top: 0; left: 0; font-size: var(--fs-3xs); font-weight: 600; letter-spacing: .4px;
     text-transform: uppercase; color: var(--txt-3); line-height: 1;
   }
-  .items .ir .qtycell::before { content: 'Qty'; }
-  .items .ir .rate-cell::before { content: 'Rate'; }
-  .items .ir .amt::before { content: 'Amount'; }
+  .items .ir .qtycell::before { content: attr(data-label); }
+  .items .ir .rate-cell::before { content: attr(data-label); }
+  .items .ir .amt::before { content: attr(data-label); }
 }
 
 .items .ir .qty-wrap { min-width: 0; }
@@ -2106,7 +2106,7 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
 @media (max-width: 900px) {
   .items .ir .qty-wrap { position: relative; padding-top: 16px; }
   .items .ir .qty-wrap::before {
-    content: 'Qty'; position: absolute; top: 0; left: 0; font-size: var(--fs-3xs); font-weight: 600;
+    content: attr(data-label); position: absolute; top: 0; left: 0; font-size: var(--fs-3xs); font-weight: 600;
     letter-spacing: .4px; text-transform: uppercase; color: var(--txt-3); line-height: 1;
   }
 }
