@@ -39,6 +39,13 @@ test('installed old addon credentials and queued records remain inert while core
  const me=await expect(200,'/auth/me',undefined,member.cookie);assert.equal(me.embed_key,undefined)
  }
  const onboarding=await expect(200,'/onboarding',undefined,manager.cookie);assert.equal(onboarding.embed_key,undefined);assert.deepEqual(onboarding.checklist,[])
+ const order={garment:'Gildan 5000',sizes:{M:10},decoration:'Screen Print',locations:[{name:'Front',colors:1}]}
+ const basePrice=await expect(200,'/quick-price',{order},manager.cookie)
+ const cached=JSON.stringify({source:'fixture-provider',rows:[{sku:'fixture-external',cost:9999,color:'Black',size:'M',stock:987654,image:'https://fixture.example.test/logo.png'}]})
+ db.prepare("INSERT INTO blank_cache(key,payload,updated_at) VALUES(?,?,datetime('now')) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at").run('gildan 5000',cached)
+ const afterPrice=await expect(200,'/quick-price',{order},manager.cookie)
+ assert.deepEqual(afterPrice,basePrice)
+ assert.equal(db.prepare("SELECT payload FROM blank_cache WHERE key='gildan 5000'").get().payload,cached)
  const settings=await expect(200,'/settings',undefined,manager.cookie);assert.equal(settings.settings.payment_callback_key_set,undefined);assert.equal(settings.settings.stripe_secret,undefined);assert.equal(settings.settings.twilio_token_set,undefined)
  const save=await fetch(server.base+'/api/settings',{method:'PUT',headers:{Cookie:manager.cookie,'Content-Type':'application/json'},body:JSON.stringify({stripe_secret:'sk_live_changed'})});assert.equal(save.status,410)
  await expect(410,'/settings/disconnect/stripe',{},manager.cookie)

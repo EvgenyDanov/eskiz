@@ -19,7 +19,7 @@ const legacy = new Set([
   'release-210-http','scoped-worker-http','shipping-labels-http','slack-operator-http',
   'stage-idempotency-http','stock-http','stock',
   // Historical payment providers, subscription/hosted billing and online stores.
-  'billing-recipients','hosting-checkouts-http','hosting-deletion-http','hosting-deletion','merch-stores',
+  'billing-recipients','hosting-checkouts-http','hosting-checkouts','collection-provider-clients','stripe-errors','hosting-deletion-http','hosting-deletion','merch-stores',
   'money-correctness-http','payment-collection-http','payments','platform-subscription-events',
   'quickbooks-connect-http','store-payments-http'
 ].map(n=>n+'.test.mjs'))
@@ -33,6 +33,6 @@ function run(label,args) {
 }
 const core=all.filter(n=>!legacy.has(n))
 const historic=all.filter(n=>legacy.has(n))
-run('Default core: '+core.length+' files',['--test',...core.map(n=>'test/'+n)])
-run('Isolated historical provider regressions: '+historic.length+' files',['--import',preload,'--test',...historic.map(n=>'test/'+n)])
+run('Default core: '+core.length+' files',['--test','--test-concurrency=3',...core.map(n=>'test/'+n)])
+run('Isolated historical provider regressions: '+historic.length+' files',['--import',preload,'--test','--test-concurrency=3',...historic.map(n=>'test/'+n)])
 run('Historical release contracts (isolated fixtures)',['--import',preload,'bin/gate.mjs'])

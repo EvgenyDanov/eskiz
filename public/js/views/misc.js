@@ -3,7 +3,7 @@ import { teamH } from '../shared/team-access.js'
 import { unitsFor } from '../shared/units.js'
 import { t as settingT, th as settingH } from '../i18n.js'
 import { t as tr, th as trh } from '../i18n.js'
-import { api, $, $$, esc, icon, fmtDate, relTime, pill, setPage, empty, toast, go, on, modal, closeModal, confirmModal, formData, onOnce, copyText, guardLeave, promptModal, announce, setShopFormat, shopSymbol } from '../core.js'
+import { api, $, $$, esc, icon, fmtDate, relTime, pill, setPage, empty, toast, go, on, modal, closeModal, confirmModal, formData, onOnce, copyText, guardLeave, promptModal, announce, setShopFormat, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
 import { DEFAULT_UPCHARGES, SIZES } from '../shared/pricing.js'
 import { CURRENCY_CHOICES, LOCALE_CHOICES, moneyFormatter } from '../shared/format.js'
 const savedSecret=()=>tr('misc.locale.savedSecret','•••••••• saved — leave blank to keep')
@@ -325,6 +325,8 @@ function repaintSettings() {
 }
 
 export async function settingsView() {
+  const route=routeToken()
+  if(location.hash.split("?")[0]!=="#/settings")return
   setPage(tr("misc.settings","Settings"))
   const d = await api.get('/api/settings')
   const s = d.settings
@@ -332,6 +334,7 @@ export async function settingsView() {
   const notif = await api.get('/api/notify/status').catch(() => ({ email: false, sms: false }))
   const core=coreOnlyUI()
   const aiInfo = core?null:await api.get('/api/ai/providers').catch(() => null)
+  if(!routeIsCurrent(route)||location.hash.split('?')[0]!=='#/settings')return
 
   // The shop's money settings, for the currency picker and for every "($/hr)" style label below —
   // a shop that invoices in pounds should not be told its screen fee is in dollars.
@@ -929,7 +932,7 @@ export async function settingsView() {
       setShopFormat(saved)
       // Saving on the way out (the leave dialog) must not repaint Settings: that repaint is async
       // and landed AFTER the next screen had drawn, leaving Settings on screen under another URL.
-      toast(tr("misc.settingsSaved","Settings saved")); settingsDirty = false; if (!leavingAfterSave) settingsView(); window.dispatchEvent(new Event('psc:settings'))
+      toast(tr("misc.settingsSaved","Settings saved")); settingsDirty = false; if (!leavingAfterSave && routeIsCurrent(route) && location.hash.split('?')[0]==='#/settings') settingsView(); window.dispatchEvent(new Event('psc:settings'))
     }
     catch (e) { toast(e.message, true) }
   }

@@ -22,7 +22,7 @@ try{
  assert.ok(await p.getByText('Почта (SMTP)',{exact:true}).count())
  assert.ok(await p.getByText('Подключение конструктора',{exact:true}).count())
  await p.locator('[name=shop_tagline]').fill('Synthetic core tagline');const saving=p.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/api/settings'));await p.locator('#save').click();const saved=await saving;assert.equal(saved.status(),200,JSON.stringify(Object.keys(saved.request().postDataJSON()))+" "+await saved.text());assert.equal(db.prepare("SELECT value FROM settings WHERE key='shop_tagline'").get().value,'Synthetic core tagline')
- await p.goto(server.base+'/#/books');await p.locator('#view').waitFor();await p.getByText(/QuickBooks/).count().then(n=>assert.equal(n,0));assert.equal(await p.locator('#qbo-card').count(),0)
+ await p.goto(server.base+'/#/books');await p.locator('#books-page').waitFor();await p.getByText(/QuickBooks/).count().then(n=>assert.equal(n,0));assert.equal(await p.locator('#qbo-card').count(),0)
  await p.goto(server.base+'/#/payments');await p.getByText('Дополнительный модуль не установлен',{exact:true}).waitFor();await p.locator('#view').getByText(/интеграция не установлена/i).waitFor();assert.equal(await p.locator('#view').getByText(/интеграция не установлена/i).count(),1)
  await p.goto(server.base+'/#/agent-keys');await p.locator('#agent-key-form').waitFor();assert.equal(await p.locator('[name=scope]').count(),1);assert.equal(await p.locator('[name=scope]').inputValue(),'constructor:intake');assert.equal(await p.locator('[name=scope]').isChecked(),true)
  await d.end()
