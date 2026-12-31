@@ -8,8 +8,17 @@ const systemTheme = () => (matchMedia('(prefers-color-scheme: light)').matches ?
  * <meta name="theme-color">, which the shell ships as the dark background. Keep it on the active
  * theme's --bg, including a shop's brand override, so light mode does not sit under a black bar. */
 function setTheme(mode) {
-  document.documentElement.dataset.theme = mode
+  const root = document.documentElement
+  if (root.dataset.theme === mode) { syncThemeColor(); return }
+  root.dataset.themeChanging = ''
+  root.dataset.theme = mode
   syncThemeColor()
+  // Commit the new palette while ordinary transitions are suppressed. Keep the guard through
+  // the next paint, then resume hover/focus transitions; no layout or page reload is needed.
+  if (document.body) void document.body.offsetWidth
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (root.dataset.theme === mode) delete root.dataset.themeChanging }))
+  } else delete root.dataset.themeChanging
 }
 export function syncThemeColor() {
   const meta = document.querySelector?.('meta[name="theme-color"]')

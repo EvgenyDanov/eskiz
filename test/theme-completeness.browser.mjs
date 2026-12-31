@@ -49,6 +49,7 @@ async function toggle(p,target){
  assert.equal(await p.evaluate(()=>window.__themeAuditMarker),'same-document','Theme toggle reloaded the page')
  const info=await p.evaluate(()=>({mode:document.documentElement.dataset.theme,scheme:getComputedStyle(document.documentElement).colorScheme,bg:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),meta:document.querySelector('meta[name=theme-color]').content,hint:localStorage.getItem('psc-theme')}))
  assert.equal(info.mode,target);assert.equal(info.scheme,target);assert.equal(info.meta,info.bg);assert.equal(info.hint,target)
+ await check(p,'body',target,'first theme frame',{surface:true});await check(p,'.topbar',target,'first theme frame',{surface:true})
  // The actual authenticated profile is the source of truth across devices/reloads.
  const profile=await p.evaluate(()=>fetch('/api/auth/profile').then(r=>r.json()))
  assert.equal(profile.profile.theme,target)
@@ -127,9 +128,15 @@ try{
    } else {
     await page.goto(f.server.base+'/#/profile');await page.locator('#profile-theme').waitFor();await page.locator('#profile-theme').selectOption('system');await page.locator('#profile-save-preferences').click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');assert.equal(await page.evaluate(()=>localStorage.getItem('psc-theme')),null,'System preference froze to old local hint')
     await page.emulateMedia({colorScheme:'light'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');assert.equal(await page.evaluate(()=>localStorage.getItem('psc-theme')),null)
-    await context.clearCookies();await page.goto(f.server.base+'/login');await page.locator('#f-email').waitFor();assert.equal(await page.locator('html').evaluate(n=>getComputedStyle(n).colorScheme),'light');await check(page,'#f-email','light','sign-in input',{surface:true})
-    await snapshot(page,'login-light-mobile')
-    await page.emulateMedia({colorScheme:'dark'});await page.waitForFunction(()=>getComputedStyle(document.documentElement).colorScheme==='dark');await check(page,'#f-email','dark','sign-in input',{surface:true})
+    // A genuinely unauthenticated page: do not invalidate the active SPA session mid-navigation.
+    const loginContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'light',locale:'ru-RU',serviceWorkers:'block'})
+    const loginEvidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},loginIsolation=await isolateBrowser(loginContext,f.server.base,loginEvidence),loginPage=await loginContext.newPage(),loginErrors=[]
+    loginPage.on('pageerror',e=>loginErrors.push(String(e.message||e)))
+    try{
+     await loginPage.goto(f.server.base+'/login');await loginPage.locator('#f-email').waitFor();assert.equal(await loginPage.locator('html').evaluate(n=>getComputedStyle(n).colorScheme),'light');await check(loginPage,'#f-email','light','sign-in input',{surface:true})
+     await snapshot(loginPage,'login-light-mobile')
+     await loginPage.emulateMedia({colorScheme:'dark'});await loginPage.waitForFunction(()=>getComputedStyle(document.documentElement).colorScheme==='dark');await check(loginPage,'#f-email','dark','sign-in input',{surface:true})
+    }finally{await loginIsolation.waitForIdle();await loginIsolation.close();assert.deepEqual(loginErrors,[]);assert.deepEqual(loginEvidence.networkErrors,[]);assert.deepEqual(loginEvidence.blockedRequests,[]);await loginContext.close()}
    }
   }finally{await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[]);await context.close()}
  }

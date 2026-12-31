@@ -148,8 +148,11 @@ body {
   color: var(--txt);
   font: var(--fs-md)/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  transition: background-color .35s ease, color .35s ease;
 }
+/* During the one-frame palette swap, do not animate old foregrounds over new surfaces.
+   Ordinary hover/focus transitions resume immediately afterward. */
+:root[data-theme-changing], :root[data-theme-changing] *,
+:root[data-theme-changing] *::before, :root[data-theme-changing] *::after { transition: none !important; }
 
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
