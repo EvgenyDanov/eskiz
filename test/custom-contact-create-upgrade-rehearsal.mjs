@@ -50,6 +50,8 @@ try{
  const item=(await request(201,'POST','/api/inventory/items',{article:'CONTACT-ROLLBACK',name:'Synthetic item',kind:'product',unit:'piece',precision:0,supply_mode:'mixed'},owner)).data.item
  const v=(await request(201,'POST','/api/inventory/items/'+item.id+'/variants',{sku:'CONTACT-ROLLBACK-M',parameters:{size:'M'}},owner)).data.variant
  await server.stop();await start(candidate)
+ // Tenant database migrations are lazy until the first authenticated tenant request.
+ await request(200,'GET',contacts+'/'+initialUid,undefined,reader.cookie)
  assert(db.prepare("SELECT name FROM sqlite_master WHERE name='custom_sales_contact_creations'").get())
  assert.deepEqual(row('contacts','id',initial.id),initialRow)
  assert.equal(identity(initialUid).contact_id,initial.id)
