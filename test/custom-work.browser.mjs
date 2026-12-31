@@ -47,7 +47,12 @@ try{
  await task.locator('[data-work-action=start]').click();await task.locator('[data-work-report]').waitFor()
  await shot(custom,'own-work-running-mobile')
  await task.locator('[name=amount]').fill('6');await task.locator('[data-work-report] button').click();await task.getByText('Введите положительное количество в пределах доступного выпуска.',{exact:true}).waitFor()
+ // Simulate a lost acknowledgement after a real committed partial report. Never
+ // replay the write implicitly: the desk refreshes canonical state before another action.
+ const actionUrl=f.server.base+'/api/custom-workspace/my-tasks/'+a.d.uid+'/'+cut.task_id
+ await custom.context().route(actionUrl,async route=>{assert(appRequestAllowed(route.request().url(),f.server.base));assert.equal(route.request().method(),'POST');const response=await route.fetch({maxRedirects:0});assert.equal(response.status(),201);await route.fulfill({status:504,contentType:'application/json',body:'{}'})},{times:1})
  await task.locator('[name=amount]').fill('2');await task.locator('[data-work-report] button').click();await task.locator('[data-work-action=start]').waitFor();assert.match(await task.innerText(),/2 шт\. \/ 5 шт\./)
+ await custom.getByText('Результат действия не подтверждён. Проверьте обновлённое состояние перед повтором.',{exact:true}).waitFor();assert.equal(f.db.prepare("SELECT count(*) n FROM production_execution_events WHERE task_id=? AND action='finish'").get(cut.task_id).n,1)
  await shot(custom,'own-work-partial-mobile')
  await task.locator('[data-work-action=start]').click();await task.locator('[data-work-action=pause]').click();await task.locator('[data-work-action=start]').waitFor()
  await task.locator('[data-work-action=start]').click();await task.locator('[data-work-report]').waitFor();await task.locator('[name=amount]').fill('3');await task.locator('[data-work-report] button').click()
