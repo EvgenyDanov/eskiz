@@ -59,7 +59,7 @@ test('Закупщик создаёт лишь внутренний чернов
   await req(404,'GET',path(notPurchased),undefined,a.cookie);await req(404,'GET',path(d),undefined,foreign.cookie)
   const form=(s,wh,candidate,quantity_minor=1000,extra={})=>({request_id:randomUUID(),basis:s.basis,warehouse_id:wh.id,warehouse_revision:wh.revision,supplier:{supplier_key:candidate.supplier_key,selection_sha256:candidate.selection_sha256,confirmed:true},quantity_minor,draft_confirmed:true,...extra})
   const staleWh=form(initial,selectedW,candidateB)
-  await req(200,'PUT','/api/inventory/warehouses/'+w.id,{revision:1,name:'Склад закупки 2'})
+  await req(201,'PUT','/api/inventory/warehouses/'+w.id,{revision:1,name:'Склад закупки 2'})
   await req(409,'POST',path(d),staleWh,a.cookie)
   const currentW=await wh();assert.equal(currentW.revision,2)
   // Supplier changed, even though its contact ID is unchanged: no longer a
@@ -71,6 +71,7 @@ test('Закупщик создаёт лишь внутренний чернов
   await req(403,'POST',path(d),body,viewer.cookie);await req(403,'POST',path(d),body,missing.cookie)
   await req(404,'POST',path(d),body,foreign.cookie)
   await req(409,'POST',path(d),body,b.cookie)
+  await req(409,'POST',path(d),form(await review(b),currentW,candidateB),b.cookie)
   await req(400,'POST',path(d),{...body,amount_minor:123},a.cookie)
   await req(400,'POST',path(d),{...body,draft_confirmed:false},a.cookie)
   await req(409,'POST',path(d),{...body,quantity_minor:5001},a.cookie)
@@ -83,6 +84,10 @@ test('Закупщик создаёт лишь внутренний чернов
   await req(201,'POST',orders+legacyDraft.uid+'/cancel',{request_id:randomUUID(),reference:'Legacy cancelled',revision:1,received_minor:0,confirmed:true})
   const current=await review();assert.equal(current.demand.unplanned_minor,initial.demand.unplanned_minor);assert.notEqual(current.basis,initial.basis)
   await req(409,'POST',path(d),body,a.cookie)
+  const cancelledDemand=(await req(201,'POST','/api/production-demands/stock',{variant_id,quantity_minor:500,source:'purchased',purpose:'Synthetic cancellation',request_id:randomUUID()})).data.demand
+  await req(201,'POST','/api/production-demands/'+cancelledDemand.uid+'/cancel',{request_id:randomUUID(),revision:1,reason:'Cancelled'})
+  const closed=await review(a,cancelledDemand);assert(!closed.can_create);assert.equal(closed.reason_code,'custom_procurement_demand_closed')
+  await req(409,'POST',path(cancelledDemand),form(current,currentW,candidateB),a.cookie)
   const protectedTables=['inventory_positions','inventory_documents','inventory_movements','production_demands','production_demand_events','picking_tasks','production_tasks','production_execution_plans','jobs','estimates','invoices','payments','contacts','purchase_orders','po_lines','email_log','messages','webhook_deliveries','procurement_receipt_evidence']
   const changes=['procurement_orders','procurement_events','procurement_counterparties','procurement_custom_draft_proofs']
   const take=tables=>Object.fromEntries(tables.map(t=>[t,f.db.prepare('SELECT * FROM '+t).all()]))
