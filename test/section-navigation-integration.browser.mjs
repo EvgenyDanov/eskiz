@@ -23,10 +23,13 @@ try{
  const expected=['company','orders','customers','catalog','purchasing','warehouse','production','finance','settings']
  const groupIds=await p.locator('#nav [data-nav-section]').evaluateAll(nodes=>nodes.map(n=>n.dataset.navSection))
  assert.deepEqual(groupIds,expected)
+ assert(await p.locator('#nav').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Desktop primary sections must fit without hidden categories')
  assert.equal(await p.locator('#nav-workspace-select,.nav-workspace').count(),0,'The old workspace menu must not remain')
  assert.equal(await p.locator('#nav [aria-current=true]').getAttribute('data-nav-section'),'warehouse')
  const warehouseLinks=await p.locator('#section-links [data-nav-page]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')))
  assert(warehouseLinks.includes('#/inventory')&&warehouseLinks.includes('#/storage')&&warehouseLinks.includes('#/warehouse-picks')&&!warehouseLinks.includes('#/production'))
+ assert.equal(await p.locator('#section-links [href="#/inventory"]').innerText(),'Остатки')
+ assert.equal(await p.locator('#section-links .section-more').count(),0,'Desktop warehouse links should fit without More')
  const seen=[]
  for(const id of expected){
   const section=p.locator(`#nav [data-nav-section="${id}"]`),first=(await section.getAttribute('href')).slice(1)
