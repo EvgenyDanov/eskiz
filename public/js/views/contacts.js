@@ -5,7 +5,57 @@ import { t as salesT, th as salesH } from '../i18n.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
 import {icon,  api, $, $$, esc, money, money0, fmtDate, relTime, pill, setPage, empty, modal, closeModal, confirmModal, formData, toast, go, initials, on , onOnce, onceClick, copyText, moreMenu, routeToken, routeIsCurrent } from '../core.js'
 import { billingFields, bindBillingFields } from '../shared/billing-recipients.js'
+import { enumHtml } from '../shared/display-labels.js'
 
+// The field ids and source headings are part of the import contract, not display labels.
+const importFieldNames = Object.freeze({
+  name: 'Full name',
+  first: 'First name',
+  last: 'Last name',
+  email: 'Email',
+  phone: 'Phone',
+  company: 'Company',
+  notes: 'Notes',
+  tags: 'Tags',
+  billing_address: 'Billing address',
+  billing_address_line2: 'Billing address, line 2',
+  billing_city: 'Billing city',
+  billing_region: 'Billing region',
+  billing_postal_code: 'Billing postal code',
+  billing_country: 'Billing country',
+  shipping_address: 'Shipping address',
+  shipping_address_line2: 'Shipping address, line 2',
+  shipping_city: 'Shipping city',
+  shipping_region: 'Shipping region',
+  shipping_postal_code: 'Shipping postal code',
+  shipping_country: 'Shipping country',
+  tax_exempt: 'Tax exempt',
+  tax_exempt_id: 'Tax exemption certificate number',
+  payment_term: 'Payment terms',
+  customer_name: 'Customer name',
+  customer_email: 'Customer email',
+  order_number: 'Order / invoice number',
+  date: 'Order date',
+  status: 'Order / payment status',
+  garment: 'Product / item',
+  quantity: 'Quantity',
+  unit_price: 'Unit price',
+  total: 'Total',
+  subtotal: 'Subtotal',
+  tax: 'Tax',
+  amount_paid: 'Amount paid',
+  balance: 'Balance due',
+  decoration: 'Decoration method',
+  due_date: 'Delivery deadline',
+  payment_due_date: 'Payment due date',
+  po_number: 'Purchase order number',
+  title: 'Order title',
+})
+const importFieldLabel = field => Object.hasOwn(importFieldNames,field) ? tr('contacts.import.field-'+field.replaceAll('_','-'),importFieldNames[field]) : String(field).replaceAll('_',' ')
+const importPresetLabel = (preset,short=false) => {
+  const names={generic:['Generic CSV','Generic CSV'],printavo:['Printavo customer export','Printavo export'],yoprint:['YoPrint customer export','YoPrint export']}
+  return Object.hasOwn(names,preset.id) ? tr('contacts.import.preset-'+preset.id+(short?'-short':''),names[preset.id][short?1:0]) : (short?preset.short||preset.label:preset.label)
+}
 
 // A single mapping editor shared by both import dialogs. No data leaves this shop.
 function mappingEditor(bg, prefix, kind) {
@@ -24,13 +74,13 @@ function mappingEditor(bg, prefix, kind) {
       mapping = { ...info.mapping }
       const presets = info.presets || []
       const detected = presets.find(p => p.id === info.preset)
-      const label = field => ({first:tr("contacts.import.first-name", "first name"),last:tr("contacts.import.last-name", "last name")})[field] || field.replaceAll('_', ' ')
+      const label = importFieldLabel
       const stale = () => {
         $('#' + prefix + '-go', bg).disabled = true
         $('#' + prefix + '-out', bg).textContent = tr("contacts.import.preview-mapping", "Preview the updated column mapping before importing.")
       }
-      const presetPicker = presets.length > 1 ? `<div class="field"><label for="${prefix}-preset">${htr("contacts.export.format", "Export format")}</label><select class="input" id="${prefix}-preset">${presets.map(p => `<option value="${esc(p.id)}" ${p.id === info.preset ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></div>` : ''
-      const detectedNote = detected && detected.id !== 'generic' ? `<p class="dim" id="${prefix}-detected"><strong>${htr("contacts.import.detected", "Detected: {format}", {format:info.detected?.short || detected.label})}</strong> ${htr("contacts.import.preset-note", "— columns were pre-selected for that format. Every choice below is still editable.")}</p>` : ''
+      const presetPicker = presets.length > 1 ? `<div class="field"><label for="${prefix}-preset">${htr("contacts.export.format", "Export format")}</label><select class="input" id="${prefix}-preset">${presets.map(p => `<option value="${esc(p.id)}" ${p.id === info.preset ? 'selected' : ''}>${esc(importPresetLabel(p))}</option>`).join('')}</select></div>` : ''
+      const detectedNote = detected && detected.id !== 'generic' ? `<p class="dim" id="${prefix}-detected"><strong>${htr("contacts.import.detected", "Detected: {format}", {format:importPresetLabel(detected,true)})}</strong> ${htr("contacts.import.preset-note", "— columns were pre-selected for that format. Every choice below is still editable.")}</p>` : ''
       box.innerHTML = `<details open style="margin-top:12px"><summary>${htr("contacts.import.match-columns", "Match your columns")}</summary><p class="dim">${htr("contacts.import.match-help", "Choose where each field comes from. Changes require another preview. Size columns on orders are detected automatically.")}</p>${detectedNote}${presetPicker}<div class="grid2">${info.fields.map((field, i) => `<div class="field"><label for="${prefix}-map-${i}">${esc(label(field))}</label><select class="input" id="${prefix}-map-${i}"><option value="">${htr("contacts.import.skip-field", "Do not import")}</option>${info.headers.map((h, n) => `<option value="${n + 1}" ${mapping[field] === h ? 'selected' : ''}>${esc(h)}${info.examples[h] ? ' — ' + esc(info.examples[h]) : ''}</option>`).join('')}</select></div>`).join('')}</div></details>`
       info.fields.forEach((field, i) => {
         $('#' + prefix + '-map-' + i, bg).onchange = e => {
@@ -232,7 +282,7 @@ export function importContacts(after) {
               <div style="font-size:13px"><strong style="color:var(--accent)">${phtr("contacts.import.ready", r.to_import, {one:"{count} new customer ready to import", other:"{count} new customers ready to import"})}</strong>
                 ${r.duplicates ? ` · <span class="dim">${htr("contacts.import.duplicates", "{count} already on file", {count:r.duplicates})}</span>` : ''}${r.skipped_no_name ? ` · <span class="dim">${htr("contacts.import.skipped-name", "{count} without a name skipped", {count:r.skipped_no_name})}</span>` : ''}${r.rejected?.length ? ` · <span class="dim">${htr("contacts.import.rejected","{count} rejected",{count:r.skipped-(r.skipped_no_name||0)})}</span>` : ''}</div>
               ${r.rejected?.length ? `<div class="dim" style="font-size:11.5px;margin-top:5px">${r.rejected.slice(0,5).map(x=>htr("contacts.import.row","Row {row}{name}: {reason}",{row:x.row,name:x.name?' ('+x.name+')':'',reason:x.reason})).join('<br>')}</div>` : ''}
-              <div class="dim" style="font-size:11.5px;margin-top:5px">${htr("contacts.import.columns", "Detected columns: {columns}", {columns:cols.join(', ') || tr("contacts.import.no-columns", "none")})}</div>
+              <div class="dim" style="font-size:11.5px;margin-top:5px">${htr("contacts.import.columns", "Detected columns: {columns}", {columns:cols.map(importFieldLabel).join(', ') || tr("contacts.import.no-columns", "none")})}</div>
               ${r.sample.length ? `<table class="tbl" style="margin-top:8px"><tbody>${r.sample.map((c) => `<tr><td style="font-weight:600">${esc(c.name)}</td><td class="dim" style="font-size:12px">${esc(c.email || '—')}</td><td class="dim" style="font-size:12px">${esc(c.company || '')}</td></tr>`).join('')}</tbody></table>` : ''}</div>`
             $('#csv-go', bg).disabled = r.to_import === 0
           } else {
@@ -466,7 +516,7 @@ export async function contactDetailView(id) {
         ${d.jobs.length ? `<table class="tbl"><tbody>${d.jobs.map((j) => `
           <tr class="click" data-go="/jobs/${j.id}">
             <td><div style="font-weight:600">${esc(j.title)}</div><div class="mono">${esc(j.job_number)}</div></td>
-            <td><span class="tag">${htr('status.'+j.stage, j.stage.replace('_', ' '))}</span></td>
+            <td><span class="tag">${enumHtml('job-stage',j.stage)}</span></td>
             <td class="num dim" style="font-size:12px">${fmtDate(j.due_date)}</td>
           </tr>`).join('')}</tbody></table>` : `<div class="card-b dim">${htr("contacts.detail.no-jobs", "No jobs yet.")}</div>`}
       </div>
