@@ -38,6 +38,7 @@ const setupPaymentRoutes=async(p,endpoint)=>{
 try{
  const owner=await make(f.owner)
  await owner.context().route(f.server.base+'/api/modules',route=>reply(route,{modules:[moduleState]}))
+ await owner.context().route(f.server.base+'/api/modules/paykeeper/config',route=>{assert.equal(route.request().method(),'GET');return reply(route,{revision:moduleState.revision,editable:true,secure:true,configured:moduleState.configured,module_enabled:moduleState.enabled,origin:moduleState.origin,source:'ui',webhook_configured:false})})
  await owner.context().route(f.server.base+'/api/modules/paykeeper',async route=>{
   const b=route.request().postDataJSON();assert.equal(b.revision,moduleState.revision);assert.equal(b.confirmed,true)
   const {action}=b
@@ -47,10 +48,10 @@ try{
   if(action==='uninstall'){moduleState={...moduleState,installed:false,enabled:false,requested_enabled:false,revision:moduleState.revision+1}}
   await reply(route,{modules:[moduleState],...(action==='test'?{connection_ok:true}:{})})
  })
- await owner.goto(f.server.base+'/#/settings');await owner.locator('.settings-jumps a[href="#/modules"]').click()
+ await owner.goto(f.server.base+'/#/settings');{const moduleLink=owner.locator('.settings-jumps a[href="#/modules"]');await moduleLink.waitFor({state:'attached'});if(!await moduleLink.isVisible())await owner.locator('.settings-related summary').click();await moduleLink.click()}
  await owner.getByRole('heading',{name:'PayKeeper',exact:true}).waitFor();await owner.locator('[data-mod-action=install]').click();await owner.locator('#modal-root [data-close]').last().click();assert.equal(moduleState.installed,false);await owner.locator('[data-mod-action=install]').click();await owner.locator('#modal-root #yes').click();await owner.locator('[data-mod-config]').waitFor()
  assert.equal(await owner.locator('[data-mod-action=enable]').isDisabled(),true)
- await owner.getByText('ESKIZ_PAYKEEPER_PASSWORD',{exact:true}).waitFor();await owner.getByText('ESKIZ_PAYKEEPER_SLUG',{exact:true}).waitFor()
+ await owner.locator('[data-paykeeper-config-form]').waitFor();for(const name of ['merchant_login','merchant_password','notification_secret','current_password'])assert.equal(await owner.locator('[data-paykeeper-config-form] [name='+name+']').inputValue(),'') // credentials are never read back
  moduleState={...moduleState,configured:true,origin};await owner.locator('[data-mod-refresh]').click();await owner.locator('[data-mod-action=test]').waitFor();await owner.locator('[data-mod-action=test]').click();await owner.getByText('Подключение подтверждено.',{exact:true}).waitFor()
  await owner.locator('[data-mod-action=enable]').click();await owner.locator('#modal-root #yes').click();await owner.locator('[data-mod-action=disable]').waitFor();await shot(owner,'modules-owner')
  await owner.locator('[data-mod-action=disable]').click();await owner.locator('#modal-root #yes').click();await owner.locator('[data-mod-action=uninstall]').waitFor()

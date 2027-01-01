@@ -14,7 +14,7 @@ try{
  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'ru-RU',serviceWorkers:'block',colorScheme:'dark'})
  iso=await isolateBrowser(ctx,f.server.base,evidence);const page=await ctx.newPage(),errors=[];page.on('pageerror',err=>errors.push(err.message))
  await ctx.addCookies([{name:'psc_session',value:f.owner.match(/psc_session=([^;]+)/)[1],url:f.server.base,httpOnly:true,sameSite:'Lax'}]);await ctx.addInitScript(()=>{localStorage.setItem('eskiz-interface-language','ru');localStorage.setItem('psc-theme','dark')})
- await page.goto(f.server.base+'/#/settings');await page.locator('.settings-jumps a[href="#/modules"]').click()
+ await page.goto(f.server.base+'/#/settings');{const moduleLink=page.locator('.settings-jumps a[href="#/modules"]');await moduleLink.waitFor({state:'attached'});if(!await moduleLink.isVisible())await page.locator('.settings-related summary').click();await moduleLink.click()}
  await page.locator('[data-mod-action=install]').click();await page.locator('#modal-root #yes').click()
  const form=page.locator('[data-paykeeper-config-form]');await form.waitFor()
  await form.locator('[name=merchant_origin]').fill('https://fixture.server.paykeeper.ru')
