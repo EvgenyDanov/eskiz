@@ -4212,7 +4212,7 @@ await t('fmtDate and relTime never disagree about which day a value falls on', a
     const asRelTime = new Date(stored.replace(' ', 'T') + 'Z')
     process.stdout.write(JSON.stringify({
       fmt: m.fmtDate(stored),
-      same: m.fmtDate(stored) === asRelTime.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      same: m.fmtDate(stored) === asRelTime.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(asRelTime.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{}) }),
     }))
   `], { env: { ...process.env, TZ: 'America/Los_Angeles' }, encoding: 'utf8' })
   assert.equal(JSON.parse(out).same, true, `fmtDate said ${JSON.parse(out).fmt}, relTime's instant says otherwise`)

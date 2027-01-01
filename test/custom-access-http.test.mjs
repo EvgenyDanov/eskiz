@@ -34,7 +34,7 @@ test('custom role: server-only owner management, exact scopes, no broad routes, 
   const tasks=(await request(200,'GET','/api/custom-workspace/tasks',undefined,c)).data
   assert.equal(tasks.total,2);assert(tasks.rows.every(t=>t.department_code==='SEW'));assert(!JSON.stringify(tasks).includes('Печать чужого отдела'))
   assert(!JSON.stringify(tasks).includes('Private purpose'))
-  for(const path of ['/api/contacts','/api/custom-access','/api/custom-workspace/cells','/api/production','/api/members','/api/export/all.json','/api/v1/me','/api/settings','/api/worker/tasks','/uploads/demo.svg','/js/app.js','/api/custom-workspace/tasks/'])await request(403,'GET',path,undefined,c)
+  for(const path of ['/api/contacts','/api/search?q=x','/api/custom-access','/api/custom-workspace/cells','/api/production','/api/members','/api/export/all.json','/api/v1/me','/api/settings','/api/worker/tasks','/uploads/demo.svg','/js/app.js','/api/custom-workspace/tasks/'])await request(403,'GET',path,undefined,c)
   await request(403,'POST','/api/custom-workspace/tasks',{},c)
   await request(403,'PATCH','/api/members/'+account.id,{role:'staff'})
   const result=(await request(200,'GET','/api/members')).data;assert(!result.members.some(m=>m.id===account.id))

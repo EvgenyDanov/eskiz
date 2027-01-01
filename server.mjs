@@ -12,7 +12,7 @@ import { customerLanguage, customerText as pt, customerStage, customerTemplate }
 import { usageEligible, USAGE_KINDS } from './lib/usage.mjs'
 import { ownProfileAllowed, profileWriteAllowed, validateProfileFields, profilePublic, profilePreferences } from './lib/profile.mjs'
 import { canonicalAvatar } from './lib/profile-avatar.mjs'
-import { contactSearchFilter } from './lib/contact-filters.mjs'
+import { contactSearchFilter, registerContactSearch } from './lib/contact-filters.mjs'
 import { normalizeLocationItem } from './public/js/shared/location-pricing.js'
 import { INVOICE_TERM_FIELDS, invoiceTermsConflicts } from './public/js/shared/invoice-terms.js'
 import { createHealthWriter } from './lib/health-write.mjs'
@@ -9495,30 +9495,40 @@ app.get('/api/export/quickbooks.iif', requireRole('manager'), wrap((req, res) =>
 
 /** One box that finds anything: customer, job number, estimate/invoice number, or title. */
 app.get('/api/search', wrap((req, res) => {
-  const raw = String(req.query.q || '').trim()
+  const raw = typeof req.query.q === 'string' ? req.query.q.trim() : ''
   if (raw.length < 1) return res.json([])
-  const q = `%${raw.toLowerCase()}%`
-  const out = []
-
+  if (raw.length > 120) return res.status(400).json({error:'Search query is too long'})
+  // Use exactly the existing authorized tenant connection. SQLite lower() is ASCII-only;
+  // literal instr() also prevents a typed % or _ from turning into a wildcard across records.
+  registerContactSearch(getDb())
+  const q = raw.toLowerCase(), out = []
+  const digits=raw.replace(/[^0-9]/g,'')
+  const phone=digits.length>=3&&/^[+()0-9 .-]+$/.test(raw)
   for (const c of all(`SELECT id, name, company, email FROM contacts
-    WHERE lower(name) LIKE ? OR lower(COALESCE(company,'')) LIKE ? OR lower(COALESCE(email,'')) LIKE ? LIMIT 5`, q, q, q)) {
+    WHERE instr(eskiz_contact_lower(name),?)>0 OR instr(eskiz_contact_lower(company),?)>0 OR instr(eskiz_contact_lower(email),?)>0
+      OR (? AND instr(eskiz_contact_digits(phone),?)>0)
+    ORDER BY eskiz_contact_lower(name)=? DESC, id DESC LIMIT 5`, q, q, q, phone?1:0, digits, q)) {
     out.push({ type: 'customer', icon: '◉', id: c.id, title: c.name, sub: c.company || c.email || '', href: `/contacts/${c.id}` })
   }
   for (const j of all(`SELECT j.id, j.job_number, j.title, j.stage, c.name AS cn FROM jobs j LEFT JOIN contacts c ON c.id=j.contact_id
-    WHERE lower(j.job_number) LIKE ? OR lower(j.title) LIKE ? OR lower(COALESCE(c.name,'')) LIKE ? LIMIT 6`, q, q, q)) {
-    out.push({ type: 'job', icon: '▦', id: j.id, title: j.title, sub: `${j.job_number} · ${j.cn || ''} · ${String(j.stage).replace('_', ' ')}`, href: `/jobs/${j.id}` })
+    WHERE instr(eskiz_contact_lower(j.job_number),?)>0 OR instr(eskiz_contact_lower(j.title),?)>0 OR instr(eskiz_contact_lower(c.name),?)>0 OR instr(eskiz_contact_lower(c.company),?)>0
+    ORDER BY eskiz_contact_lower(j.job_number)=? DESC, j.id DESC LIMIT 6`, q, q, q, q, q)) {
+    out.push({ type: 'job', icon: '▦', id: j.id, title: j.title, sub: `${j.job_number} · ${j.cn || ''} · ${String(j.stage).replace('_', ' ')}`, context:[j.job_number,j.cn||''],state:j.stage,href: `/jobs/${j.id}` })
   }
   for (const e of all(`SELECT e.id, e.estimate_number, e.total, e.status, c.name AS cn FROM estimates e LEFT JOIN contacts c ON c.id=e.contact_id
-    WHERE lower(e.estimate_number) LIKE ? OR lower(COALESCE(c.name,'')) LIKE ? LIMIT 5`, q, q)) {
-    out.push({ type: 'estimate', icon: '▤', id: e.id, title: e.estimate_number, sub: `${e.cn || ''} · ${money(e.total)} · ${e.status}`, href: `/estimates/${e.id}` })
+    WHERE instr(eskiz_contact_lower(e.estimate_number),?)>0 OR instr(eskiz_contact_lower(c.name),?)>0 OR instr(eskiz_contact_lower(c.company),?)>0
+    ORDER BY eskiz_contact_lower(e.estimate_number)=? DESC, e.id DESC LIMIT 5`, q, q, q, q)) {
+    out.push({ type: 'estimate', icon: '▤', id: e.id, title: e.estimate_number, sub: `${e.cn || ''} · ${money(e.total)} · ${e.status}`, context:[e.cn||'',money(e.total)],state:e.status,href: `/estimates/${e.id}` })
   }
   for (const i of all(`SELECT i.id, i.invoice_number, i.amount_due, i.status, c.name AS cn FROM invoices i LEFT JOIN contacts c ON c.id=i.contact_id
-    WHERE lower(i.invoice_number) LIKE ? OR lower(COALESCE(c.name,'')) LIKE ? LIMIT 5`, q, q)) {
-    out.push({ type: 'invoice', icon: '▣', id: i.id, title: i.invoice_number, sub: `${i.cn || ''} · ${money(i.amount_due)} · ${i.status}`, href: `/invoices/${i.id}` })
+    WHERE instr(eskiz_contact_lower(i.invoice_number),?)>0 OR instr(eskiz_contact_lower(c.name),?)>0 OR instr(eskiz_contact_lower(c.company),?)>0
+    ORDER BY eskiz_contact_lower(i.invoice_number)=? DESC, i.id DESC LIMIT 5`, q, q, q, q)) {
+    out.push({ type: 'invoice', icon: '▣', id: i.id, title: i.invoice_number, sub: `${i.cn || ''} · ${money(i.amount_due)} · ${i.status}`, context:[i.cn||'',money(i.amount_due)],state:i.status,href: `/invoices/${i.id}` })
   }
   for (const o of all(`SELECT o.id, o.title, o.value, o.stage, c.name AS cn FROM opportunities o LEFT JOIN contacts c ON c.id=o.contact_id
-    WHERE lower(o.title) LIKE ? OR lower(COALESCE(c.name,'')) LIKE ? LIMIT 4`, q, q)) {
-    out.push({ type: 'deal', icon: '◱', id: o.id, title: o.title, sub: `${o.cn || ''} · ${money(o.value)} · ${o.stage}`, href: `/pipeline` })
+    WHERE instr(eskiz_contact_lower(o.title),?)>0 OR instr(eskiz_contact_lower(c.name),?)>0 OR instr(eskiz_contact_lower(c.company),?)>0
+    ORDER BY o.id DESC LIMIT 4`, q, q, q)) {
+    out.push({ type: 'deal', icon: '◱', id: o.id, title: o.title, sub: `${o.cn || ''} · ${money(o.value)} · ${o.stage}`, context:[o.cn||'',money(o.value)],state:o.stage,href: `/pipeline` })
   }
   res.json(out)
 }))

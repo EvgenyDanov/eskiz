@@ -1,6 +1,9 @@
 import { t as i18nText, th as i18nHtml } from '../i18n.js'
 import { api, $, $$, el, esc, go, on, trapTab, focusKeeper } from '../core.js'
-import { DESTINATIONS, destinationsFor, workspaceLinks } from '../shared/workspace-navigation.js'
+import { DESTINATIONS, GROUPS, destinationsFor, workspaceLinks } from '../shared/workspace-navigation.js'
+import { coreOnlyUI, disabledCorePath } from '../shared/core-mode.js'
+import { enumText } from '../shared/display-labels.js'
+import { normalizeUnifiedOrderCode } from '../shared/order-code-format.js'
 
 /**
  * ⌘K command palette — "go to anything, do anything".
@@ -12,8 +15,8 @@ import { DESTINATIONS, destinationsFor, workspaceLinks } from '../shared/workspa
  */
 let box = null
 let items = []
-let cursor = 0
-let seq = 0
+let cursor = -1
+let cancelSearch = null
 // Where focus goes when the palette closes. `box.remove()` used to drop it on <body>, so opening
 // the app's own front door and pressing Escape dumped a keyboard user at the top of the document.
 let boxReturnFocus = null
@@ -26,11 +29,11 @@ const COMMANDS = [
   { icon: '▤', title: 'Make an estimate', labelKey: 'release210.search.command1', kw: 'create quote new estimate price', href: '/do/estimate', run: () => go('/do/estimate'), hint: 'n' },
   { icon: '◈', title: 'Make a mockup', labelKey: 'release210.search.command2', kw: 'mockup proof artwork logo shirt photo preview', href: '/do/mockup', run: () => go('/do/mockup') },
   { icon: '⟳', title: 'Automatic follow-ups', labelKey: 'release210.search.command3', kw: 'follow up chase nudge reminder automatic email quote invoice', href: '/auto-follow-ups', run: () => go('/auto-follow-ups') },
-  { icon: '▦', title: 'New job', labelKey: 'release210.search.command4', kw: 'create job board production', run: () => go('/do/job') },
-  { icon: '◉', title: 'New customer', labelKey: 'release210.search.command5', kw: 'create contact customer add', run: () => go('/contacts?new=1') },
-  { icon: '◱', title: 'New opportunity', labelKey: 'release210.search.command6', kw: 'create deal pipeline lead', run: () => go('/pipeline?new=1') },
+  { icon: '▦', title: 'New job', labelKey: 'release210.search.command4', kw: 'create job board production', href: '/do/job', run: () => go('/do/job') },
+  { icon: '◉', title: 'New customer', labelKey: 'release210.search.command5', kw: 'create contact customer add', href: '/contacts?new=1', run: () => go('/contacts?new=1') },
+  { icon: '◱', title: 'New opportunity', labelKey: 'release210.search.command6', kw: 'create deal pipeline lead', href: '/pipeline?new=1', run: () => go('/pipeline?new=1') },
   { icon: '◆', title: 'Run autopilot', labelKey: 'release210.search.command7', kw: 'autopilot email automate front office', href: '/autopilot', run: () => go('/autopilot') },
-  { icon: '⟳', title: 'New automation', labelKey: 'release210.search.command8', kw: 'create automation rule workflow', run: () => go('/automations?new=1') },
+  { icon: '⟳', title: 'New automation', labelKey: 'release210.search.command8', kw: 'create automation rule workflow', href: '/automations?new=1', run: () => go('/automations?new=1') },
   { icon: '◳', title: 'DTF Resize — trim art to print size', labelKey: 'release210.search.command9', kw: 'dtf resize trim transparent png dpi print size film', href: '/dtf', run: () => go('/dtf') },
   { icon: '◷', title: 'Screen print capacity', labelKey: 'release210.search.command10', kw: 'capacity promise date schedule deadline can we hit press hours booked', href: '/capacity', run: () => go('/capacity'), hint: 'g y' },
   { icon: '⊛', title: 'Reorder Radar — who\'s due to reorder', labelKey: 'release210.search.command11', kw: 'reorder radar repeat customers due follow up cadence returning', href: '/reorders', run: () => go('/reorders'), hint: 'g r' },
@@ -86,17 +89,20 @@ function fuzzy(query, text) {
 }
 
 /** The six best commands for what was typed. One that says the word beats any scatter of letters. */
+const restricted=me=>['worker','production_worker','custom'].includes(me?.role)||me?.authed===false
 function commandsFor(me){
  if(!me)return COMMANDS
+ if(restricted(me))return []
  const operator=me.update_access===true&&me.is_owner===true&&me.is_admin===true&&!me.single_tenant
  const allowed=destinationsFor(me,operator),byHref=new Map(allowed.map(n=>[n.href,n]))
  // Preserve verb commands (including keyboard shortcuts); exact destination commands share the
  // same permission and labels as navigation while retaining their previous search aliases.
  const existing=new Map(COMMANDS.filter(c=>c.href&&byHref.has(c.href)&&c.href!=='/do/estimate'&&c.href!=='/do/mockup').map(c=>[c.href,c]))
  const known=new Set(DESTINATIONS.map(n=>n.href))
- const local=COMMANDS.filter(c=>!c.href||!known.has(c.href))
+ const local=COMMANDS.filter(c=>(!c.href||!known.has(c.href))&&(!c.href||!disabledCorePath(c.href.split('?')[0]))&&!(coreOnlyUI()&&c.labelKey==='release210.search.command0'))
  const navigation=allowed.map(n=>{const old=existing.get(n.href)
-  return {icon:old?.icon||'▦',title:n.name,labelKey:n.labelKey,kw:[old?.kw,old&&commandTitle(old),n.href,n.name].filter(Boolean).join(' '),href:n.href,run:()=>go(n.href),hint:old?.hint,manage:n.manage}
+  const group=GROUPS.find(g=>g.hrefs.includes(n.href))
+  return {icon:old?.icon||'▦',title:n.name,labelKey:n.labelKey,kw:[old?.kw,old&&commandTitle(old),n.href,n.name].filter(Boolean).join(' '),href:n.href,run:()=>go(n.href),hint:old?.hint,manage:n.manage,section:true,sub:group?i18nText(group.labelKey,group.name):''}
  })
  return [...local,...navigation]
 }
@@ -104,109 +110,184 @@ export const matchCommands = (q, manager = true, me) => commandsFor(me).filter((
   .map((c) => ({ ...c, title:commandTitle(c), strong: saysIt(q, c), s: Math.max(fuzzy(q, c.title), fuzzy(q, commandTitle(c)), fuzzy(q, c.kw) - 1) }))
   .filter((x) => x.s >= 0).sort((a, b) => b.strong - a.strong || b.s - a.s).slice(0, 6)
 
-/**
- * The palette is offered as the app's front door — ⌘K from anywhere, the header search button, and
- * `/` — and it was a full-screen overlay with none of the semantics modal() has had since v11.
- * A screen-reader user opening it was told only "edit text, blank": no dialog role, so the page
- * behind was never announced as blocked; the results were plain <div>s, so arrowing through them
- * spoke nothing at all; and Tab walked invisibly out into the sidebar behind a dimmed backdrop
- * where Enter fired whatever it landed on.
- */
-export function openSearch() {
-  if (box) return
-  boxReturnFocus = focusKeeper()
-  box = el(`<div class="cmd-bg">
-    <div class="cmd" role="dialog" aria-modal="true" aria-label="${i18nHtml("release210.search.dialog","Search and run commands")}">
-      <div class="cmd-in"><span class="cmd-ico" aria-hidden="true">⌕</span>
-        <input id="cmd-q" placeholder="${i18nHtml("release210.search.placeholder","Search or run a command…")}" autocomplete="off" spellcheck="false"
-          role="combobox" aria-expanded="true" aria-controls="cmd-list" aria-autocomplete="list" aria-label="${i18nHtml("release210.search.label","Search or run a command")}">
-        <kbd>esc</kbd></div>
-      <div class="cmd-list" id="cmd-list" role="listbox" aria-label="${i18nHtml("release210.search.results","Results")}"></div>
-    </div></div>`)
-  document.body.appendChild(box)
-  box.addEventListener('mousedown', (e) => { if (e.target === box) closeSearch() })
-  const input = $('#cmd-q', box)
-  // The palette is Arrow-driven and its only focusable control is the input, so trapTab's
-  // first/last wrap collapses to "stay here" — which is exactly right, and is the same rule
-  // rather than a second one.
-  box.addEventListener('keydown', (e) => trapTab(box, e))
-
-  const draw = () => {
-    if (!items.length) {
-      $('#cmd-list', box).innerHTML = `<div class="cmd-empty">${i18nHtml("release210.search.none","No matches")}</div>`
-      input.setAttribute('aria-activedescendant', '')
-      return
-    }
-    $('#cmd-list', box).innerHTML = items.map((r, i) => `<div class="cmd-i ${i === cursor ? 'on' : ''}" role="option" id="cmd-i-${i}" aria-selected="${i === cursor}" data-i="${i}">
-      <span class="ci" aria-hidden="true">${r.icon}</span>
-      <div class="ct"><div class="c1">${esc(r.title)}</div>${r.sub ? `<div class="c2">${esc(r.sub)}</div>` : ''}</div>
-      ${r.hint ? `<span class="cmd-hintkey">${r.hint.split(' ').map((k) => `<kbd>${esc(k)}</kbd>`).join('')}</span>` : `<span class="cty">${r.type || 'go'}</span>`}</div>`).join('')
-    // The highlight is drawn with a class; aria-activedescendant is how a screen reader is told
-    // which row that class is on, so Arrow-Down actually reads the next result out.
-    input.setAttribute('aria-activedescendant', `cmd-i-${cursor}`)
+// A scope is only a view on already authorized search results; it never changes access.
+const S=(key,fallback,params)=>i18nText('release210.search.'+key,fallback,params)
+const H=(key,fallback,params)=>i18nHtml('release210.search.'+key,fallback,params)
+const typeLabels={
+ customer:['customer','Customer'],job:['job','Order'],estimate:['estimate','Estimate'],
+ invoice:['invoice','Invoice'],deal:['deal','Deal']
+}
+const badge=r=>r.isCmd?(r.section?S('section','Section'):S('action','Action')):Object.hasOwn(typeLabels,r.type)?S(...typeLabels[r.type]):S('record','Record')
+const keyOf=r=>r?.isCmd?'command:'+r.labelKey:r?'record:'+r.type+':'+r.id:null
+// The exact unified order code is also a customer-status bearer. Never put a
+// complete code or QR URL into this GET's query string; the dedicated lookup
+// applies its own strict parser and POST for bearer-based references.
+export const isExactLookupInput=q=>!!normalizeUnifiedOrderCode(q)||/^https?:\/\/|^\/?#\/|^eskiz:/i.test(q)
+const resultSubtitle=r=>{
+  if(!Array.isArray(r.context))return r.sub||''
+  const parts=r.context.filter(v=>typeof v==='string'&&v.trim())
+  if(r.state){
+    const value=r.type==='job'?enumText('job-stage',r.state):r.type==='deal'?i18nText('sales-extra.pipeline.'+(r.state==='negotiation'?'negotiating':r.state),r.state):r.state==='void'?S('void','Voided'):i18nText('status.'+r.state,r.state)
+    if(value)parts.push(value)
   }
-  // Bound ONCE: #cmd-list outlives every draw(), and binding inside it stacked a listener per
-  // keystroke — so one click on "Toggle light / dark" after typing five letters toggled it five times.
-  on($('#cmd-list', box), '[data-i]', (_e, t) => pick(+t.dataset.i))
+  return parts.join(' · ')
+}
 
-  // Default view: the commands a shop reaches for most.
-  const showDefault = () => {
-    const me=window.__me||{},available=commandsFor(me).filter(c=>me.can_manage!==false||!c.manage)
+export function openSearch() {
+  if (box||restricted(window.__me)) return
+  boxReturnFocus = focusKeeper()
+  const scopes=[['all','All'],['commands','Sections and actions'],['records','Orders and records']]
+  box = el(`<div class="cmd-bg">
+    <div class="cmd" role="dialog" aria-modal="true" aria-label="${H('dialog','Search and run commands')}">
+      <div class="cmd-in"><svg class="cmd-ico ico" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-search"></use></svg>
+        <input id="cmd-q" placeholder="${H('placeholderNext','Order number, customer, section…')}" autocomplete="off" spellcheck="false" maxlength="120"
+          role="combobox" aria-expanded="true" aria-controls="cmd-list" aria-autocomplete="list" aria-label="${H('label','Search or run a command')}">
+        <button type="button" class="cmd-clear" hidden aria-label="${H('clear','Clear search')}" title="${H('clear','Clear search')}">×</button>
+        <button type="button" class="cmd-close" aria-label="${H('close','Close search')}">${H('close','Close search')}</button>
+      </div>
+      <div class="cmd-scopes" role="group" aria-label="${H('scope','Search scope')}">${scopes.map(([id,label])=>`<button type="button" data-scope="${id}" aria-pressed="${id==='all'}">${H('scope.'+id,label)}</button>`).join('')}</div>
+      <div class="cmd-state" role="status" aria-live="polite"></div>
+      <button type="button" class="cmd-retry" hidden>${H('retry','Retry search')}</button>
+      <div class="cmd-list" id="cmd-list" role="listbox" aria-label="${H('results','Results')}"></div>
+      <footer class="cmd-footer"><span><kbd>↑</kbd><kbd>↓</kbd> ${H('select','Select')} · <kbd>Enter</kbd> ${H('open','Open')}</span><span>${H('foot','Search within your workspace')}</span></footer>
+    </div></div>`)
+  const root=box, me=window.__me||{}
+  document.body.appendChild(root)
+  const input=$('#cmd-q',root),list=$('#cmd-list',root),status=$('.cmd-state',root),retry=$('.cmd-retry',root),clear=$('.cmd-clear',root)
+  let timer, revision=0, scope='all', state='idle', commands=[],records=[],manualSelection=false
+  const alive=()=>box===root&&root.isConnected&&(!window.__me||window.__me===me)
+  cancelSearch=()=>{clearTimeout(timer);revision++}
+  root.addEventListener('mousedown',e=>{if(e.target===root)closeSearch()})
+  root.addEventListener('keydown', e => {
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSearch();return}
+    trapTab(box, e)
+  })
+
+  const option=(r,i)=>`<div class="cmd-i ${i === cursor ? 'on' : ''}" role="option" id="cmd-i-${i}" aria-selected="${i === cursor}" data-i="${i}">
+    <span class="ci" aria-hidden="true">${esc(r.icon||'▦')}</span>
+    <div class="ct"><div class="c1">${esc(r.title)}</div>${r.sub?`<div class="c2">${esc(r.sub)}</div>`:''}</div>
+    ${r.hint?`<span class="cmd-hintkey">${r.hint.split(' ').map(k=>`<kbd>${esc(k)}</kbd>`).join('')}</span>`:`<span class="cty">${esc(badge(r))}</span>`}</div>`
+  const draw=()=>{
+    if(!alive())return
+    const q=input.value.trim(), oldKey=manualSelection?keyOf(items[cursor]):null
+    clear.hidden=!input.value
+    retry.hidden=state!=='error'
+    const defaultView=!q, groups=[]
+    const add=(name,rows)=>{if(rows.length)groups.push({name,rows})}
+    if(state==='exactLookup'){add(S('commands','Sections and actions'),commands)}
+    else if(defaultView){
+      if(scope!=='records')add(S('quick','Quick actions'),commands)
+    }else if(scope==='commands'){
+      add(S('commands','Sections and actions'),commands)
+    }else if(scope==='records'){
+      add(S('records','Records'),records)
+    }else{
+      // Literal section matches remain useful immediately. While records are pending,
+      // never make a loose fuzzy match the default action for a typed customer name.
+      const strong=commands.filter(c=>c.strong), weak=commands.filter(c=>!c.strong)
+      if(state==='loading')add(S('commands','Sections and actions'),strong)
+      else if(records.length){
+        add(S('commands','Sections and actions'),strong)
+        add(S('records','Records'),records)
+        add(S('otherCommands','Other actions'),weak)
+      }else add(S('commands','Sections and actions'),commands)
+    }
+    items=groups.flatMap(g=>g.rows)
+    const retained=oldKey?items.findIndex(r=>keyOf(r)===oldKey):-1
+    const safeDefault=scope!=='all'||defaultView||records.length>0||commands.some(r=>r.strong)
+    cursor=retained>=0?retained:items.length&&safeDefault?0:-1
+    if(retained<0)manualSelection=false
+    let i=0
+    list.innerHTML=groups.map(g=>`<div role="group" aria-label="${esc(g.name)}" class="cmd-group"><div class="cmd-group-title" aria-hidden="true">${esc(g.name)}</div>${g.rows.map(r=>option(r,i++)).join('')}</div>`).join('')
+    list.setAttribute('aria-busy',String(state==='loading'))
+    if(cursor>=0)input.setAttribute('aria-activedescendant','cmd-i-'+cursor)
+    else input.removeAttribute('aria-activedescendant')
+    if(state==='exactLookup')status.textContent=S('exactLookup','Use the dedicated lookup for a complete order code or QR link. Paste the code there.')
+    else if(defaultView)status.textContent=scope==='records'?S('typeRecord','Enter an order number or customer name.'):S('intro','Find an order, customer or workspace section.')
+    else if(state==='loading')status.textContent=S('loading','Searching records…')
+    else if(state==='error')status.textContent=S('failed','Could not load records. You can retry without losing your search.')
+    else if(!items.length)status.textContent=S('none','No matches')
+    else if(scope==='all'&&!records.length)status.textContent=cursor<0?S('noRecordsChoose','No matching records. Choose a suggested action or refine the query.'):S('noRecords','No matching records; sections and actions are shown.')
+    else if(scope==='commands')status.textContent=S('commandCount','Sections and actions shown: {count}',{count:items.length})
+    else status.textContent=S('recordCount','Records shown: {count}. Refine the query for more specific results.',{count:records.length})
+  }
+  const pick=i=>{
+    const r=items[i];if(!r||!alive())return
+    closeSearch()
+    if(r.isCmd)r.run();else go(r.href)
+  }
+  on(list,'[data-i]',(_e,t)=>pick(+t.dataset.i))
+  const defaultCommands=()=>{
+    const available=commandsFor(me).filter(c=>me.can_manage!==false||!c.manage)
     const pinned=workspaceLinks(me,me.update_access===true).map(n=>available.find(c=>c.href===n.href)).filter(Boolean)
     const relevant=[...pinned,...available.filter(c=>!pinned.includes(c))]
-    items = relevant.slice(0, 6).map((c) => ({ ...c, title:commandTitle(c), isCmd:true }))
-    cursor = 0; draw()
+    return relevant.slice(0,6).map(c=>({...c,title:commandTitle(c),isCmd:true}))
   }
-
-  const pick = (i) => {
-    const r = items[i]; if (!r) return
-    closeSearch()
-    if (r.isCmd) r.run(); else go(r.href)
-  }
-
-  let timer
-  input.oninput = () => {
+  const search=()=>{
     clearTimeout(timer)
-    const q = input.value.trim()
-    if (!q) return showDefault()
-    // Commands match instantly and locally; entities stream in from the server.
-    const cmds = matchCommands(q, window.__me?.can_manage !== false, window.__me||{}).map((c) => ({ ...c, isCmd: true }))
-    items = cmds; cursor = 0; draw()
-    timer = setTimeout(async () => {
-      const mine = ++seq
-      try {
-        const rows = await api.get(`/api/search?q=${encodeURIComponent(q)}`)
-        if (mine !== seq || input.value.trim() !== q) return
-        // A name somebody typed is nearly always a record. "dana" used to list DTF Resize, Screen
-        // print capacity and New opportunity — scattered-letter matches — above the customer Dana.
-        // Commands that actually contain what was typed still lead; the loose ones follow the records.
-        items = [...cmds.filter((c) => c.strong), ...rows, ...cmds.filter((c) => !c.strong)]; cursor = 0; draw()
-      } catch { /* keep the commands even if search fails */ }
-    }, 120)
+    const mine=++revision,q=input.value.trim(),requestScope=scope
+    manualSelection=false;records=[]
+    if(isExactLookupInput(q)){
+      commands=commandsFor(me).filter(c=>c.href==='/lookup').map(c=>({...c,title:commandTitle(c),isCmd:true,strong:true}))
+      state='exactLookup';draw();return
+    }
+    commands=q?matchCommands(q,me.can_manage!==false,me).map(c=>({...c,isCmd:true})):defaultCommands()
+    state=q&&scope!=='commands'?'loading':'idle'
+    draw()
+    if(state!=='loading')return
+    timer=setTimeout(async()=>{
+      if(!alive()||mine!==revision)return
+      try{
+        const rows=await api.get(`/api/search?q=${encodeURIComponent(q)}`)
+        if(!alive()||mine!==revision||input.value.trim()!==q||scope!==requestScope)return
+        if(!Array.isArray(rows))throw Error('Invalid search response')
+        records=rows.map(r=>({...r,sub:resultSubtitle(r)}))
+        state='ready';draw()
+      }catch{
+        if(!alive()||mine!==revision)return
+        state='error';draw()
+      }
+    },160)
   }
-
-  input.onkeydown = (e) => {
-    if (e.key === 'Escape') return closeSearch()
-    if (e.key === 'ArrowDown') { e.preventDefault(); cursor = Math.min(cursor + 1, items.length - 1); draw(); scrollTo() }
-    if (e.key === 'ArrowUp') { e.preventDefault(); cursor = Math.max(cursor - 1, 0); draw(); scrollTo() }
-    if (e.key === 'Enter') { e.preventDefault(); pick(cursor) }
-  }
-  const scrollTo = () => $('.cmd-i.on', box)?.scrollIntoView({ block: 'nearest' })
-
-  showDefault()
-  input.focus()
+  input.addEventListener('input',search)
+  for(const b of $$('[data-scope]',root))b.addEventListener('click',()=>{
+    if(scope===b.dataset.scope)return
+    scope=b.dataset.scope
+    $$('[data-scope]',root).forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.scope===scope)))
+    search();input.focus()
+  })
+  clear.addEventListener('click',()=>{input.value='';search();input.focus()})
+  retry.addEventListener('click',()=>{search();input.focus()})
+  input.addEventListener('keydown',e=>{
+    if(e.isComposing)return
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();if(!items.length)return
+      manualSelection=true;cursor=Math.max(0,Math.min(cursor+(e.key==='ArrowDown'?1:-1),items.length-1))
+      // No DOM redraw on Arrow: preserves scroll, reader context and the request's selected row.
+      $$('.cmd-i',root).forEach((row,i)=>{row.classList.toggle('on',i===cursor);row.setAttribute('aria-selected',String(i===cursor))})
+      input.setAttribute('aria-activedescendant','cmd-i-'+cursor)
+      $('.cmd-i.on',root)?.scrollIntoView({block:'nearest'})
+    }
+    if(e.key==='Enter'){e.preventDefault();pick(cursor)}
+  })
+  $('.cmd-close',root).addEventListener('click',closeSearch)
+  search();input.focus()
 }
 
 export function closeSearch() {
-  const back = boxReturnFocus
-  boxReturnFocus = null
-  box?.remove(); box = null; items = []; cursor = 0
+  const back=boxReturnFocus
+  boxReturnFocus=null
+  cancelSearch?.();cancelSearch=null
+  box?.remove();box=null;items=[];cursor=-1
   back?.()
 }
 
 /** ⌘K / Ctrl-K anywhere. (`/` and other keys are handled by the keyboard system.) */
 export function wireSearchHotkey() {
-  window.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); box ? closeSearch() : openSearch() }
+  window.addEventListener('keydown',e=>{
+    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){
+      if(!box&&(restricted(window.__me)||$('#modal-root')?.firstElementChild||$('.kbd-help')||$('.asst')))return
+      e.preventDefault();box?closeSearch():openSearch()
+    }
   })
 }

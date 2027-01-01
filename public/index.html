@@ -363,7 +363,10 @@
           <button class="logout-btn" id="logout-btn" title="Sign out" aria-label="Sign out" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-logout"></use></svg></button>
         </div>
       </div>
-      <nav class="section-subnav" id="section-links" aria-label="Section pages"></nav>
+      <div class="section-toolbar">
+        <nav class="section-subnav" id="section-links" aria-label="Section pages"></nav>
+        <div class="searchtrigger" id="search-trigger"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg> Search… <kbd>⌘K</kbd></div>
+      </div>
     </header>
 
     <div class="main">
@@ -373,7 +376,6 @@
         <h2 id="page-title">Dashboard</h2>
         <div class="spacer"></div>
         <button class="btn secondary new-trigger" id="new-trigger" type="button" title="Create an order, document or record" aria-haspopup="dialog"><span aria-hidden="true">＋</span> <span class="lbl">New</span></button>
-        <div class="searchtrigger" id="search-trigger"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg> Search… <kbd>⌘K</kbd></div>
         <button class="asst-trigger" id="asst-trigger" title="Ask the assistant (a)"><svg class="spark" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-conversations"></use></svg> <span class="lbl">Ask</span></button>
         <div class="topbar-preferences">
           <button class="theme-toggle" id="theme-toggle" type="button" title="Toggle light / dark" aria-label="Toggle theme"></button>

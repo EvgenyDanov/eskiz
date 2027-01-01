@@ -655,6 +655,13 @@ function applyShellLanguage() {
     // Сохраняем SVG, горячую клавишу и обработчики исходного элемента.
     const text = [...search.childNodes].find(node => node.nodeType === 3 && node.textContent.trim())
     if (text) text.textContent = ' ' + t('shell.search_placeholder','Search…') + ' '
+    const key=search.querySelector('kbd')
+    const isApple=/Mac|iPhone|iPad|iPod/i.test(navigator.userAgentData?.platform||navigator.platform||'')
+    if(key)key.textContent=isApple?'⌘K':'Ctrl+K'
+    search.setAttribute('aria-haspopup','dialog')
+    search.setAttribute('aria-keyshortcuts',isApple?'Meta+K':'Control+K')
+    search.title=t('shell.search','Search')+' ('+(isApple?'⌘K':'Ctrl+K')+')'
+
   }
 }
 const languageReady = initLanguage().then(result => {
