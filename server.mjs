@@ -2883,7 +2883,10 @@ app.get('/api/today', wrap((req, res) => {
       WHERE e.status='sent' AND e.total > 0 AND e.created_at < datetime('now','-3 day')
       ORDER BY COALESCE(e.subtotal, e.total) DESC LIMIT 4`)) {
     const worth = pipeline.dealValue(e)
-    add({ kind: 'followup', icon: '📨', priority: (production ? 30 : 60) + Math.min(15, worth / 300),
+    // An unanswered quotation is not a committed order or an overdue balance. Even a
+    // high-value quote must not displace a due job, payment, or approved customer
+    // commitment from the bounded daily work queue. The full quote list remains in follow-ups.
+    add({ kind: 'followup', icon: '📨', priority: (production ? 4 : 15) + Math.min(10, worth / 300),
       title: `Follow up: ${money(worth)} quote to ${e.cn || 'customer'}`, sub: `${e.estimate_number} · sent, gone quiet`, href: `#/estimates/${e.id}`, amount: worth })
   }
 
