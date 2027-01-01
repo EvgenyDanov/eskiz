@@ -1,0 +1,7 @@
+.draft-pricing{display:block;min-width:0;margin:8px 0 12px;border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--bg-2)}
+.draft-pricing summary{font-weight:650;font-size:13px;line-height:1.55;cursor:pointer;overflow-wrap:anywhere}
+.draft-pricing-hint{margin:8px 0;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.draft-pricing-actions{display:grid;min-width:0;gap:7px;align-items:start;border-top:1px solid var(--line);padding-top:10px;margin-top:8px}
+.draft-pricing-actions .btn{justify-self:start;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.draft-pricing-actions [role=status]{font-size:12px;margin:0;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:680px){.draft-pricing{padding:9px}.draft-pricing-actions .btn{justify-self:stretch;min-height:44px}}
