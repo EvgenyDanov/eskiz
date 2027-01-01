@@ -4,9 +4,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { createTranslator, parseLanguageIni } from '../public/js/i18n.js'
+import { enumHtml } from '../public/js/shared/display-labels.js'
 const english = parseLanguageIni(readFileSync(new URL('../public/lang/en/estimates.ini', import.meta.url), 'utf8'))
 const russian = parseLanguageIni(readFileSync(new URL('../public/lang/ru/estimates.ini', import.meta.url), 'utf8'))
-const helpers = language => { const translator = createTranslator({ language, messages: language === 'ru' ? russian : english, english }); return { tr: translator.t, trh: translator.th, trp: translator.tp, trph: translator.tph } }
+const display = language=>parseLanguageIni(readFileSync(new URL('../public/lang/'+language+'/display-labels.ini',import.meta.url),'utf8'))
+const helpers = language => { const en={...english,...display('en')};const translator = createTranslator({ language, messages: language === 'ru' ? {...russian,...display('ru')} : en, english:en }); return { tr: translator.t, trh: translator.th, trp: translator.tp, trph: translator.tph, enumHtml:(group,value)=>enumHtml(group,value,value,translator.t) } }
 import { sizeTotal, lineQty, guessColors, jobCost, lineBlankCost, lineBlankCostKnown, margin, marginVerdict, priceForMargin, raiseToSubtotal, computeTotals, valuePerHour } from '../public/js/shared/pricing.js'
 
 // Execute the shipped editor calculation; only the DOM boundary is replaced. The slice runs from
@@ -71,6 +73,7 @@ test('the meter shows margin on a gauge with the shop target as a tick, plus pro
 test('tone follows marginVerdict: losing money is bad, thin is bad, tight is warn',()=>{
   assert.match(preview([garment],150).className,/pm-bad/)
   assert.match(preview([garment],150).innerHTML,/LOSING MONEY/)
+  assert.match(preview([garment],150,{},'ru').innerHTML,/Убыток/)
   assert.match(preview([garment],200,{target_margin_pct:10}).className,/pm-bad/) // 14.5%: Too thin
   assert.match(preview([garment],270,{target_margin_pct:30}).className,/pm-warn/) // 36.7%: Tight
 })
