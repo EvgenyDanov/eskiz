@@ -25,7 +25,7 @@ const TOOLS = [
   { label: 'Sales', labelKey: 'nav.sales', section: true },
   { href: '/orders', ico: 'orders', name: "Sales stages", labelKey: 'nav.workspace.salesStages' },
   { href: '/stores', ico: 'products', name: "Merch stores", labelKey: 'nav.stores' },
-  { href: '/followups', ico: 'followups', name: "Who owes you", labelKey: 'nav.followups', badge: 'followups' },
+  { href: '/followups', ico: 'followups', name: "Payments and approvals", labelKey: 'nav.followups', badge: 'followups' },
   { href: '/pipeline', ico: 'pipeline', name: "Deals pipeline", labelKey: 'nav.pipeline' },
   { href: '/reorders', ico: 'reorders', name: "Repeat customers", labelKey: 'nav.reorders' },
   { href: '/autopilot', ico: 'autopilot', name: "Email to estimate", labelKey: 'nav.autopilot' },
@@ -96,7 +96,7 @@ export function destinationsFor(me={},operator=false){
  return DESTINATIONS.filter(n=>!disabledCorePath(n.href)&&!(n.feature&&me[n.feature]!==true)&&!(n.owner&&!owner)&&!(n.manage&&me.can_manage===false)&&!(n.admin&&(!me.is_admin||!owner))&&!(n.operator&&!operator))
 }
 export const WORKSPACES=Object.freeze([
- {id:'orders',label:'Order management',labelKey:'nav.workspace.orders',hrefs:['/board','/estimates','/contacts','/conversations']},
+ {id:'orders',label:'Order management',labelKey:'nav.workspace.orders',hrefs:['/board','/invoices','/contacts','/followups']},
  {id:'warehouse',label:'Warehouse',labelKey:'nav.workspace.warehouse',hrefs:['/warehouse-picks','/storage','/inventory','/catalog']},
  {id:'floor',label:'Production floor',labelKey:'nav.workspace.floor',hrefs:['/production-execution/mine','/lookup','/handling-transfers/mine','/production']},
  {id:'lead',label:'Management',labelKey:'nav.workspace.lead',hrefs:['/cml-dispatch','/board','/production-stats','/reports']}
@@ -106,8 +106,8 @@ export const WORKSPACES=Object.freeze([
 // items are revealed only in that section's More menu. Direct URLs are unchanged.
 export const GROUPS=Object.freeze([
  {id:'company',ico:'company',labelKey:'nav.sections.company',name:'Company',hrefs:['/','/dashboard','/team','/team/departments','/team/roles','/team/workspaces','/activity']},
- {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/estimates','/orders','/calendar','/stores','/reorders','/autopilot','/job-statuses']},
- {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/conversations','/pipeline','/followups','/outbox','/auto-follow-ups']},
+ {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/orders','/calendar','/estimates','/stores','/reorders','/autopilot','/job-statuses']},
+ {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/followups','/conversations','/pipeline','/outbox','/auto-follow-ups']},
  {id:'catalog',ico:'products',labelKey:'nav.sections.catalog',name:'Catalog',hrefs:['/catalog','/products','/pricing']},
  {id:'purchasing',ico:'cart',labelKey:'nav.sections.purchasing',name:'Purchasing',hrefs:['/procurement','/purchasing','/to-order','/suppliers']},
  {id:'warehouse',ico:'warehouse',labelKey:'nav.sections.warehouse',name:'Warehouse',hrefs:['/inventory','/storage','/warehouse-picks','/warehouse-transfers','/quarantine','/handling-units','/handling-groups','/production-demands/stock']},

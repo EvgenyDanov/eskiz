@@ -60,7 +60,7 @@ const litePulse = (p, c) => `<div class="tdy-pulse">
 </div>`
 
 /** A brand-new shop: the tiles above are the way in; this only says where to begin. */
-const startNote = () => `<p class="home-first"><strong>${th("today.start-first","Let's get your first job in")}</strong><br>${th("today.first-note","Your pricing is already set up, so there’s nothing to configure first. Most shops start with an estimate.")}
+const startNote = lite => `<p class="home-first"><strong>${th("today.start-first","Let's get your first job in")}</strong><br>${lite?th("today.first-note-lite","Start with an invoice or calculate a quote."):th("today.first-note","Create an order directly; a quote is optional.")}
   <a href="#/settings">${th("today.details","Add your logo and shop details →")}</a></p>`
 
 export async function todayView() {
@@ -113,7 +113,7 @@ export async function todayView() {
     <section class="home-launch" aria-labelledby="home-q">
       <div class="home-launch-heading"><h2 id="home-q" class="home-q">${th('nav.workspace.daily','Daily work')}</h2><button type="button" class="btn ghost" data-more-tasks>${th('nav.workspace.createOther','Create and other actions')}</button></div>
       ${dailyTiles(me,window.__EDITION)}
-      ${first&&me.can_manage!==false&&!operational ? startNote() : ''}
+      ${first&&me.can_manage!==false&&!operational ? startNote(lite) : ''}
     </section>
 
     ${!operational&&queue?`<section class="home-priority" aria-labelledby="hm-need">${queue}</section>`:''}

@@ -1,13 +1,17 @@
 import {coreOnlyUI} from '../shared/core-mode.js'
 import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t, th, tph } from '../i18n.js'
+import { createActionsFor } from '../shared/create-actions.js'
 import { api, $, el, esc, icon, money0, money, fmtDate, relTime, pill, setPage, empty, dueClass, dueLabel, go, onOnce, skeleton, store, routeToken, routeIsCurrent } from '../core.js'
 
 const ICON = { estimate: 'estimates', invoice: 'invoices', payment: 'finance', job: 'orders', stage: 'tasks', art: 'art', contact: 'customers', note: 'edit' }
 
 export async function dashboardView() {
   const workToken=routeToken()
-  setPage(t("dashboard.title","Dashboard"), `<button class="btn primary" id="new-est">${th("dashboard.new", "+ New estimate")}</button>`)
+  const allowed = createActionsFor(window.__me || {}, window.__EDITION === 'lite' ? 'lite' : 'pro')
+  const primary = ['newjob','invoice','estimate'].map(key=>allowed.find(a=>a.key===key)).find(Boolean)
+  const primaryLabel = primary && ({newjob:th('dashboard.new-order','+ New order'),invoice:th('dashboard.new-invoice','+ New invoice'),estimate:th('dashboard.new','+ New estimate')})[primary.key]
+  setPage(t("dashboard.title","Dashboard"), primary ? `<a class="btn primary" id="dashboard-new" href="${primary.href}">${primaryLabel}</a>` : '')
   $('#view').innerHTML = skeleton('dashboard')
   const [d, ob] = await Promise.all([api.get('/api/dashboard'), api.get('/api/onboarding').catch(() => null)])
   if(!routeIsCurrent(workToken))return
@@ -25,24 +29,18 @@ export async function dashboardView() {
     <section class="dashboard-summary" aria-labelledby="dashboard-summary-title"><h2 id="dashboard-summary-title">${th("dashboard.summary","Organization figures")}</h2><div class="kpis">
       <div class="kpi"><div class="lbl">${th("dashboard.revenue", "Revenue MTD")}</div><div class="val">${money0(k.revenue_mtd)}</div><div class="sub">${th("dashboard.payments", "Payments received this month")}</div></div>
       <div class="kpi warn"><div class="lbl">${th("dashboard.outstanding", "Outstanding")}</div><div class="val">${money0(k.outstanding)}</div><div class="sub">${k.overdue > 0 ? `<span style="color:var(--red)">${th("dashboard.overdue","{amount} overdue",{amount:money0(k.overdue)})}</span>` : th("dashboard.none-overdue","Nothing overdue")}</div></div>
-      <div class="kpi info"><div class="lbl">${th("dashboard.open", "Open Estimates")}</div><div class="val">${money0(k.open_estimates)}</div><div class="sub">${th("dashboard.quoted", "Quoted, not yet approved")}</div></div>
-      <div class="kpi ${k.due_this_week > 0 ? 'bad' : ''}"><div class="lbl">${th("dashboard.floor", "On the Floor")}</div><div class="val">${k.active_jobs}</div><div class="sub">${th("dashboard.due7","{count} due within 7 days",{count:k.due_this_week})}</div></div>
+      <div class="kpi"><div class="lbl">${th("dashboard.active-orders", "Active orders")}</div><div class="val">${k.active_jobs}</div><div class="sub">${th("dashboard.active-orders-sub","All active order stages")}</div></div>
+      <div class="kpi ${k.due_this_week > 0 ? 'warn' : ''}"><div class="lbl">${th("dashboard.deadlines","Orders due soon")}</div><div class="val">${k.due_this_week}</div><div class="sub">${th("dashboard.deadlines-sub","Due in the next 7 days or overdue")}</div></div>
     </div>
 
-    <div class="rollup">
-      <a class="rup" href="#/pipeline">
-        <div class="rup-ic" style="color:var(--violet)">${icon('pipeline')}</div>
-        <div><div class="rup-v">${money0(d.pipeline?.open_value || 0)}</div><div class="rup-l">${th("dashboard.pipe","Open pipeline")} · ${d.pipeline?.win_rate == null ? '—' : th("dashboard.win","{pct}% win",{pct:d.pipeline.win_rate})}</div></div>
-      </a>
-      ${coreOnlyUI()?'':`<a class="rup" href="#/conversations">
+    ${coreOnlyUI()?'':`<div class="rollup"><a class="rup" href="#/conversations">
         <div class="rup-ic" style="color:var(--blue)">${icon('conversations')}</div>
         <div><div class="rup-v">${d.inbox?.unread || 0}${d.inbox?.unread ? ' <span class="rup-dot"></span>' : ''}</div><div class="rup-l">${tph("dashboard.unread",d.inbox?.unread||0,{one:"Unread message",other:"Unread messages"})}</div></div>
       </a>
       <a class="rup" href="#/automations">
         <div class="rup-ic" style="color:var(--accent)">${icon('automations')}</div>
         <div><div class="rup-v">${d.automations_week || 0}</div><div class="rup-l">${th("dashboard.auto", "Auto-actions this week")}</div></div>
-      </a>`}
-    </div>
+      </a></div>`}
 
     </section><section class="dashboard-work" aria-labelledby="dashboard-work-title"><h2 id="dashboard-work-title">${th("dashboard.work","Deadlines and documents")}</h2>
     ${d.at_risk?.length ? `<div class="card riskcard">
@@ -74,7 +72,7 @@ export async function dashboardView() {
           ${d.upcoming.length ? `<table class="tbl">
             <thead><tr><th>${th("dashboard.job", "Job")}</th><th>${th("dashboard.customer", "Customer")}</th><th>${th("dashboard.stage", "Stage")}</th><th class="num">${th("dashboard.due", "Due")}</th></tr></thead>
             <tbody>${d.upcoming.map(jobRow).join('')}</tbody></table>`
-            : empty('board', t("dashboard.no-work","No scheduled work"), t("dashboard.approve","Approve an estimate to put a job on the board."))}
+            : empty('board', t("dashboard.no-work","No scheduled work"), t("dashboard.schedule-order","Create an order and set the due date to see it here."))}
         </div>
 
         ${d.awaiting_art.length ? `<div class="card">
@@ -105,7 +103,14 @@ export async function dashboardView() {
           </div>
         </div>
       </div>
-    </div></section></section>`
+    </div></section>
+    <details class="card dashboard-sales">
+      <summary><strong>${th('dashboard.sales-secondary','Quotes and deals')}</strong><span class="dim">${th('dashboard.open','Open estimates')}: ${money0(k.open_estimates)}</span>${icon('chevron-down','ico dashboard-sales-chevron')}</summary>
+      <div class="rollup">
+        <a class="rup" href="#/estimates"><div class="rup-ic">${icon('estimates')}</div><div><div class="rup-v">${money0(k.open_estimates)}</div><div class="rup-l">${th("dashboard.open","Open estimates")} · ${th("dashboard.quoted","Quoted, not yet approved")}</div></div></a>
+        <a class="rup" href="#/pipeline"><div class="rup-ic" style="color:var(--violet)">${icon('pipeline')}</div><div><div class="rup-v">${money0(d.pipeline?.open_value || 0)}</div><div class="rup-l">${th("dashboard.pipe","Open pipeline")} · ${d.pipeline?.win_rate == null ? '—' : th("dashboard.win","{pct}% win",{pct:d.pipeline.win_rate})}</div></div></a>
+      </div>
+    </details></section>`
 
   // #view is repainted, never replaced. A raw addEventListener on it stacked one more copy on
   // every visit to the dashboard — the most-visited screen in the app — so the fourth visit ran
@@ -120,7 +125,6 @@ export async function dashboardView() {
     if (e.target.closest('[data-setup]')) return go('/welcome')
     if (e.target.closest('#setup-dismiss')) { store.set('psc-setup-dismissed', '1'); $('.setup-card')?.remove() }
   })
-  $('#new-est').onclick = () => go('/do/estimate')
 }
 
 /** A resumable "finish setting up" card — shows remaining steps as chips until setup is complete. */

@@ -34,7 +34,7 @@ try {
   const session=login.headers.getSetCookie().find(c=>c.startsWith('psc_session='))?.split(';')[0].slice('psc_session='.length)
   assert(session)
   secrets.push(session)
-  browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true})
+  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
   const context=await browser.newContext({serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]}
   const isolation=await isolateBrowser(context,server.base,evidence)
@@ -56,7 +56,7 @@ try {
       await page.goto(server.base+'/#/dashboard')
       await page.locator('.kpis').waitFor()
       assert.equal(await page.locator('.kpi .lbl').first().textContent(),language==='ru'?'Выручка за месяц':'Revenue MTD')
-      assert.equal(await page.locator('#new-est').innerText(),language==='ru'?'+ Новая смета':'+ New estimate')
+      assert.equal(await page.locator('#dashboard-new').innerText(),language==='ru'?'+ Новый заказ':'+ New order')
       const values=await page.locator('.kpi .val').allTextContents()
       assert.equal(values.length,4)
       await page.goto(server.base+'/#/welcome?step=welcome')

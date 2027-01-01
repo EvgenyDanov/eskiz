@@ -1,115 +1,102 @@
-import { t as salesT, th as salesH } from '../i18n.js'
-import { api, $, esc, money, money0, fmtDate, setPage, empty, toast, go, on, confirmModal } from '../core.js'
+import { t as salesT, th as salesH, tph } from '../i18n.js'
+import { api, $, esc, money, money0, fmtDate, setPage, toast, on, confirmModal, routeToken, routeIsCurrent, icon } from '../core.js'
+
+const H = (key, fallback, params) => salesH('sales-extra.followups.'+key,fallback,params)
+const T = (key, fallback, params) => salesT('sales-extra.followups.'+key,fallback,params)
+const age = n => n == null ? '—' : tph('sales-extra.followups.days',n,{one:'{count} day',other:'{count} days'})
+const note = text => `<div class="fu-empty"><span class="fu-empty-icon">${icon('check')}</span><span>${text}</span></div>`
+const sectionHead = (title, href, label, count) => `<div class="card-h fu-head"><h3>${title}</h3><span class="pill">${esc(count)}</span><div class="spacer"></div>${href ? `<a class="btn ghost sm" href="#${href}">${label}</a>`: ''}</div>`
 
 /**
- * The money list.
- *
- * This is the answer to "why is the CRM built in?" A shop's biggest leak isn't the press,
- * it's quotes that went quiet and invoices nobody chased. Ranked by dollars, because the
- * $6k quote deserves the call before the $800 one.
+ * Follow-up work: collect overdue balances and unblock real customer orders first.
+ * The underlying financial/approval/recipient evidence is still the exact API data;
+ * quotes are available as a secondary document workflow, not a primary empty dashboard.
  */
 export async function followupsView() {
-  setPage(salesT("sales-extra.followups.follow-ups","Follow-ups"))
+  const token=routeToken()
+  setPage(T('follow-ups','Follow-ups'))
   const d = await api.get('/api/followups')
-
-  const age = (n, unit = 'd') => (n == null ? '—' : `${n}${unit}`)
-
-  // #view survives every render, so delegations live on #fu-body, rebuilt each pass so listeners die with it
+  if(!routeIsCurrent(token))return
+  const quotesOpen=$('#fu-quotes')?.open===true
+  const proofHref=window.__EDITION==='lite'?'':'/art'
+  // #view survives every render, so delegations live on #fu-body, rebuilt each pass.
   $('#view').innerHTML = `
-    <div id="fu-body">
-    <div class="kpis">
-      <div class="kpi info"><div class="lbl">${salesH("sales-extra.followups.quotes-waiting","Quotes waiting")}</div><div class="val">${money0(d.totals.stale)}</div>
-        <div class="sub">${salesH("display-labels.followups.sent-count","Sent, not yet approved: {count}",{count:d.stale.length})}</div></div>
-      <div class="kpi bad"><div class="lbl">${salesH("sales-extra.followups.overdue-money","Overdue money")}</div><div class="val">${money0(d.totals.overdue)}</div>
-        <div class="sub">${salesH("display-labels.followups.overdue-count","Overdue invoices: {count}",{count:d.overdue.length})}</div></div>
-      <div class="kpi warn"><div class="lbl">${salesH("sales-extra.followups.proofs-with-customers","Proofs with customers")}</div><div class="val">${d.proofs.length}</div>
-        <div class="sub">${salesH("sales-extra.followups.blocking-production-right-now","Blocking production right now")}</div></div>
-      <div class="kpi"><div class="lbl">${salesH("sales-extra.followups.gone-quiet","Gone quiet")}</div><div class="val">${d.reorder.length}</div>
-        <div class="sub">${salesH("sales-extra.followups.past-customers-worth-a-call","Past customers worth a call")}</div></div>
-    </div>
-
-    <div class="cols">
-      <div class="stack">
-        <div class="card">
-          <div class="card-h"><h3>${salesH("sales-extra.followups.quotes-that-went-quiet","Quotes that went quiet")}</h3><div class="spacer"></div>
-            <span class="dim" style="font-size:12px">${salesH("sales-extra.followups.biggest-first","biggest first")}</span></div>
-          ${d.stale.length ? `<table class="tbl">
-            <thead><tr><th>${salesH("sales-extra.followups.estimate","Estimate")}</th><th>${salesH("sales-extra.followups.customer","Customer")}</th><th class="num">${salesH("sales-extra.followups.value","Value")}</th><th class="num">${salesH("sales-extra.followups.sent","Sent")}</th><th></th></tr></thead>
-            <tbody>${d.stale.map((e) => `<tr>
-              <td class="click" data-go="/estimates/${e.id}"><span class="mono" style="color:var(--txt)">${esc(e.estimate_number)}</span></td>
-              <td><div style="font-weight:600">${esc(e.contact_name || '—')}</div>
-                <div class="dim" style="font-size:11.5px">${esc(e.company || e.email || '')}</div></td>
-              <td class="num"><strong>${money(e.total)}</strong></td>
-              <td class="num"><span style="color:${e.age >= 5 ? 'var(--amber)' : 'var(--txt-2)'}">${age(e.age)}</span></td>
-              <td class="num"><button class="btn ghost sm" data-nudge-est="${e.id}" data-recipient-revision="${e.recipient_revision || 0}" data-who="${esc(e.recipient?.email || salesT("sales-extra.followups.no-saved-email","no saved email"))}">${salesH("sales-extra.followups.nudge","Nudge")}</button></td>
-            </tr>`).join('')}</tbody></table>`
-            : empty('check', salesT("sales-extra.followups.no-quotes-hanging","No quotes hanging"), salesT("sales-extra.followups.every-estimate-you-sent-has-been-answered","Every estimate you sent has been answered."), `<a class="btn" href="#/estimates">${salesH("sales-extra.followups.go-to-estimates","Go to estimates")}</a>`)}
-        </div>
-
-        <div class="card">
-          <div class="card-h"><h3>${salesH("sales-extra.followups.overdue-invoices","Overdue invoices")}</h3></div>
-          ${d.overdue.length ? `<table class="tbl">
-            <thead><tr><th>${salesH("sales-extra.followups.invoice","Invoice")}</th><th>${salesH("sales-extra.followups.customer","Customer")}</th><th class="num">${salesH("sales-extra.followups.balance","Balance")}</th><th class="num">${salesH("sales-extra.followups.late","Late")}</th><th></th></tr></thead>
-            <tbody>${d.overdue.map((i) => `<tr>
-              <td class="click" data-go="/invoices/${i.id}"><span class="mono" style="color:var(--txt)">${esc(i.invoice_number)}</span></td>
-              <td><div style="font-weight:600">${esc(i.contact_name || '—')}</div>
-                <div class="dim" style="font-size:11.5px">${salesH("display-labels.followups.due-date","Due {date}",{date:fmtDate(i.due_date)})}</div></td>
-              <td class="num"><strong style="color:var(--amber)">${money(i.balance)}</strong></td>
-              <td class="num"><span style="color:var(--red);font-weight:600">${age(i.age)}</span></td>
-              <td class="num"><button class="btn ghost sm" data-nudge-inv="${i.id}" data-recipient-revision="${i.recipient_revision || 0}" data-who="${esc(i.recipient?.email || salesT("sales-extra.followups.no-saved-email","no saved email"))}">${salesH("sales-extra.followups.remind","Remind")}</button></td>
-            </tr>`).join('')}</tbody></table>`
-            : empty('invoices', salesT("sales-extra.followups.nothing-overdue","Nothing overdue"), salesT("sales-extra.followups.everyone-has-paid-on-time","Everyone has paid on time."), `<a class="btn" href="#/invoices">${salesH("sales-extra.followups.view-invoices","View invoices")}</a>`)}
-        </div>
+    <div id="fu-body" class="fu-workspace">
+      <div class="kpis fu-kpis">
+        <a class="kpi ${d.overdue.length?'bad':''}" href="#/invoices"><div class="lbl">${H('overdue-money','Overdue balance')}</div><div class="val">${money0(d.totals.overdue)}</div>
+          <div class="sub">${salesH('display-labels.followups.overdue-count','Overdue invoices: {count}',{count:d.overdue.length})}</div></a>
+        <${proofHref?'a':'div'} class="kpi ${d.proofs.length?'warn':''}" ${proofHref?'href="#/art"':''}><div class="lbl">${H('proofs-with-customers','Proofs with customers')}</div><div class="val">${d.proofs.length}</div>
+          <div class="sub">${H('proofs-sub','Awaiting customer approval')}</div></${proofHref?'a':'div'}>
+        <a class="kpi" href="#/contacts"><div class="lbl">${H('repeat-customers','Repeat customers')}</div><div class="val">${d.reorder.length}</div>
+          <div class="sub">${H('repeat-customers-sub','Suggested contacts (up to 8)')}</div></a>
       </div>
+      <div class="fu-primary">
+        <section class="card fu-panel fu-invoices" aria-label="${H('overdue-invoices','Overdue invoices')}">
+          ${sectionHead(H('overdue-invoices','Overdue invoices'),'/invoices',H('view-invoices','View all invoices'),d.overdue.length)}
+          ${d.overdue.length ? `<ul class="fu-list">
+            ${d.overdue.map(i=>`<li class="fu-item fu-document">
+              <div class="fu-record">
+                <a class="fu-record-link" href="#/invoices/${i.id}">${esc(i.invoice_number)}</a>
+                <span>${esc(i.contact_name || '—')}</span>
+                <span class="dim">${salesH('display-labels.followups.due-date','Due {date}',{date:fmtDate(i.due_date)})}</span>
+              </div>
+              <div class="fu-value"><strong class="fu-late">${money(i.balance)}</strong>
+                <span class="dim">${H('late-age','Overdue: {age}',{age:age(i.age)})}</span></div>
+              <button type="button" class="btn ghost sm" data-nudge-inv="${i.id}" data-recipient-revision="${i.recipient_revision || 0}" data-who="${esc(i.recipient?.email || T('no-saved-email','no saved email'))}">${H('remind','Remind')}</button>
+            </li>`).join('')}
+          </ul>` : note(H('nothing-overdue','Nothing overdue'))}
+        </section>
 
-      <div class="stack">
-        <div class="card">
-          <div class="card-h"><h3>${salesH("sales-extra.followups.proofs-sitting-with-customers","Proofs sitting with customers")}</h3></div>
-          ${d.proofs.length ? `<table class="tbl"><tbody>${d.proofs.map((a) => `<tr class="click" data-go="/jobs/${a.job_id}">
-            <td><div style="font-weight:600;font-size:12.5px">${esc(a.job_title || '')}</div>
-              <div class="dim" style="font-size:11.5px">${esc(a.contact_name || '')} · v${a.version}</div></td>
-            <td class="num"><span style="color:${a.age >= 2 ? 'var(--red)' : 'var(--txt-2)'};font-size:12px">${salesH("sales-extra.followups.waiting-age","Waiting: {age}",{age:age(a.age)})}</span>
-              <div class="dim" style="font-size:11px">${salesH("display-labels.followups.due-date","Due {date}",{date:fmtDate(a.due_date)})}</div></td>
-          </tr>`).join('')}</tbody></table>`
-            : `<div class="card-b dim">${salesH("sales-extra.followups.no-proofs-pending","No proofs pending.")}</div>`}
-        </div>
-
-        <div class="card">
-          <div class="card-h"><h3>${salesH("sales-extra.followups.worth-a-call","Worth a call")}</h3></div>
-          ${d.reorder.length ? `<table class="tbl"><tbody>${d.reorder.map((c) => `<tr class="click" data-go="/contacts/${c.id}">
-            <td><div style="font-weight:600;font-size:12.5px">${esc(c.name)}</div>
-              <div class="dim" style="font-size:11.5px">${esc(c.company || '')} · ${c.jobs} order${c.jobs === 1 ? '' : 's'}</div></td>
-            <td class="num"><strong>${money0(c.lifetime)}</strong><div class="dim" style="font-size:11px">${age(c.age)} quiet</div></td>
-          </tr>`).join('')}</tbody></table>`
-            : `<div class="card-b dim">${salesH("sales-extra.followups.no-lapsed-customers","No lapsed customers.")}</div>`}
-          <div class="card-b" style="border-top:1px solid var(--line)">
-            <span class="dim" style="font-size:11.5px">${salesH("sales-extra.followups.repeat-work-is-the-cheapest-revenue-in-the-building-these-customers-bought-before-and-have-gone-quie","Repeat work is the cheapest revenue in the building. These customers bought before and have gone quiet.")}</span>
-          </div>
-        </div>
+        <section class="card fu-panel fu-proofs" aria-label="${H('proofs-sitting-with-customers','Proofs waiting for approval')}">
+          ${sectionHead(H('proofs-sitting-with-customers','Proofs waiting for approval'),proofHref,H('view-proofs','All proofs'),d.proofs.length)}
+          ${d.proofs.length ? `<ul class="fu-list">${d.proofs.map(a=>`<li><a class="fu-item fu-link" href="#/jobs/${a.job_id}">
+            <span class="fu-record"><strong>${esc(a.job_title || a.job_number || '—')}</strong>
+              <span class="dim">${esc(a.contact_name || '—')} · ${H('version','Version {version}',{version:a.version})}</span></span>
+            <span class="fu-value"><strong class="${a.age>=2?'fu-late':''}">${H('waiting-age','Waiting: {age}',{age:age(a.age)})}</strong>
+              <span class="dim">${salesH('display-labels.followups.due-date','Due {date}',{date:fmtDate(a.due_date)})}</span></span>
+          </a></li>`).join('')}</ul>` : note(H('no-proofs-pending','No proofs pending.'))}
+        </section>
       </div>
-    </div>
+      <section class="card fu-panel fu-customers" aria-label="${H('worth-a-call','Contact customers')}">
+        ${sectionHead(H('worth-a-call','Contact customers'),'/contacts',H('view-customers','All customers'),d.reorder.length)}
+        ${d.reorder.length ? `<div class="fu-subtitle dim">${H('repeat-explanation','Customers with earlier orders who have not placed another recently.')}</div>
+          <ul class="fu-list">${d.reorder.map(c=>`<li><a class="fu-item fu-link" href="#/contacts/${c.id}">
+            <span class="fu-record"><strong>${esc(c.name)}</strong>
+              <span class="dim">${c.company ? esc(c.company)+' · ' : ''}${tph('sales-extra.followups.orders-count',c.jobs,{one:'{count} order',other:'{count} orders'})}</span></span>
+            <span class="fu-value"><span class="dim">${H('paid-lifetime','Payments received')}</span><strong>${money0(c.lifetime)}</strong>
+              <span class="dim">${H('quiet-age','Since last order: {age}',{age:age(c.age)})}</span></span>
+          </a></li>`).join('')}</ul>` : note(H('no-lapsed-customers','No lapsed customers.'))}
+      </section>
+
+      <details class="card fu-quotes" id="fu-quotes"${quotesOpen?' open':''}>
+        <summary><span class="fu-quotes-summary"><strong>${H('quotes-that-went-quiet','Quotes waiting for a response')}</strong>
+          <span class="dim">${d.stale.length ? H('quote-summary','Awaiting response: {count} · {amount} before tax',{count:d.stale.length,amount:money0(d.totals.stale)}) : H('no-pending-replies','None waiting')}</span></span>
+          ${icon('chevron-down','ico fu-chevron')}</summary>
+        <div class="fu-quote-body">
+          <div class="fu-quote-tools"><span class="dim">${d.stale.length?H('biggest-first','Biggest first'):''}</span><a class="btn ghost sm" href="#/estimates">${H('go-to-estimates','View quotes')}</a></div>
+          ${d.stale.length ? `<ul class="fu-list">${d.stale.map(e=>`<li class="fu-item fu-document">
+            <div class="fu-record"><a class="fu-record-link" href="#/estimates/${e.id}">${esc(e.estimate_number)}</a><span>${esc(e.contact_name || '—')}</span><span class="dim">${esc(e.company || e.email || '')}</span></div>
+            <div class="fu-value"><strong>${money(e.total)}</strong><span class="dim">${H('sent-age','Since sending: {age}',{age:age(e.age)})}</span></div>
+            <button type="button" class="btn ghost sm" data-nudge-est="${e.id}" data-recipient-revision="${e.recipient_revision || 0}" data-who="${esc(e.recipient?.email || T('no-saved-email','no saved email'))}">${H('nudge','Nudge')}</button>
+          </li>`).join('')}</ul>`:note(H('no-quotes-hanging','No quotes hanging'))}
+        </div>
+      </details>
     </div>`
 
-  on($('#fu-body'), '[data-go]', (_e, t) => go(t.dataset.go))
-  /**
-   * Both of these mail a live customer, from a 24px button inside a row that is itself a click
-   * target, with no confirm and no undo. And neither awaited the post, so a rejected send — no
-   * SMTP, no address, a 429 — became an unhandled rejection while the toast said it had gone.
-   * The server now reports `delivered`, so the toast can say which of the two things happened
-   * instead of assuming.
-   */
-  const nudge = (path, title, verb) => async (e, t) => {
+  // Reminder delivery still needs the existing confirmation and exact recipient revision.
+  const nudge = (path, title) => async (e, t) => {
     e.stopPropagation()
-    const who = t.dataset.who || salesT("sales-extra.followups.this-customer","this customer")
-    confirmModal(title, `An email goes to ${who} now. There is no way to unsend it.`, async () => {
+    const who = t.dataset.who || T('this-customer','this customer')
+    confirmModal(title, T('confirm-recipient','Confirm a reminder to {who}. In automatic mode an email is sent immediately and cannot be undone. In manual mode a draft is saved.',{who}), async () => {
+      if(t.disabled)return
       t.disabled = true
       try {
         const r = await api.post(path(t),{recipient_revision:Number(t.dataset.recipientRevision)})
-        toast(r.delivered === false ? salesT("sales-extra.followups.drafted-to-the-outbox-manual-mode","Drafted to the Outbox (manual mode)") : salesT("sales-extra.followups.reminder-sent-to-who","Reminder sent to {who}",{who:r.emailed_to||who}))
-        followupsView()
-      } catch (err) { toast(err.message, true); t.disabled = false }
-    }, salesT("sales-extra.followups.send-it","Send it"))
+        toast(r.delivered === false ? T('drafted-to-the-outbox-manual-mode','Drafted to the Outbox (manual mode)') : T('reminder-sent-to-who','Reminder sent to {who}',{who:r.emailed_to||who}))
+        if(routeIsCurrent(token))await followupsView()
+      } catch (err) { toast(err.message, true); if(t.isConnected)t.disabled = false }
+    }, T('send-it','Send it'))
   }
-  on($('#fu-body'), '[data-nudge-est]', nudge((t) => `/api/estimates/${t.dataset.nudgeEst}/nudge`, salesT("sales-extra.followups.send-this-follow-up","Send this follow-up?"), 'follow-ups'))
-  on($('#fu-body'), '[data-nudge-inv]', nudge((t) => `/api/invoices/${t.dataset.nudgeInv}/nudge`, salesT("sales-extra.followups.send-this-payment-reminder","Send this payment reminder?"), 'reminders'))
+  on($('#fu-body'), '[data-nudge-est]', nudge(t=>`/api/estimates/${t.dataset.nudgeEst}/nudge`,T('send-this-follow-up','Send this follow-up?')))
+  on($('#fu-body'), '[data-nudge-inv]', nudge(t=>`/api/invoices/${t.dataset.nudgeInv}/nudge`,T('send-this-payment-reminder','Send this payment reminder?')))
 }

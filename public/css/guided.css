@@ -239,3 +239,11 @@
 .dashboard-structure .dashboard-record-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 .dashboard-structure .rup-ic svg{width:20px;height:20px}
 @media(max-width:600px){.home-structure{gap:14px}.home-structure .home-launch{padding:11px 12px}.home-structure .home-launch-heading{align-items:flex-start}.home-structure .home-launch-heading [data-more-tasks]{min-height:44px;white-space:normal;text-align:left}.dashboard-structure{gap:14px}.dashboard-structure .dashboard-record-link{min-height:32px}}
+/* Sales/quote metrics remain discoverable as secondary context below daily work. */
+.dashboard-sales > summary { display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-3) var(--sp-5); padding:var(--sp-5) var(--sp-6); list-style:none; cursor:pointer; min-height:52px; border-radius:var(--r-md); }
+.dashboard-sales > summary::-webkit-details-marker { display:none; }
+.dashboard-sales > summary:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.dashboard-sales-chevron { width:18px; height:18px; margin-inline-start:auto; color:var(--txt-2); transition:transform var(--motion-state,140ms) var(--motion-ease,ease); }
+.dashboard-sales[open] .dashboard-sales-chevron { transform:rotate(180deg); }
+.dashboard-sales > .rollup { padding:0 var(--sp-6) var(--sp-5); }
+@media(prefers-reduced-motion:reduce){.dashboard-sales-chevron{transition:none}}

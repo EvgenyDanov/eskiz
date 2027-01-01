@@ -27,9 +27,9 @@ try{
  for(const [role,cookie,mobile,lang,theme] of [['owner',f.owner,false,'ru','light'],['manager',f.manager,true,'ru','dark'],['staff',f.staff,true,'en','light']]){
   const p=await make(cookie,mobile,lang,theme)
   await p.goto(f.server.base+'/#/');await p.locator('.daily-workspace').waitFor()
-  const modal=await open(p),allowed=role==='staff'?['newjob','estimate','customer','defect']:['newjob','estimate','invoice','customer','catalog','transfer','defect','replenish']
+  const modal=await open(p),allowed=role==='staff'?['newjob','customer','defect','estimate']:['newjob','invoice','customer','catalog','transfer','defect','replenish','estimate']
   assert.deepEqual(await keys(p),allowed);assert.equal(await modal.locator('details[open]').count(),0)
-  assert.equal(await modal.locator('a:visible').count(),role==='staff'?3:4)
+  assert.equal(await modal.locator('a:visible').count(),role==='staff'?2:3)
   assert.equal(await modal.locator('[data-create-action=newjob]').evaluate(e=>e===document.activeElement),true)
   assert.equal(await modal.locator('h3').innerText(),lang==='ru'?'Создать':'Create')
   assert(await modal.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.clientWidth<=480))
@@ -46,9 +46,9 @@ try{
   if(role==='owner'){
    const title=p.locator('#order-create [name=title]');await title.fill('Synthetic unsaved UI draft')
    const current=await open(p);await current.locator('[data-create-action=newjob]').click();assert.equal(await p.locator('.create-dialog').count(),0);assert.equal(await title.inputValue(),'Synthetic unsaved UI draft')
-   const menu=await open(p);await menu.locator('[data-create-action=estimate]').click();await p.getByRole('dialog').getByRole('button',{name:'Выйти со страницы'}).waitFor()
+   const menu=await open(p);await menu.locator('[data-create-group=quotes] summary').click();await menu.locator('[data-create-action=estimate]').click();await p.getByRole('dialog').getByRole('button',{name:'Выйти со страницы'}).waitFor()
    await p.getByRole('dialog').getByRole('button',{name:'Отмена',exact:true}).click();assert.equal(await title.inputValue(),'Synthetic unsaved UI draft')
-   const again=await open(p);await again.locator('[data-create-action=estimate]').click();await p.getByRole('dialog').getByRole('button',{name:'Выйти со страницы'}).click();await p.locator('#g-picker').waitFor()
+   const again=await open(p);await again.locator('[data-create-group=quotes] summary').click();await again.locator('[data-create-action=estimate]').click();await p.getByRole('dialog').getByRole('button',{name:'Выйти со страницы'}).click();await p.locator('#g-picker').waitFor()
   }else await choose(p,'estimate','#g-picker')
   if(role!=='staff')await choose(p,'invoice','#di-order')
   await choose(p,'customer','#customer-more');await close(p)

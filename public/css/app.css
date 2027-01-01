@@ -2280,3 +2280,56 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
 .di-readiness p{margin:0;flex:1 1 200px;color:var(--txt);font-weight:500;overflow-wrap:anywhere}
 .di-field-error{color:var(--red);font-size:var(--fs-sm);display:block;margin-top:5px;line-height:1.35}
 .di-page [aria-invalid=true]{border-color:var(--red)}
+
+/* Follow-up workspace: explicit reading order and compact empty states. */
+.fu-workspace { display:grid; gap:var(--sp-6); min-width:0; }
+.fu-workspace .fu-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; }
+.fu-workspace .fu-kpis>a { color:inherit; text-decoration:none; min-width:0; }
+.fu-workspace .fu-kpis>a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.fu-primary { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); align-items:start; gap:var(--sp-6); min-width:0; }
+.fu-panel { min-width:0; }
+.fu-head { flex-wrap:wrap; gap:var(--sp-3); }
+.fu-head h3 { margin:0; color:var(--txt); }
+.fu-head .pill { font-variant-numeric:tabular-nums; }
+.fu-head .btn { flex:none; }
+.fu-list { margin:0; padding:0; list-style:none; }
+.fu-list>li { border-top:1px solid var(--line); }
+.fu-item { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto) auto; gap:var(--sp-5); align-items:center; padding:var(--sp-5) var(--sp-6); min-width:0; }
+.fu-item.fu-link { grid-template-columns:minmax(0,1fr) minmax(0,auto); text-decoration:none; color:var(--txt); }
+.fu-link:hover { background:var(--panel-2); }
+.fu-record,.fu-value { display:grid; gap:3px; min-width:0; overflow-wrap:anywhere; }
+.fu-record>span,.fu-value>span { font-size:var(--fs-sm); line-height:1.45; }
+.fu-value { text-align:right; font-variant-numeric:tabular-nums; }
+.fu-late { color:var(--red); }
+.fu-record-link { color:var(--accent-text,var(--txt)); font-weight:650; }
+.fu-empty { display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-3); color:var(--txt-2); padding:var(--sp-5) var(--sp-6); min-height:58px; }
+.fu-empty-icon { display:grid; place-items:center; width:24px; height:24px; flex:none; border:1px solid var(--line); border-radius:50%; color:var(--txt-2); }
+.fu-empty-icon .ico { width:14px; height:14px; }
+.fu-subtitle { padding:0 var(--sp-6) var(--sp-4); font-size:var(--fs-sm); }
+.fu-quotes>summary { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-4); padding:var(--sp-5) var(--sp-6); list-style:none; cursor:pointer; min-height:52px; border-radius:var(--r-md); }
+.fu-quotes>summary::-webkit-details-marker { display:none; }
+.fu-quotes>summary:focus-visible,.fu-link:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.fu-quotes-summary { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--sp-3) var(--sp-5); min-width:0; }
+.fu-quotes-summary .dim { font-size:var(--fs-sm); }
+.fu-chevron { width:18px; height:18px; flex:none; color:var(--txt-2); transition:transform var(--motion-state,140ms) var(--motion-ease,ease); }
+.fu-quotes[open] .fu-chevron { transform:rotate(180deg); }
+.fu-quote-body { border-top:1px solid var(--line); }
+.fu-quote-tools { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--sp-3); padding:var(--sp-4) var(--sp-6); }
+@media(max-width:1100px){.fu-primary{grid-template-columns:1fr}}
+@media(max-width:720px){
+  .fu-workspace .fu-kpis { grid-template-columns:1fr; gap:var(--sp-3); }
+  .fu-kpis .kpi { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); grid-template-areas:'label value' 'subtitle value'; align-items:center; gap:4px var(--sp-3); padding:var(--sp-4) var(--sp-5); }
+  .fu-kpis .kpi .lbl { grid-area:label; }
+  .fu-kpis .kpi .sub { grid-area:subtitle; }
+  .fu-kpis .kpi .val { grid-area:value; text-align:right; font-size:var(--fs-lg); line-height:1.4; margin:0; }
+  .fu-head { padding:var(--sp-4) var(--sp-5); }
+  .fu-head .spacer { display:none; }
+  .fu-head .btn { margin-inline-start:auto; }
+  .fu-item { padding:var(--sp-5); gap:var(--sp-3); }
+  .fu-document,.fu-item.fu-link { grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); }
+  .fu-document>.btn { grid-column:1/-1; justify-self:stretch; min-height:44px; }
+  .fu-value { text-align:right; }
+  .fu-quotes-summary { display:grid; gap:4px; }
+  .fu-empty { padding:var(--sp-5); }
+}
+@media(prefers-reduced-motion:reduce){.fu-chevron{transition:none}}

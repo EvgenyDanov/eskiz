@@ -52,6 +52,7 @@ const DAILY_HINTS={
  '/board':['orderBoard','Track orders and open specifications'],
  '/orders':['salesOrders','Track orders and sales stages'],
  '/invoices':['invoices','Review invoices and payment status'],
+ '/followups':['followups','Review overdue payments and approvals'],
  '/estimates':['estimates','Calculate a job and send an estimate'],
  '/contacts':['contacts','Find or add a customer'],
  '/conversations':['messages','Read and answer customer messages'],
