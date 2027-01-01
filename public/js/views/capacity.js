@@ -115,7 +115,7 @@ function render(d, draft = {}) {
           </div>
         </div>
 
-        ${unresolved.length ? `<div class="card"><div class="card-h"><h3>${pxh("prod-extra.capacity.needs-a-manual-review","Needs a manual review")}</h3></div><div class="card-b"><ul>${unresolved.map(job => `<li><a href="#/jobs/${encodeURIComponent(job.id)}">${esc(job.job_number || job.title || 'Job')}</a>: ${esc(reasonText(job.reason))}</li>`).join('')}</ul></div></div>` : ''}
+        ${unresolved.length ? `<div class="card"><div class="card-h"><h3>${pxh("prod-extra.capacity.needs-a-manual-review","Needs a manual review")}</h3></div><div class="card-b"><ul class="cap-review-list">${unresolved.map(job => `<li><a href="#/jobs/${encodeURIComponent(job.id)}">${esc(job.job_number || job.title || 'Job')}</a>: ${esc(reasonText(job.reason))}</li>`).join('')}</ul></div></div>` : ''}
       </div>
     </div>
 

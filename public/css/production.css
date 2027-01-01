@@ -146,3 +146,13 @@ body.production-focus .main {
 /* Daily task work and setup belong to separate, visible groups. */
 .prod-work-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}.prod-link-group{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}.prod-link-group h3,.prod-queue-controls h3{margin:0 0 4px;font-size:15px}.prod-link-group .prod-actions{justify-content:flex-start;gap:8px}.prod-link-group .btn{min-height:40px;white-space:normal}.prod-queue-controls .prod-toolbar{justify-content:flex-start;align-items:end;gap:10px}.prod-queue-controls .prod-toolbar .field{flex:1 1 200px;min-width:0}.prod-queue-controls .prod-filter-mine{min-height:44px;display:flex;align-items:center;gap:8px;white-space:normal}.prod-filter-mine input{width:18px;height:18px;flex:none}.prod-task-form{display:grid;gap:12px;min-width:0;margin:0;padding:12px}.prod-task-group{display:grid;gap:8px;min-width:0}.prod-task-group+.prod-task-group{border-top:1px solid var(--line);padding-top:12px}.prod-task-group h3{font-size:15px;margin:0}.prod-task-grid{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.prod-task-group .field{min-width:0;margin:0}.prod-task-group .input{width:100%;min-width:0;min-height:44px}.prod-task-form .prod-actions{justify-content:flex-start;gap:8px}
 @media(max-width:600px){.prod-work-links{grid-template-columns:minmax(0,1fr)}.prod-link-group .btn{min-height:44px}.prod-queue-controls .prod-toolbar .field{flex-basis:100%}.prod-task-grid{grid-template-columns:minmax(0,1fr)}.prod-task-form{padding:9px}}
+
+/* Keep real list markers inside the padded production cards, including on phones. */
+.prod-workflow-steps,#capacity-page .cap-review-list {
+  margin-block: 10px 0;
+  padding-inline-start: 1.65rem;
+  line-height: 1.5;
+}
+.prod-workflow-steps li,#capacity-page .cap-review-list li { padding-inline-start: .2rem; }
+.prod-workflow-steps li+li,#capacity-page .cap-review-list li+li { margin-block-start: 5px; }
+.prod-workflow-steps li::marker,#capacity-page .cap-review-list li::marker { color: var(--txt-2); }
