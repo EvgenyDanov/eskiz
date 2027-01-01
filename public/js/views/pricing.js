@@ -3,6 +3,7 @@ import { t, th, tph } from '../i18n.js'
 import { enumText } from '../shared/display-labels.js'
 import { feeLabel } from '../shared/fee-presets.js'
 import { unitsFor } from '../shared/units.js'
+import { parseMatrixPrice } from '../shared/matrix-price-input.js'
 import { api, $, $$, esc, money, setPage, toast, on, go, modal, closeModal, onOnce, announce, confirmModal, guardLeave, shopLocale, shopSymbol } from '../core.js'
 
 /* Pricing Matrix + margin-floor guard — the shop's whole price grid, generated from its own
@@ -402,28 +403,31 @@ function renderMatrix(card, r) {
   // the 24-piece 3-colour price or the 500-piece 1-colour price. matrices.js labels the identical
   // grid; this one, the one the price book itself uses, never did.
   const colName = (c) => (isColors ? t('pricing.matrix-colors','Colors: {count}',{count:c}) : String(c))
+  const commaDecimal = new Intl.NumberFormat(shopLocale()).formatToParts(1.1).find(p=>p.type==='decimal')?.value===','
+  const priceText = n => Number(n).toFixed(2).replace('.',commaDecimal?',':'.')
   const head = m.cols.map((c) => `<th scope="col">${isColors ? th('pricing.count-colors','{count} col.',{count:c}) : esc(String(c))}</th>`).join('')
   const body = m.rows.map((row) => `<tr>
     <th class="pm-qty" scope="row">${row.qty}+</th>
     ${row.cells.map((price, i) => `<td class="pm-cell ${row.custom[i] ? 'pm-custom' : ''}">
-      <input class="pm-in" data-cell="${bandKey(m, row.qty)}|${m.cols[i]}" type="number" step="0.01" min="0" inputmode="decimal"
+      <input class="pm-in" data-cell="${bandKey(m, row.qty)}|${m.cols[i]}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
         aria-label="${th("pricing.matrix-cell","{qty}+ pieces, {column}",{qty:row.qty,column:colName(m.cols[i])})}"
-        value="${row.custom[i] ? Number(price).toFixed(2) : ''}" placeholder="${Number(price).toFixed(2)}"></td>`).join('')}
+        value="${row.custom[i] ? priceText(price) : ''}" placeholder="${priceText(price)}"></td>`).join('')}
   </tr>`).join('')
   card.innerHTML = `<div class="card-h"><h3>${th("pricing.matrix","Your price matrix")}</h3><div class="spacer"></div>
       <span class="dim" style="font-size:11px">${th("pricing.override","your number beats the calculator")}</span></div>
     <div class="card-b">
       <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${settingH("settings-extra.pricing.ke246e3090e29","Type your real price into any cell and that exact number is what quotes use for that quantity and color count, even if it doesn't match the calculator. Leave a cell blank to let the calculator fill it. Or upload your existing price sheet.")}</p>
       <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
-        <div class="field" style="margin:0"><label style="font-size:11px">${th("pricing.service","Service")}</label>
+        <div class="field" style="margin:0"><label for="mx-svc" style="font-size:11px">${th("pricing.service","Service")}</label>
           <select class="input" id="mx-svc">${r.services.map((sv) => `<option value="${esc(sv)}" ${sv === m.service ? 'selected' : ''}>${esc(serviceName(bookData?.services?.find(x=>x.name===sv)||{name:sv,custom:true}))}</option>`).join('')}</select></div>
-        ${isColors ? `<div class="field" style="margin:0"><label style="font-size:11px">${th("pricing.press-colors","Colors on your press")}</label>
+        ${isColors ? `<div class="field" style="margin:0"><label for="mx-colors" style="font-size:11px">${th("pricing.press-colors","Colors on your press")}</label>
           <input class="input" id="mx-colors" type="number" min="1" max="14" value="${m.cols.length}" style="width:90px"></div>` : ''}
         <div class="spacer"></div>
         <label class="btn ghost sm" style="cursor:pointer">${th("pricing.upload","Upload price sheet")}<input type="file" id="pb-mx-file" accept=".csv,text/csv,text/plain" style="display:none"></label>
         <button class="btn sm" id="mx-save" type="button">${th("pricing.save-matrix","Save matrix")}</button>
       </div>
-      <div class="tbl-wrap"><table class="pm-table pm-editable">
+      <p class="pm-matrix-scroll-hint dim">${th('pricing.matrix-scroll-hint','Scroll the table sideways to see more columns.')}</p>
+      <div class="tbl-wrap pm-matrix-scroll" tabindex="0" role="region" aria-label="${th('pricing.matrix','Your price matrix')}"><table class="pm-table pm-editable" style="--pm-cols:${m.cols.length}">
         <thead><tr><th>${th("pricing.qty","Qty")} &darr; / ${isColors ? th("pricing.colors","Colors") : th("pricing.units","Units")} &rarr;</th>${head}</tr></thead>
         <tbody>${body}</tbody></table></div>
       <div id="mx-note" class="dim" role="status" aria-live="polite" aria-atomic="true" style="font-size:12px;margin-top:10px"></div>
@@ -431,7 +435,7 @@ function renderMatrix(card, r) {
   // The card is rebuilt from the server on every load, so the freshly drawn grid is clean and the
   // listeners go on the cells this render just made.
   mxDirty = false
-  for (const i of card.querySelectorAll('.pm-in')) i.addEventListener('input', () => { mxDirty = true })
+  for (const i of card.querySelectorAll('.pm-in')) i.addEventListener('input', () => { mxDirty = true; i.removeAttribute('aria-invalid') })
 
   /* The paths the app DOES control: the sidebar, the tabbar, the `g` keyboard shortcuts and the
    * browser's Back button. Every one of them is a hash change, and a hash change fires no
@@ -473,10 +477,15 @@ const bandKey = (m, qty) => qty
 
 function collectMatrixCells() {
   const cells = {}
+  let invalid=null
   document.querySelectorAll('#pm-matrix-card .pm-in').forEach((i) => {
-    const v = i.value.trim()
-    cells[i.dataset.cell] = v === '' ? '' : Number(v)   // '' clears the cell server-side
+    const v=parseMatrixPrice(i.value)
+    if(v===null){i.setAttribute('aria-invalid','true');invalid ||= i}
+    else {i.removeAttribute('aria-invalid');cells[i.dataset.cell]=v}
   })
+  // Validate ALL cells before writing anything. A malformed cell must not be sent
+  // as NaN (JSON null, which would clear a real price) or quietly lose a comma.
+  if(invalid){invalid.focus();invalid.scrollIntoView({block:'nearest',inline:'nearest'});throw Error(t('pricing.matrix-cell-invalid','Check {cell}: enter a non-negative price with up to two decimal digits.',{cell:invalid.getAttribute('aria-label')}))}
   return cells
 }
 
