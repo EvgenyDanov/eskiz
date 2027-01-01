@@ -1,6 +1,7 @@
 import { $, $$, el, esc, go, on, trapTab, focusKeeper } from './core.js'
 import { openSearch } from './views/search.js'
 import { th } from './i18n.js'
+import { createActionsFor } from './shared/create-actions.js'
 
 /**
  * Keyboard system — the click-saver power users expect, discoverable so beginners aren't
@@ -11,19 +12,32 @@ import { th } from './i18n.js'
  * single keys for the common action on the current page, `/` or ⌘K to search, `?` for help.
  */
 
-// Per-page "new" action, so `n` always does the obvious thing where you are. URL-driven
-// (?new=1) so it's also linkable and each view opens its own create form on load.
-export const NEW_HREF = {
+// Contextual "new" action: use only creation routes already exposed by the global
+// Create directory for the signed-in role and edition. No hidden legacy integrations,
+// and no invoice creation shortcut for a role whose ordinary menu does not offer it.
+export const NEW_HREF = Object.freeze({
   '/estimates': '/do/estimate',
-  '/invoices': '/do/estimate',
+  '/do/estimate': '/do/estimate',
+  '/work-order/estimate': '/do/estimate',
+  '/invoices': '/invoices/new',
+  '/do/invoice': '/invoices/new',
   '/board': '/do/job',
+  '/do/job': '/do/job',
   '/jobs': '/do/job',
+  '/work-order/job': '/do/job',
+  '/orders': '/do/job',
   '/contacts': '/contacts?new=1',
-  '/pipeline': '/pipeline?new=1',
-  '/automations': '/automations?new=1',
-  '*': '/do/estimate',
+  '/catalog': '/catalog?new=1',
+  '/pipeline': null,
+  '/automations': null,
+})
+export const newHrefFor = (p, me={}, edition='pro') => {
+  const clean=String(p||'').replace(/^#/,'').split('?')[0] || '/'
+  const allowed=new Set(createActionsFor(me,edition).map(a=>a.href.slice(1)))
+  const context=Object.keys(NEW_HREF).find(k=>clean===k||clean.startsWith(k+'/'))
+  if(context)return allowed.has(NEW_HREF[context])?NEW_HREF[context]:null
+  return ['/do/job','/invoices/new','/do/estimate'].find(h=>allowed.has(h))||null
 }
-export const newHrefFor = (p) => NEW_HREF[Object.keys(NEW_HREF).find((k) => k !== '*' && p.startsWith(k))] || NEW_HREF['*']
 
 export const GOTO = [
   ['d', '/', 'Home'],
@@ -45,7 +59,7 @@ const SHORTCUTS = [
   { keys: ['a'], desc: 'Ask the assistant' },
   { keys: ['⌘K', '/'], desc: 'Search & run commands' },
   { keys: ['g then …'], desc: 'Go to a page (see below)' },
-  { keys: ['n'], desc: 'New (estimate / job / customer — depends on page)' },
+  { keys: ['n'], desc: 'Create (order / invoice / other document, depending on page and access)' },
   { keys: ['t'], desc: 'Toggle light / dark' },
   { keys: ['?'], desc: 'This help' },
   { keys: ['Esc'], desc: 'Close anything' },
@@ -93,7 +107,13 @@ export function wireKeys() {
       case 'g': awaitingG = true; clearTimeout(gTimer); gTimer = setTimeout(() => { awaitingG = false }, 1200); e.preventDefault(); break
       case '/': e.preventDefault(); openSearch(); break
       case '?': e.preventDefault(); helpOverlay(); break
-      case 'n': e.preventDefault(); go(newHrefFor(path())); break
+      case 'n': {
+        e.preventDefault()
+        const href=newHrefFor(path(),window.__me||{},window.__EDITION==='lite'?'lite':'pro')
+        if(href)go(href)
+        else if(createActionsFor(window.__me||{},window.__EDITION==='lite'?'lite':'pro').length)$('#new-trigger')?.click()
+        break
+      }
       case 'a': e.preventDefault(); window.dispatchEvent(new Event('psc:assistant')); break
       case 't': e.preventDefault(); $('#theme-toggle')?.click(); break
       default: break
