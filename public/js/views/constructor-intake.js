@@ -28,16 +28,16 @@ export function constructorIntakeMarkup(){
   return `<section class="mi-file constructor-preview" id="constructor-intake" aria-labelledby="cqi-heading">
     <div class="cmp-heading"><h2 id="cqi-heading">${H('title','Incoming design requests')}</h2><span class="cmp-pill">${H('not-orders','Not orders')}</span></div>
     <p class="cmp-desc">${H('intro','Manually saved constructor files awaiting processing. Reviewing or archiving a request does not approve it, create an order or start production.')}</p>
-    <div class="st-row"><label for="cqi-filter" class="sr-only">${H('filter','Filter requests')}</label><select class="input" id="cqi-filter" style="max-width:230px">
+    <div class="st-row cqi-toolbar"><div class="field"><label for="cqi-filter">${H('filter','Filter requests')}</label><select class="input" id="cqi-filter" >
       <option value="all">${H('all','All requests')}</option><option value="pending" selected>${H('pending','To review')}</option><option value="reviewed">${H('reviewed','Internally reviewed')}</option><option value="linked">${H('linked','Order created')}</option><option value="discarded">${H('archived','Archived')}</option>
-    </select><button class="btn ghost" type="button" id="cqi-refresh">${H('refresh','Refresh')}</button></div>
+    </select></div><button class="btn ghost" type="button" id="cqi-refresh">${H('refresh','Refresh')}</button></div>
     <p id="cqi-list-message" class="cmp-message" role="status" aria-live="polite"></p>
     <div id="cqi-list" class="cqi-list"></div><button type="button" class="btn ghost" id="cqi-more" hidden>${H('more','Show more')}</button>
-    <div class="cqi-detail" id="cqi-detail" hidden></div>
+    <div class="cqi-detail" id="cqi-detail" tabindex="-1" hidden></div>
   </section>`
 }
 function listRow(r){
-  return `<button class="cqi-row" type="button" data-intake-uid="${esc(r.uid)}"><span><strong>${esc(requestNumber(r))}</strong><small>${esc(r.source_label)} · ${esc(datetime(r.created_at))}</small></span><span class="cqi-row-summary"><small>${H('quantity','{positions} positions · {quantity} pcs',{positions:count(r.positions),quantity:count(r.quantity)})}</small><span class="cmp-pill">${esc(state(r.state))}</span></span></button>`
+  return `<button class="cqi-row" type="button" data-intake-uid="${esc(r.uid)}" aria-pressed="false"><span><strong>${esc(requestNumber(r))}</strong><small>${esc(r.source_label)} · ${esc(datetime(r.created_at))}</small></span><span class="cqi-row-summary"><small>${H('quantity','{positions} positions · {quantity} pcs',{positions:count(r.positions),quantity:count(r.quantity)})}</small><span class="cmp-pill">${esc(state(r.state))}</span></span></button>`
 }
 function renderDetail(d){
   const r=d?.request
@@ -47,15 +47,14 @@ function renderDetail(d){
   const history=d.history.map(e=>`<li><strong>${esc(action(e.action))}</strong><small>${esc(e.actor||'')} · ${esc(datetime(e.at))}</small>${e.note?`<p>${esc(e.note)}</p>`:''}</li>`).join('')
   return `<header class="cmp-heading"><div><h3>${esc(requestNumber(r))}</h3><span class="cmp-muted">${esc(r.source_label)}</span></div><span class="cmp-pill">${esc(state(r.state))}</span></header>
     <p class="cmp-notice">${r.state==='linked'?H('order-linked-hint','An order was created. The source remains immutable; no prices or approvals were transferred.'):H('detail-safety','This is only an incoming design request. No order has been created; origin, approval, customer and SKU mappings remain unverified.')}</p>
-    <p class="cmp-muted">${H('identity-hint','Duplicates are checked only by the manually entered source code, request number and file hash. The code does not authenticate the source.')}</p>
-    <section class="cqi-review"><h4>${H('review-history','Processing history')}</h4><ol class="cqi-history">${history}</ol></section>
+    <details class="cmp-details cqi-snapshot"><summary>${H('snapshot','Saved source snapshot')}</summary>${renderConstructorPreview(d.preview,r.source_label)}</details>
     ${r.state==='linked'?`<p>${r.eskiz_order_id?`<a class="btn primary" href="#/work-order/job/${r.eskiz_order_id}">${H('order-open','Open order')} · ${esc(r.linked_order?.job_number||'')}</a>`:H('order-removed','Linked order removed; the request cannot create another order.')}</p>`:''}
     ${r.state==='reviewed'?'<section class="cqi-review" id="cqi-order-create"></section>':''}
     ${['pending','reviewed'].includes(r.state)?`<section class="cqi-review"><h4>${H('review-actions','Internal processing status')}</h4>
       <label for="cqi-note">${H('note','Review note (required to archive)')}</label><textarea class="input" id="cqi-note" maxlength="500" rows="2"></textarea>
       <div class="st-row">${r.state==='pending'?`<button class="btn primary" type="button" id="cqi-review">${H('mark-reviewed','Mark as reviewed')}</button>`:''}<button class="btn ghost" type="button" id="cqi-archive">${H('archive','Archive request')}</button></div>
       <p class="cmp-muted">${H('archive-hint','Archiving retains the original file and history; the request is not deleted or processed as an order.')}</p><p id="cqi-action-message" class="cmp-message" role="status" aria-live="polite"></p></section>`:''}
-    <details class="cmp-details cqi-snapshot"><summary>${H('snapshot','Saved source snapshot')}</summary>${renderConstructorPreview(d.preview,r.source_label)}</details>`
+    <section class="cqi-review cqi-events"><h4>${H('review-history','Processing history')} · ${count(d.history.length)}</h4><ol class="cqi-history">${history}</ol></section><p class="cmp-muted">${H('identity-hint','Duplicates are checked only by the manually entered source code, request number and file hash. The code does not authenticate the source.')}</p>`
 }
 
 export function mountConstructorIntake(root){
@@ -78,7 +77,7 @@ export function mountConstructorIntake(root){
       cursor=Number.isSafeInteger(data.next_before)&&data.next_before>0?data.next_before:null
       more.hidden=cursor===null
       msg(list.children.length?'':T('empty','No incoming requests for this filter.'))
-      for(const b of list.querySelectorAll('[data-intake-uid]'))b.onclick=()=>openDetail(b.dataset.intakeUid)
+      for(const b of list.querySelectorAll('[data-intake-uid]')){b.setAttribute('aria-pressed',String(b.dataset.intakeUid===selected));b.onclick=()=>openDetail(b.dataset.intakeUid,true)}
     }catch(error){if(active()&&seq===listSeq)msg(reason(error),true)}
     finally{if(active()&&seq===listSeq)refresh.disabled=false}
   }
@@ -105,20 +104,21 @@ export function mountConstructorIntake(root){
     if(review)review.onclick=()=>update('reviewed')
     if(archive)archive.onclick=()=>update('discarded')
   }
-  async function openDetail(id){
+  async function openDetail(id,focus=false){
     if(typeof id!=='string'||!UUID.test(id))return
     const seq=++detailSeq;selected=id;detail.hidden=false
+    for(const b of list.querySelectorAll('[data-intake-uid]'))b.setAttribute('aria-pressed',String(b.dataset.intakeUid===id))
     detail.textContent=T('loading','Loading incoming requests…')
     try{
       const data=await api.get(PATH+'/'+encodeURIComponent(id))
       if(!active()||detailSeq!==seq)return
       if(data?.request?.uid!==id)throw Error('unexpected_intake')
-      show(data)
+      show(data);if(focus){detail.focus({preventScroll:true});detail.scrollIntoView({block:'start',behavior:'instant'})}
     }catch(error){if(active()&&detailSeq===seq)detail.textContent=reason(error)}
   }
   filter.onchange=()=>{selected=null;detailSeq++;detail.hidden=true;detail.replaceChildren();load()}
   refresh.onclick=()=>{load();if(selected)openDetail(selected)}
   more.onclick=()=>load(true)
   load()
-  return {open:id=>{if(!active()||!UUID.test(id))return;filter.value='all';load();openDetail(id)}}
+  return {open:id=>{if(!active()||!UUID.test(id))return;filter.value='all';load();openDetail(id,true)}}
 }

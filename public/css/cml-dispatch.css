@@ -40,3 +40,28 @@
 @media(min-width:1450px){.cml-jobs{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:850px){.cml-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cml-head,.cml-hero{align-items:flex-start;flex-wrap:wrap}.cml-jobs{grid-template-columns:1fr}.cml-head label{min-width:0;max-width:none;width:100%}}
 @media(max-width:480px){.cml-dispatch{gap:12px}.cml-box{padding:14px}.cml-kpi{padding:13px}.cml-hero h2{font-size:25px}.cml-demand-row,.cml-task{grid-template-columns:1fr auto}.cml-demand-row .cml-size-list{grid-row:2;grid-column:1/-1}.cml-task>span:nth-child(2){grid-row:2;grid-column:1/-1}.cml-task>span:last-child{grid-row:1;grid-column:2}}
+
+/* Dispatch is a work list, not a marketing dashboard. Keep operational context in the same row. */
+.cml-dispatch .cml-hero{padding-block:0;align-items:center}
+.cml-dispatch .cml-hero h2{font-size:clamp(21px,2vw,27px);margin:0 0 5px}
+.cml-jumps{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}
+.cml-jumps .btn{min-height:40px;white-space:normal;text-align:center}
+.cml-dispatch .cml-kpi{padding:12px 15px;gap:4px}
+.cml-dispatch .cml-kpi strong{font-size:26px}
+.cml-dispatch .cml-jobs{grid-template-columns:minmax(0,1fr);gap:7px}
+.cml-dispatch .cml-job{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);align-items:start;gap:12px;padding:12px}
+.cml-dispatch .cml-job h4{margin:4px 0}
+.cml-dispatch .cml-job-meta{display:grid;justify-items:end;justify-content:end;align-content:start;margin:0;padding:0;border:0;gap:5px;text-align:right}
+.cml-dispatch .cml-job-identity,.cml-dispatch .cml-job-meta{min-width:0;overflow-wrap:anywhere}
+.cml-dispatch .cml-filter-count{font-variant-numeric:tabular-nums;margin:0 0 9px}
+.cml-dispatch .cml-box{scroll-margin-top:185px}
+.cml-task-box .cml-head{flex-wrap:wrap}
+.cml-task-box .cml-head label{width:100%;max-width:22rem}
+.cml-dispatch .cml-ready{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,var(--panel))}
+@media(min-width:1150px){
+  .cml-dispatch{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}
+  .cml-dispatch .cml-hero,.cml-dispatch .cml-kpis,.cml-dispatch .cml-demand-box{grid-column:1/-1}
+  .cml-order-box .cml-head{flex-wrap:wrap}
+  .cml-order-box .cml-head label{max-width:22rem;flex:1}
+}
+@media(max-width:520px){.cml-dispatch .cml-box{padding:13px;scroll-margin-top:250px}.cml-dispatch .cml-job{grid-template-columns:minmax(0,1fr);gap:7px}.cml-dispatch .cml-job-meta{display:flex;justify-content:flex-start;justify-items:start;text-align:left;gap:6px;flex-wrap:wrap}.cml-dispatch .cml-job-meta>small{width:100%}.cml-jumps .btn{flex:1 1 11rem}}

@@ -37,20 +37,23 @@ export async function scanView(){
  $('#view').innerHTML=`
  <main class="scan-wrap">
   <header class="scan-intro"><h1>${SH('scanLabels')}</h1><p>${SH('scanSafe')}</p></header>
-  <section class="card scan-cam-card"><h2>${SH('cameraTitle')}</h2><p id="scan-cam-hint" role="status" aria-live="polite">${SH(unavailable||'point-camera')}</p>
-   <video id="scan-video" aria-hidden="true" playsinline muted hidden></video>
-   ${unavailable?'':`<div class="scan-controls"><button class="btn primary" type="button" id="scan-start">${SH('start-camera')}</button><button class="btn ghost" type="button" id="scan-stop" hidden>${SH('stop-camera')}</button></div>`}
-   <p class="dim">${SH('nativeFallback')}</p>
-  </section>
-  <section class="card scan-entry-card"><h2>${SH('manualTitle')}</h2><p>${SH('keyboardHint')}</p>
-   <form id="scan-form" class="scan-form" autocomplete="off">
-    <label for="scan-input">${pxh('internal-lookup.input','Order number, unit code, DEF code, bin or internal QR link')}</label>
-    <input id="scan-input" name="code" maxlength="512" inputmode="text" enterkeyhint="search" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="JOB-1042" required>
-    <label class="scan-legacy"><input id="scan-legacy" type="checkbox"><span>${SH('legacyMode')}</span></label>
-    <div class="scan-controls"><button class="btn primary" type="submit">${SH('findLabel')}</button><button class="btn ghost" type="button" id="scan-clear">${SH('clear')}</button></div>
-   </form>
-   <p id="scan-error" class="scan-inline-error" role="alert" hidden></p><p id="scan-status" role="status" aria-live="polite"></p>
-  </section><div id="scan-job"></div></main>`
+  <div class="scan-options">
+    <section class="card scan-entry-card"><h2>${SH('manualTitle')}</h2>
+      <form id="scan-form" class="scan-form" autocomplete="off">
+        <label for="scan-input">${pxh('internal-lookup.input','Order number, unit code, DEF code, bin or internal QR link')}</label>
+        <input id="scan-input" name="code" maxlength="512" inputmode="text" enterkeyhint="search" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="JOB-1042" aria-describedby="scan-keyboard-help" required>
+        <p id="scan-keyboard-help" class="dim">${SH('keyboardHint')}</p>
+        <div class="scan-controls"><button class="btn primary" type="submit">${SH('findLabel')}</button><button class="btn ghost" type="button" id="scan-clear">${SH('clear')}</button></div>
+        <div class="scan-legacy-option"><label class="scan-legacy"><input id="scan-legacy" type="checkbox" aria-describedby="scan-legacy-help"><span>${SH('legacyLabel')}</span></label><p class="dim" id="scan-legacy-help">${SH('legacyMode')}</p></div>
+      </form>
+      <p id="scan-error" class="scan-inline-error" role="alert" hidden></p><p id="scan-status" role="status" aria-live="polite"></p>
+    </section>
+    <section class="card scan-cam-card"><h2>${SH('cameraTitle')}</h2><p id="scan-cam-hint" role="status" aria-live="polite">${SH(unavailable||'point-camera')}</p>
+      <video id="scan-video" aria-hidden="true" playsinline muted hidden></video>
+      ${unavailable?'':`<div class="scan-controls"><button class="btn ghost" type="button" id="scan-start">${SH('start-camera')}</button><button class="btn ghost" type="button" id="scan-stop" hidden>${SH('stop-camera')}</button></div>`}
+      <p class="dim">${SH('nativeFallback')}</p>
+    </section>
+  </div><div id="scan-job"></div></main>`
  const root=$('.scan-wrap'),input=root.querySelector('#scan-input'),form=root.querySelector('#scan-form'),errorEl=root.querySelector('#scan-error'),status=root.querySelector('#scan-status'),video=root.querySelector('#scan-video'),hint=root.querySelector('#scan-cam-hint'),start=root.querySelector('#scan-start'),stop=root.querySelector('#scan-stop')
  const alive=()=>current()&&root.isConnected
  const error=text=>{errorEl.textContent=text;errorEl.hidden=!text;status.textContent=''}

@@ -7,7 +7,8 @@ import { pack } from '../shared/packer.js'
 import { pngFromBands } from '../shared/pngstream.js'
 import { addPngDpi, canvasToPngBlob } from '../shared/dtftrim.js'
 import { GARMENTS, CHECK_COLORS, drawPhoto } from '../shared/garments.js'
-import { garmentCatalog, garmentSearch } from '../shared/garment-picker.js'
+import { coreOnlyUI } from '../shared/core-mode.js'
+import { garmentCatalog, garmentSearch, ownPhoto } from '../shared/garment-picker.js'
 
 /**
  * Studio: one place for everything that happens to art between "here's our logo" and the press.
@@ -142,7 +143,7 @@ function wireDrop(stage, fn) {
 function fit(w, h, W, H) { const k = Math.min(W / w, H / h); return [w * k, h * k] }
 function drawArt(stage) {
   stage.classList.add('st-check'); if (S.bg.transparent) stage.style.background = S.color; else stage.style.background = ''
-  const W = Math.max(280, stage.clientWidth - 48), [w, h] = fit(S.art.width, S.art.height, W, 500), c = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1)
+  const W = Math.max(160, stage.clientWidth - 32), [w, h] = fit(S.art.width, S.art.height, W, innerWidth<600?Math.min(280,innerHeight*.38):500), c = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1)
   c.width = w * dpr; c.height = h * dpr; c.style.width = `${w}px`; c.style.height = `${h}px`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', i18nText("release210.studio.art-aria","The artwork as it will print"))
   const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(source(), 0, 0, c.width, c.height)
   stage.replaceChildren(c); wireDrop(stage, (f) => open(f[0]))
@@ -183,8 +184,8 @@ function pickGarment(item) {
 }
 function setColorway(i) { S.colorway = i; S.sides = {}; S.color = S.item.colors[i].hex || S.color; S.dirty = true; loadSide() }
 function drawMock(stage) {
-  if (!side()) { stage.innerHTML = `<div class="st-drop" style="cursor:default"><strong>${S.loading ? 'Loading the photo…' : S.item && !S.picking ? 'No photo for this side' : 'Pick a real garment'}</strong><p>${S.loading ? esc(garmentName()) : S.item && !S.picking ? 'Choose another color, or print on the other side.' : 'Search S&amp;S Activewear and SanMar by style number. You get their photos, their colors, and your print at its real size.'}</p></div>`; return }
-  const W = Math.max(300, stage.clientWidth), H = Math.min(680, Math.max(380, W * 0.92)), dpr = Math.min(2, devicePixelRatio || 1)
+  if (!side()) { stage.innerHTML = `<div class="st-drop" style="cursor:default"><strong>${S.loading ? pxh('prod-extra.studio.photo-loading','Loading the photo…') : S.item && !S.picking ? pxh('prod-extra.studio.no-side-photo','No photo for this side') : pxh('prod-extra.studio.pick-garment','Pick a real garment')}</strong><p>${S.loading ? esc(garmentName()) : S.item && !S.picking ? pxh('prod-extra.studio.choose-side-color','Choose another color, or print on the other side.') : coreOnlyUI()?pxh('prod-extra.studio.own-photo-help','Choose the kind of product and add a local photo. Measure the garment to establish its actual scale.'):pxh('prod-extra.studio.catalog-photo-help','Search S&S Activewear and SanMar by style number. The catalog supplies their photos and colors.')}</p></div>`; return }
+  const W = Math.max(160, stage.clientWidth), H = Math.min(680, Math.max(innerWidth<600?230:380, W * 0.92)), dpr = Math.min(2, devicePixelRatio || 1)
   const m = mockCanvas(W * dpr, H * dpr), { c, k } = m; c.style.width = `${W}px`; c.style.height = `${H}px`; c.style.cursor = S.measuring ? 'crosshair' : 'grab'; c.style.touchAction = 'none'; c.tabIndex = 0
   c.setAttribute('role', 'img'); c.setAttribute('aria-label', S.measuring ? i18nText("release210.studio.measure","Drag a line straight across the body of the garment.") : `Artwork on ${garmentName() || 'the garment'} at real size. Drag it, or use the arrow keys, to move it.`)
   const again = () => c.getContext('2d').drawImage(mockCanvas(c.width, c.height).c, 0, 0)
@@ -213,9 +214,8 @@ function wireSize() {
 }
 function saveBox() {
   const opts = (S.jobs || []).slice(0, 200).map((j) => `<option value="${j.id}"${S.job?.id === j.id ? ' selected' : ''}>${esc([j.job_number, j.title].filter(Boolean).join(' · '))}</option>`).join('')
-  return `<section class="st-sec"><h3>${i18nHtml("release210.studio.label4","Finish")}</h3><div class="field"><label for="st-job">${i18nHtml("release210.studio.label31","Save to a job")}</label><select class="input" id="st-job"><option value="">${i18nHtml("release210.studio.label32","Choose a job…")}</option>${opts}</select></div>
-    <div class="st-row"><button class="btn" id="st-save"${S.job ? '' : ' disabled'}>${i18nHtml("release210.studio.label5","Save proof and print file")}</button><button class="btn ghost" id="st-sheet">${i18nHtml("release210.studio.label6","Add to print sheet")}</button></div>
-    <div class="st-row"><button class="btn ghost sm" id="st-dl">${i18nHtml("release210.studio.label7","Download print file")}</button><button class="btn ghost sm" id="st-dlm">${i18nHtml("release210.studio.label8","Download mockup")}</button></div></section>`
+  return `<section class="st-sec"><h3>${pxh("prod-extra.studio.save-or-export","Save or export")}</h3><div class="field"><label for="st-job">${i18nHtml("release210.studio.label31","Save to a job")}</label><select class="input" id="st-job"><option value="">${i18nHtml("release210.studio.label32","Choose a job…")}</option>${opts}</select></div>
+    <div class="st-row"><button class="btn" id="st-save"${S.job ? '' : ' disabled'}>${i18nHtml("release210.studio.label5","Save proof and print file")}</button></div><div class="st-export-local"><h4>${pxh("prod-extra.studio.local-export","Local export")}</h4><div class="st-row"><button class="btn ghost" id="st-sheet">${i18nHtml("release210.studio.label6","Add to print sheet")}</button><button class="btn ghost sm" id="st-dl">${i18nHtml("release210.studio.label7","Download print file")}</button><button class="btn ghost sm" id="st-dlm">${i18nHtml("release210.studio.label8","Download mockup")}</button></div></div></section>`
 }
 function wireSave() {
   $('#st-job').onchange = (e) => { S.job = (S.jobs || []).find((j) => String(j.id) === e.target.value) || null; $('#st-save').disabled = !S.job }
@@ -225,12 +225,13 @@ function wireSave() {
   $('#st-dlm').onclick = async () => { if (!side()) { S.tab = 'mockup'; draw(); return toast(px("prod-extra.studio.pick-a-garment-first","Pick a garment first.")) } download(await canvasToPngBlob(mockCanvas(1600, 1400).c), `${base()}-mockup.png`) }
 }
 function sideArt() {
-  $('#st-side').innerHTML = `${verdict()}
+  $('#st-side').innerHTML = `<section class="st-sec"><h3>${i18nHtml("release210.studio.size-color","Size and garment color")}</h3>${sizeBox()}<div style="height:var(--sp-5)"></div>${swatches()}
+      ${S.colors.length ? `<div style="height:var(--sp-6)"></div><div class="st-inks" aria-label="${pxh("prod-extra.studio.main-colors-in-the-art","Main colors in the art")}">${S.colors.map((c) => `<span style="background:${c.hex}" title="${c.hex}, ${Math.round(c.share * 100)}%"></span>`).join('')}</div><p class="st-note">${S.colors.length >= 8 ? pxh('prod-extra.studio.many-colors','Many colors; consider DTF instead of screen printing.') : pxh('prod-extra.studio.approx-colors','Approximate colors: {count}',{count:S.colors.length})}</p>` : ''}</section>
+${verdict()}
     <section class="st-sec"><h3>${i18nHtml("release210.studio.label9","Fix it")}</h3><button class="btn primary big" id="st-fix" style="width:100%">${i18nHtml("release210.studio.label10","Fix it for me")}</button>
       <div class="st-row" style="margin-top:var(--sp-5)"><button class="btn ghost sm" id="st-bg"${S.bg.transparent ? ' disabled' : ''}>${i18nHtml("release210.studio.label11","Remove background")}</button><button class="btn ghost sm" id="st-in2"${S.bg.transparent && !S.interior ? ' disabled' : ''}>${i18nHtml("release210.studio.label12","Remove inside areas too")}</button><button class="btn ghost sm" id="st-edge">${i18nHtml("release210.studio.label13","Clean edges")}</button></div>
       ${S.steps.length ? `<p class="st-note">${esc(S.steps.at(-1).name)}.</p><div class="st-row"><button class="btn ghost sm" id="st-undo">${i18nHtml("release210.studio.undo","Undo")}</button><button class="btn ghost sm" id="st-orig">${i18nHtml("release210.studio.reset","Back to the original")}</button></div>` : `<p class="st-note">${i18nHtml("release210.studio.no-change","Nothing changes unless you press a button, and every fix can be undone.")}</p>`}</section>
-    <section class="st-sec"><h3>${i18nHtml("release210.studio.size-color","Size and garment color")}</h3>${sizeBox()}<div style="height:var(--sp-5)"></div>${swatches()}
-      ${S.colors.length ? `<div style="height:var(--sp-6)"></div><div class="st-inks" aria-label="${pxh("prod-extra.studio.main-colors-in-the-art","Main colors in the art")}">${S.colors.map((c) => `<span style="background:${c.hex}" title="${c.hex}, ${Math.round(c.share * 100)}%"></span>`).join('')}</div><p class="st-note">${S.colors.length >= 8 ? 'Many colors. DTF will suit this better than screen printing.' : `About ${S.colors.length} color${S.colors.length === 1 ? '' : 's'}.`}</p>` : ''}</section>${saveBox()}
+${saveBox()}
     <button class="btn ghost" id="st-new">${i18nHtml("release210.studio.label17","Open a different file")}</button>`
   $('#st-fix').onclick = fixAll; $('#st-bg').onclick = () => removeBg(false)
   $('#st-in2').onclick = () => {
@@ -252,10 +253,17 @@ function sideMock() {
   const el = $('#st-side')
   if (!S.item || S.picking) {
     el.innerHTML = `<section class="st-sec" id="st-find"></section>${S.item ? `<button class="btn ghost" id="st-keep">${i18nHtml("release210.studio.keep","Keep the one I had")}</button>` : saveBox()}`
+    if(coreOnlyUI()){
+      const host=$('#st-find')
+      host.innerHTML=`<h3>${pxh("prod-extra.garment-picker.use-my-own-photo-of-a-blank","Use my own photo of a blank")}</h3><div class="field"><label for="gp-t">${pxh("prod-extra.garment-picker.what-is-it","What is it?")}</label><select class="input" id="gp-t">${Object.entries(GARMENTS).map(([k,g])=>`<option value="${k}">${({tee:pxh("prod-extra.garment-picker.type-tee","T-shirt"),hoodie:pxh("prod-extra.garment-picker.type-hoodie","Sweatshirt or jacket"),tote:pxh("prod-extra.garment-picker.type-tote","Bag"),cap:pxh("prod-extra.garment-picker.type-cap","Hat")})[k]||esc(g.name)}</option>`).join('')}</select></div><p class="st-note">${pxh("prod-extra.studio.own-photo-help","Choose the kind of product and add a local photo. Measure the garment to establish its actual scale.")}</p><label class="btn gp-up">${pxh("prod-extra.garment-picker.choose-a-photo","Choose a photo")}<input type="file" class="sr-only" id="gp-p" accept="image/png,image/jpeg,image/webp"></label>`
+      $('#gp-p').onchange=async e=>{const f=e.target.files[0],type=$('#gp-t').value,mine=S;if(!f)return;try{const photo=await ownPhoto(f,type);if(S===mine&&host.isConnected)pickGarment({type,sides:{front:photo,back:photo}})}catch(err){if(host.isConnected)toast(err.message,true)}}
+      if ($('#st-keep')) $('#st-keep').onclick = () => { S.picking = false; draw() }; else wireSave()
+    }else{
     const p = garmentSearch($('#st-find'), { catalog, start: S.item ? '' : S.job?.garment || '', connect: `<a href="#/welcome?step=distributors" style="text-decoration:underline">${i18nHtml("release210.studio.connect","Connect a supplier")}</a>`, say: (m) => toast(m, true),
       onPick: (g) => pickGarment(g), onOwn: (photo, type) => pickGarment({ type, sides: { front: photo, back: photo } }) })
     if ($('#st-keep')) $('#st-keep').onclick = () => { S.picking = false; draw() }; else wireSave()
     if (!S.item && S.job?.garment) p.run()
+    }
     return
   }
   const g = GARMENTS[S.garment], at = side(), sc = at?.scale

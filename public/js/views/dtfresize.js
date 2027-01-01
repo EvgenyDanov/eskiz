@@ -1,7 +1,7 @@
 import { t as px, th as pxh } from '../i18n.js'
 const qualityMessages={"good":["prod-extra.dtfresize.quality-good","Sharp — full print quality"],"ok":["prod-extra.dtfresize.quality-ok","Good for apparel — slightly under 300 DPI but prints clean on fabric"],"warn":["prod-extra.dtfresize.quality-warn","Soft — usable on a large back print, not on a left chest"],"bad":["prod-extra.dtfresize.quality-bad","Too low — this will print blurry. Ask for the original file."]}
 import { unitsFor } from '../shared/units.js'
-import { api, $, esc, money, setPage, toast, on, shopLocale } from '../core.js'
+import { api, $, esc, money, setPage, toast, on, shopLocale, routeToken, routeIsCurrent } from '../core.js'
 import { readPngDpi, addPngDpi, canvasToPngBlob, analyzeTrim, resizeToPrint, loadImage,
   printQuality, maxPrintSize, upscale, gangSheetLayout, gangSheetPrice, SHEET_SIZES, fitSheet } from '../shared/dtftrim.js'
 
@@ -15,12 +15,13 @@ let st = null
 const reset = () => { st = { img: null, file: null, url: null, srcDpi: null, crop: null, outUrl: null, outName: null, upUrl: null } }
 
 export async function dtfResizeView() {
-  reset()
+  const token=routeToken();reset()
   const U=unitsFor({locale:shopLocale()})
   const lite = window.__EDITION === 'lite'
   setPage(lite ? px("prod-extra.dtfresize.art-tools","Art Tools") : px("prod-extra.dtfresize.dtf-resize","DTF Resize"), '', lite ? '' : ("<span class=\"dim\">" + pxh("prod-extra.dtfresize.production","Production") + "</span>"))
   // The planner quotes off the shop's own roll rate, so the number it shows is the number it charges.
   const cfg = (await api.get('/api/settings').catch(() => ({ settings: {} }))).settings || {}
+  if(!routeIsCurrent(token))return
   const rollW = Number(cfg.dtf_sheet_width) || 22
   const perInch = Number(cfg.dtf_price_per_inch) || 0.95
   const minChg = Number(cfg.dtf_min_charge) || 10
@@ -29,18 +30,18 @@ export async function dtfResizeView() {
       <div class="card-h"><h3>${pxh("prod-extra.dtfresize.trim-resize-to-print-size","Trim & resize to print size")}</h3><div class="spacer"></div>
         <span class="dim" style="font-size:11.5px">${pxh("prod-extra.dtfresize.runs-in-your-browser-art-never-uploads","runs in your browser — art never uploads")}</span></div>
       <div class="card-b">
-        <label class="csv-drop" id="dtf-drop"><input type="file" id="dtf-file" accept="image/png" hidden>
+        <label class="csv-drop" id="dtf-drop"><input type="file" id="dtf-file" accept="image/png" class="sr-only">
           <div id="dtf-drop-txt">${pxh("prod-extra.dtfresize.choose-a-transparent-png-we-trim-the-empty-space-automatically","Choose a transparent PNG — we trim the empty space automatically")}</div></label>
         <div class="dtf-controls" id="dtf-controls" hidden>
-          <div class="grid4">
-            <div class="field"><label>${esc(U.label("units.width","Width ({unit})"))}</label><input class="input" id="dtf-w" type="number" step="${U.input(0.05)}" min="${U.input(0.2)}"></div>
-            <div class="field"><label>${esc(U.label("units.height","Height ({unit})"))}</label><input class="input" id="dtf-h" type="number" step="${U.input(0.05)}" min="${U.input(0.2)}"></div>
-            <div class="field"><label>${pxh("prod-extra.dtfresize.dpi","DPI")}</label><input class="input" id="dtf-dpi" type="number" value="300" min="72" max="1200"></div>
-            <div class="field"><label>${pxh("prod-extra.dtfresize.alpha-threshold","Alpha threshold")}</label><input class="input" id="dtf-alpha" type="number" value="1" min="0" max="254"></div>
-          </div>
-          <label class="row" style="gap:7px;cursor:pointer;margin:4px 0 10px"><input type="checkbox" id="dtf-lock" checked><span style="font-size:12.5px">${pxh("prod-extra.dtfresize.lock-aspect-ratio","Lock aspect ratio")}</span></label>
+          <fieldset class="dtf-size-set"><legend>${pxh("prod-extra.dtfresize.print-dimensions","Print dimensions")}</legend><div class="dtf-pair">
+            <div class="field"><label for="dtf-w">${esc(U.label("units.width","Width ({unit})"))}</label><input class="input" id="dtf-w" type="number" step="${U.input(0.05)}" min="${U.input(0.2)}"></div>
+            <div class="field"><label for="dtf-h">${esc(U.label("units.height","Height ({unit})"))}</label><input class="input" id="dtf-h" type="number" step="${U.input(0.05)}" min="${U.input(0.2)}"></div>
+            </div><label class="row dtf-lock"><input type="checkbox" id="dtf-lock" checked><span>${pxh("prod-extra.dtfresize.lock-aspect-ratio","Lock aspect ratio")}</span></label></fieldset><fieldset class="dtf-technical"><legend>${pxh("prod-extra.dtfresize.output-settings","Output and trim settings")}</legend><div class="dtf-pair"><div class="field"><label for="dtf-dpi">${pxh("prod-extra.dtfresize.dpi","DPI")}</label><input class="input" id="dtf-dpi" type="number" value="300" min="72" max="1200"></div>
+            <div class="field"><label for="dtf-alpha">${pxh("prod-extra.dtfresize.alpha-threshold","Alpha threshold")}</label><input class="input" id="dtf-alpha" type="number" value="1" min="0" max="254" aria-describedby="dtf-alpha-hint"></div>
+          </div><p id="dtf-alpha-hint" class="dim">${pxh("prod-extra.dtfresize.alpha-help","Transparency threshold controls which nearly transparent pixels are trimmed.")}</p></fieldset>
+          <div id="dtf-quality" class="dtf-q" aria-live="polite"></div>
           <div class="row" style="gap:8px">
-            <button class="btn" id="dtf-apply">${pxh("prod-extra.dtfresize.resize","Resize")}</button>
+            <button class="btn primary" id="dtf-apply">${pxh("prod-extra.dtfresize.resize","Resize")}</button>
             <a class="btn ghost" id="dtf-dl" hidden download>${pxh("prod-extra.dtfresize.download-print-ready-png","Download print-ready PNG")}</a>
             <button class="btn ghost sm" id="dtf-reset">${pxh("prod-extra.dtfresize.start-over","Start over")}</button>
           </div>
@@ -48,29 +49,24 @@ export async function dtfResizeView() {
         </div>
       </div>
     </div>
-    <div class="cols" style="margin-top:16px">
-      <div class="card"><div class="card-h"><h3>${pxh("prod-extra.dtfresize.original-trim-shown","Original (trim shown)")}</h3></div><div class="card-b dtf-stage"><canvas id="dtf-before"></canvas></div></div>
-      <div class="card"><div class="card-h"><h3>${pxh("prod-extra.dtfresize.print-ready-output","Print-ready output")}</h3></div><div class="card-b dtf-stage"><canvas id="dtf-after"></canvas></div></div>
-    </div>
-    <p class="dim" style="font-size:11.5px;text-align:center;margin-top:12px">${pxh("prod-extra.dtfresize.the-output-png-carries-true-dpi-metadata-phys-so-your-rip-and-gang-s","The output PNG carries true DPI metadata (pHYs), so your RIP and gang-sheet software place it at exact physical size.")}</p>
-
-    <div class="card" style="margin-top:16px">
-      <div class="card-h"><h3>${pxh("prod-extra.dtfresize.print-quality-upscale","Print quality & upscale")}</h3><div class="spacer"></div>
-        <span class="dim" id="dtf-q-pill" style="font-size:11.5px">${pxh("prod-extra.dtfresize.load-art-to-check","load art to check")}</span></div>
-      <div class="card-b">
-        <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${pxh("prod-extra.dtfresize.before-you-print-it-find-out-whether-the-art-is-actually-sharp-enoug","Before you print it, find out whether the art is actually sharp enough at the size you need. Upscaling improves smoothness, but it cannot invent detail that was never in the file — if this says the art is too low, ask the customer for the original.")}</p>
-        <div class="grid4">
-          <div class="field"><label>${pxh("prod-extra.dtfresize.upscale","Upscale")}</label>
-            <select class="input" id="dtf-up-f"><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select></div>
-          <div class="field" style="grid-column:span 3;align-self:end">
-            <div class="row" style="gap:8px">
-              <button class="btn ghost" id="dtf-up-go">${pxh("prod-extra.dtfresize.upscale-art","Upscale art")}</button>
-              <a class="btn ghost" id="dtf-up-dl" hidden download>${pxh("prod-extra.dtfresize.download-upscaled-png","Download upscaled PNG")}</a>
-            </div></div>
-        </div>
-        <div id="dtf-quality" class="dtf-q"></div>
+    <section class="dtf-preview-pane" id="dtf-preview-pane" aria-label="${pxh("prod-extra.dtfresize.preview-title","Preview")}" hidden>
+      <div class="cols dtf-preview-grid">
+        <div class="card"><div class="card-h"><h3>${pxh("prod-extra.dtfresize.original-trim-shown","Original (trim shown)")}</h3></div><div class="card-b dtf-stage"><canvas id="dtf-before" role="img" aria-label="${pxh("prod-extra.dtfresize.original-trim-shown","Original (trim shown)")}"></canvas></div></div>
+        <div class="card"><div class="card-h"><h3 id="dtf-output-heading">${pxh("prod-extra.dtfresize.print-ready-output","Print-ready output")}</h3></div><div class="card-b dtf-stage"><p id="dtf-output-empty" class="dim">${pxh("prod-extra.dtfresize.preview-output-help","Apply the size settings to create the print-ready PNG.")}</p><canvas id="dtf-after" role="img" aria-labelledby="dtf-output-heading" hidden></canvas></div></div>
       </div>
-    </div>
+      <p class="dim dtf-preview-note">${pxh("prod-extra.dtfresize.the-output-png-carries-true-dpi-metadata-phys-so-your-rip-and-gang-s","The output PNG carries true DPI metadata (pHYs), so your RIP and gang-sheet software place it at exact physical size.")}</p>
+      <details class="card dtf-upscale" id="dtf-quality-card">
+        <summary><span>${pxh("prod-extra.dtfresize.print-quality-upscale","Print quality & upscale")}</span><span class="dim" id="dtf-q-pill">${pxh("prod-extra.dtfresize.load-art-to-check","load art to check")}</span></summary>
+        <div class="card-b">
+          <p class="dim">${pxh("prod-extra.dtfresize.before-you-print-it-find-out-whether-the-art-is-actually-sharp-enoug","Before you print it, find out whether the art is actually sharp enough at the size you need. Upscaling improves smoothness, but it cannot invent detail that was never in the file — if this says the art is too low, ask the customer for the original.")}</p>
+          <div class="dtf-up-controls">
+            <div class="field"><label for="dtf-up-f">${pxh("prod-extra.dtfresize.upscale","Upscale")}</label><select class="input" id="dtf-up-f"><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select></div>
+            <button type="button" class="btn ghost" id="dtf-up-go">${pxh("prod-extra.dtfresize.upscale-art","Upscale art")}</button>
+            <a class="btn ghost" id="dtf-up-dl" hidden download>${pxh("prod-extra.dtfresize.download-upscaled-png","Download upscaled PNG")}</a>
+          </div>
+        </div>
+      </details>
+    </section>
 
     <div class="card" style="margin-top:16px">
       <div class="card-h"><h3>${pxh("prod-extra.dtfresize.gang-sheet-planner","Gang sheet planner")}</h3><div class="spacer"></div>
@@ -78,10 +74,10 @@ export async function dtfResizeView() {
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${pxh("prod-extra.dtfresize.how-many-of-this-design-fit-across-the-roll-how-far-down-the-roll-th","How many of this design fit across the roll, how far down the roll the run pushes you, which standard sheet it needs, and what that costs.")}</p>
         <div class="grid4">
-          <div class="field"><label>${esc(U.label("units.piece-width","Piece width ({unit})"))}</label><input class="input" id="gs-w" type="number" step="${U.input(0.25)}" value="${U.input(10)}"></div>
-          <div class="field"><label>${esc(U.label("units.piece-height","Piece height ({unit})"))}</label><input class="input" id="gs-h" type="number" step="${U.input(0.25)}" value="${U.input(12)}"></div>
-          <div class="field"><label>${pxh("prod-extra.dtfresize.quantity","Quantity")}</label><input class="input" id="gs-q" type="number" step="1" min="1" value="48"></div>
-          <div class="field"><label>${esc(U.label("units.gap","Gap ({unit})"))}</label><input class="input" id="gs-g" type="number" step="${U.input(0.05)}" min="${U.input(0)}" value="${U.input(0.25)}"></div>
+          <div class="field"><label for="gs-w">${esc(U.label("units.piece-width","Piece width ({unit})"))}</label><input class="input" id="gs-w" type="number" step="${U.input(0.25)}" value="${U.input(10)}"></div>
+          <div class="field"><label for="gs-h">${esc(U.label("units.piece-height","Piece height ({unit})"))}</label><input class="input" id="gs-h" type="number" step="${U.input(0.25)}" value="${U.input(12)}"></div>
+          <div class="field"><label for="gs-q">${pxh("prod-extra.dtfresize.quantity","Quantity")}</label><input class="input" id="gs-q" type="number" step="1" min="1" value="48"></div>
+          <div class="field"><label for="gs-g">${esc(U.label("units.gap","Gap ({unit})"))}</label><input class="input" id="gs-g" type="number" step="${U.input(0.05)}" min="${U.input(0)}" value="${U.input(0.25)}"></div>
         </div>
         <div class="row" style="gap:8px;margin-top:4px">
           <button class="btn ghost sm" id="gs-fromart" hidden>${pxh("prod-extra.dtfresize.use-the-size-above","Use the size above")}</button>
@@ -91,18 +87,21 @@ export async function dtfResizeView() {
     </div>
   </div>`
 
-  const drop = $('#dtf-drop'), fileIn = $('#dtf-file')
-  drop.onclick = () => fileIn.click()
+  const drop = $('#dtf-drop'), fileIn = $('#dtf-file'), current=()=>drop.isConnected&&routeIsCurrent(token)
+  let generation=0,loadTicket=0
   drop.ondragover = (e) => { e.preventDefault(); drop.style.borderColor = 'var(--accent)' }
   drop.ondragleave = () => { drop.style.borderColor = '' }
   drop.ondrop = (e) => { e.preventDefault(); drop.style.borderColor = ''; if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]) }
   fileIn.onchange = () => { if (fileIn.files[0]) load(fileIn.files[0]) }
+  const showOutput=(kind)=>{const isUpscale=kind==='upscale';$('#dtf-after').hidden=false;$('#dtf-output-empty').hidden=true;$('#dtf-output-heading').textContent=isUpscale?px("prod-extra.dtfresize.upscaled-output","Upscaled artwork"):px("prod-extra.dtfresize.print-ready-output","Print-ready output")}
+  const clearOutput=(includeUpscale=false)=>{generation++;if(st.outUrl)URL.revokeObjectURL(st.outUrl);st.outUrl=null;$('#dtf-dl').hidden=true;$('#dtf-dl').removeAttribute('href');if(includeUpscale){if(st.upUrl)URL.revokeObjectURL(st.upUrl);st.upUrl=null;$('#dtf-up-dl').hidden=true;$('#dtf-up-dl').removeAttribute('href')}$('#dtf-after').hidden=true;$('#dtf-output-empty').hidden=false;$('#dtf-output-heading').textContent=px("prod-extra.dtfresize.print-ready-output","Print-ready output");stats()}
   $('#dtf-apply').onclick = apply
-  $('#dtf-reset').onclick = () => dtfResizeView()
-  $('#dtf-lock').onchange = () => syncSize('width')
-  $('#dtf-w').oninput = () => { syncSize('width'); quality() }
-  $('#dtf-h').oninput = () => { syncSize('height'); quality() }
-  $('#dtf-alpha').onchange = async () => { if (st.img) { st.crop = analyzeTrim(st.img, +$('#dtf-alpha').value); drawPreview('dtf-before', st.img, st.crop); stats(); quality() } }
+  $('#dtf-reset').onclick = () => {clearOutput(true);dtfResizeView()}
+  $('#dtf-lock').onchange = () => {syncSize('width');clearOutput();quality()}
+  $('#dtf-w').oninput = () => { syncSize('width'); clearOutput(); quality() }
+  $('#dtf-h').oninput = () => { syncSize('height'); clearOutput(); quality() }
+  $('#dtf-dpi').oninput = () => clearOutput()
+  $('#dtf-alpha').onchange = async () => { if (st.img) { st.crop = analyzeTrim(st.img, +$('#dtf-alpha').value); clearOutput(true); drawPreview('dtf-before', st.img, st.crop); stats(); quality() } }
 
   /* ---- print quality + upscale ---- */
 
@@ -128,18 +127,19 @@ export async function dtfResizeView() {
 
   $('#dtf-up-go').onclick = async () => {
     if (!st.img || !st.crop) return toast(px("prod-extra.dtfresize.load-a-png-first","Load a PNG first"), true)
-    const btn = $('#dtf-up-go'); btn.disabled = true; btn.textContent = px("prod-extra.dtfresize.upscaling","Upscaling…")
+    const ticket=generation,btn = $('#dtf-up-go'); btn.disabled = true; btn.textContent = px("prod-extra.dtfresize.upscaling","Upscaling…")
     try {
       const { canvas, outW, outH, factor } = upscale(st.img, st.crop, +$('#dtf-up-f').value)
       const blob = await canvasToPngBlob(canvas)
+      if(!current()||ticket!==generation)return
       if (st.upUrl) URL.revokeObjectURL(st.upUrl)
       st.upUrl = URL.createObjectURL(blob)
       const dl = $('#dtf-up-dl'); dl.hidden = false; dl.href = st.upUrl
       dl.download = `${(st.file?.name || 'art').replace(/\.png$/i, '')}-${factor}x.png`
-      drawPreview('dtf-after', canvas)
+      showOutput('upscale');drawPreview('dtf-after', canvas)
       toast(px("prod-extra.dtfresize.upscaled","Upscaled to {width}×{height}px",{width:outW,height:outH}))
-    } catch (e) { toast(e.message, true) }
-    btn.disabled = false; btn.textContent = px("prod-extra.dtfresize.upscale-art","Upscale art")
+    } catch (e) { if(current()&&ticket===generation)toast(e.message, true) }
+    finally{if(current()){btn.disabled = false; btn.textContent = px("prod-extra.dtfresize.upscale-art","Upscale art")}}
   }
 
   /* ---- gang sheet planner ---- */
@@ -175,18 +175,16 @@ export async function dtfResizeView() {
   plan()
 
   async function load(file) {
-    try {
+    const ticket=++loadTicket;try {
       if (!/\.png$/i.test(file.name) && file.type !== 'image/png') return toast(px("prod-extra.dtfresize.use-a-transparent-png","Use a transparent PNG"), true)
-      reset()
-      st.file = file
-      st.url = URL.createObjectURL(file)
-      st.srcDpi = readPngDpi(await file.arrayBuffer())
-      const img = await loadImage(st.url)
-      st.img = img
-      st.crop = analyzeTrim(img, +($('#dtf-alpha')?.value || 1))
-      if (!st.crop) return toast(px("prod-extra.dtfresize.no-pixels","No visible pixels found — is the PNG fully transparent?"), true)
+      const url=URL.createObjectURL(file)
+      let img,srcDpi;try{srcDpi=readPngDpi(await file.arrayBuffer());img=await loadImage(url)}finally{URL.revokeObjectURL(url)}
+      if(!current()||ticket!==loadTicket)return
+      const crop=analyzeTrim(img,+($('#dtf-alpha')?.value||1))
+      if (!crop) return toast(px("prod-extra.dtfresize.no-pixels","No visible pixels found — is the PNG fully transparent?"), true)
+      clearOutput(true);reset();Object.assign(st,{file,srcDpi,img,crop})
       $('#dtf-drop-txt').textContent = `${file.name}`
-      $('#dtf-controls').hidden = false
+      $('#dtf-controls').hidden = false;$('#dtf-preview-pane').hidden=false
       // Default size: the trimmed art at its native DPI (or 300), capped to a sane print width.
       const dpi = Math.round(st.srcDpi?.x || 300)
       $('#dtf-dpi').value = dpi
@@ -197,7 +195,7 @@ export async function dtfResizeView() {
       stats()
       quality()
       $('#gs-fromart').hidden = false
-    } catch (e) { toast(e.message, true) }
+    } catch (e) { if(current()&&ticket===loadTicket)toast(e.message, true) }
   }
 
   function syncSize(changed) {
@@ -208,17 +206,20 @@ export async function dtfResizeView() {
   }
 
   async function apply() {
+    if(!st.img||!st.crop||!current())return;const ticket=++generation,btn=$('#dtf-apply');btn.disabled=true;
     try {
       const { canvas, outW, outH, dpi } = resizeToPrint(st.img, st.crop, { widthIn: Number(U.read($('#dtf-w').value)), heightIn: Number(U.read($('#dtf-h').value)), dpi: +$('#dtf-dpi').value })
       const blob = await addPngDpi(await canvasToPngBlob(canvas), dpi)
+      if(!current()||ticket!==generation)return
       if (st.outUrl) URL.revokeObjectURL(st.outUrl)
       st.outUrl = URL.createObjectURL(blob)
       st.outName = `${(st.file?.name || 'art').replace(/\.png$/i, '')}-${Number(Number(U.read($('#dtf-w').value)).toPrecision(10))}in-${dpi}dpi.png`
       const dl = $('#dtf-dl'); dl.hidden = false; dl.href = st.outUrl; dl.download = st.outName
-      drawPreview('dtf-after', canvas)
+      showOutput('resize');drawPreview('dtf-after', canvas)
       stats({ outW, outH, dpi })
       toast(px("prod-extra.dtfresize.print-ready-png-built","Print-ready PNG built"))
-    } catch (e) { toast(e.message, true) }
+    } catch (e) { if(current()&&ticket===generation)toast(e.message, true) }
+    finally{if(current())btn.disabled=false}
   }
 
   function stats(out) {

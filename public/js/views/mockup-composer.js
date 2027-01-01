@@ -1,3 +1,4 @@
+import { coreOnlyUI } from '../shared/core-mode.js'
 import { t as px, th as pxh, getLanguage } from '../i18n.js'
 import { defaultArtSizeUnit, convertArtSizeValue } from '../shared/art-size-units.js'
 import { $, esc, setPage, toast, go, guardLeave, confirmModal, shopLocale } from '../core.js'
@@ -66,7 +67,7 @@ export async function mockupComposerView(jobId) {
   loadStyles()
   const id = String(jobId)
   if (!/^\d+$/.test(id)) throw new Error(px("prod-extra.mockup-composer.choose-a-job-before-creating-a-mockup","Choose a job before creating a mockup."))
-  setPage(px("prod-extra.mockup-composer.make-a-mockup","Make a mockup"), `<a class="btn ghost" href="#/jobs/${id}">${pxh("prod-extra.mockup-composer.open-the-order","Open the order")}</a>`, ("<a href=\"#/do/mockup\">" + pxh("prod-extra.mockup-composer.pick-another-order","Pick another order") + "</a> /"))
+  setPage(px("prod-extra.mockup-composer.make-a-mockup","Make a mockup"), `<a class="btn ghost" href="#/work-order/job/${id}">${pxh("prod-extra.mockup-composer.open-the-order","Open the order")}</a>`, ("<a href=\"#/do/mockup\">" + pxh("prod-extra.mockup-composer.pick-another-order","Pick another order") + "</a> /"))
   $('#view').innerHTML = `<section class="mockup-composer" aria-labelledby="mc-title">
     <header class="mc-intro"><div><h2 id="mc-title">${pxh("prod-extra.mockup-composer.put-the-artwork-on-a-product-photo","Put the artwork on a product photo")}</h2><p id="mc-job-context" class="mc-muted" role="status">${pxh("prod-extra.mockup-composer.loading-job","Loading job…")}</p></div><span class="mc-local-label">${pxh("prod-extra.mockup-composer.made-on-your-device-no-ai","Made on your device · No AI")}</span></header>
     <p class="mc-explanation">${pxh("prod-extra.mockup-composer.1-pick-a-photo-of-the-shirt-2-add-their-artwork-3-drag-it-where-it-g","1. Pick a photo of the shirt. 2. Add their artwork. 3. Drag it where it goes, then save. It is saved on this order as a draft proof. This is a visual preview: it does not measure print size or follow the fabric’s folds.")}</p>
@@ -77,18 +78,18 @@ export async function mockupComposerView(jobId) {
         <section class="mc-preview-panel" aria-labelledby="mc-preview-title">
           <div class="mc-section-heading"><h3 id="mc-preview-title">${pxh("prod-extra.mockup-composer.appearance-preview","Appearance preview")}</h3><span id="mc-output-size" class="mc-muted"></span></div>
           <div class="mc-stage" id="mc-stage"><div id="mc-empty" class="mc-empty"><strong>${pxh("prod-extra.mockup-composer.start-with-a-product-photo","Start with a product photo")}</strong><p>${pxh("prod-extra.mockup-composer.then-add-the-artwork-your-customer-supplied","Then add the artwork your customer supplied.")}</p></div><canvas id="mc-canvas" width="1" height="1" tabindex="0" role="img" aria-label="${pxh("prod-extra.mockup-composer.mockup-preview-drag-to-move-artwork-or-use-arrow-keys-hold-shift-for","Mockup preview. Drag to move artwork, or use arrow keys. Hold Shift for a larger step.")}" aria-describedby="mc-canvas-help mc-clipped" hidden></canvas></div>
-          <p id="mc-canvas-help" class="mc-help">${pxh("prod-extra.mockup-composer.drag-to-move-arrow-keys-move-artwork-shift-takes-a-larger-step-size","Drag to move. Arrow keys move artwork; Shift takes a larger step. Size, rotation and exact placement are editable below.")}</p>
+          <p id="mc-canvas-help" class="mc-help" hidden>${pxh("prod-extra.mockup-composer.drag-to-move-arrow-keys-move-artwork-shift-takes-a-larger-step-size","Drag to move. Arrow keys move artwork; Shift takes a larger step. Size, rotation and exact placement are editable below.")}</p>
           <p id="mc-clipped" class="mc-warning" role="status" hidden>${pxh("prod-extra.mockup-composer.some-artwork-is-outside-the-photo-and-will-be-cropped-in-the-proof-m","Some artwork is outside the photo and will be cropped in the proof. Move it inward or reduce its size.")}</p>
         </section>
-        <section class="mc-panel" aria-labelledby="mc-placement-title">
+        <section class="mc-panel mc-placement-panel" aria-labelledby="mc-placement-title" hidden>
           <div class="mc-section-heading"><h3 id="mc-placement-title">${pxh("prod-extra.mockup-composer.placement","Placement")}</h3><button type="button" class="btn ghost" id="mc-reset" disabled>${pxh("prod-extra.mockup-composer.reset-placement","Reset placement")}</button></div>
           <fieldset id="mc-placement-fields" class="mc-fieldset" disabled><legend class="sr-only">${pxh("prod-extra.mockup-composer.artwork-placement","Artwork placement")}</legend>
-            <div class="mc-placement-grid">
-              <label>${pxh("prod-extra.mockup-composer.across-photo","Across photo (%)")}<input class="input" id="mc-x" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="50"></label>
-              <label>${pxh("prod-extra.mockup-composer.down-photo","Down photo (%)")}<input class="input" id="mc-y" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="40"></label>
-              <label>${pxh("prod-extra.mockup-composer.artwork-width","Artwork width (%)")}<input class="input" id="mc-width" type="number" inputmode="decimal" min="1" max="200" step="0.1" value="30"></label>
+            <p class="mc-help mc-placement-help" id="mc-position-help">${pxh("prod-extra.mockup-composer.across-and-down-set-the-artwork-s-center-width-is-a-percentage-of-th","Across and down set the artwork’s center. Width is a percentage of the photo. Artwork proportions stay locked.")}</p><div class="mc-placement-grid">
+              <label>${pxh("prod-extra.mockup-composer.across-photo","Across photo (%)")}<input class="input" id="mc-x" aria-describedby="mc-position-help" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="50"></label>
+              <label>${pxh("prod-extra.mockup-composer.down-photo","Down photo (%)")}<input class="input" id="mc-y" aria-describedby="mc-position-help" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="40"></label>
+              <label>${pxh("prod-extra.mockup-composer.artwork-width","Artwork width (%)")}<input class="input" id="mc-width" aria-describedby="mc-position-help" type="number" inputmode="decimal" min="1" max="200" step="0.1" value="30"></label>
               <label>${pxh("prod-extra.mockup-composer.rotation-degrees","Rotation (degrees)")}<input class="input" id="mc-rotation" type="number" inputmode="decimal" min="-180" max="180" step="1" value="0"></label>
-            </div><p class="mc-help">${pxh("prod-extra.mockup-composer.across-and-down-set-the-artwork-s-center-width-is-a-percentage-of-th","Across and down set the artwork’s center. Width is a percentage of the photo. Artwork proportions stay locked.")}</p>
+            </div>
             <label class="mc-range-label" for="mc-size-range">${pxh("prod-extra.mockup-composer.artwork-size","Artwork size")}<input id="mc-size-range" type="range" min="1" max="200" step="0.1" value="30"></label>
           </fieldset>
           <div id="mc-placement-error" class="mc-error" role="alert" hidden></div>
@@ -107,7 +108,7 @@ export async function mockupComposerView(jobId) {
           <p id="mc-photo-meta" class="mc-file-meta">${pxh("prod-extra.mockup-composer.no-photo-selected","No photo selected")}</p><p id="mc-photo-status" class="mc-help" role="status"></p><div id="mc-photo-error" class="mc-error" role="alert" hidden></div>
           <button type="button" id="mc-cancel-photo" class="btn ghost" hidden>${pxh("prod-extra.mockup-composer.cancel-photo-loading","Cancel photo loading")}</button>
           <button type="button" id="mc-clear-ticket" class="btn ghost" hidden>${pxh("prod-extra.mockup-composer.use-as-unverified-shop-photo","Use as unverified shop photo")}</button>
-          <details class="mc-details"><summary>${pxh("prod-extra.mockup-composer.use-an-s-s-catalog-photo","Use an S&S catalog photo")}</summary><p class="mc-help">${pxh("prod-extra.mockup-composer.requires-your-shop-s-configured-s-s-api-credentials-enter-an-exact-s","Requires your shop’s configured S&S API credentials. Enter an exact SKU, including its color and size variant.")}</p>
+          <details class="mc-details" ${coreOnlyUI()?'hidden':''}><summary>${pxh("prod-extra.mockup-composer.use-an-s-s-catalog-photo","Use an S&S catalog photo")}</summary><p class="mc-help">${pxh("prod-extra.mockup-composer.requires-your-shop-s-configured-s-s-api-credentials-enter-an-exact-s","Requires your shop’s configured S&S API credentials. Enter an exact SKU, including its color and size variant.")}</p>
             <form id="mc-supplier-form"><label>${pxh("prod-extra.mockup-composer.exact-s-s-sku","Exact S&S SKU")}<input class="input" id="mc-sku" autocomplete="off" maxlength="120" required></label><button type="submit" class="btn ghost" id="mc-lookup">${pxh("prod-extra.mockup-composer.find-available-photos","Find available photos")}</button></form>
             <p id="mc-supplier-status" class="mc-help" role="status"></p><div id="mc-supplier-error" class="mc-error" role="alert" hidden></div><div id="mc-supplier-result"></div>
           </details>
@@ -153,6 +154,8 @@ export async function mockupComposerView(jobId) {
     const ready = !!(slots.photo && slots.artwork && context)
     find('#mc-save').disabled = saving || processing || !ready || revision === null || stale
     find('#mc-save').textContent = saving ? px("art-review.mockupSaving","Saving draft…") : saveFailed && receipt ? px("prod-extra.mockup-composer.retry-same-draft-save","Retry same draft save") : px("prod-extra.mockup-composer.save-draft-mockup","Save draft mockup")
+    find('.mc-placement-panel').hidden = !ready
+    find('#mc-canvas-help').hidden = !ready
     find('#mc-placement-fields').disabled = saving || !ready
     find('#mc-reset').disabled = saving || !ready
     find('#mc-print-fields').disabled = saving

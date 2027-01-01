@@ -1,6 +1,6 @@
 import { t as px, th as pxh } from '../i18n.js'
 import { unitsFor } from '../shared/units.js'
-import { api, $, $$, esc, money, setPage, toast, on, shopLocale } from '../core.js'
+import { api, $, $$, esc, money, setPage, toast, on, shopLocale, routeToken, routeIsCurrent } from '../core.js'
 import { nest, priceSheet, round2 } from '../shared/gangnest.js'
 import { addPngDpi, canvasToPngBlob, loadImage, SHEET_SIZES } from '../shared/dtftrim.js'
 
@@ -29,12 +29,13 @@ const dpiForLength = (inches) => Math.min(EXPORT_DPI, Math.floor(MAX_CANVAS_PX /
 
 let designs = []          // { id, name, img, wIn, hIn, qty }
 let cfg = { sheetWidth: 22, pricePerInch: 0.95, minCharge: 10 }
-let seq = 0
+let seq = 0,revision=0,exporting=false
 
 export async function gangSheetView() {
-  designs = []; seq = 0
+  designs = []; seq = 0;revision++;exporting=false;const token=routeToken()
   setPage(px("prod-extra.gangsheet.gang-sheet-builder","Gang Sheet Builder"), ("<button class=\"btn ghost\" id=\"gs-clear\">" + pxh("prod-extra.gangsheet.clear-sheet","Clear sheet") + "</button>"))
   const s = (await api.get('/api/settings').catch(() => ({ settings: {} }))).settings || {}
+  if(!routeIsCurrent(token))return
   cfg = {
     sheetWidth: Number(s.dtf_sheet_width) || 22,
     pricePerInch: Number(s.dtf_price_per_inch) || 0.95,
@@ -43,35 +44,29 @@ export async function gangSheetView() {
 
   $('#view').innerHTML = `<div class="gsb">
     <div class="gsb-side">
-      <div class="card">
+      <div class="card gsb-designs">
         <div class="card-h"><h3>${pxh("prod-extra.gangsheet.designs","Designs")}</h3><div class="spacer"></div>
           <span class="dim" style="font-size:11px">${pxh("units.roll-width","{width} roll",{width:U().show(cfg.sheetWidth)})}</span></div>
         <div class="card-b">
           <label class="csv-drop" id="gsb-drop">
-            <input type="file" id="gsb-file" accept="image/png,image/webp" multiple hidden>
+            <input type="file" id="gsb-file" accept="image/png,image/webp" multiple class="sr-only">
             <div id="gsb-drop-txt">${pxh("prod-extra.gangsheet.add-pngs-drop-them-here-or-click","Add PNGs — drop them here or click")}</div>
           </label>
           <div id="gsb-list" class="gsb-list"></div>
         </div>
       </div>
 
-      <div class="card" style="margin-top:14px">
+      <div class="card gsb-settings" style="margin-top:14px">
         <div class="card-h"><h3>${pxh("prod-extra.gangsheet.sheet","Sheet")}</h3></div>
         <div class="card-b">
-          <div class="field"><label>${pxh("prod-extra.gangsheet.sheet-length","Sheet length")}</label>
+          <div class="field"><label for="gsb-size">${pxh("prod-extra.gangsheet.sheet-length","Sheet length")}</label>
             <select class="input" id="gsb-size">
               <option value="auto">${pxh("prod-extra.gangsheet.auto-only-what-s-used","Auto — only what's used")}</option>
               ${SHEET_SIZES.map((z) => `<option value="${z.h}">${esc(U().size(cfg.sheetWidth,z.h))}</option>`).join('')}
             </select></div>
-          <div class="field" style="margin-top:10px"><label>${esc(U().label("units.gap-between","Gap between pieces ({unit})"))}</label>
+          <div class="field" style="margin-top:10px"><label for="gsb-gap">${esc(U().label("units.gap-between","Gap between pieces ({unit})"))}</label>
             <input class="input" id="gsb-gap" type="number" step="${U().input(0.05)}" min="0" value="${U().input(0.25)}"></div>
-          <div id="gsb-facts" class="gs-facts" style="grid-template-columns:1fr 1fr"></div>
           <div id="gsb-warn" class="dtf-q-row warn" style="margin-top:10px;font-size:12.5px" hidden></div>
-          <div class="row" style="gap:8px;margin-top:12px">
-            <button class="btn" id="gsb-export">${pxh("prod-extra.gangsheet.export-print-ready-png","Export print-ready PNG")}</button>
-            <a class="btn ghost" id="gsb-dl" hidden download>${pxh("prod-extra.gangsheet.download","Download")}</a>
-          </div>
-          <div class="dim" style="font-size:11px;margin-top:8px;line-height:1.6">${pxh("prod-extra.gangsheet.dpi-export","Exports at {dpi} DPI with real size metadata (very long sheets drop DPI to fit, and say so). Art never leaves your browser.",{dpi:EXPORT_DPI})}</div>
         </div>
       </div>
     </div>
@@ -79,56 +74,66 @@ export async function gangSheetView() {
     <div class="card gsb-stage-card">
       <div class="card-h"><h3 id="gsb-lbl">${pxh("prod-extra.gangsheet.sheet-preview","Sheet preview")}</h3><div class="spacer"></div>
         <span id="gsb-price" class="dim" style="font-size:12.5px"></span></div>
-      <div class="card-b gsb-stage"><canvas id="gsb-canvas"></canvas>
+      <div class="card-b gsb-stage"><canvas id="gsb-canvas" role="img" aria-labelledby="gsb-lbl"></canvas>
         <div id="gsb-empty" class="dim" style="text-align:center;padding:40px 12px;font-size:13px">${pxh("prod-extra.gangsheet.add-a-design-to-start-building-the-sheet","Add a design to start building the sheet.")}</div>
+      </div>
+      <div class="card-b gsb-output">
+        <div id="gsb-facts" class="gs-facts" aria-live="polite"></div>
+        <div class="gsb-export-actions">
+          <button class="btn primary" id="gsb-export" type="button" disabled>${pxh("prod-extra.gangsheet.export-print-ready-png","Export print-ready PNG")}</button>
+          <a class="btn ghost" id="gsb-dl" hidden download>${pxh("prod-extra.gangsheet.download","Download")}</a>
+        </div>
+        <p class="dim">${pxh("prod-extra.gangsheet.dpi-export","Exports at {dpi} DPI with real size metadata (very long sheets drop DPI to fit, and say so). Art never leaves your browser.",{dpi:EXPORT_DPI})}</p>
       </div>
     </div>
   </div>`
 
   const drop = $('#gsb-drop'), fileIn = $('#gsb-file')
-  drop.onclick = () => fileIn.click()
   drop.ondragover = (e) => { e.preventDefault(); drop.style.borderColor = 'var(--accent)' }
   drop.ondragleave = () => { drop.style.borderColor = '' }
   drop.ondrop = (e) => { e.preventDefault(); drop.style.borderColor = ''; addFiles(e.dataTransfer.files) }
   fileIn.onchange = () => { const picked = [...fileIn.files]; fileIn.value = ''; addFiles(picked) }
-  $('#gsb-size').onchange = draw
-  $('#gsb-gap').oninput = draw
-  $('#gs-clear').onclick = () => { designs = []; renderList(); draw() }
+  const dirtyDraw=()=>{invalidateExport();draw()}
+  $('#gsb-size').onchange = dirtyDraw
+  $('#gsb-gap').oninput = dirtyDraw
+  $('#gs-clear').onclick = () => { designs = []; renderList(); dirtyDraw() }
   $('#gsb-export').onclick = exportSheet
 
   // One delegated binding for every row control, so adding designs never stacks handlers.
-  on($('#gsb-list'), '[data-del]', (_e, t) => { designs = designs.filter((d) => d.id !== +t.dataset.del); renderList(); draw() })
+  on($('#gsb-list'), '[data-del]', (_e, t) => { designs = designs.filter((d) => d.id !== +t.dataset.del); renderList(); dirtyDraw() })
   on($('#gsb-list'), '[data-dup]', (_e, t) => {
     const d = designs.find((x) => x.id === +t.dataset.dup)
-    if (d) { designs.push({ ...d, id: ++seq }); renderList(); draw() }
+    if (d) { designs.push({ ...d, id: ++seq }); renderList(); dirtyDraw() }
   })
   $('#gsb-list').addEventListener('input', (e) => {
     const t = e.target
     const d = designs.find((x) => x.id === +t.dataset.id)
     if (!d) return
-    if (t.dataset.f === 'w') { d.wIn = Math.max(0.25, Number(U().read(t.value,"length",d.wIn)) || 0); d.hIn = round2(d.wIn * (d.img.height / d.img.width)) }
+    if (t.dataset.f === 'w') { d.wIn = Math.max(0.25, Number(U().read(t.value,"length",d.wIn)) || 0); d.hIn = round2(d.wIn * (d.img.height / d.img.width));const h=$('[data-height="'+d.id+'"]');if(h)h.textContent=px('units.height-display','Height: {height}',{height:U().show(d.hIn)}) }
     if (t.dataset.f === 'qty') d.qty = Math.max(1, Math.floor(Number(t.value) || 1))
-    renderFacts(); draw()
+    dirtyDraw()
   })
 
   renderList(); draw()
 }
 
+function invalidateExport(){revision++;const dl=$('#gsb-dl');if(dl?.href.startsWith('blob:'))URL.revokeObjectURL(dl.href);if(dl){dl.hidden=true;dl.removeAttribute('href')}}
+
 async function addFiles(files) {
-  const list = [...(files || [])].slice(0, 40)
+  const host=$('#gsb-list');const list = [...(files || [])].slice(0, 40)
   for (const f of list) {
     // Judge by extension OR MIME: a file dragged from some apps (and some upload paths) arrives with
     // an empty `type`, and rejecting on that alone silently drops perfectly good art.
     const looksRight = /\.(png|webp)$/i.test(f.name || '') || /^image\/(png|webp)$/.test(f.type || '')
     if (!looksRight) { toast(px("prod-extra.gangsheet.bad-file","{file} isn’t a PNG",{file:f.name}), true); continue }
     try {
-      const img = await loadImage(URL.createObjectURL(f))
+      const img = await loadImage(URL.createObjectURL(f));if(!host?.isConnected)return
       // Default to a sensible print width that still fits the roll.
       const wIn = Math.min(cfg.sheetWidth, 10)
       designs.push({ id: ++seq, name: f.name, img, wIn, hIn: round2(wIn * (img.height / img.width)), qty: 1 })
     } catch { toast(px("prod-extra.gangsheet.read-failed","Could not read {file}",{file:f.name}), true) }
   }
-  renderList(); draw()
+  invalidateExport();renderList(); draw()
 }
 
 function renderList() {
@@ -139,13 +144,13 @@ function renderList() {
       <div class="gsb-item-n" title="${esc(d.name)}">${esc(d.name)}</div>
       <div class="gsb-item-f">
         <label>${esc(U().label("units.width","Width ({unit})"))}<input class="input" type="number" step="${U().input(0.25)}" min="${U().input(0.25)}" value="${U().input(d.wIn)}" data-id="${d.id}" data-f="w"></label>
-        <label>${pxh("prod-extra.gangsheet.copies","Copies")}<input class="input" type="number" step="1" min="1" value="${d.qty}" data-id="${d.id}" data-f="qty" style="width:64px"></label>
-        <span class="dim">${pxh("units.height-display","Height: {height}",{height:U().show(d.hIn)})}</span>
+        <label>${pxh("prod-extra.gangsheet.copies","Copies")}<input class="input" type="number" step="1" min="1" value="${d.qty}" data-id="${d.id}" data-f="qty" ></label>
+        <span class="dim" data-height="${d.id}">${pxh("units.height-display","Height: {height}",{height:U().show(d.hIn)})}</span>
       </div>
     </div>
     <div class="gsb-item-a">
-      <button class="btn ghost sm" data-dup="${d.id}" title="${pxh("prod-extra.gangsheet.add-a-separate-copy-of-this-design-as-its-own-row","Add a separate copy of this design as its own row")}" aria-label="Add another copy of ${esc(d.name || 'this design')} as its own row">＋</button>
-      <button class="btn ghost sm" data-del="${d.id}" title="${pxh("prod-extra.gangsheet.remove","Remove")}" aria-label="Remove ${esc(d.name || 'this design')}" style="color:var(--red)">×</button>
+      <button class="btn ghost sm" data-dup="${d.id}" title="${pxh("prod-extra.gangsheet.add-a-separate-copy-of-this-design-as-its-own-row","Add a separate copy of this design as its own row")}" aria-label="${pxh("prod-extra.gangsheet.add-a-separate-copy-of-this-design-as-its-own-row","Add a separate copy of this design as its own row")}: ${esc(d.name)}">＋</button>
+      <button class="btn ghost sm" data-del="${d.id}" title="${pxh("prod-extra.gangsheet.remove","Remove")}" aria-label="${pxh("prod-extra.gangsheet.remove","Remove")}: ${esc(d.name)}" style="color:var(--red)">×</button>
     </div>
   </div>`).join('')
 }
@@ -172,9 +177,9 @@ function renderFacts() {
   const eff = billed > 0 ? Math.min(100, Math.round((area / (cfg.sheetWidth * billed)) * 100)) : 0
   $('#gsb-facts').innerHTML = `
     <div><span class="dim">${pxh("prod-extra.gangsheet.pieces","Pieces")}</span><strong>${n.count}</strong></div>
-    <div><span class="dim">${pxh("prod-extra.gangsheet.roll-used","Roll used")}</span><strong>${esc(U().show(Math.ceil(billed)))}</strong></div>
-    <div><span class="dim">${pxh("prod-extra.gangsheet.sheet-used","Sheet used")}</span><strong>${eff}%</strong></div>
-    <div><span class="dim">${pxh("prod-extra.gangsheet.cost","Cost")}</span><strong>${money(price.subtotal)}</strong></div>`
+    <div><span class="dim">${pxh("prod-extra.gangsheet.roll-used","Roll used")}</span><strong>${n.count?esc(U().show(Math.ceil(billed))):'—'}</strong></div>
+    <div><span class="dim">${pxh("prod-extra.gangsheet.sheet-used","Sheet used")}</span><strong>${n.count?eff+'%':'—'}</strong></div>
+    <div><span class="dim">${pxh("prod-extra.gangsheet.cost","Cost")}</span><strong>${n.count?money(price.subtotal):'—'}</strong></div>`
   const warn = $('#gsb-warn')
   if (warn) {
     warn.hidden = !overflows
@@ -186,6 +191,7 @@ function draw() {
   const { n, billed, price } = computed()
   const c = $('#gsb-canvas'), empty = $('#gsb-empty')
   if (!c) return
+  $('#gsb-export').disabled=exporting||!n.count
   empty.hidden = n.count > 0
   c.hidden = n.count === 0
   renderFacts()
@@ -216,8 +222,9 @@ function draw() {
 /** Render the nested sheet at full print resolution and stamp it with real DPI. */
 async function exportSheet() {
   const { n, billed } = computed()
+  if(exporting)return
   if (!n.count) return toast(px("prod-extra.gangsheet.add-a-design-first","Add a design first"), true)
-  const btn = $('#gsb-export'); btn.disabled = true; btn.textContent = 'Building…'
+  const ticket=revision,btn = $('#gsb-export');exporting=true;btn.disabled = true; btn.textContent = px('prod-extra.gangsheet.building','Building…')
   try {
     const dpi = dpiForLength(billed)
     if (dpi < MIN_EXPORT_DPI) {
@@ -237,6 +244,7 @@ async function exportSheet() {
     // Verify the canvas actually allocated — an over-large one comes back zero-sized, not thrown.
     if (c.width !== W || c.height !== H) throw new Error(px("prod-extra.gangsheet.sheet-too-large","The browser could not build a sheet that large — split it into two sheets"))
     const blob = await addPngDpi(await canvasToPngBlob(c), dpi)
+    if(!btn.isConnected||ticket!==revision)return
     const dl = $('#gsb-dl')
     if (dl.href.startsWith('blob:')) URL.revokeObjectURL(dl.href)
     dl.href = URL.createObjectURL(blob)
@@ -245,6 +253,6 @@ async function exportSheet() {
     toast(dpi < EXPORT_DPI
       ? px("units.sheet-built-reduced","Sheet built - {size} at {dpi} DPI (lowered to fit this length)",{size:U().size(cfg.sheetWidth,Math.ceil(billed)),dpi})
       : px("units.sheet-built","Sheet built - {size} at {dpi} DPI",{size:U().size(cfg.sheetWidth,Math.ceil(billed)),dpi}))
-  } catch (e) { toast(e.message, true) }
-  btn.disabled = false; btn.textContent = px("prod-extra.gangsheet.export-print-ready-png","Export print-ready PNG")
+  } catch (e) { if(btn.isConnected&&ticket===revision)toast(e.message, true) }
+  finally{if(btn.isConnected){exporting=false;btn.disabled = !computed().n.count; btn.textContent = px("prod-extra.gangsheet.export-print-ready-png","Export print-ready PNG")}}
 }

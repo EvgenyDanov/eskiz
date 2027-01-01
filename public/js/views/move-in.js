@@ -33,19 +33,24 @@ export async function moveInView() {
   setPage(i18nText('nav.move_in','Bring your data in'))
   const files = []
   const constructorAllowed=canPreviewConstructor(window.__me)
-  $('#view').innerHTML = `<div class="mi">
-    <div class="tdy-head"><h1>${i18nHtml("release210.move-in.label0","Bring your shop with you")}</h1><p class="tdy-date">${i18nHtml("release210.move-in.intro","Drop in the files from Printavo or any other system. We work out what each one is.")}</p></div>
-    ${constructorAllowed?constructorPreviewMarkup()+constructorIntakeMarkup():''}
-    <label class="st-drop" id="mi-drop" style="display:block;width:100%"><input type="file" id="mi-in" class="sr-only" accept=".csv,text/csv,text/plain" multiple>
+  const I=(k,f)=>i18nHtml('tools-extra.constructor-preview.import-'+k,f)
+  $('#view').innerHTML = `<div class="mi mi-workspace">
+    <div class="tdy-head"><h1>${I('title','Data import')}</h1><p class="tdy-date">${I('intro','Choose the source of your data. Preview each file before saving.')}</p></div>
+    ${constructorAllowed?`<nav class="mi-jumps" aria-label="${I('navigation','Import sections')}"><button class="btn ghost" type="button" data-mi-jump="constructor-preview">${I('new-request','New constructor request')}</button><button class="btn ghost" type="button" data-mi-jump="constructor-intake">${I('queue','Incoming requests')}</button><button class="btn ghost" type="button" data-mi-jump="mi-csv">${I('csv','CSV import')}</button></nav><div class="mi-constructor-layout">${constructorPreviewMarkup()+constructorIntakeMarkup()}</div>`:''}
+    <section class="mi-file mi-csv" id="mi-csv" aria-labelledby="mi-csv-title"><div class="cmp-heading"><h2 id="mi-csv-title">${I('csv','CSV import')}</h2></div><p class="cmp-desc">${I('csv-intro','Bring customers, orders and invoices from another system. This is separate from requests received from the constructor.')}</p>
+    <label class="st-drop" id="mi-drop"><input type="file" id="mi-in" class="sr-only" accept=".csv,text/csv,text/plain" multiple>
       <strong>${i18nHtml("release210.move-in.drop","Drop your CSV files here")}</strong><p>${i18nHtml("release210.move-in.overview","Customers and invoices, together or one at a time. You see everything before it is saved, and your original files are never changed.")}</p><span class="btn">${i18nHtml("release210.move-in.choose","Choose files")}</span></label>
     <div class="mi-files" id="mi-files" aria-live="polite"></div>
     <div class="st-row" id="mi-go-row" style="margin-top:var(--sp-7)" hidden><button class="btn primary big" id="mi-go">${i18nHtml("release210.move-in.label1",i18nText("release210.move-in.import","Bring it all in"))}</button><span class="dim" id="mi-sum"></span></div>
-    <section class="mi-how"><h2>${i18nHtml("release210.move-in.label2","Getting your files out of Printavo")}</h2><ol>
+    <div class="mi-map"><p class="cmp-muted">${I('map-intro','If the column names differ, specify the mapping manually.')}</p><div class="st-row"><button type="button" class="btn ghost" id="mi-c">${i18nHtml("release210.move-in.customers","Customers")}</button><button type="button" class="btn ghost" id="mi-o">${i18nHtml("release210.move-in.orders","Orders")}</button></div></div>
+    <details class="mi-how"><summary>${i18nHtml("release210.move-in.label2","Getting your files out of Printavo")}</summary><ol>
       <li>${settingH("tools-extra.move-in.k53e71ae16caa","In Printavo, open")} <b>My Account</b>${settingH("tools-extra.move-in.kaae687415b64",", then")} <b>Import/Export Data</b>.</li>
       <li>${settingH("tools-extra.move-in.k3664895579f0","Export")} <b>${i18nHtml("release210.move-in.customers",i18nText("release210.move-in.customers","Customers"))}</b>${settingH("tools-extra.move-in.k49fd9a72f123",", then export")} <b>Quotes/Invoices</b> ${settingH("tools-extra.move-in.k2162e0c14b09","for as far back as you want.")}</li>
       <li>${i18nHtml("release210.move-in.drop-both","Drop both files above. Paid, part-paid and unpaid invoices keep their real balances.")}</li></ol>
-      <p class="st-note">${settingH("tools-extra.move-in.kfafcbc75aaf1","Artwork, PDFs and message history are not in those files, so download any you want to keep. YoPrint, InkSoft, DecoNetwork, Square and plain spreadsheets work too. If a column is named something unusual, match it by hand:")} <button class="btn ghost sm" id="mi-c">${i18nHtml("release210.move-in.customers",i18nText("release210.move-in.customers","Customers"))}</button> <button class="btn ghost sm" id="mi-o">${i18nHtml("release210.move-in.orders","Orders")}</button></p></section></div>`
-  if(constructorAllowed){const queue=mountConstructorIntake($('#constructor-intake'));mountConstructorPreview($('#constructor-preview'),{onSaved:queue.open,onConflict:queue.open});const intake=new URLSearchParams(location.hash.split('?')[1]||'').get('intake');if(intake)queue.open(intake)}
+      <p class="st-note">${settingH("tools-extra.move-in.kfafcbc75aaf1","Artwork, PDFs and message history are not in those files, so download any you want to keep. YoPrint, InkSoft, DecoNetwork, Square and plain spreadsheets work too. If a column is named something unusual, match it by hand:")}</p></details></section></div>`
+  const reveal=id=>{const target=document.getElementById(id);if(!target)return;target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start',behavior:'instant'})}
+  for(const button of document.querySelectorAll('[data-mi-jump]'))button.onclick=()=>reveal(button.dataset.miJump)
+  if(constructorAllowed){const queue=mountConstructorIntake($('#constructor-intake'));mountConstructorPreview($('#constructor-preview'),{onSaved:queue.open,onConflict:queue.open});const intake=new URLSearchParams(location.hash.split('?')[1]||'').get('intake');if(intake){queue.open(intake);reveal('constructor-intake')}}
   $('#mi-c').onclick = () => importContacts(); $('#mi-o').onclick = () => importOrders()
   const drop = $('#mi-drop'), input = $('#mi-in')
   for (const e of ['dragover', 'dragenter']) drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over') })

@@ -34,17 +34,16 @@ export function constructorPreviewMarkup(){
   return `<section class="mi-file constructor-preview" id="constructor-preview" aria-labelledby="cmp-heading">
     <div class="cmp-heading"><h2 id="cmp-heading">${H('title','Constructor request')}</h2><span class="cmp-pill">${H('read-only','Preview only')}</span></div>
     <p class="cmp-desc">${H('intro','Inspect a request from the merchandise constructor without importing it into Eskiz.')}</p>
-    <ol class="cmp-steps"><li>${H('step-one','Download the multi-item request archive from the constructor.')}</li><li>${H('step-two','Extract its root manifest.json (not originals/manifest.json).')}</li></ol>
+    <details class="cmp-details cmp-extract"><summary>${H('extractHelp','Where to get the file')}</summary><ol class="cmp-steps"><li>${H('step-one','Download the multi-item request archive from the constructor.')}</li><li>${H('step-two','Extract its root manifest.json (not originals/manifest.json).')}</li></ol></details>
     <aside class="cmp-notice">${H('safety','No order, customer, quote, payment or stock movement will be created. The original source documents are not downloaded or changed.')}</aside>
     <form id="cmp-form" novalidate>
       <div class="cmp-fields">
         <div class="field"><label for="cmp-source">${H('source','Source installation code')}</label>
-          <input class="input" type="text" id="cmp-source" list="cmp-source-examples" autocomplete="off" maxlength="64" placeholder="labs-custom-merch-ru">
+          <input class="input" type="text" id="cmp-source" list="cmp-source-examples" aria-describedby="cmp-source-help" autocomplete="off" maxlength="64" placeholder="labs-custom-merch-ru">
           <datalist id="cmp-source-examples"><option value="labs-custom-merch-ru" label="labs.custom-merch.ru"></option><option value="maker-repost32-ru" label="maker.repost32.ru"></option></datalist>
-          <p class="st-note">${H('source-help','Choose a distinct, consistent code for each installation. Latin lowercase letters, digits, hyphens and underscores; the code does not verify the origin.')}</p></div>
+          <p class="st-note" id="cmp-source-help">${H('source-help','Choose a distinct, consistent code for each installation. Latin lowercase letters, digits, hyphens and underscores; the code does not verify the origin.')}</p></div>
         <div class="field"><label for="cmp-file">${H('file','Manifest file (JSON, up to 4 MiB)')}</label>
-          <input class="input" type="file" id="cmp-file" accept=".json,application/json">
-          <p class="st-note" id="cmp-file-meta">${H('no-file','No file selected.')}</p></div>
+          <div class="cmp-file-picker"><input type="file" class="sr-only" id="cmp-file" accept=".json,application/json" aria-describedby="cmp-file-meta"><label class="btn ghost" for="cmp-file">${H('chooseFile','Choose JSON file')}</label><p class="st-note" id="cmp-file-meta">${H('no-file','No file selected.')}</p></div></div>
       </div>
       <div class="st-row"><button type="submit" class="btn primary" id="cmp-preview" disabled>${H('preview','Preview request')}</button><button type="button" class="btn ghost" id="cmp-clear">${H('clear','Clear')}</button></div>
       <p class="cmp-message" id="cmp-message" role="status" aria-live="polite"></p>
@@ -136,6 +135,8 @@ export function mountConstructorPreview(root,{onSaved=()=>{},onConflict=()=>{}}=
     meta.textContent=f?T('file-info','{name} · {size} {unit}',{name:f.name,size:new Intl.NumberFormat(shopLocale(),{maximumFractionDigits:2}).format(f.size/(f.size<1048576?1024:1048576)),unit:f.size<1048576?T('kib','KiB'):T('mib','MiB')}):T('no-file','No file selected.')
     const issue=source.value.trim()&&!validSource()?T('error-source','Use a distinct lowercase code for the source: letters, digits, hyphens and underscores.') : f&&!validFile()?f.size>MAX_FILE?T('error-limit','The manifest exceeds preview limits (up to 4 MiB or supported content limits).'):T('error-file','Choose a single JSON manifest file.'): ''
     setMessage(issue,!!issue)
+    source.setAttribute('aria-invalid',String(!!source.value.trim()&&!validSource()))
+    file.setAttribute('aria-invalid',String(!!f&&!validFile()))
     run.disabled=busy||!validSource()||!validFile()
   }
   source.addEventListener('input',invalidate)
