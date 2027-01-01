@@ -15,7 +15,7 @@ export function pricingServiceTransfer(profile,result,{currency,digits,taxMode,d
  if(typeof describe!=='function')return fail('identity')
  if(result.profile_id!==profile.id||result.revision!==profile.revision||!integer(result.revision)||result.revision===0||!hash(profile.config_sha256)||result.config_sha256!==profile.config_sha256)return fail('identity')
  const snap=result.snapshot,input=snap?.input,quantity=input?.quantity
- if(!snap||snap.profile_id!==profile.id||snap.revision!==profile.revision||snap.config_sha256!==profile.config_sha256||!hash(snap.input_sha256)||!Number.isSafeInteger(quantity)||quantity<1||quantity>100000||!Array.isArray(input?.placements)||!input.placements.length)return fail('identity')
+ if(!snap||snap.profile_id!==profile.id||snap.revision!==profile.revision||snap.config_sha256!==profile.config_sha256||!hash(snap.input_sha256)||input?.expected_revision!==profile.revision||!Number.isSafeInteger(quantity)||quantity<1||quantity>100000||!Array.isArray(input?.placements)||!input.placements.length)return fail('identity')
  const ids=input.placements.map(p=>p?.id)
  if(ids.some(id=>typeof id!=='string'||!id||id.length>120)||new Set(ids).size!==ids.length)return fail('identity')
  if(!Array.isArray(result.lines)||!result.lines.length||result.lines.length>50||!integer(result.total_minor,MAX_TOTAL)||!integer(result.minimum_adjustment_minor,MAX_TOTAL)||!integer(result.material_adjustment_total_minor,MAX_TOTAL)||!integer(result.application_minimum_total_minor,MAX_TOTAL)||!Array.isArray(result.issues)||result.issues.length)return fail('amount')
@@ -33,8 +33,8 @@ export function pricingServiceTransfer(profile,result,{currency,digits,taxMode,d
   for(const id of line.placement_ids){if(!remaining.delete(id))return fail('identity')}
   // No division of a one-off charge over pieces, and no second rounding at the document.
   const adj=line.material_adjustment_minor,appMin=line.minimum_adjustment_minor
-  if(![adj,appMin,line.material_run_adjustment_minor,line.material_setup_adjustment_minor].every(n=>integer(n,MAX_TOTAL))||line.material_run_adjustment_minor+line.material_setup_adjustment_minor!==adj)return fail('amount')
-  if(BigInt(line.unit_minor)*BigInt(quantity)!==BigInt(line.run_minor)||line.run_minor+line.setup_minor+adj+appMin!==line.total_minor)return fail('amount')
+  if(![adj,appMin,line.minimum_floor_minor,line.material_run_adjustment_minor,line.material_setup_adjustment_minor].every(n=>integer(n,MAX_TOTAL))||line.material_run_adjustment_minor+line.material_setup_adjustment_minor!==adj)return fail('amount')
+  if(BigInt(line.unit_minor)*BigInt(quantity)!==BigInt(line.run_minor)||Math.max(0,line.minimum_floor_minor-line.run_minor-line.setup_minor-adj)!==appMin||line.run_minor+line.setup_minor+adj+appMin!==line.total_minor)return fail('amount')
   if(!add('run',line,index,quantity,line.unit_minor))return fail('amount')
   if(line.setup_minor&&!add('setup',line,index,1,line.setup_minor))return fail('amount')
   if(adj&&!add('material',line,index,1,adj))return fail('amount')

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {pricingServiceTransfer as transfer} from '../public/js/shared/pricing-transfer.js'
 const profile={id:'synthetic',revision:3,archived:false,config_sha256:'a'.repeat(64)}
-const quote={profile_id:profile.id,revision:3,config_sha256:profile.config_sha256,status:'priced',currency:'RUB',currency_digits:2,total_minor:15155,minimum_adjustment_minor:154,material_adjustment_total_minor:0,application_minimum_total_minor:0,issues:[],lines:[{placement_ids:['front'],quantity:10,unit_minor:1200,run_minor:12000,setup_minor:3001,material_adjustment_minor:0,material_run_adjustment_minor:0,material_setup_adjustment_minor:0,minimum_adjustment_minor:0,total_minor:15001}],snapshot:{profile_id:profile.id,revision:3,config_sha256:profile.config_sha256,input_sha256:'b'.repeat(64),input:{quantity:10,placements:[{id:'front'}]}}}
+const quote={profile_id:profile.id,revision:3,config_sha256:profile.config_sha256,status:'priced',currency:'RUB',currency_digits:2,total_minor:15155,minimum_adjustment_minor:154,material_adjustment_total_minor:0,application_minimum_total_minor:0,issues:[],lines:[{placement_ids:['front'],quantity:10,unit_minor:1200,run_minor:12000,setup_minor:3001,material_adjustment_minor:0,material_run_adjustment_minor:0,material_setup_adjustment_minor:0,minimum_adjustment_minor:0,minimum_floor_minor:0,total_minor:15001}],snapshot:{profile_id:profile.id,revision:3,config_sha256:profile.config_sha256,input_sha256:'b'.repeat(64),input:{expected_revision:3,quantity:10,placements:[{id:'front'}]}}}
 const options={currency:'RUB',digits:2,taxMode:'exclusive',describe:(k,l,i,v)=>k+' '+i+' v'+v}
 const apply=(change={},opts={},p=profile)=>transfer(p,{...quote,...change},{...options,...opts})
 test('Preserve exact pre-tax total with separately priced run, setup and minimum adjustment',()=>{
@@ -21,7 +21,7 @@ test('Fail closed for unknown values, currency/precision, included/unselected ta
 })
 
 test('Material and per-application minimum adjustments are separate exact rows',()=>{
- const line={...quote.lines[0],material_run_adjustment_minor:200,material_setup_adjustment_minor:101,material_adjustment_minor:301,minimum_adjustment_minor:199,total_minor:15501}
+ const line={...quote.lines[0],material_run_adjustment_minor:200,material_setup_adjustment_minor:101,material_adjustment_minor:301,minimum_adjustment_minor:199,minimum_floor_minor:15501,total_minor:15501}
  const updated={lines:[line],material_adjustment_total_minor:301,application_minimum_total_minor:199,total_minor:15655}
  const exact=apply(updated);assert(exact.ok);assert.deepEqual(exact.rows.slice(2,4),[{description:'material 0 v3',unit:'service',qty:'1',unit_price:'3.01'},{description:'application-minimum 0 v3',unit:'service',qty:'1',unit_price:'1.99'}])
  assert.equal(apply({...updated,material_adjustment_total_minor:0}).code,'amount')
