@@ -69,11 +69,12 @@ export async function ordersView() {
   $('#ob-clear').onclick=()=>{$('#ob-search').value='';updateSearch();$('#ob-search').focus()}
   updateCount()
 
-  $('#ob-refresh').onclick = () => ordersView()
+  const rerender=()=>{if(routeIsCurrent(token))return ordersView()}
+  $('#ob-refresh').onclick = rerender
 
   const byId = (id) => d.columns.flatMap((c) => c.cards).find((c) => String(c.id) === String(id))
   const stages = d.columns.map((c) => ({ key: c.key, label: stageText(c.key,c.label) }))
-  wireDnd(() => ordersView(), byId, stages)
+  wireDnd(rerender, byId, stages)
   // A TAP has to open the card, and until now nothing on this board answered one.
   //
   // The touch guard in wireDnd returns before `st` is assigned, and the only call site of
@@ -85,11 +86,11 @@ export async function ordersView() {
   // the card could not be opened, the stage could not be changed, and Shipped was a one-way door.
   on($('#board'), '.jcard', (e, t) => {
     if (dragEndedAt && Date.now() - dragEndedAt < 250) return // a drag, not a click
-    openCard(byId(t.dataset.id), () => ordersView(), stages)
+    openCard(byId(t.dataset.id), rerender, stages)
   })
   on($('#board'), '.jcard', (e,t)=>{
     if(!['Enter',' '].includes(e.key))return
-    e.preventDefault();openCard(byId(t.dataset.id),()=>ordersView(),stages)
+    e.preventDefault();openCard(byId(t.dataset.id),rerender,stages)
   },'keydown')
 }
 

@@ -88,7 +88,7 @@ try{
       await p.locator('[data-settings-jump=shop]').click()
       assert.match(await label('screen_fee'),/₽/);assert.match(await label('dtf_min_charge'),/₽/);assert(! (await label('dtf_min_charge')).includes('$'))
       assert.match(await p.locator('#fs-smtp_pass').getAttribute('placeholder'),language==='ru'?/сохранено/:/saved/);assert.equal(await p.locator('#fs-smtp_pass').inputValue(),'')
-      if(language==='ru'){assert(!allSettings.includes('SHOP RATE'));assert(!allSettings.includes('SCREEN FEE CHARGED'));assert(!allSettings.includes('EXTENDED-SIZE UPCHARGES'));assert(!paneText.some(x=>x.split('\n').includes('off')));assert(allSettings.includes('КЛЮЧ API'))}
+      if(language==='ru'){assert(!allSettings.includes('SHOP RATE'));assert(!allSettings.includes('SCREEN FEE CHARGED'));assert(!allSettings.includes('EXTENDED-SIZE UPCHARGES'));assert(!paneText.some(x=>x.split('\n').includes('off')));if(await p.evaluate(()=>window.__ESKIZ_CORE_ONLY===true))assert.equal(await p.locator('#ai-key').count(),0,'retired AI provider controls must stay absent from core');else assert(allSettings.includes('КЛЮЧ API'))}
       assert.equal(await p.locator('#fs-currency').inputValue(),'RUB');assert.equal(await p.locator('#fs-locale').inputValue(),'ru-RU');assert.equal(await p.locator('#fs-timezone').inputValue(),'Europe/Moscow')
     }
     if(name==='cost-settings'){
