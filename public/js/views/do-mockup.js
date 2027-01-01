@@ -45,10 +45,10 @@ export async function doMockupView() {
       const hits = (n ? jobs.filter((j) => [j.title, j.job_number, j.contact_name, j.company].some((v) => String(v || '').toLowerCase().includes(n))) : jobs).slice(0, 10)
       list.innerHTML = hits.length ? hits.map((j) => `<a class="cp-row" role="listitem" href="#/jobs/${j.id}/mockup">
           <span class="cp-av" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-orders"></use></svg></span>
-          <span class="cp-txt"><span class="cp-n">${esc(j.title || 'Untitled order')}</span>
+          <span class="cp-txt"><span class="cp-n">${esc(j.title || px('prod-extra.do-mockup.untitled','Untitled order'))}</span>
             <span class="cp-d">${esc([j.job_number, j.contact_name, j.stage_label, j.due_date ? px("prod-extra.do-mockup.due","due {date}",{date:fmtDate(j.due_date)}) : ''].filter(Boolean).join(' · '))}</span></span>
           <span class="cp-go" aria-hidden="true">${pxh("prod-extra.do-mockup.mock-it-up","Mock it up →")}</span></a>`).join('')
-        : `<p class="dim cp-none">No open order matches “${esc(q.trim())}”. Start a new one instead.</p>`
+        : `<p class="dim cp-none">${pxh("prod-extra.do-mockup.no-matches","No open order matches “{query}”. Start a new one instead.",{query:q.trim()})}</p>`
     }
     draw()
     const q = $('#mk-q')

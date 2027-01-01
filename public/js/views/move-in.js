@@ -26,6 +26,8 @@ export function guessKind(headers) {
   if (has(products[1])) return { kind: 'skip', why: products[2] }
   return { kind: 'contacts' }
 }
+const moveText=(key,fallback,params)=>i18nText('release210.move-in.'+key,fallback,params)
+const moveHtml=(key,fallback,params)=>i18nHtml('release210.move-in.'+key,fallback,params)
 const firstLine = (text) => { let q = false, out = ''; for (const c of text) { if (c === '"') q = !q; if (!q && (c === '\n' || c === '\r')) break; out += c } return out }
 const splitHeads = (line) => { const d = [',', ';', '\t'].map((x) => [line.split(x).length, x]).sort((a, b) => b[0] - a[0])[0][1]; return line.split(d).map((x) => x.replace(/^"|"$/g, '')) }
 
@@ -83,18 +85,18 @@ export async function moveInView() {
   const facts = (list) => `<div class="mi-facts">${list.map(([n, l]) => `<div><b>${esc(n)}</b>${esc(l)}</div>`).join('')}</div>`
   function body(f) {
     if (f.state === 'reading') return `<p class="dim">${i18nHtml("release210.move-in.reading","Reading…")}</p>`
-    if (f.state === 'skip') return `<p class="dim">Looks like ${esc(f.why)}.</p>`
+    if (f.state === 'skip') return `<p class="dim">${f.why===KNOWN[0][2]?moveHtml("skip-payments","Looks like a payments export. Paid amounts already come in with your invoices, so it is not needed."):f.why===KNOWN[1][2]?moveHtml("skip-products","Looks like a products export. Load it under Products if you want your price list."):moveHtml("skip-other","This file is not selected for import.")}</p>`
     if (f.state === 'error') return `<p class="bad">${esc(f.error)}</p>`
     if (f.state === 'done') return `<p>${esc(f.result)}</p>`
     const p = f.preview
-    if (f.kind === 'contacts') return facts([[p.to_import, i18nText("release210.move-in.new-customers","new customers")], [p.duplicates, i18nText("release210.move-in.already","already here")], [p.skipped, i18nText("release210.move-in.inspect","need a look")]]) + (p.rejected?.length ? `<p class="st-note">Left out: ${p.rejected.slice(0, 3).map((r) => `row ${r.row} (${esc(r.reason)})`).join(', ')}</p>` : '')
+    if (f.kind === 'contacts') return facts([[p.to_import, i18nText("release210.move-in.new-customers","new customers")], [p.duplicates, i18nText("release210.move-in.already","already here")], [p.skipped, i18nText("release210.move-in.inspect","need a look")]]) + (p.rejected?.length ? `<p class="st-note">${moveHtml("left-out","Left out:")} ${p.rejected.slice(0, 3).map((r) => moveHtml("rejected-row","row {row} ({reason})",{row:r.row,reason:r.reason})).join(', ')}</p>` : '')
     const s = p.payment_states || {}
     return facts([[p.orders,i18nText("release210.move-in.orders-n","orders")], [money0(p.totalValue || 0), i18nText("release210.move-in.history","of history")], [(s.unpaid || 0) + (s.partial || 0), i18nText("release210.move-in.owed","still owe you")], [s.quote || 0, i18nText("release210.move-in.quotes","open quotes")]])
-      + (p.blocked ? `<p class="bad">${esc(p.blocked_reason)}</p><button class="btn ghost sm" data-map>${i18nHtml("release210.move-in.label3","Match the columns by hand")}</button>` : '') + (p.warnings?.length ? `<p class="st-note">${p.warnings.length} rows to check. First one: ${esc(p.warnings[0].message)}</p>` : '')
+      + (p.blocked ? `<p class="bad">${esc(p.blocked_reason)}</p><button class="btn ghost sm" data-map>${i18nHtml("release210.move-in.label3","Match the columns by hand")}</button>` : '') + (p.warnings?.length ? `<p class="st-note">${moveHtml("warnings","Rows to check: {count}. First one: {reason}",{count:p.warnings.length,reason:p.warnings[0].message})}</p>` : '')
   }
   function draw() {
     if (!$('#mi-files')) return
-    $('#mi-files').innerHTML = files.map((f) => `<article class="mi-file"><h3>${esc(f.file.name)}</h3>${f.kind && f.kind !== 'skip' ? `<p class="dim">${f.kind === 'orders' ? i18nText("release210.move-in.orders-invoices","Orders and invoices") : i18nText("release210.move-in.customers","Customers")}</p>` : ''}${body(f)}${['reading', 'done'].includes(f.state) ? '' : `<p class="st-note">Not right? ${['contacts', 'orders'].filter((k) => k !== f.kind).map((k) => `<button type="button" class="btn ghost sm" data-as="${k}" data-i="${files.indexOf(f)}">Read it as ${k === 'orders' ? 'orders' : 'customers'}</button>`).join(' ')}</p>`}</article>`).join('')
+    $('#mi-files').innerHTML = files.map((f) => `<article class="mi-file"><h3>${esc(f.file.name)}</h3>${f.kind && f.kind !== 'skip' ? `<p class="dim">${f.kind === 'orders' ? i18nText("release210.move-in.orders-invoices","Orders and invoices") : i18nText("release210.move-in.customers","Customers")}</p>` : ''}${body(f)}${['reading', 'done'].includes(f.state) ? '' : `<p class="st-note">${moveHtml("not-right","Not right?")} ${['contacts', 'orders'].filter((k) => k !== f.kind).map((k) => `<button type="button" class="btn ghost sm" data-as="${k}" data-i="${files.indexOf(f)}">${k === 'orders' ? moveHtml("read-orders","Read it as orders") : moveHtml("read-customers","Read it as customers")}</button>`).join(' ')}</p>`}</article>`).join('')
     for (const b of document.querySelectorAll('#mi-files [data-map]')) b.onclick = () => importOrders()
     for (const b of document.querySelectorAll('#mi-files [data-as]')) b.onclick = () => { const f = files[+b.dataset.i]; f.kind = b.dataset.as; look(f) }
     const ready = files.filter((f) => f.state === 'ready')
@@ -108,7 +110,7 @@ export async function moveInView() {
     for (const f of ready) {
       try {
         const r = await send(f, false)
-        f.result = f.kind === 'contacts' ? `${r.created} customers added.${r.duplicates ? ` ${r.duplicates} were already here.` : ''}` : `${r.imported} orders added.${r.skipped_duplicates ? ` ${r.skipped_duplicates} were already here.` : ''}${r.unpaid_invoices ? ` ${r.unpaid_invoices} with money still owed.` : ''}`
+        f.result = f.kind === 'contacts' ? [moveText("created-customers","Customers added: {count}.",{count:r.created}),...(r.duplicates?[moveText("existing-count","Already present: {count}.",{count:r.duplicates})]:[])].join(" ") : [moveText("created-orders","Orders added: {count}.",{count:r.imported}),...(r.skipped_duplicates?[moveText("existing-count","Already present: {count}.",{count:r.skipped_duplicates})]:[]),...(r.unpaid_invoices?[moveText("unpaid-count","Unpaid invoices: {count}.",{count:r.unpaid_invoices})]:[])].join(" ")
         f.state = 'done'; ok++
       } catch (e) { f.state = 'error'; f.error = e.message }
       draw()

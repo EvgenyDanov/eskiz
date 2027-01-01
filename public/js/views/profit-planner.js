@@ -35,6 +35,16 @@ const inputs = (prefix, fields) => {
   }
   return values
 }
+const P=(key,fallback,params)=>settingT('settings-extra.profit-planner.'+key,fallback,params)
+const H=(key,fallback,params)=>settingH('settings-extra.profit-planner.'+key,fallback,params)
+const modelError=error=>{
+ const message=String(error?.message||'')
+ if(message==='combined payment_pct and target_margin_pct sum must be less than 100') return P('combined-limit','The processing fee and target margin must add up to less than 100%.')
+ const match=/^([a-z_]+) must be (a finite number|nonnegative|less than 100|at most 100|a positive safe integer|greater than zero)$/.exec(message)
+ if(match){const def=[...quoteFields,...monthFields].find(f=>f[0]===match[1]);if(def){const field=P('field.'+def[0],def[1]);const codes={'a finite number':'finite','nonnegative':'nonnegative','less than 100':'below100','at most 100':'max100','a positive safe integer':'integer','greater than zero':'positive'};return P('invalid-'+codes[match[2]],'{field}: check the entered value.',{field})}}
+ if(/cannot be represented as a finite nonzero number$|exceeds safe integer cents$/.test(message)) return P('model-limit','The model exceeds its numerical limits. Check the amounts, quantities and rates.')
+ return message
+}
 const metrics = rows => `<div class="kpis">${rows.map(([label, value]) => `<div class="kpi"><div class="lbl">${label}</div><div class="val" style="font-size:24px">${value}</div></div>`).join('')}</div>`
 
 export async function profitPlannerView() {
@@ -87,11 +97,11 @@ function render(config) {
       priceRows = quantityPriceBreaks(values, [...new Set([12, 24, 48, 72, 144, 288, 576, values.quantity])].sort((a, b) => a - b))
       $('#profit-quote-results').innerHTML = metrics([
         [settingT("settings-extra.profit-planner.k0f17618b5ae7","Minimum modeled price / piece"), moneyModel(quote.minimum_unit_price)], [settingT("settings-extra.profit-planner.k420a024cf1db","Sales before tax"), moneyModel(quote.sell_total)],
-        [settingT("settings-extra.profit-planner.kd9bf39e16e7a","Modeled profit after fees"), moneyModel(quote.modeled_profit)], [settingT("settings-extra.profit-planner.k17e02cabb701","Modeled profit margin"), quote.modeled_margin_pct === null ? 'N/A' : quote.modeled_margin_pct.toFixed(2) + '%'],
-      ]) + `<p>Modeled production: ${quote.total_minutes.toFixed(1)} minutes. Garments ${moneyModel(quote.costs.garments)} · supplies ${moneyModel(quote.costs.consumables)} · machine ${moneyModel(quote.costs.machine)} · labor ${moneyModel(quote.costs.labor)} · overhead ${moneyModel(quote.costs.overhead)} · other ${moneyModel(quote.costs.other)} · processing ${moneyModel(quote.processing_fee)}.</p><p class="dim">${settingH("settings-extra.profit-planner.k4520ebdba215","This planner rounds up to two decimal places per piece to meet your target and displays those decimals even for whole-unit currencies. Margin means profit ÷ sales, not markup on cost. The model excludes costs you have not entered.")}</p>`
-      $('#profit-breaks').innerHTML = `<table class="tbl"><thead><tr><th>${settingH("settings-extra.profit-planner.kdd05d0e247c8","Pieces")}</th><th class="num">${settingH("settings-extra.profit-planner.k102188261512","Min. price / piece")}</th><th class="num">${settingH("settings-extra.profit-planner.k8de4e0ea7370","Sales")}</th><th class="num">${settingH("settings-extra.profit-planner.ke9254ae1bed8","Modeled profit")}</th><th class="num">${settingH("settings-extra.profit-planner.k2bf63d817630","Margin")}</th></tr></thead><tbody>${priceRows.map(q => `<tr><td>${q.quantity}</td><td class="num">${moneyModel(q.minimum_unit_price)}</td><td class="num">${moneyModel(q.sell_total)}</td><td class="num">${moneyModel(q.modeled_profit)}</td><td class="num">${q.modeled_margin_pct === null ? 'N/A' : q.modeled_margin_pct.toFixed(2) + '%'}</td></tr>`).join('')}</tbody></table>`
+        [settingT("settings-extra.profit-planner.kd9bf39e16e7a","Modeled profit after fees"), moneyModel(quote.modeled_profit)], [settingT("settings-extra.profit-planner.k17e02cabb701","Modeled profit margin"), quote.modeled_margin_pct === null ? P('not-applicable','N/A') : quote.modeled_margin_pct.toFixed(2) + '%'],
+      ]) + `<p>${H("production-result","Modeled production: {minutes} minutes. Garments {garments} · supplies {supplies} · machine {machine} · labor {labor} · overhead {overhead} · other {other} · processing {processing}.",{minutes:quote.total_minutes.toFixed(1),garments:moneyModel(quote.costs.garments),supplies:moneyModel(quote.costs.consumables),machine:moneyModel(quote.costs.machine),labor:moneyModel(quote.costs.labor),overhead:moneyModel(quote.costs.overhead),other:moneyModel(quote.costs.other),processing:moneyModel(quote.processing_fee)})}</p><p class="dim">${settingH("settings-extra.profit-planner.k4520ebdba215","This planner rounds up to two decimal places per piece to meet your target and displays those decimals even for whole-unit currencies. Margin means profit ÷ sales, not markup on cost. The model excludes costs you have not entered.")}</p>`
+      $('#profit-breaks').innerHTML = `<table class="tbl"><thead><tr><th>${settingH("settings-extra.profit-planner.kdd05d0e247c8","Pieces")}</th><th class="num">${settingH("settings-extra.profit-planner.k102188261512","Min. price / piece")}</th><th class="num">${settingH("settings-extra.profit-planner.k8de4e0ea7370","Sales")}</th><th class="num">${settingH("settings-extra.profit-planner.ke9254ae1bed8","Modeled profit")}</th><th class="num">${settingH("settings-extra.profit-planner.k2bf63d817630","Margin")}</th></tr></thead><tbody>${priceRows.map(q => `<tr><td>${q.quantity}</td><td class="num">${moneyModel(q.minimum_unit_price)}</td><td class="num">${moneyModel(q.sell_total)}</td><td class="num">${moneyModel(q.modeled_profit)}</td><td class="num">${q.modeled_margin_pct === null ? H('not-applicable','N/A') : q.modeled_margin_pct.toFixed(2) + '%'}</td></tr>`).join('')}</tbody></table>`
       $('#profit-export').disabled = false
-    } catch (error) { $('#profit-quote-results').innerHTML = `<p role="alert">${esc(error.message)}</p>` }
+    } catch (error) { $('#profit-quote-results').innerHTML = `<p role="alert">${esc(modelError(error))}</p>` }
   }
   const monthly = () => {
     if (!page.isConnected) return
@@ -102,8 +112,8 @@ function render(config) {
       $('#profit-month-results').innerHTML = metrics([
         [settingT("settings-extra.profit-planner.kf378504b300a","Break-even sales / month"), moneyModel(model.break_even_sales)], [settingT("settings-extra.profit-planner.kd2e605c368ab","Sales for your profit goal"), moneyModel(model.target_sales)],
         [settingT("settings-extra.profit-planner.k061d292d24b0","Forecast modeled profit"), moneyModel(model.forecast_modeled_profit)], [settingT("settings-extra.profit-planner.k59051aa18762","Target sales / productive hour"), moneyModel(model.required_sales_per_hour)],
-      ]) + `<p class="dim">Contribution margin ${model.contribution_margin_pct.toFixed(2)}%. Forecast profit is sales minus variable and fixed costs. This is an operating model, not cash flow, tax advice or a staffing plan.</p>`
-    } catch (error) { $('#profit-month-results').innerHTML = `<p role="alert">${esc(error.message)}</p>` }
+      ]) + `<p class="dim">${H("monthly-result","Contribution margin {margin}%. Forecast profit is sales minus variable and fixed costs. This is an operating model, not cash flow, tax advice or a staffing plan.",{margin:model.contribution_margin_pct.toFixed(2)})}</p>`
+    } catch (error) { $('#profit-month-results').innerHTML = `<p role="alert">${esc(modelError(error))}</p>` }
   }
   for (const [id, action] of [['profit-quote-form', calculate], ['profit-month-form', monthly]]) {
     $( '#' + id).oninput = action
