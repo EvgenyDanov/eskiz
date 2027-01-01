@@ -34,7 +34,9 @@ function oracle(config,placements,quantity){
    if(w>config.limits.max_width_mm||h>config.limits.max_height_mm||!f){valid=false;break}
    const rate=config.tariffs.find(t=>t.format_id===f.id&&quantity>=t.qty_min&&(t.qty_max===null||quantity<=t.qty_max))
    if(!rate){valid=false;break}
-   cost+=quantity*rate.unit_minor+config.setup_minor
+   const setup=f.setup_minor??config.setup_minor
+   if(setup===null){valid=false;break}
+   cost+=quantity*rate.unit_minor+setup
   }
   if(valid&&(best===null||cost<best.cost||cost===best.cost&&groups.length<best.n))best={cost,n:groups.length}
  }
@@ -47,6 +49,8 @@ test('seeded independent exhaustive geometry and cost oracle; permutations prese
  for(let trial=0;trial<100;trial++){
   const config=base({setup_minor:next(8),allow_format_rotation:!!next(2)})
   config.tariffs.forEach(t=>t.unit_minor=next(50))
+  if(trial%4===0)config.setup_minor=null
+  config.formats.forEach(f=>{if(next(3)!==0)f.setup_minor=next(9)})
   const n=2+next(5),quantity=1+next(20),placements=Array.from({length:n},(_,i)=>p('p'+i,next(20)-6,next(16)-4,1+next(4),1+next(4),'plane'+next(2)))
   const expected=oracle(config,placements,quantity),actual=quote(config,placements,quantity)
   if(expected===null){assert.equal(actual.status,'unconfigured',`trial ${trial}`);assert.equal(actual.total_minor,null);continue}
@@ -143,4 +147,19 @@ test('near safe-integer monetary limit: exact cents and explicit overflow, never
  assert.equal(BigInt(result.lines[0].material_setup_adjustment_minor),halfUp(setup*12345n,10000n)-setup)
  assert.ok(Number.isSafeInteger(result.total_minor))
  reject(quote({...cfg,material_factor_bps:100000},[sp('a')],count),'amount_limit')
+})
+
+test('selected format supplies its setup; explicit free, inherited and missing setup are distinct',()=>{
+ const cfg=screen({setup_minor:null,formats:[{...fmt('s',4,4),setup_minor:3},{...fmt('m',8,12),setup_minor:0}],tariffs:[rate('s',1,1,7,3),rate('m',1,1,9,3)]})
+ const explicit=quote(cfg,[sp('a')],1);assert.equal(explicit.lines[0].setup_minor,9);assert.equal(explicit.lines[0].setup_source,'format');assert.equal(explicit.total_minor,16)
+ const free=quote(cfg,[sp('a',2,true,{width_mm:8,height_mm:12})],1);assert.equal(free.lines[0].setup_minor,0);assert.equal(free.lines[0].setup_source,'format');assert.equal(free.total_minor,9)
+ const inherits={...cfg,setup_minor:2,formats:[{...cfg.formats[0],setup_minor:null},cfg.formats[1]]}
+ const inherited=quote(inherits,[sp('a')],1);assert.equal(inherited.lines[0].setup_minor,6);assert.equal(inherited.lines[0].setup_source,'profile')
+ reject(quote({...inherits,setup_minor:null},[sp('a')],1),'config_setup_missing')
+ reject(quote({...inherits,setup_minor:null},[sp('a'),sp('b',2,true,{width_mm:8,height_mm:12})],1),'config_setup_missing')
+ // The larger application price is not the cheaper choice after its actual format-specific setup.
+ const dtf=base({setup_minor:0,formats:[{...fmt('s',4,4),setup_minor:0},{...fmt('m',8,4),setup_minor:100}],tariffs:[rate('s',1,null,7),rate('m',1,null,1)]})
+ const separate=quote(dtf,[p('a',0,0),p('b',4,0)],1);assert.equal(separate.lines.length,2);assert.equal(separate.total_minor,14)
+ const shared=quote({...dtf,formats:[{...dtf.formats[0],setup_minor:100},{...dtf.formats[1],setup_minor:0}]},[p('a',0,0),p('b',4,0)],1)
+ assert.equal(shared.lines.length,1);assert.equal(shared.total_minor,1)
 })
