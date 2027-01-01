@@ -80,3 +80,8 @@
 .team-dialog-group h4{margin:0;font-size:15px}
 .team-dialog .team-role-caption{font-size:12px}
 @media(max-width:520px){.team-page .team-header .team-actions{display:grid;grid-template-columns:minmax(0,1fr)}.team-page .team-header .team-actions .btn{width:100%}.team-page .team-filters .input{width:100%;min-height:44px}}
+@media(max-width:520px){
+ .team-page .ca-custom-accounts{grid-template-columns:minmax(0,1fr)}
+ .team-page .ca-custom-accounts .ca-detail-head>div,.team-page .ca-custom-accounts .ca-actions{min-width:0;max-width:100%;width:100%;overflow-wrap:anywhere;box-sizing:border-box}
+ .team-page .ca-custom-accounts .ca-actions .btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;flex:1 1 100%;min-height:44px}
+}

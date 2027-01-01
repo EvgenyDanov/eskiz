@@ -1,3 +1,4 @@
+import {lockModalSave} from '../shared/modal-save-lock.js'
 import {mountContactChannels} from './contact-channels.js'
 import { importCounterpartiesXlsx, counterpartyCard } from './contact-counterparty.js'
 import { t as salesT, th as salesH } from '../i18n.js'
@@ -395,13 +396,14 @@ export function contactForm(c, after) {
         if(form.elements.billing_mode.value==='custom'&&!form.elements.billing_email.checkValidity()&&(!c||d.billing_email!==c.billing_email||d.billing_mode!==c.billing_mode))return fail(form.elements.billing_email,tr("contacts.workflow.emailInvalid","Check the email address."))
         d.tags = d.tags.split(',').map(s=>s.trim()).filter(Boolean)
         d.tax_exempt = box.checked ? 1 : 0
-        pending=true;save.disabled=true;form.setAttribute('aria-busy','true');error.hidden=true
+        pending=true;error.hidden=true
+        const unlock=lockModalSave(bg,form,save,tr('contacts.saving','Saving…'))
         try{
           const saved = c ? await api.put(`/api/contacts/${c.id}`, d) : await api.post('/api/contacts', d)
           if(!current())return
           closeModal();toast(c ? tr("contacts.form.saved", "Customer saved") : tr("contacts.form.created", "Customer created"));after?.(saved)
-        }catch(e){if(current())fail(null,e.message)}
-        finally{pending=false;if(current()){save.disabled=false;form.setAttribute('aria-busy','false')}}
+        }catch(e){unlock();if(current())fail(null,e.message)}
+        finally{unlock();pending=false}
       }
     },
   })

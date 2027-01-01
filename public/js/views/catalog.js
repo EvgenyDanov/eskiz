@@ -1,3 +1,4 @@
+import {lockModalSave} from '../shared/modal-save-lock.js'
 import {stockLookupDialog} from './storage-locations.js'
 import {reviewCatalogDialog,sourceDetailsMarkup,wireSourceDetails} from './catalog-import-ui.js'
 import {icon, api,$,esc,shopLocale,setPage,routeToken,routeIsCurrent,modal,closeModal,toast} from '../core.js'
@@ -198,9 +199,10 @@ function formDialog(title,body,current,action,done,mount,saveKey='save'){
   // Enter in an optional field keeps native form semantics. A hidden invalid input is
   // expanded immediately so users can fix it instead of getting an unfocusable control.
   f.addEventListener('invalid',e=>{const parent=e.target.closest('details');if(parent)parent.open=true},true)
-  f.onsubmit=async e=>{e.preventDefault();if(!current()||save.disabled)return;err.hidden=true;save.disabled=true
+  f.onsubmit=async e=>{e.preventDefault();if(!current()||save.disabled)return;err.hidden=true;const unlock=lockModalSave(bg,f,save,t('catalog.saving','Saving…'))
    try{const r=await action(f);if(f.isConnected&&current()){closeModal();toast(T('saved'));done(r)}}
-   catch(e){if(f.isConnected){err.textContent=errorText(e);err.hidden=false;save.disabled=false;if(e.input){e.input.closest('details')?.setAttribute('open','');e.input.setAttribute('aria-invalid','true');const inline=document.createElement('span');inline.className='cat-inline-error';inline.id=e.input.id+'-error';const old=document.getElementById(inline.id);old?.remove();inline.textContent=errorText(e);e.input.after(inline);e.input.dataset.catErrorId=inline.id;e.input.setAttribute('aria-describedby',[...new Set((e.input.getAttribute('aria-describedby')||'').split(' ').filter(Boolean).concat(inline.id))].join(' '));e.input.focus()}else err.scrollIntoView({block:'nearest'})}}
+   catch(e){unlock();if(f.isConnected){err.textContent=errorText(e);err.hidden=false;if(e.input){e.input.closest('details')?.setAttribute('open','');e.input.setAttribute('aria-invalid','true');const inline=document.createElement('span');inline.className='cat-inline-error';inline.id=e.input.id+'-error';const old=document.getElementById(inline.id);old?.remove();inline.textContent=errorText(e);e.input.after(inline);e.input.dataset.catErrorId=inline.id;e.input.setAttribute('aria-describedby',[...new Set((e.input.getAttribute('aria-describedby')||'').split(' ').filter(Boolean).concat(inline.id))].join(' '));e.input.focus()}else err.scrollIntoView({block:'nearest'})}}
+   finally{unlock()}
   }
   mount?.(f,bg)
  }})
