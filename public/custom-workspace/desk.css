@@ -199,3 +199,6 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 }
 .desk-work-toolbar,.desk-work-toolbar+.desk-note{max-width:760px;width:100%;justify-self:center}
 .desk-work-detail>h1{font-size:clamp(20px,3vw,26px);margin:0 0 6px;line-height:1.25;overflow-wrap:anywhere}
+
+svg.icon-sprite { display:none!important }
+.desk-icon { flex:none; width:18px; height:18px; vertical-align:-.22em; margin-inline-end:5px; }

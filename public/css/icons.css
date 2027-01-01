@@ -2,7 +2,7 @@
    Icon system — sizing only.
 
    The icons themselves are an inline SVG sprite at the top of index.html
-   (16x16 grid, fill:none, stroke:currentColor, 1.5px round caps/joins). Because
+   (Tabler 24x24 grid, fill:none, stroke:currentColor, 2px round caps/joins). Because
    every symbol paints with `currentColor`, colour is inherited from whatever
    link the icon sits in, so the existing .nav a:hover / .nav a.on / .nav a.hot
    and both themes keep working with no extra rules here. This file only gives
@@ -48,3 +48,9 @@ svg.ico, svg.tico { flex: 0 0 auto; overflow: visible; }
 /* Onboarding rail — same 16px box as the nav so the first screen shows one icon system. */
 .ob-rail-ic svg { width: 16px; height: 16px; display: block; }
 .ob-rail-ic { display: grid; place-items: center; }
+
+/* Common actions and decorative symbols use optical sizes, not font glyphs. */
+:where(svg.ico){width:16px;height:16px;vertical-align:-.2em}
+.modal-h .x svg.ico,.cmd-clear svg.ico{width:20px;height:20px;vertical-align:middle}
+.cmd-i .ci svg.ico,.sl-kind svg.ico{width:20px;height:20px;vertical-align:middle}
+svg.ico-thumbnail{width:26px;height:26px}

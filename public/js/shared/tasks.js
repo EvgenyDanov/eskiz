@@ -30,7 +30,7 @@ export function tasksFor(me = {}, edition = 'pro') {
 }
 
 const tile = (t) => `<a class="task-tile${t.primary ? ' primary' : ''}" href="${t.href}" data-task="${t.key}">
-  <span class="task-ic"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${t.ico}"></use></svg></span>
+  <span class="task-ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-${t.ico}"></use></svg></span>
   <span class="task-t">${th('task.'+t.key+'.title',t.title)}</span>
   <span class="task-s">${th('task.'+t.key+'.sub',t.sub)}</span>
 </a>`
@@ -71,7 +71,7 @@ const DAILY_HINTS={
 export function dailyTiles(me={},edition='pro'){
  return `<div class="daily-workspace"><div class="task-grid small">${workspaceLinks(me,me.update_access===true,edition).map(n=>{
  const [key,desc]=DAILY_HINTS[n.href]||['','']
- return `<a class="task-tile" href="#${n.href}" data-workspace-action="${n.href}"><span class="task-ic"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${n.ico}"></use></svg></span><span class="task-t">${th(n.labelKey,n.name)}</span><span class="task-s">${th('nav.workspace.action.'+key,desc)}</span></a>`
+ return `<a class="task-tile" href="#${n.href}" data-workspace-action="${n.href}"><span class="task-ic"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-${n.ico}"></use></svg></span><span class="task-t">${th(n.labelKey,n.name)}</span><span class="task-s">${th('nav.workspace.action.'+key,desc)}</span></a>`
  }).join('')}</div></div>`
 }
 // Compatibility for already-open/cached app shells: the Create button uses

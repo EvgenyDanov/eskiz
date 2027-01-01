@@ -449,7 +449,7 @@ export function modal({ title, body, footer = '', wide = false, onMount }) {
   const titleId = `modal-t-${++modalSeq}`
   const bg = el(`<div class="modal-bg">
     <div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
-      <div class="modal-h"><h3 id="${titleId}">${esc(title)}</h3><button class="x" data-close aria-label="${th('common.close','Close')}">&times;</button></div>
+      <div class="modal-h"><h3 id="${titleId}">${esc(title)}</h3><button class="x" data-close aria-label="${th('common.close','Close')}">${icon('x')}</button></div>
       <div class="modal-b"></div>
       ${footer ? `<div class="modal-f">${footer}</div>` : ''}
     </div></div>`)
@@ -582,7 +582,7 @@ export function formData(root) {
 
 /** Пиктограмма из набора symbol в index.html, по умолчанию декоративная, поскольку подпись расположена рядом. */
 export const icon = (name, cls = 'ico') =>
-  `<svg class="${esc(cls)}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${esc(name)}"></use></svg>`
+  `<svg class="${esc(cls)}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-${esc(name)}"></use></svg>`
 
 /**
  * Пустое состояние или ошибка. Первый аргумент — имя спрайта из index.html,
@@ -600,7 +600,7 @@ const EMPTY_GLYPHS = { '⚠': 'alert', '✓': 'check', '✅': 'check', '⌕': 's
  * Escape или выборе. items содержит HTML кнопок/ссылок.
  */
 export const moreMenu = (items) => `<details class="more-menu">
-  <summary class="btn ghost" aria-label="${th('common.more_actions','More actions')}">${th('common.more','More')} <span aria-hidden="true">▾</span></summary>
+  <summary class="btn ghost" aria-label="${th('common.more_actions','More actions')}">${th('common.more','More')} ${icon('chevron-down')}</summary>
   <div class="more-menu-list" role="group">${items}</div>
 </details>`
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {

@@ -31,29 +31,29 @@ const TOOLS = [
   { href: '/autopilot', ico: 'autopilot', name: "Email to estimate", labelKey: 'nav.autopilot' },
   { label: 'Production', labelKey: 'nav.production', section: true },
   { href: '/art', ico: 'art', name: "Art & proofs", labelKey: 'nav.art', badge: 'art_pending' },
-  { href: '/production', ico: 'board', name: "Department queue", labelKey: 'nav.department_queue' },
+  { href: '/production', ico: 'factory', name: "Department queue", labelKey: 'nav.department_queue' },
   { href: '/to-order', ico: 'cart', name: "Blanks to order", labelKey: 'nav.to_order' },
   { href: '/procurement', ico:'cart', name:'Demand-based purchasing', labelKey:'procurement.title', manage:true },
   { href: '/purchasing', ico: 'cart', name: "Purchase orders", labelKey: 'nav.purchasing' },
   { href: '/catalog', ico: 'products', name: 'Catalog', labelKey: 'catalog.title' },
-  { href: '/storage', ico: 'products', name: 'Storage locations', labelKey:'storage.title' },
-  { href: '/warehouse-picks', ico: 'cart', name:'Order picking', labelKey:'warehouse-picks.title' },
-  { href: '/quarantine', ico:'products', name:'Defects & quarantine', labelKey:'quarantine.title' },
-  { href: '/warehouse-transfers', ico:'scan', name:'Warehouse transfers', labelKey:'warehouse-transfers.title',navLabelKey:'nav.sections.transfers' },
-  { href: '/inventory', ico: 'products', name: 'Inventory', labelKey: 'inventory.title',navLabelKey:'nav.sections.stock' },
-  { href: '/production-execution/mine', ico:'board', name:'My tasks', labelKey:'nav.workspace.myTasks' },
-  { href: '/handling-transfers/mine', ico:'scan', name:'My handoffs', labelKey:'nav.workspace.handoffs' },
-  { href: '/handling-units', ico:'products', name:'Handling units', labelKey:'handling.title', manage:true },
-  { href: '/production-demands/stock', ico:'products', name:'Stock replenishment', labelKey:'production-demands.stock', manage:true },
+  { href: '/storage', ico: 'rack', name: 'Storage locations', labelKey:'storage.title' },
+  { href: '/warehouse-picks', ico: 'tasks', name:'Order picking', labelKey:'warehouse-picks.title' },
+  { href: '/quarantine', ico:'quarantine', name:'Defects & quarantine', labelKey:'quarantine.title' },
+  { href: '/warehouse-transfers', ico:'transfer', name:'Warehouse transfers', labelKey:'warehouse-transfers.title',navLabelKey:'nav.sections.transfers' },
+  { href: '/inventory', ico: 'package', name: 'Inventory', labelKey: 'inventory.title',navLabelKey:'nav.sections.stock' },
+  { href: '/production-execution/mine', ico:'tasks', name:'My tasks', labelKey:'nav.workspace.myTasks' },
+  { href: '/handling-transfers/mine', ico:'handoff', name:'My handoffs', labelKey:'nav.workspace.handoffs' },
+  { href: '/handling-units', ico:'bin', name:'Handling units', labelKey:'handling.title', manage:true },
+  { href: '/production-demands/stock', ico:'package', name:'Stock replenishment', labelKey:'production-demands.stock', manage:true },
   { href: '/production-workload', ico:'capacity', name:'Department planning', labelKey:'nav.sections.workload', manage:true },
-  { href: '/handling-groups', ico:'products', name:'Handling groups', labelKey:'nav.sections.handlingGroups', manage:true },
+  { href: '/handling-groups', ico:'rack', name:'Handling groups', labelKey:'nav.sections.handlingGroups', manage:true },
   { href: '/production-stats', ico:'roi', name:'Production statistics', labelKey:'nav.workspace.stats', manage:true },
   { href: '/production/workflows', ico:'settings', name:'Workflows', labelKey:'nav.workflowsShort', manage:true },
   { href: '/suppliers', ico:'cart', name:'Suppliers', labelKey:'nav.workspace.suppliers', manage:true },
   { href: '/production-rules', ico: 'settings', name: 'Production rules', labelKey: 'nav.routeRulesShort', manage: true },
   { href: '/capacity', ico: 'capacity', name: "Capacity", labelKey: 'nav.capacity' },
   { href: '/scan', ico: 'scan', name: "Floor Mode", labelKey: 'nav.scan' },
-  { href: '/lookup', ico: 'scan', name:'Find by code', labelKey:'internal-lookup.title' },
+  { href: '/lookup', ico: 'qrcode', name:'Find by code', labelKey:'internal-lookup.title' },
   { href: '/dtf', ico: 'dtf', name: "DTF Resize", labelKey: 'nav.dtf' },
   { href: '/gangsheet', ico: 'gangsheet', name: "Gang Sheet Builder", labelKey: 'nav.gangsheet' },
   { href: '/job-statuses', ico: 'board', name: "Job statuses", labelKey: 'nav.job_statuses' },
@@ -80,13 +80,13 @@ const TOOLS = [
 
 // Закреплённый внизу боковой панели раздел настроек работы мастерской.
 const FOOT_NAV = [
-  { href: '/move-in', ico: 'orders', name: "Bring your data in", labelKey: 'nav.move_in', manage: true },
+  { href: '/move-in', ico: 'import', name: "Bring your data in", labelKey: 'nav.move_in', manage: true },
   { href: '/setup', ico: 'settings', name: "Setup & connections", labelKey: 'nav.setup', manage: true },
   { href: '/settings', ico: 'settings', name: "Settings", labelKey: 'nav.settings' },
   { href: '/team', ico: 'customers', name: "Employees", labelKey: 'profile.team.pageTitle', manage: true },
-  { href: '/team/departments', ico: 'customers', name: 'Departments', labelKey:'company.departments.title', manage:true },
-  { href: '/team/roles', ico: 'settings', name: 'Roles and access', labelKey:'company.access.roles', owner:true, feature:'custom_access_admin' },
-  { href: '/team/workspaces', ico: 'home', name: 'Workspaces', labelKey:'company.access.workspaces', owner:true, feature:'custom_access_admin' },
+  { href: '/team/departments', ico: 'company', name: 'Departments', labelKey:'company.departments.title', manage:true },
+  { href: '/team/roles', ico: 'admin', name: 'Roles and access', labelKey:'company.access.roles', owner:true, feature:'custom_access_admin' },
+  { href: '/team/workspaces', ico: 'company', name: 'Workspaces', labelKey:'company.access.workspaces', owner:true, feature:'custom_access_admin' },
 ]
 
 
@@ -105,14 +105,14 @@ export const WORKSPACES=Object.freeze([
 // destination has exactly one section. First items are the everyday work; later
 // items are revealed only in that section's More menu. Direct URLs are unchanged.
 export const GROUPS=Object.freeze([
- {id:'company',ico:'home',labelKey:'nav.sections.company',name:'Company',hrefs:['/','/dashboard','/team','/team/departments','/team/roles','/team/workspaces','/activity']},
+ {id:'company',ico:'company',labelKey:'nav.sections.company',name:'Company',hrefs:['/','/dashboard','/team','/team/departments','/team/roles','/team/workspaces','/activity']},
  {id:'orders',ico:'orders',labelKey:'nav.group.orders',name:'Orders',hrefs:['/board','/estimates','/orders','/calendar','/stores','/reorders','/autopilot','/job-statuses']},
  {id:'customers',ico:'customers',labelKey:'nav.group.customers',name:'Customers',hrefs:['/contacts','/conversations','/pipeline','/followups','/outbox','/auto-follow-ups']},
  {id:'catalog',ico:'products',labelKey:'nav.sections.catalog',name:'Catalog',hrefs:['/catalog','/products','/pricing']},
  {id:'purchasing',ico:'cart',labelKey:'nav.sections.purchasing',name:'Purchasing',hrefs:['/procurement','/purchasing','/to-order','/suppliers']},
- {id:'warehouse',ico:'scan',labelKey:'nav.sections.warehouse',name:'Warehouse',hrefs:['/inventory','/storage','/warehouse-picks','/warehouse-transfers','/quarantine','/handling-units','/handling-groups','/production-demands/stock']},
- {id:'production',ico:'board',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/production','/tv','/handling-transfers/mine','/production-workload','/cml-dispatch','/production-stats','/production-rules','/production/workflows','/art','/studio','/run','/capacity','/scan','/lookup','/dtf','/gangsheet']},
- {id:'finance',ico:'invoices',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/payments','/reports','/costing','/roi','/profit-planner']},
+ {id:'warehouse',ico:'warehouse',labelKey:'nav.sections.warehouse',name:'Warehouse',hrefs:['/inventory','/storage','/warehouse-picks','/warehouse-transfers','/quarantine','/handling-units','/handling-groups','/production-demands/stock']},
+ {id:'production',ico:'factory',labelKey:'nav.group.production',name:'Production',hrefs:['/production-execution/mine','/production','/tv','/handling-transfers/mine','/production-workload','/cml-dispatch','/production-stats','/production-rules','/production/workflows','/art','/studio','/run','/capacity','/scan','/lookup','/dtf','/gangsheet']},
+ {id:'finance',ico:'finance',labelKey:'nav.group.finance',name:'Finance',hrefs:['/invoices','/books','/payments','/reports','/costing','/roi','/profit-planner']},
  {id:'settings',ico:'settings',labelKey:'nav.group.settings',name:'Settings',hrefs:['/settings','/setup','/move-in','/automations','/receptionist','/developers','/billing','/admin','/admin/updates','/support']}
 ])
 export function defaultWorkspace(me={}){

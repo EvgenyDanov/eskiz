@@ -499,7 +499,7 @@ export async function jobDetailView(id) {
           ${j.art.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:14px">
             ${j.art.map((a) => `<div class="card" style="background:var(--panel-2)">
               ${(a.mime || '').startsWith('image/') ? `<img class="art-thumb" src="${esc(a.url || `/uploads/${a.filename}`)}" alt="v${a.version}">`
-                : `<div class="art-thumb" style="display:grid;place-items:center;font-size:26px">◈</div>`}
+                : `<div class="art-thumb" style="display:grid;place-items:center;font-size:26px">${icon('art','ico ico-thumbnail')}</div>`}
               <div style="padding:10px">
                 <div class="row"><strong style="font-size:12.5px">v${a.version}</strong><div class="sp"></div>${pill(a.status)}${a.id!==j.art[0]?.id?("<span class=\"tag\">" + trh("board.superseded","Superseded") + "</span>"):''}</div>
                 <div class="dim" style="font-size:11px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.original_name || '')}</div>

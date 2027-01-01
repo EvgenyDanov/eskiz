@@ -12,6 +12,17 @@ const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE||j
 const f=await makeStatsFixture({ESKIZ_CUSTOM_ACCESS_PILOT:'1'});let browser
 const out=process.env.PSC_SEARCH_SCREENSHOTS||join(tmpdir(),'eskiz-global-search-evidence')
 mkdirSync(out,{recursive:true})
+// A rendered icon must resolve to a local symbol with visible geometry.
+async function assertIcons(page,selector){
+ const icons=page.locator(selector)
+ await icons.first().waitFor({state:'visible'})
+ assert.deepEqual(await icons.evaluateAll(list=>list.filter(svg=>{
+  const use=svg.querySelector('use'),href=use?.getAttribute('href'),symbol=href?.startsWith('#i-')&&document.querySelector(href)
+  if(!symbol||svg.getAttribute('aria-hidden')!=='true'||svg.getAttribute('viewBox')!=='0 0 24 24')return true
+  const rect=svg.getBoundingClientRect(),geometry=use.getBBox()
+  return !(rect.width>0&&rect.height>0&&geometry.width>0&&geometry.height>0)
+ }).map(svg=>svg.outerHTML)),[])
+}
 try{
  const contact=Number(f.db.prepare('INSERT INTO contacts(name,company,phone) VALUES(?,?,?)').run('Ёжик УНИКАЛЬНЫЙ','ООО Поисковый образец','+7 (921) 355-22-17').lastInsertRowid)
  const job=Number(f.db.prepare("INSERT INTO jobs(job_number,title,status,stage,contact_id) VALUES('UX-НЕПОВТОРИМЫЙ','ШЁЛКОВАЯ майка','active','art_approval',?)").run(contact).lastInsertRowid)
@@ -40,6 +51,7 @@ try{
  await owner.scope('records').click()
  assert.match(await owner.status.innerText(),/Введите номер/)
  await owner.type('ёжик уникальный');assert.equal(await owner.opts.count(),2)
+ await assertIcons(p,'#cmd-list .ci svg')
  assert.equal(await owner.opts.filter({hasText:'Ёжик УНИКАЛЬНЫЙ'}).count(),2)
  assert.match(await owner.opts.filter({hasText:'ШЁЛКОВАЯ майка'}).innerText(),/Заказ/);assert.doesNotMatch(await owner.opts.filter({hasText:'ШЁЛКОВАЯ майка'}).innerText(),/art_approval/)
  await p.screenshot({path:join(out,'owner-light-records.png'),animations:'disabled'})
@@ -52,6 +64,7 @@ try{
  let requests=0
  p.on('request',req=>{if(new URL(req.url()).pathname==='/api/search')requests++})
  await owner.show();await owner.scope('commands').click();await owner.type('Адресное хранение')
+ await assertIcons(p,'#cmd-list .ci svg')
  const startCount=requests;await p.waitForTimeout(300);assert.equal(requests,startCount)
  await owner.opts.filter({hasText:'Адресное хранение'}).first().click();await p.waitForURL('**/#/storage')
  await owner.show();await owner.type('E23456789ABCDEFGHJKMNPQ')
@@ -132,6 +145,7 @@ try{
   const page=await c.newPage(),errors=[],requests=[];page.on('pageerror',e=>errors.push(String(e.message)));page.on('request',r=>requests.push(new URL(r.url()).pathname))
   await c.addCookies([{name:'psc_session',value,url:f.server.base,httpOnly:true,sameSite:'Lax'}])
   await page.goto(f.server.base+path);await page.locator(ready).first().waitFor()
+  await assertIcons(page,'button .desk-icon');await page.screenshot({path:join(out,path.slice(1)+'-icons.png'),animations:'disabled'})
   await page.keyboard.press('Control+k');await page.keyboard.press('Meta+k')
   assert.equal(await page.locator('#search-trigger,.cmd-bg,#cmd-q').count(),0)
   assert(!requests.includes('/api/search')&&!requests.includes('/js/app.js'))

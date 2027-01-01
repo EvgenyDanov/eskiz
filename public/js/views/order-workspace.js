@@ -6,7 +6,7 @@ import {mountOrderResponsibility} from './company-order-access.js'
 import {mountContactChannels} from './contact-channels.js'
 import {openOrderEstimateDraft,draftT} from './order-estimate-draft.js'
 import {orderHandlingPlaceholder,mountOrderHandling} from './order-handling-units.js'
-import { api, $, esc, fmtDate, shopLocale, shopNumber, setPage, routeToken, routeIsCurrent, announce } from '../core.js'
+import {icon,  api, $, esc, fmtDate, shopLocale, shopNumber, setPage, routeToken, routeIsCurrent, announce } from '../core.js'
 import { t, th } from '../i18n.js'
 import { specRevisionsPlaceholder, mountSpecRevisions } from './spec-revisions.js'
 import { orderIdentityPlaceholder, mountOrderIdentity } from './order-identity.js'
@@ -42,7 +42,7 @@ const card = (title, body, actions='') => `<section class="ow-card"><div class="
 const info = (label,text) => `<div class="ow-info"><dt>${esc(label)}</dt><dd>${esc(text)}</dd></div>`
 const heading = (title,description) => `<div class="ow-panel-heading"><h2>${esc(title)}</h2><p>${esc(description)}</p></div>`
 const metric = (label, text, hint='') => `<div class="ow-metric"><span>${esc(label)}</span><strong>${esc(text)}</strong>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`
-const link = (href,label,major=false) => href ? `<a class="btn ${major?'':'ghost'} ow-link" href="${esc(href)}">${esc(label)} <span aria-hidden="true">↗</span></a>` : ''
+const link = (href,label,major=false) => href ? `<a class="btn ${major?'':'ghost'} ow-link" href="${esc(href)}">${esc(label)} ${icon('arrow-up-right')}</a>` : ''
 const recordLink = (prefix,id) => idNum(id) ? `#/${prefix}/${idNum(id)}` : ''
 // Never accept a raw href from a record: only allow the exact same-origin link for the known id.
 const permittedLink = (candidate,expected) => typeof candidate === 'string' && candidate === expected ? expected : ''

@@ -59,6 +59,12 @@ try{
  assert.equal(await p.locator('#nav-workspace-select').count(),0)
  assert.equal(await p.locator('#nav').evaluate(el=>el.scrollWidth<=el.clientWidth+2),true,'all primary sections fit at 1440')
  await active(p,'/');await unique(p);await assertNoOverflow(p);await screenshot(p,'company-light')
+ assert.equal(await p.locator('#nav .section-link>svg[aria-hidden=true] use').count(),9)
+ assert(await p.locator('#nav .section-link>svg').evaluateAll(icons=>icons.every(svg=>{const use=svg.querySelector('use');return svg.getAttribute('viewBox')==='0 0 24 24'&&use.getAttribute('href').startsWith('#i-')&&use.getBBox().width>0})))
+ await p.locator('#new-trigger').click()
+ assert(await p.locator('.create-action-icon svg use').evaluateAll(uses=>uses.length>0&&uses.every(use=>use.getAttribute('href').startsWith('#i-')&&use.getBBox().width>0)))
+ await screenshot(p,'create-light');await p.keyboard.press('Escape')
+
  await section(p,'warehouse');await active(p,'/inventory');await unique(p)
  assert.ok(!(await nav(p)).includes('#/procurement')&&!(await nav(p)).includes('#/catalog'))
  await choose(p,'/storage');await p.locator('.storage').waitFor();await p.locator('#sl-warehouse').selectOption(String(warehouse.id));await p.locator('#sl-addresses a[href="#/storage/'+cell.uid+'"]').click();await p.locator('.sl-qr').waitFor();await active(p,'/storage');await screenshot(p,'warehouse-light')

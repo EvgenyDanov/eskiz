@@ -1,7 +1,7 @@
 import {coreOnlyUI} from '../shared/core-mode.js'
 import { enumText, enumHtml } from '../shared/display-labels.js'
 /* Hallmark · предварительная оценка перед выдачей: P4 H4 E4 S5 R5 V4 */
-import { api, $, $$, esc, setPage, toast, modal, closeModal, go, fmtDate, onOnce, routeToken, routeIsCurrent } from '../core.js'
+import {icon,  api, $, $$, esc, setPage, toast, modal, closeModal, go, fmtDate, onOnce, routeToken, routeIsCurrent } from '../core.js'
 import { t as tr, th as trh } from '../i18n.js'
 import { mountShipments } from '../shared/shipments.js'
 import { mountLabels } from '../shared/shipping-labels.js'
@@ -63,7 +63,7 @@ export async function productionView() {
     d = await api.get(`/api/production?${query}`)
   setPage(
     tr("production.title", "Production"),
-    buttons() + `<a class="btn ghost" href="#/handling-transfers/mine">${trh('handling.custody.mine','My handoffs')}</a>` + `<a class="btn ghost" href="#/production-execution/mine">${trh('production-execution.mine','My route tasks')}</a>` + (d.manager ? `<a class="btn ghost" href="#/production-workload">${trh("production-stats.workload.title","Production planning")}</a><a class="btn ghost" href="#/production-stats">${trh("production-stats.title","Actual production statistics")}</a><a class="btn" href="#/production/workflows">${trh("production.editWorkflows", "Edit workflows")}</a>` : ''),
+    buttons() + `<a class="btn ghost" href="#/handling-transfers/mine">${icon('handoff')} ${trh('handling.custody.mine','My handoffs')}</a>` + `<a class="btn ghost" href="#/production-execution/mine">${icon('tasks')} ${trh('production-execution.mine','My route tasks')}</a>` + (d.manager ? `<a class="btn ghost" href="#/production-workload">${trh("production-stats.workload.title","Production planning")}</a><a class="btn ghost" href="#/production-stats">${trh("production-stats.title","Actual production statistics")}</a><a class="btn" href="#/production/workflows">${trh("production.editWorkflows", "Edit workflows")}</a>` : ''),
     tr("production.departmentQueue", "Department queue")
   )
   $('#view').innerHTML =

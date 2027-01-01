@@ -1,6 +1,6 @@
 import {stockLookupDialog} from './storage-locations.js'
 import {reviewCatalogDialog,sourceDetailsMarkup,wireSourceDetails} from './catalog-import-ui.js'
-import {api,$,esc,shopLocale,setPage,routeToken,routeIsCurrent,modal,closeModal,toast} from '../core.js'
+import {icon, api,$,esc,shopLocale,setPage,routeToken,routeIsCurrent,modal,closeModal,toast} from '../core.js'
 import {t} from '../i18n.js'
 import {parseMinor,minorText} from '../shared/inventory-quantity.js'
 import {currencyDigits} from '../shared/pricing.js'
@@ -17,7 +17,8 @@ const badge=x=>'<span class="pill '+(x.archived?'gray':'green')+'">'+H(activeLab
 const option=(v,label,selected)=>'<option value="'+E(v)+'"'+(String(v)===String(selected)?' selected':'')+'>'+E(label)+'</option>'
 const options=(xs,v,label=T)=>xs.map(x=>option(x,label(x),v)).join('')
 const query=o=>new URLSearchParams(Object.entries(o).filter(([,v])=>v!==undefined&&v!==null&&v!=='')).toString()
-const btn=(k,a,extra='',primary=false)=>'<button type="button" class="btn '+(primary?'':'ghost')+'" data-cat-action="'+a+'" '+extra+'>'+H(k)+'</button>'
+const catalogActionIcons={add:'plus','add-group':'plus','add-variant':'plus','edit-item':'edit','edit-variant':'edit','rename-group':'edit',refresh:'refresh',retry:'refresh',export:'download',xlsx:'upload','remove-entry':'trash'}
+const btn=(k,a,extra='',primary=false)=>'<button type="button" class="btn '+(primary?'':'ghost')+'" data-cat-action="'+a+'" '+extra+'>'+(catalogActionIcons[a]?icon(catalogActionIcons[a])+' ':'')+H(k)+'</button>'
 const attrs=x=>Object.entries(x||{}).map(([k,v])=>'<span class="cat-tag"><b>'+E(k)+'</b>: '+E(v)+'</span>').join('')
 const barcodeText=x=>arr(x).map(b=>'<span class="cat-tag cat-code">'+E(b.code)+' <small>'+E(b.type)+'</small></span>').join('')
 const price=(x,k)=>{if(!x||!Number.isSafeInteger(x[k]))return T('noPrice');try{return new Intl.NumberFormat(shopLocale(),{style:'currency',currency:x.currency}).format(x[k]/10**currencyDigits(x.currency))}catch{return minorText(x[k],2)+' '+String(x.currency||'')}}

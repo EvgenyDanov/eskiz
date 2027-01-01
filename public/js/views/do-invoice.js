@@ -44,7 +44,7 @@ function draw() {
 }
 
 const estRow = (e, verb) => `<button type="button" class="cp-row" role="listitem" data-est="${e.id}">
-  <span class="cp-av" aria-hidden="true"><svg viewBox="0 0 16 16"><use href="#i-estimates"></use></svg></span>
+  <span class="cp-av" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-estimates"></use></svg></span>
   <span class="cp-txt"><span class="cp-n">${esc(e.contact_name || salesT("sales-extra.do-invoice.customer","Customer"))} · ${money(e.total)}</span>
     <span class="cp-d">${esc([e.estimate_number, e.items?.[0]?.description, e.company].filter(Boolean).join(' · '))}</span></span>
   <span class="cp-go" aria-hidden="true">${verb} →</span></button>`

@@ -2,7 +2,7 @@ import {updRegisterTitle} from './upd-register.js'
 import {coreOnlyUI} from '../shared/core-mode.js'
 import {invoiceUnitLabel} from './direct-invoice.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
-import { api, $, $$, esc, money, fmtDate, pill, setPage, empty, toast, go, on, onOnce, modal, closeModal, confirmModal, formData, daysOut, copyText, onceClick, moreMenu, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
+import {icon,  api, $, $$, esc, money, fmtDate, pill, setPage, empty, toast, go, on, onOnce, modal, closeModal, confirmModal, formData, daysOut, copyText, onceClick, moreMenu, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
 import { plainPrintSpec } from '../shared/plain-words.js'
 import { lineQty, lineAmount, lineUpcharge, sizeTotal, sizeSummary } from '../shared/pricing.js'
 import { recipientsPanel, bindRecipientEditor } from '../shared/billing-recipients.js'
@@ -13,7 +13,7 @@ import { invoiceTermsChanges, invoiceTermsExpected } from '../shared/invoice-ter
 let filter = 'all'
 
 export async function invoicesView() {
-  setPage(tr("invoices.title", "Invoices"), `${window.__me?.role==='owner'&&window.__me?.can_edit_profile===true?`<a class="btn ghost" href="#/invoices/upd-register">${esc(updRegisterTitle())}</a>`: ''}<a class="btn primary" href="#/invoices/new">${htr("invoices.new", "＋ New invoice")}</a>`)
+  setPage(tr("invoices.title", "Invoices"), `${window.__me?.role==='owner'&&window.__me?.can_edit_profile===true?`<a class="btn ghost" href="#/invoices/upd-register">${esc(updRegisterTitle())}</a>`: ''}<a class="btn primary" href="#/invoices/new">${icon('file-plus')} ${htr("invoices.new", "New invoice").replace(/^[+＋]\s*/,'')}</a>`)
   const ls = listState()
   let rows = [], state = 'loading'
   const L = (key,en,params) => tr('invoices.list.ui.'+key,en,params)

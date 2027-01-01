@@ -138,7 +138,7 @@ function render() {
     // not a set of toggles. The ✓ was the only signal that a step is done and it is a bare glyph a
     // screen reader reads as "check mark", so it is hidden and given words instead.
     return `<button type="button" class="ob-rail-item ${s.done ? 'done' : ''} ${active ? 'on' : ''}" data-goto="${s.key}"${active ? ' aria-current="step"' : ''}>
-      <span class="ob-rail-ic" aria-hidden="true">${s.done ? `<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>` : `<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${s.icon}"></use></svg>`}</span>
+      <span class="ob-rail-ic" aria-hidden="true">${s.done ? `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>` : `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-${s.icon}"></use></svg>`}</span>
       <span class="ob-rail-t">${th("onboarding.step."+s.key,s.title)}${s.required ? '' : ` <span class="ob-opt">${th("onboarding.optional","optional")}</span>`}${s.done ? ` <span class="sr-only">${th("onboarding.done","— done")}</span>` : ''}</span></button>`
   }).join('')
 

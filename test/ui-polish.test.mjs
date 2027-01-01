@@ -27,7 +27,7 @@ test('empty() draws a sprite in a tinted disc, maps the old glyphs and still esc
   // Something that is neither a sprite name nor a known glyph is text, escaped, never a <use>.
   const odd = empty('<b>', 't', 'm')
   assert.doesNotMatch(odd, /<use/); assert.match(odd, /&lt;b&gt;/)
-  assert.equal(icon('alert', 'ico ico-inline'), '<svg class="ico ico-inline" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-alert"></use></svg>')
+  assert.equal(icon('alert', 'ico ico-inline'), '<svg class="ico ico-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-alert"></use></svg>')
 })
 
 test('every sprite icon the client references exists in the shell sprite', () => {

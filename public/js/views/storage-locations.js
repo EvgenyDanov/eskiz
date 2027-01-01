@@ -1,4 +1,4 @@
-import {api,$,esc,shopLocale,setPage,routeToken,routeIsCurrent,modal,closeModal,toast,fmtDate,fmtTime} from '../core.js'
+import {icon, api,$,esc,shopLocale,setPage,routeToken,routeIsCurrent,modal,closeModal,toast,fmtDate,fmtTime} from '../core.js'
 import {t} from '../i18n.js'
 import {parseMinor,minorText} from '../shared/inventory-quantity.js'
 import {countReportDialog} from './storage-count-report-ui.js'
@@ -24,7 +24,7 @@ const qstr=x=>new URLSearchParams(x).toString()
 const requestId=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
 const error=e=>!e?.status||e.status>=500?T('uncertain'):e.status===409?T('conflict'):T('invalid')
 function styles(){if(!$('#storage-css')){const el=document.createElement('link');el.id='storage-css';el.rel='stylesheet';el.href='/css/storage-locations.css';document.head.append(el)}}
-function locationRow(x,selected){return `<a class="sl-address ${x.uid===selected?'current':''}" href="${link(x.uid)}" ${x.uid===selected?'aria-current="page"':''}><span class="sl-kind" aria-hidden="true">${x.kind==='bin'?'▣':x.kind==='rack'?'▤':'▧'}</span><span><b>${E(x.code)}</b> <span>${E(x.name)}</span><small>${H(x.kind)}${x.archived?' · '+H('archived'):''}</small></span></a>`}
+function locationRow(x,selected){return `<a class="sl-address ${x.uid===selected?'current':''}" href="${link(x.uid)}" ${x.uid===selected?'aria-current="page"':''}><span class="sl-kind" aria-hidden="true">${icon(x.kind==='bin'?'bin':x.kind==='rack'?'rack':'zone')}</span><span><b>${E(x.code)}</b> <span>${E(x.name)}</span><small>${H(x.kind)}${x.archived?' · '+H('archived'):''}</small></span></a>`}
 function tree(rows,parent,selected,depth=0){if(depth>10)return '';return rows.filter(x=>String(x.parent_uid??'')===String(parent??'')).map(x=>`<li>${locationRow(x,selected)}${rows.some(p=>p.parent_uid===x.uid)?`<ul>${tree(rows,x.uid,selected,depth+1)}</ul>`:''}</li>`).join('')}
 function children(rows,parent,selected){return rows.filter(x=>x.parent_uid===parent).map(x=>locationRow(x,selected)).join('')}
 function navSearch(rows,value,selected){const needle=value.trim().toLocaleLowerCase();return needle?rows.filter(x=>[x.code,x.name,path(x),x.uid].some(s=>String(s??'').toLocaleLowerCase().includes(needle))).map(x=>locationRow(x,selected)).join('')||`<p>${H('noMatches')}</p>`:`<ul class="sl-tree">${tree(rows,null,selected)}</ul>`}

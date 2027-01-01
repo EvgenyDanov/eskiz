@@ -2,7 +2,7 @@ import {mountContactChannels} from './contact-channels.js'
 import { importCounterpartiesXlsx, counterpartyCard } from './contact-counterparty.js'
 import { t as salesT, th as salesH } from '../i18n.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
-import { api, $, $$, esc, money, money0, fmtDate, relTime, pill, setPage, empty, modal, closeModal, confirmModal, formData, toast, go, initials, on , onOnce, onceClick, copyText, moreMenu, routeToken, routeIsCurrent } from '../core.js'
+import {icon,  api, $, $$, esc, money, money0, fmtDate, relTime, pill, setPage, empty, modal, closeModal, confirmModal, formData, toast, go, initials, on , onOnce, onceClick, copyText, moreMenu, routeToken, routeIsCurrent } from '../core.js'
 import { billingFields, bindBillingFields } from '../shared/billing-recipients.js'
 
 
@@ -107,7 +107,7 @@ export async function contactsView() {
       <thead><tr>${contactSortTh('name',tr("contacts.list.customer","Customer"),state)}${contactSortTh('contact',tr("contacts.list.contact","Contact"),state)}${contactSortTh('tags',tr("contacts.list.tags","Tags"),state)}${contactSortTh('orders',tr("contacts.list.orders","Orders"),state,true)}${contactSortTh('lifetime',tr("contacts.list.lifetime","Lifetime"),state,true)}${contactSortTh('balance',tr("contacts.list.balance","Balance"),state,true)}</tr></thead>
       <tbody>${visible.map(c=>`<tr class="click" data-id="${Number(c.id)}">
         <td data-label="${htr("contacts.list.customer","Customer")}"><div class="row"><div class="avatar" aria-hidden="true">${esc(initials(c.name))}</div><div class="contact-identity">
-          <a class="contact-name" href="#/contacts/${Number(c.id)}">${esc(c.name)} <span aria-hidden="true">›</span></a>
+          <a class="contact-name" href="#/contacts/${Number(c.id)}">${esc(c.name)} ${icon('chevron-right','ico ico-inline')}</a>
           <div class="dim contact-company">${esc(c.company||'—')}</div></div></div></td>
         <td data-label="${htr("contacts.list.contact","Contact")}"><div class="contact-email">${esc(c.email||'—')}</div><div class="dim contact-phone">${esc(c.phone||'')}</div></td>
         <td data-label="${htr("contacts.list.tags","Tags")}"><div class="contact-row-tags">${c.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join(' ')||'<span class="dim">—</span>'}</div></td>
@@ -397,7 +397,7 @@ export async function contactDetailView(id) {
   // One primary (a new estimate for them), the everyday two beside it, the rest under More — and
   // Delete no longer sits a thumb-width from the button people press all day.
   const item = 'style="justify-content:flex-start;text-align:left"'
-  setPage(c.name, `<button class="btn ghost" id="edit">${htr("contacts.edit", "Edit")}</button>${d.jobs.length || d.estimates.length ? `<button class="btn ghost" id="same-again">${htr("contacts.detail.reorder", "↻ Same as last time")}</button>` : ''}<button class="btn" id="new-est">${htr("contacts.detail.new-estimate", "+ New estimate")}</button>${moreMenu(`<button class="btn ghost" id="portal-copy" ${item} title="${htr("contacts.detail.portal-title", "Copy this customer's portal link: every estimate, proof, invoice and job in one place")}">${htr("contacts.detail.portal-copy", "Copy portal link")}</button><a class="btn ghost" id="portal-open" target="_blank" rel="noopener" aria-disabled="true" ${item}>${htr("contacts.detail.open-portal", "Open portal ↗")}</a><a class="btn ghost" href="/api/contacts/${id}/statement.pdf" target="_blank" ${item}>${htr("contacts.detail.statement", "Statement (PDF)")}</a>${window.__me?.can_manage===false?'':`<button class="btn ghost" id="del-contact" style="justify-content:flex-start;text-align:left;color:var(--red)">${htr("contacts.detail.delete", "Delete customer")}</button>`}`)}`,
+  setPage(c.name, `<button class="btn ghost" id="edit">${icon('edit')} ${htr("contacts.edit", "Edit")}</button>${d.jobs.length || d.estimates.length ? `<button class="btn ghost" id="same-again">${htr("contacts.detail.reorder", "↻ Same as last time")}</button>` : ''}<button class="btn" id="new-est">${htr("contacts.detail.new-estimate", "+ New estimate")}</button>${moreMenu(`<button class="btn ghost" id="portal-copy" ${item} title="${htr("contacts.detail.portal-title", "Copy this customer's portal link: every estimate, proof, invoice and job in one place")}">${htr("contacts.detail.portal-copy", "Copy portal link")}</button><a class="btn ghost" id="portal-open" target="_blank" rel="noopener" aria-disabled="true" ${item}>${htr("contacts.detail.open-portal", "Open portal ↗")}</a><a class="btn ghost" href="/api/contacts/${id}/statement.pdf" target="_blank" ${item}>${htr("contacts.detail.statement", "Statement (PDF)")}</a>${window.__me?.can_manage===false?'':`<button class="btn ghost" id="del-contact" style="justify-content:flex-start;text-align:left;color:var(--red)">${htr("contacts.detail.delete", "Delete customer")}</button>`}`)}`,
     `<a href="#/contacts">${htr("contacts.title", "Customers")}</a> /`)
 
   const docRow = (rows, kind) => rows.length ? `<table class="tbl"><tbody>${rows.map((r) => `

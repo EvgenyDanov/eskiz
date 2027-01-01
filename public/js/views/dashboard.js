@@ -125,7 +125,7 @@ function setupCard(ob) {
   if (!ob?.onboarding || ob.onboarding.pct >= 100) return ''
   if (store.get('psc-setup-dismissed') === '1') return ''
   const steps = ob.onboarding.steps
-  const chips = steps.map((s) => `<span class="setup-chip ${s.done ? 'done' : s.skipped ? 'skipped' : ''}" ${s.done ? '' : 'data-setup="1"'}>${s.done ? icon('check') : s.skipped ? '–' : `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${s.icon}"></use></svg>`} ${th("onboarding.step."+s.key,s.title)}</span>`).join('')
+  const chips = steps.map((s) => `<span class="setup-chip ${s.done ? 'done' : s.skipped ? 'skipped' : ''}" ${s.done ? '' : 'data-setup="1"'}>${s.done ? icon('check') : s.skipped ? '–' : `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-${s.icon}"></use></svg>`} ${th("onboarding.step."+s.key,s.title)}</span>`).join('')
   return `<div class="setup-card">
     <div class="setup-card-h"><h3>${th("dashboard.finish", "Finish setting up your shop")}</h3>
       <div class="spacer"></div><span class="dim" style="font-size:12px">${ob.onboarding.done}/${ob.onboarding.total}</span>

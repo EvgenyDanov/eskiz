@@ -44,7 +44,7 @@ export async function doMockupView() {
       const n = q.trim().toLowerCase()
       const hits = (n ? jobs.filter((j) => [j.title, j.job_number, j.contact_name, j.company].some((v) => String(v || '').toLowerCase().includes(n))) : jobs).slice(0, 10)
       list.innerHTML = hits.length ? hits.map((j) => `<a class="cp-row" role="listitem" href="#/jobs/${j.id}/mockup">
-          <span class="cp-av" aria-hidden="true"><svg viewBox="0 0 16 16"><use href="#i-orders"></use></svg></span>
+          <span class="cp-av" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-orders"></use></svg></span>
           <span class="cp-txt"><span class="cp-n">${esc(j.title || 'Untitled order')}</span>
             <span class="cp-d">${esc([j.job_number, j.contact_name, j.stage_label, j.due_date ? px("prod-extra.do-mockup.due","due {date}",{date:fmtDate(j.due_date)}) : ''].filter(Boolean).join(' · '))}</span></span>
           <span class="cp-go" aria-hidden="true">${pxh("prod-extra.do-mockup.mock-it-up","Mock it up →")}</span></a>`).join('')

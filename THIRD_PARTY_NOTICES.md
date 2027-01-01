@@ -3449,3 +3449,5 @@ ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 <!-- END NOTICE: node_modules/yargs-parser -->
 
+
+Отдельные графические ресурсы: Tabler Icons (MIT), лицензия и исходники в `third-party/tabler-icons/`, версия и контрольные суммы в `manifest.json`.

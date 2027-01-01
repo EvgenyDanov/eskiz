@@ -223,7 +223,7 @@ let badges = {}
 let lastNavPath = null, lastSectionId = null
 const narrowSectionNav = matchMedia('(max-width: 760px)')
 const compactSectionNav = matchMedia('(max-width: 1100px)')
-const icon = (name, cls) => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`
+const icon = (name, cls) => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`
 const navFocusKey = el => el?.closest?.('[data-nav-section],a[data-nav-page],summary[data-nav-more]')?.getAttribute('data-nav-section') || el?.closest?.('a[data-nav-page]')?.getAttribute('href') || (el?.closest?.('summary[data-nav-more]')?'more':null)
 const scrollToItem = (container, item) => {
   if (!container || !item) return
@@ -258,13 +258,13 @@ function drawNav() {
     picker.value=section?.id||'' // A leave guard may cancel the transition.
     if(group&&group.id!==section?.id)location.hash='#'+group.items[0].href
   }
-  const pageLink=n=>`<a data-nav-page href="#${n.href}" class="section-page${active?.href===n.href?' is-current':''}"${active?.href===n.href?' aria-current="page"':''}>${th(n.navLabelKey||n.labelKey,n.name)}${count(n)?`<span class="section-count">${esc(count(n))}</span>`:''}</a>`
+  const pageLink=n=>`<a data-nav-page href="#${n.href}" class="section-page${active?.href===n.href?' is-current':''}"${active?.href===n.href?' aria-current="page"':''}>${icon(n.ico,'ico')}<span>${th(n.navLabelKey||n.labelKey,n.name)}</span>${count(n)?`<span class="section-count">${esc(count(n))}</span>`:''}</a>`
   const items=section?.items||[],limit=narrowSectionNav.matches?2:compactSectionNav.matches?5:8
   let visible=items.slice(0,limit)
   // Long lists don't conceal the active item in More after a deep link.
   if(active&&!visible.includes(active)&&items.some(n=>n.href===active.href))visible=[...visible.slice(0,limit-1),active]
   const rest=items.filter(n=>!visible.some(v=>v.href===n.href))
-  sub.innerHTML=`<div class="section-visible">${visible.map(pageLink).join('')}</div>${rest.length?`<details class="section-more"${wasMoreOpen?' open':''}><summary data-nav-more>${th('nav.more','More')} <span class="section-more-count">${esc(rest.length)}</span><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></summary><div class="section-more-panel">${rest.map(pageLink).join('')}</div></details>`:''}`
+  sub.innerHTML=`<div class="section-visible">${visible.map(pageLink).join('')}</div>${rest.length?`<details class="section-more"${wasMoreOpen?' open':''}><summary data-nav-more>${th('nav.more','More')} <span class="section-more-count">${esc(rest.length)}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"></use></svg></summary><div class="section-more-panel">${rest.map(pageLink).join('')}</div></details>`:''}`
   const scroller=sub.querySelector('.section-visible');scroller.scrollLeft=secondaryScroll
   if(changed){scrollToItem(nav,nav.querySelector('.is-current'));scrollToItem(scroller,scroller.querySelector('.is-current'))}
   if(focused){const target=[...nav.querySelectorAll('[data-nav-section]'),...sub.querySelectorAll('[data-nav-page],[data-nav-more]')].find(el=>navFocusKey(el)===focused&&!el.closest('details:not([open]) .section-more-panel'));if(target)target.focus({preventScroll:true})}

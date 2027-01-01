@@ -15,7 +15,7 @@
 .business-header .brand .dot { width:8px; height:8px; box-shadow:none; flex:none; }
 .section-nav { display:flex; align-self:stretch; align-items:stretch; flex:1 1 0; min-width:0; overflow-x:auto; scrollbar-width:thin; gap:2px; }
 .section-link { position:relative; display:flex; flex:1 0 auto; flex-direction:column; align-items:center; justify-content:center; min-width:62px; gap:4px; white-space:nowrap; padding:8px 8px; font-size:clamp(11px,.91vw,13px); font-weight:550; color:var(--txt-2); border-radius:9px 9px 0 0; line-height:1.2; }
-.section-link>.ico { width:22px; height:22px; }
+.section-link>.ico { width:24px; height:24px; }
 .section-link:hover { background:var(--panel-2); color:var(--txt); }
 .section-link.is-current { color:var(--accent-text); background:var(--accent-glow); font-weight:700; }
 .section-link.is-current::after { content:''; position:absolute; bottom:0; left:12px; right:12px; height:3px; border-radius:3px 3px 0 0; background:var(--accent); }
@@ -95,3 +95,8 @@
 .section-toolbar .searchtrigger:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 @media(max-width:1100px){.section-toolbar .searchtrigger{width:44px;height:44px;min-height:44px;justify-content:center;gap:0;padding:0;font-size:0}.section-toolbar .searchtrigger kbd{display:none}.section-toolbar .searchtrigger svg.ico{width:18px;height:18px}}
 @media(max-width:760px){.section-toolbar{gap:4px;padding-inline-end:8px}}
+
+.section-page>.ico { width:16px;height:16px }
+.section-more-panel .section-page { justify-content:flex-start }
+.section-more-panel .section-page .section-count { margin-inline-start:auto }
+@media (max-width:380px){.section-visible>.section-page>.ico {width:14px;height:14px}}

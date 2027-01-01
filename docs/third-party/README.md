@@ -95,3 +95,7 @@ evidence directory; its existing integration test compares all of those files by
 5. Run the focused check, `npm test`, and `npm run test:e2e`. Let the normal CI
    Docker job verify the actual built artifact before publishing. Broader rights,
    source-offer and non-npm asset questions remain separate review tasks.
+
+## Vendored graphics (not npm dependencies)
+
+The application ships an independently pinned subset of [Tabler Icons](https://github.com/tabler/tabler-icons/tree/e5a9efbccc476fb83f452c45afd5e40da2a77fdc) v3.64.0 under the [original MIT license](../../third-party/tabler-icons/LICENSE). The [manifest](../../third-party/tabler-icons/manifest.json) records the source version, package integrity, aliases and original SVG hashes. These are local assets, not an installed npm package.
