@@ -15535,10 +15535,12 @@ section('a brand-new shop can open its first deal')
 
   await t('the deal dialog offers a way to make the customer it demands', () => {
     const pipe = read('public/js/views/pipeline.js')
-    assert.match(pipe, /Add your first customer/,
-      'a shop with no contacts gets a select with zero options and a 400 it cannot act on')
-    assert.match(pipe, /addEventListener\('click', \(\) => contactForm/,
-      'the button has to actually open the contact form, or it is decoration')
+    assert.match(pipe, /canAdd\?inlineContactMarkup\('opp-new-contact'\)/,
+      'a permitted manager can create a customer inside the deal even with an empty list')
+    assert.match(pipe, /mountInlineContact\(\$\('#opp-new-contact',bg\)/,
+      'the inline form must be wired, not merely decorative')
+    assert.match(pipe, /onCreated:c=>update\(\[\.\.\.contacts\.filter\(x=>x.id!==c.id\),c\],c.id\)/,
+      'only the confirmed new customer ID is selected; keep the outer draft')
   })
 
   await t('…and does not silently file the deal against whoever sorts first', () => {
