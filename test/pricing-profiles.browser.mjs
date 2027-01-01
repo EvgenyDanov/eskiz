@@ -16,7 +16,7 @@ let browser,control
 const secrets=[]
 const shotDir=process.env.PSC_PRICING_PROFILE_SCREENSHOTS
 if(shotDir)mkdirSync(shotDir,{recursive:true})
-const shot=async(p,name)=>{if(shotDir)await p.screenshot({path:join(shotDir,name+'.png'),fullPage:true,animations:'disabled'})}
+const shot=async(p,name)=>{if(shotDir){await p.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0)});await p.screenshot({path:join(shotDir,name+'.png'),fullPage:true,animations:'disabled'})}}
 try{
  const built=spawnSync(process.execPath,['bin/demo.mjs',dest,String(server.port)],{cwd:new URL('..',import.meta.url),encoding:'utf8',timeout:90000});assert.equal(built.status,0,built.stderr)
  const env=JSON.parse(readFileSync(join(dest,'demo-env.json'),'utf8'));env.PSC_TICK_MS='3600000';secrets.push(env.PSC_SECRET)
@@ -131,12 +131,21 @@ try{
  await mp.locator('.pr-total').waitFor();await shot(mp,'pricing-profile-result-mobile')
  assert(await mp.locator('.pricing-profiles').evaluate(el=>el.scrollWidth<=el.clientWidth+2))
  await mob.end()
+ const en=await context(manager,'en',false,'dark'),ep=en.p
+ await ep.goto(server.base+'/#/pricing/profiles');await ep.locator('.pr-profile-card').first().waitFor()
+ await newProfile('Cancelled profile','custom',ep);await fill('name','Never saved',ep)
+ await ep.locator('#pr-editor [data-pr-action=back]').click();await ep.getByRole('button',{name:'Discard changes'}).click();await ep.locator('.pr-profile-card').first().waitFor()
+ assert.equal((await list()).profiles.length,2)
+ await act('archive',ep).click();await ep.locator('#yes').click();await ep.locator('.pr-archived').waitFor()
+ assert.equal((await list()).profiles.filter(p=>p.archived).length,1)
+ await shot(ep,'pricing-profile-list-en')
+ await en.end()
  const staffctx=await context(staff,'en',true),sp=staffctx.p
  let staffCalls=0;sp.on('request',r=>{if(r.url().includes('/api/pricing/profiles'))staffCalls++})
  await sp.goto(server.base+'/#/pricing/profiles');await sp.getByRole('alert').filter({hasText:'managers only'}).waitFor()
  assert.equal(staffCalls,0);assert.equal(await act('new',sp).count(),0)
  await sp.goto(server.base+'/#/pricing');await sp.locator('#pm-tabs').waitFor();assert.equal(await sp.locator('#pm-tabs [data-c=profiles]').count(),0)
  await staffctx.end()
- console.log('Pricing profiles browser: manager RU light/dark, draft empty/no default, real save/retry, exact preview and unknown gaps, coordinates/grouping, screen underbase, staff deny and legacy entry.')
+ console.log('Pricing profiles browser: manager RU/EN light/dark, cancel/archive, draft empty/no default, real save/retry, exact preview and unknown gaps, coordinates/grouping, screen underbase, staff deny and legacy entry.')
 }catch(e){console.error(redact(e.stack||e,secrets));process.exitCode=1}
 finally{await browser?.close();control?.close();await server.close();rmSync(tmp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}
