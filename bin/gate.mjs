@@ -1538,12 +1538,14 @@ await t('…and the button asks first, and reports what actually happened', asyn
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const fu = readFileSync(join(root, 'public/js/views/followups.js'), 'utf8')
   assert.match(fu, /confirmModal\(title,/, 'both buttons mail a live customer with no confirm and no undo')
-  assert.match(fu, /There is no way to unsend it/, '…and the copy has to say so')
+  assert.match(fu, /confirm-recipient[^\n]*cannot be undone/, '…and the copy has to say so')
+  const ru=readFileSync(join(root,'public/lang/ru/sales-extra.ini'),'utf8')
+  assert.match(ru,/sales-extra\.followups\.confirm-recipient=.+отменить отправку нельзя.+черновик/, 'the Russian confirmation distinguishes immediate delivery and draft')
   // The un-awaited post is the half that made the toast a lie.
   assert.doesNotMatch(fu, /await api\.post\(`\/api\/estimates\/\$\{t\.dataset\.nudgeEst\}\/nudge`\)\n\s*toast\('Follow-up sent/,
     'a rejected send became an unhandled rejection while the toast said it had gone')
-  assert.match(fu, /catch \(err\) \{ toast\(err\.message, true\); t\.disabled = false \}/, 'a failure has to be shown and the button given back')
-  assert.match(fu, /r\.delivered === false \? salesT\("sales-extra\.followups\.drafted-to-the-outbox-manual-mode","Drafted to the Outbox/, 'in Manual mode the toast must not claim a send')
+  assert.match(fu, /catch \(err\) \{ toast\(err\.message, true\); (?:if\(t\.isConnected\))?t\.disabled = false \}/, 'a failure has to be shown and the button given back')
+  assert.match(fu, /r\.delivered === false \? (?:salesT\("sales-extra\.followups\.|T\(')drafted-to-the-outbox-manual-mode["']\s*,["']Drafted to the Outbox/, 'in Manual mode the toast must not claim a send')
 })
 
 section('receptionist: one long message cannot become an unbounded prompt, forever')
