@@ -13,6 +13,7 @@ try{
  const config={kind:'dtf',currency:'RUB',quantity_mode:'bands',allow_format_rotation:true,grouping:'none',limits:{max_width_mm:400,max_height_mm:500,max_forms:null},setup_minor:301,minimum_total_minor:1000,minimum_scope:'quote',minimum_quantity_threshold:null,minimum_rate_multiplier_bps:null,material_factor_bps:null,formats:[{id:'p',name:'Synthetic format',width_mm:200,height_mm:300}],tariffs:[{qty_min:1,qty_max:null,format_id:'p',forms:null,unit_minor:125}],effects:[]}
  const create=async(id,value)=>f.expect(200,path,{id,name:'Private '+id,config:value,expected_revision:0,request_id:'fixture-create-'+id},manager.cookie)
  await create('ready',config)
+ await create('adjusted',{...config,minimum_scope:'application',material_factor_bps:12500})
  await create('empty',{...config,tariffs:[]})
  // Currency mismatch is tested on a saved profile, not a forged quote.
  await create('other',{...config,currency:'USD'})
@@ -35,7 +36,7 @@ try{
   await fields(p,'placements.0.width_mm').fill('100')
   await fields(p,'placements.0.height_mm').fill('100')
   await p.locator('#pr-calculate').click()
-  if(id==='ready')await p.locator('#pr-preview-result .pr-result:not(.pr-unconfigured)').waitFor()
+  if(id==='ready'||id==='adjusted')await p.locator('#pr-preview-result .pr-result:not(.pr-unconfigured)').waitFor()
  }
  async function start(p,jobId=''){
   await p.goto(server.base+'/#/invoices/new'+(jobId?'?job='+jobId:''))
@@ -82,9 +83,18 @@ try{
  assert(!(await p.locator('[data-desc]').evaluateAll(es=>es.map(e=>e.value))).some(v=>v.includes('Private ready')))
  await p.locator('#di-mode').selectOption('included');await p.locator('#di-rate').fill('5');await p.locator('#di-confirm').check();assert(await p.locator('#di-save').isDisabled())
  assert.equal(before(),old)
+ // Reopen a known preview, then change the profile on server: stale transfer must fail.
+ await p.locator('#di-mode').selectOption('none')
+ await calc(p,'adjusted')
+ await f.expect(200,path,{id:'adjusted',name:'Private adjusted revision two',config:{...config,minimum_scope:'application',material_factor_bps:12500},expected_revision:1,request_id:'fixture-adjusted-stale'},manager.cookie)
+ await apply(p).click()
+ await p.waitForFunction(()=>!document.querySelector('[data-draft-apply]').disabled)
+ assert.equal(await p.locator('.di-line').count(),4)
+ assert.match(await p.locator('[data-draft-transfer-status]').innerText(),/провер/iu)
  await d.end()
- const m=await open(manager,true,'en');await start(m.p);await calc(m.p);await m.p.locator('#di-mode').selectOption('exclusive');await m.p.locator('#di-rate').fill('10')
- await apply(m.p).click();await m.p.waitForFunction(()=>document.querySelectorAll('.di-line').length===4)
+ const m=await open(manager,true,'en');await start(m.p);await calc(m.p,'adjusted');await m.p.locator('#di-mode').selectOption('exclusive');await m.p.locator('#di-rate').fill('10')
+ await apply(m.p).click();await m.p.waitForFunction(()=>document.querySelectorAll('.di-line').length===5)
+ assert.deepEqual(await m.p.locator('[data-price]').evaluateAll(es=>es.map(e=>e.value)),['9.87','1.25','3.01','1.69','1.55'])
  assert.equal(await m.p.locator('[data-price]').first().inputValue(),'9.87')
  assert(await m.p.locator('body').evaluate(n=>n.scrollWidth<=window.innerWidth+2))
  await m.end()
