@@ -44,7 +44,7 @@ async function loadChart(which) {
 const chartTabs = () => `<div class="tabs" id="pm-tabs" style="margin-bottom:14px" role="tablist" aria-label="${th("pricing.tabs","Price book views")}">
   ${[...(window.__me?.can_manage===true?[['profiles','Calculation rules']]:[]),['screen', 'Screen Print'], ['embroidery', 'Embroidery'], ['dtf', 'DTF'], ['book', 'Your prices'], ['matrices', 'Your matrices']]
     .map(([k, l]) => `<button type="button" role="tab" data-c="${k}" class="${chart === k ? 'on' : ''}" aria-selected="${chart === k}" tabindex="${chart === k ? 0 : -1}">${th("pricing.tab-"+k,l)}</button>`).join('')}
-</div>`
+</div>${window.__me?.can_manage===true?`<p class="dim" style="margin:0 0 14px">${th("pricing.legacy-model-note","Existing pricing models retain their original settings. Use Calculation rules for new, configurable production tariffs.")}</p>`:''}`
 
 /* ── The price book editor ────────────────────────────────────────────────────
    Every shop starts on a stock book so it can quote in its first minute. This screen exists so no

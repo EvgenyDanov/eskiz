@@ -18,6 +18,21 @@ const money=(s,digits,path,nullable=false)=>{
  const v=parseMinor(x,digits);if(v===null||v>PROFILE_BOUNDS.amount)syntax('money',path)
  return v
 }
+const factorText=x=>{
+ if(x===null||x===undefined)return ''
+ const digits=String(x).padStart(5,'0'),fraction=digits.slice(-4).replace(/0+$/,'')
+ return digits.slice(0,-4)+(fraction?'.'+fraction:'')
+}
+const factor=(s,path,{min=10000,max=100000}={})=>{
+ const x=String(s??'').trim().replace(',','.')
+ if(!x)return null
+ if(!/^\d+(?:\.\d{1,4})?$/.test(x))syntax('factor',path)
+ const [whole,fraction='']=x.split('.')
+ if(whole.length>10)syntax('factor',path)
+ const amount=BigInt(whole)*10000n+BigInt(fraction.padEnd(4,'0')||'0')
+ if(amount<BigInt(min)||amount>BigInt(max))syntax('factor',path)
+ return Number(amount)
+}
 const code=(x,path)=>{if(!validId(x))syntax('invalidReference',path);return x}
 const str=x=>x===null||x===undefined?'':String(x)
 const cash=(x,digits)=>minorText(x,digits)??''
@@ -30,14 +45,14 @@ export function currencyPrecision(currency){
  try{const d=new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits;return d>=0&&d<=3?d:2}catch{return 2}
 }
 export function newProfileDraft({id,name,kind,currency}){
- return {id,name,revision:0,kind,currency,quantity_mode:'bands',allow_format_rotation:false,grouping:'none',limits:{max_width_mm:'',max_height_mm:'',max_forms:''},setup_minor:'',minimum_total_minor:'',formats:[],tariffs:[],effects:[]}
+ return {id,name,revision:0,kind,currency,quantity_mode:'bands',allow_format_rotation:false,grouping:'none',limits:{max_width_mm:'',max_height_mm:'',max_forms:''},setup_minor:'',material_factor_bps:'',minimum_scope:'none',minimum_quantity_threshold:'',minimum_all:false,minimum_rate_multiplier_bps:'',minimum_total_minor:'',formats:[],tariffs:[],effects:[]}
 }
 export function profileDraft(profile){
  const c=profile.config,d=currencyPrecision(c.currency)
  return {id:profile.id,name:profile.name,revision:profile.revision,kind:c.kind,currency:c.currency,quantity_mode:c.quantity_mode,allow_format_rotation:c.allow_format_rotation,grouping:c.grouping,
   limits:{max_width_mm:str(c.limits.max_width_mm),max_height_mm:str(c.limits.max_height_mm),max_forms:str(c.limits.max_forms)},
-  setup_minor:cash(c.setup_minor,d),minimum_total_minor:cash(c.minimum_total_minor,d),
-  formats:c.formats.map(f=>({...f,width_mm:str(f.width_mm),height_mm:str(f.height_mm)})),
+  setup_minor:cash(c.setup_minor,d),material_factor_bps:factorText(c.material_factor_bps),minimum_scope:c.minimum_scope??(c.minimum_total_minor===null?'none':'quote'),minimum_quantity_threshold:str(c.minimum_quantity_threshold),minimum_all:!!c.minimum_scope&&c.minimum_scope!=='none'&&c.minimum_quantity_threshold===null,minimum_rate_multiplier_bps:factorText(c.minimum_rate_multiplier_bps),minimum_total_minor:cash(c.minimum_total_minor,d),
+  formats:c.formats.map(f=>({...f,width_mm:str(f.width_mm),height_mm:str(f.height_mm),setup_minor:cash(f.setup_minor,d)})),
   tariffs:c.tariffs.map(r=>({...r,qty_min:str(r.qty_min),qty_max:str(r.qty_max),open:r.qty_max===null,forms:str(r.forms),unit_minor:cash(r.unit_minor,d)})),
   effects:c.effects.map(e=>({...e,unit_minor:cash(e.unit_minor,d),percent_bps:cash(e.percent_bps,2),extra_forms:str(e.extra_forms),tariff_forms:str(e.tariff_forms)}))}
 }
@@ -49,7 +64,7 @@ export function profileConfig(d){
  const screen=d.kind==='screenprint',digits=currencyPrecision(d.currency),dim=(x,p,nullable=false)=>integer(x,'dimension',p,{min:1,max:PROFILE_BOUNDS.dimension,nullable})
  const fids=new Set(),formats=d.formats.map((f,i)=>{
   const p='formats.'+i+'.',id=code(f.id,p+'id');if(fids.has(id))syntax('invalidReference',p+'name');fids.add(id)
-  return{id,name:txt(f.name,p+'name'),width_mm:dim(f.width_mm,p+'width_mm'),height_mm:dim(f.height_mm,p+'height_mm')}
+  return{id,name:txt(f.name,p+'name'),width_mm:dim(f.width_mm,p+'width_mm'),height_mm:dim(f.height_mm,p+'height_mm'),setup_minor:money(f.setup_minor,digits,p+'setup_minor',true)}
  })
  const geometry=new Set()
  formats.forEach((f,i)=>{
@@ -82,9 +97,11 @@ export function profileConfig(d){
    extra_forms:screen?integer(e.extra_forms,'forms',p+'extra_forms',{max:PROFILE_BOUNDS.forms}):0,
    tariff_forms:screen?integer(e.tariff_forms,'forms',p+'tariff_forms',{max:PROFILE_BOUNDS.forms}):0}
  })
+ if(!['none','application','quote'].includes(d.minimum_scope))syntax('invalidMethod','minimum_scope')
+ const useMinimum=d.minimum_scope!=='none',minimum_quantity_threshold=useMinimum&&!d.minimum_all?integer(d.minimum_quantity_threshold,'quantity','minimum_quantity_threshold',{min:1,max:PROFILE_BOUNDS.quantity}):null
  return {kind:d.kind,currency:d.currency,quantity_mode:d.quantity_mode,allow_format_rotation:d.allow_format_rotation,grouping:d.grouping,
   limits:{max_width_mm:dim(d.limits.max_width_mm,'limits.max_width_mm',true),max_height_mm:dim(d.limits.max_height_mm,'limits.max_height_mm',true),max_forms:screen?integer(d.limits.max_forms,'forms','limits.max_forms',{min:1,max:PROFILE_BOUNDS.forms,nullable:true}):null},
-  setup_minor:money(d.setup_minor,digits,'setup_minor',true),minimum_total_minor:money(d.minimum_total_minor,digits,'minimum_total_minor',true),formats,tariffs,effects}
+  setup_minor:money(d.setup_minor,digits,'setup_minor',true),material_factor_bps:factor(d.material_factor_bps,'material_factor_bps'),minimum_scope:d.minimum_scope,minimum_quantity_threshold,minimum_rate_multiplier_bps:d.minimum_scope==='application'?factor(d.minimum_rate_multiplier_bps,'minimum_rate_multiplier_bps',{min:0,max:10000000000}):null,minimum_total_minor:useMinimum?money(d.minimum_total_minor,digits,'minimum_total_minor',true):null,formats,tariffs,effects}
 }
 export function serializeProfile(draft){return{id:code(draft.id,'id'),name:txt(draft.name,'name'),config:profileConfig(draft),expected_revision:draft.revision}}
 export function newPlacement(id){return{id,width_mm:'',height_mm:'',colors:'',underbase:'',effects:[],plane_id:'',x_mm:'',y_mm:''}}
@@ -105,4 +122,4 @@ export function serializePreview(profile,quantity,placements){
   return out
  })}
 }
-export function configIncomplete(c){return c.limits.max_width_mm===null||c.limits.max_height_mm===null||c.kind==='screenprint'&&c.limits.max_forms===null||c.setup_minor===null||c.formats.length===0||c.tariffs.length===0}
+export function configIncomplete(c){return c.limits.max_width_mm===null||c.limits.max_height_mm===null||c.kind==='screenprint'&&c.limits.max_forms===null||c.setup_minor===null&&c.formats.some(f=>f.setup_minor===null||f.setup_minor===undefined)||c.formats.length===0||c.tariffs.length===0||(c.minimum_scope==='application'||c.minimum_scope==='quote')&&c.minimum_total_minor===null&&(c.minimum_scope==='quote'||c.minimum_rate_multiplier_bps===null)}
