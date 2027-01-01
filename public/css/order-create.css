@@ -102,3 +102,106 @@
  .order-header-edit .input{font-size:16px}
  .order-header-edit .modal-h .x{min-width:44px}
 }
+
+/* Order composition: visually one customer/terms block, then item entry.
+   DOM order follows the visible left-to-right sequence; no extra wizard step. */
+.order-create .oc-header-card{gap:0;align-items:stretch;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel)}
+.order-create .oc-header-card>.oc-card{border:0;border-radius:0;background:transparent;align-content:start;gap:12px}
+.order-create .oc-header-card>.oc-card+.oc-card{border-inline-start:1px solid var(--line)}
+.order-create .oc-customer{grid-template-columns:minmax(0,1fr)}
+.order-create .oc-customer-picker{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start;gap:8px 12px;min-width:0}
+.order-create .oc-customer-picker .oc-field{gap:5px}
+.order-create .oc-search-input{position:relative;display:block}
+.order-create .oc-search-input>.ico{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:var(--txt-3);pointer-events:none}
+.order-create .oc-search-input>.input{padding-inline-start:36px}
+.order-create .oc-customer-search-state,.order-create .oc-contact-meta{grid-column:1/-1}
+.order-create .oc-contact-meta:not(:empty){border-inline-start:2px solid var(--accent);padding-inline-start:9px;margin:0;font-size:12px;overflow-wrap:anywhere}
+.order-create .oc-new-customer{padding:9px 12px;background:transparent}
+.order-create .oc-new-customer summary{font-weight:550}
+.order-create .oc-term-fields{display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);align-items:start;gap:12px}
+.order-create .oc-rush{min-height:28px;justify-self:start}
+.order-create .oc-line{background:var(--panel);padding:14px;gap:11px}
+.order-create .oc-line-head{border-bottom:1px solid var(--line);padding-bottom:10px}
+.order-create .oc-line-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:20px}
+.order-create .oc-line-main,.order-create .oc-line-production{grid-template-columns:minmax(0,1fr);gap:10px;align-content:start}
+.order-create .oc-line-production{border-inline-start:1px solid var(--line);padding-inline-start:20px}
+.order-create .oc-line-subtitle{margin:0;color:var(--txt);font-size:13px;font-weight:650}
+.order-create .oc-product-source{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r-md);padding:9px 11px;min-width:0}
+.order-create .oc-product-source>div{display:grid;gap:3px;flex:1 1 190px;min-width:0}
+.order-create .oc-product-source strong{font-size:12px;overflow-wrap:anywhere}
+.order-create .oc-product-source small{font-size:11.5px;color:var(--txt-2);line-height:1.45;overflow-wrap:anywhere}
+.order-create .oc-product-source .btn{min-height:34px;white-space:normal;flex:none}
+.order-create .oc-product-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.order-create .oc-product-fields>.oc-field:first-child{grid-column:1/-1}
+.order-create .oc-product-fields .input[readonly]{background:var(--panel-2);border-style:dashed;color:var(--txt-2)}
+.order-create .oc-size-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.order-create .oc-size-row{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr) auto;gap:6px;max-width:370px}
+.order-create .oc-technical{background:var(--bg-2);padding:8px 11px}
+.order-create .oc-items-help{margin:0;max-width:850px}
+.order-create .oc-review-label{font-size:12px;font-weight:650;color:var(--txt)}
+.order-create .oc-footer{gap:9px;padding:10px 12px;box-shadow:0 -4px 16px color-mix(in srgb,var(--txt) 7%,transparent)}
+.order-create .oc-footer #oc-summary{font-size:13px}
+.order-create .oc-review-label+P[hidden]+P{margin-top:3px}
+.order-create :is(input,select,textarea,button):focus-visible{scroll-margin-bottom:105px}
+@media(min-width:851px){.order-create .oc-header-card>.oc-card{padding:18px}}
+@media(max-width:850px){.order-create .oc-header-card>.oc-card+.oc-card{border-inline-start:0;border-top:1px solid var(--line)}.order-create .oc-line-grid{grid-template-columns:1fr;gap:14px}.order-create .oc-line-production{border-inline-start:0;border-top:1px solid var(--line);padding-inline-start:0;padding-top:12px}}
+@media(max-width:560px){.order-create .oc-customer-picker,.order-create .oc-term-fields,.order-create .oc-product-fields{grid-template-columns:1fr}.order-create .oc-line{padding:10px}.order-create .oc-product-source>.btn{min-height:44px}.order-create .oc-product-source{padding:9px}.order-create .oc-size-row{max-width:none}.order-create .oc-customer-search-state{order:0}}
+
+/* Standard order detail (the underlying edit view remains one click from the
+   workspace): facts before artwork, actions next to the relevant record. */
+.job-detail-layout .job-detail-fact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:0}
+.job-detail-layout .job-detail-fact-grid>div{min-width:0}
+.job-detail-layout .job-detail-fact-grid dt{font-size:12px;color:var(--txt-2);margin:0 0 4px;font-weight:550}
+.job-detail-layout .job-detail-fact-grid dd{font-size:14px;margin:0;overflow-wrap:anywhere;line-height:1.4;color:var(--txt)}
+.job-detail-layout .card-h{flex-wrap:wrap}
+.job-detail-layout .card-h .btn{min-height:36px;white-space:normal}
+.order-header-edit .oc-locked-customer .input:disabled{background:var(--panel-2);border-style:dashed;color:var(--txt-2);opacity:1}
+@media(max-width:560px){.job-detail-layout .card-h .btn{min-height:44px}.job-detail-layout .job-detail-fact-grid{gap:10px}.job-detail-layout .input{font-size:16px}}
+
+/* Search and filters describe what the user is changing even after a value is
+   selected. The sales board keeps its lanes and existing drag/drop semantics. */
+.board-daily-controls .board-filter-field,.sales-board-toolbar .board-filter-field{display:grid;gap:4px;min-width:0;font-size:12px;font-weight:550;color:var(--txt-2)}
+.board-daily-controls .board-filter-field>.input,.sales-board-toolbar .board-filter-field>.input{width:100%;min-width:0}
+.board-daily-controls .boardbar{align-items:flex-end}
+.sales-board-toolbar{display:grid;grid-template-columns:minmax(0,420px) auto minmax(0,1fr);align-items:end;gap:7px 10px;padding:12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel);margin-bottom:10px}
+.sales-board-toolbar #ob-search-help{grid-column:1/-1;margin:0;font-size:12px;line-height:1.4}
+.sales-board-toolbar #ob-result-count{align-self:center;justify-self:start;min-width:0;overflow-wrap:anywhere}
+#board .jcard[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media(max-width:600px){.board-daily-controls .board-filter-field{flex:1 1 135px}.sales-board-toolbar{grid-template-columns:minmax(0,1fr) auto;gap:9px}.sales-board-toolbar .input{font-size:16px;min-height:44px}.sales-board-toolbar .btn{min-height:44px}.sales-board-toolbar #ob-result-count{grid-column:1/-1}}
+
+/* Document settings: two neighbouring tasks rather than two giant competing
+   forms. Both remain mounted, so switching tabs preserves local drafts. */
+.docf-workspace{display:grid;gap:14px;max-width:1080px;margin:0 auto;min-width:0}
+.docf-workspace>p{margin:0;line-height:1.55}
+.docf-tabs{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel);padding:5px}
+.docf-tabs button{font:inherit;font-weight:650;font-size:13px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--txt-2);min-height:44px;min-width:0;padding:9px 16px;cursor:pointer}
+.docf-tabs button[aria-selected=true]{color:var(--accent-text);background:var(--accent-glow);box-shadow:inset 0 0 0 1px var(--line)}
+.docf-tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.docf-panel{padding:clamp(12px,2vw,20px);min-width:0}
+.docf-panel[hidden]{display:none}
+.docf-panel h2{margin:0 0 8px;font-size:17px}
+.docf-selector{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);align-items:end;gap:10px 16px;padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.docf-selector>.field{margin:0}
+.docf-selector p{margin:0;font-size:12px;line-height:1.45}
+.docf-form{display:grid;gap:16px;min-width:0}
+.docf-group{margin:0;padding:12px 0 0;min-width:0;border:0;border-top:1px solid var(--line);display:grid;gap:10px}
+.docf-group legend{padding-inline-end:9px;font-size:14px;font-weight:650;color:var(--txt)}
+.docf-group p{margin:0;font-size:12px;line-height:1.5}
+.docf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.docf-span{grid-column:1/-1;min-width:0}
+.docf-form .field{margin:0;min-width:0}
+.docf-form .field>label,.docf-field-label{font-size:12px;color:var(--txt-2);font-weight:550;text-transform:none}
+.docf-form .input,.docf-selector .input{width:100%;min-width:0}
+.docf-form textarea{resize:vertical;min-height:80px}
+.docf-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.docf-actions .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.docf-previews{padding-bottom:12px}
+.docf-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+.docf-check{display:flex;align-items:flex-start;gap:8px;min-height:36px;padding:7px 0;line-height:1.5;overflow-wrap:anywhere}
+.docf-check input{flex:none;margin-top:3px}
+.docf-save{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
+.docf-save p{flex:1 1 270px;margin:0;font-size:12px}
+.docf-save .btn{min-height:44px;white-space:normal}
+@media(max-width:600px){.docf-selector,.docf-grid,.docf-checks{grid-template-columns:minmax(0,1fr)}.docf-tabs button{flex:1;padding-inline:9px}.docf-workspace .input{font-size:16px;min-height:44px}.docf-check{min-height:44px}.docf-save .btn{width:100%}}
+.docf-form .field>input[inputmode=numeric]{max-width:26ch}
+.docf-form #dform-seller-inn,.docf-form #dform-seller-kpp,.docf-form #dform-seller-bik{max-width:16ch}

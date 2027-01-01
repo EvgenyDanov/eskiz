@@ -113,8 +113,8 @@ export async function boardView() {
       <div class="tabs" id="bfilter" role="group" aria-label="${trh('board.filterBoard','Filter the board')}">
         ${chip('all', trh('board.all','All'), d.counts.all)}${chip('week',trh('board.week','This week'))}${chip('rush',trh('board.rush','Rush'),d.counts.rush)}${chip('late',trh('board.late','Late'),d.counts.late)}${chip('unpaid',trh('board.unpaid','Unpaid'),d.counts.unpaid)}
       </div>
-      <select class="input" id="bassign" aria-label="${trh('board.assigneeFilter','Show jobs assigned to')}"><option value="all">${trh('board.everyone','Everyone')}</option>${d.assignees.map(a=>`<option ${a===boardState.assignee?'selected':''}>${esc(a)}</option>`).join('')}</select>
-      ${statuses.length?`<select class="input" id="bstatus" aria-label="${trh('board.status-filter','Show jobs with status')}"><option value="">${trh('board.any-status','Any status')}</option>${statuses.map(s=>`<option value="${s.id}" ${String(s.id)===boardState.status?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}
+      <label class="board-filter-field" for="bassign"><span>${trh('board.assignedTo','Assigned to')}</span><select class="input" id="bassign" aria-label="${trh('board.assigneeFilter','Show jobs assigned to')}"><option value="all">${trh('board.everyone','Everyone')}</option>${d.assignees.map(a=>`<option ${a===boardState.assignee?'selected':''}>${esc(a)}</option>`).join('')}</select></label>
+      ${statuses.length?`<label class="board-filter-field" for="bstatus"><span>${trh('board.stageCurrent','Order status')}</span><select class="input" id="bstatus" aria-label="${trh('board.status-filter','Show jobs with status')}"><option value="">${trh('board.any-status','Any status')}</option>${statuses.map(s=>`<option value="${s.id}" ${String(s.id)===boardState.status?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`:''}
       <button class="btn ghost" type="button" id="board-reset">${trh('board.reset','Clear filters')}</button>
       <span class="dim" role="status" id="board-results-count" aria-live="polite"></span>
     </div>
@@ -303,7 +303,7 @@ export async function jobForm(job, after) {
       <section id="job-header-error" class="order-form-feedback" role="alert" tabindex="-1" hidden></section>
       <section class="oc-card"><h2>${trh('board.createPage.orderDetails','Order details')}</h2>
        <div class="oc-inline-fields">
-        <label class="oc-field" for="job-customer"><span>${label('customerRequired','Customer *')}</span>
+        <label class="oc-field oc-locked-customer" for="job-customer"><span>${label('customerRequired','Customer *')}</span>
          <select class="input" id="job-customer" name="contact_id" disabled>
           ${contacts.map(c=>`<option value="${c.id}" ${c.id===job.contact_id?'selected':''}>${esc(c.name)}${c.company?' — '+esc(c.company):''}</option>`).join('')}
          </select><small class="dim">${heading('legacyCustomerLocked','This customer is already assigned to the order.')}</small></label>
@@ -471,11 +471,11 @@ export async function jobDetailView(id) {
       : `<div class="schednote ok"><div><strong>${trh("board.approvedDate","Art approved {date}",{date:fmtDate(sc.approvedOn)})}</strong></div>
         <div class="dim">${trph("board.approvedTurnaround",j.turnaround_days,{"one":"{count} working day from approval → due {date}.","other":"{count} working days from approval → due {date}."},{date:fmtDate(sc.due)})}</div></div>`
 
-  setPage(j.title, `<a class="btn ghost" href="#/work-order/job/${id}">${trh('order-workspace.entry','Order workspace')}</a><a class="btn ghost" href="#/production/jobs/${id}">${trh("board.productionTasks","Production tasks")}</a>${window.__me?.can_manage===false?'':`<a class="btn ghost" href="#/costing/jobs/${id}">${trh("board.jobMargin","Job margin")}</a>`}<button class="btn ghost" id="edit">${trh("board.edit","Edit")}</button><button class="btn" id="upload-btn">${trh("board.uploadArt","+ Upload art")}</button>`,
+  setPage(j.title, `<a class="btn ghost" href="#/work-order/job/${id}">${trh('order-workspace.entry','Order workspace')}</a><a class="btn ghost" href="#/production/jobs/${id}">${trh("board.productionTasks","Production tasks")}</a>${window.__me?.can_manage===false?'':`<a class="btn ghost" href="#/costing/jobs/${id}">${trh("board.jobMargin","Job margin")}</a>`}`,
     `<a href="#/board">${trh("board.board","Board")}</a> /`)
 
   $('#view').innerHTML = `${next ? `<div class="next-step ${next.state}"><span>${trh("prod-extra.board.next","Next")}</span><strong>${esc(gateText(next.label))}</strong>
-      ${next.fix ? `<a class="btn" id="next-do" href="${esc(next.href)}">${esc(gateText(next.fix))}</a>` : ''}</div>` : ''}<div class="cols">
+      ${next.fix ? `<a class="btn" id="next-do" href="${esc(next.href)}">${esc(gateText(next.fix))}</a>` : ''}</div>` : ''}<div class="cols job-detail-layout">
     <div class="stack">
       <div class="card"><div class="card-b">
         <div class="row" style="margin-bottom:14px">
@@ -485,14 +485,35 @@ export async function jobDetailView(id) {
           <div class="sp"></div>
           ${j.rush ? ("<span class=\"pill red\">" + trh("board.rushBadge","RUSH") + "</span>") : ''}
         </div>
-        <div class="field" style="margin:0"><label for="stage">${trh("board.statuses","Status")}</label>
+        <div class="field" style="margin:0"><label for="stage">${trh("board.stageCurrent","Order status")}</label>
           <select class="input" id="stage">${statusOptions(STAGES.map(([key, label]) => ({ key, label:stageLabel(key,label) })), statuses, j)}</select>
           ${window.__me?.can_manage === false ? '' : `<a class="dim" href="#/job-statuses" style="font-size:12px;display:inline-block;margin-top:6px">${statuses.length ? trh("board.edit-statuses","Edit your statuses") : trh("board.add-statuses","Add your own statuses")} →</a>`}</div>
         ${sched}
       </div></div>
 
+      <div class="card job-detail-facts"><div class="card-h"><h3>${trh("board.jobDetails","Job Details")}</h3><div class="spacer"></div>
+        <button class="btn" id="edit">${trh("board.edit","Edit")}</button><button class="btn ghost sm" id="print-ticket">${trh("board.workTicket","Work ticket")}</button></div><div class="card-b">
+        <dl class="job-detail-fact-grid">
+          ${[[trh("board.decoration","Decoration"), decorationLabel(j.decoration)], [trh("board.garment","Garment"), j.garment], [trh("board.dueDate","Due date"), fmtDate(j.due_date)], [trh("board.assignedTo","Assigned to"), j.assigned_to || '—']]
+            .map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v || '—')}</dd></div>`).join('')}
+        </dl>
+        ${sizes.length ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
+          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px">${trph("board.sizeBreakdown",total,{"one":"Size breakdown — {count} piece","other":"Size breakdown — {count} pieces"})}</div>
+          <div class="sizebar">${sizes.map(([s, n]) => `<div class="sizebox"><span>${esc(s)}</span><strong>${n}</strong></div>`).join('')}
+            <div class="sizebox tot"><span>${trh("board.totalUpper","TOTAL")}</span><strong>${total}</strong></div></div>
+        </div>` : ''}
+        ${sep ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
+          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px">${trph("board.screensCount",sep.screens,{"one":"Screens & inks — {count} screen","other":"Screens & inks — {count} screens"})} · ${esc(sep.mode === 'process' ? tr("board.simProcess","sim process") : tr("board.spotColor","spot color"))}</div>
+          <div class="wrap-row">${(sep.inks || []).map((ink) => `<span class="inkchip"><span class="sw" style="background:${esc(ink.hex)}"></span>${esc(ink.name)}</span>`).join('')}
+            ${sep.dark ? ("<span class=\"inkchip\"><span class=\"sw\" style=\"background:#f5f5f5\"></span>" + trh("board.underbase","underbase") + "</span>") : ''}</div>
+        </div>` : ''}
+        ${j.notes ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
+          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">${trh("board.notes","Notes")}</div>
+          <div class="muted" style="font-size:13px;white-space:pre-wrap">${esc(j.notes)}</div></div>` : ''}
+      </div></div>
+
       <div class="card"><div class="card-h"><h3>${trh("board.artProofs","Art & Proofs")}</h3><div class="spacer"></div>
-        <span class="dim" style="font-size:12px">${trph("board.versions",j.art.length,{"one":"{count} version","other":"{count} versions"})}</span><a class="btn ghost sm" href="#/jobs/${id}/mockup">${trh("board.mockupCreate","Create mockup")}</a></div>
+        <span class="dim" style="font-size:12px">${trph("board.versions",j.art.length,{"one":"{count} version","other":"{count} versions"})}</span><a class="btn ghost sm" href="#/jobs/${id}/mockup">${trh("board.mockupCreate","Create mockup")}</a><button type="button" class="btn" id="upload-btn">${trh("board.uploadArt","+ Upload art")}</button></div>
         <div class="card-b" id="art-list">
           <div class="drop" id="drop">${trh("board.dropProof","Drop a new customer proof here or click to upload — PNG, JPG, WebP, SVG or PDF. A new version requires a new approval. Keep machine files in Prepared production files.")}</div>
           <input type="file" id="file" hidden accept="image/png,image/jpeg,image/webp,image/svg+xml,application/pdf">
@@ -529,26 +550,7 @@ export async function jobDetailView(id) {
         </div>
       </details>
 
-      <div class="card"><div class="card-h"><h3>${trh("board.jobDetails","Job Details")}</h3><div class="spacer"></div>
-        <button class="btn ghost sm" id="print-ticket">${trh("board.workTicket","Work ticket")}</button></div><div class="card-b">
-        <div class="grid2" style="gap:14px">
-          ${[[trh("board.decoration","Decoration"), decorationLabel(j.decoration)], [trh("board.garment","Garment"), j.garment], [trh("board.dueDate","Due date"), fmtDate(j.due_date)], [trh("board.assignedTo","Assigned to"), j.assigned_to || '—']]
-            .map(([k, v]) => `<div><div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px">${k}</div><div>${esc(v || '—')}</div></div>`).join('')}
-        </div>
-        ${sizes.length ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
-          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px">${trph("board.sizeBreakdown",total,{"one":"Size breakdown — {count} piece","other":"Size breakdown — {count} pieces"})}</div>
-          <div class="sizebar">${sizes.map(([s, n]) => `<div class="sizebox"><span>${esc(s)}</span><strong>${n}</strong></div>`).join('')}
-            <div class="sizebox tot"><span>${trh("board.totalUpper","TOTAL")}</span><strong>${total}</strong></div></div>
-        </div>` : ''}
-        ${sep ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
-          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px">${trph("board.screensCount",sep.screens,{"one":"Screens & inks — {count} screen","other":"Screens & inks — {count} screens"})} · ${esc(sep.mode === 'process' ? tr("board.simProcess","sim process") : tr("board.spotColor","spot color"))}</div>
-          <div class="wrap-row">${(sep.inks || []).map((ink) => `<span class="inkchip"><span class="sw" style="background:${esc(ink.hex)}"></span>${esc(ink.name)}</span>`).join('')}
-            ${sep.dark ? ("<span class=\"inkchip\"><span class=\"sw\" style=\"background:#f5f5f5\"></span>" + trh("board.underbase","underbase") + "</span>") : ''}</div>
-        </div>` : ''}
-        ${j.notes ? `<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
-          <div class="dim" style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;margin-bottom:4px">${trh("board.notes","Notes")}</div>
-          <div class="muted" style="font-size:13px;white-space:pre-wrap">${esc(j.notes)}</div></div>` : ''}
-      </div></div>
+
     </div>
 
     <div class="stack">

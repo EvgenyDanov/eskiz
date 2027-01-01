@@ -189,3 +189,26 @@
 .pk-link-copy{gap:7px}.pk-link-control{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pk-link-control>input[readonly]{width:auto;flex:1 1 270px}.pk-link-control>.ow-action-grid{flex:0 1 auto}.pk-link-meta{font-size:12px;line-height:1.45}@media(max-width:640px){.pk-link-control>input[readonly]{width:100%;flex:1 1 100%}}
 /* Factual paper UPD wizard, shared with the restricted desk. */
 [data-legacy-upd][hidden],[data-upd-issue][hidden],.upd-form [hidden]{display:none!important}.upd-form{display:grid;gap:14px;min-width:0;margin:0}.upd-form h3,.upd-form h4,.upd-form p{margin:0}.upd-form label{display:grid;gap:5px;color:var(--txt-2,var(--muted));font-size:13px;font-weight:600;min-width:0}.upd-form input:not([type=checkbox]),.upd-form select{min-width:0;width:100%;font:inherit;font-weight:400}.upd-form input[readonly]{width:100%;min-width:0}.upd-stage,.upd-source,.upd-person,.upd-positions{display:grid;gap:12px;min-width:0}.upd-source,.upd-person{padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}.upd-source small{overflow-wrap:anywhere;line-height:1.55}.upd-fields,.upd-review{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}.upd-step-nav{display:flex;flex-wrap:wrap;gap:6px;min-width:0;margin:5px 0}.upd-step-nav span{padding:6px 9px;border-radius:8px;font-size:12px;color:var(--txt-2,var(--muted));background:var(--panel-2,var(--panel))}.upd-step-nav span[aria-current=step]{font-weight:700;color:var(--txt);border:1px solid var(--accent);background:var(--accent-bg,var(--panel))}.upd-position{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(100px,.5fr) minmax(145px,.8fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:end;overflow-wrap:anywhere}.upd-position small{display:block;color:var(--txt-2,var(--muted));font-size:12px;line-height:1.4;margin-top:3px}.upd-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.upd-ref{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.upd-person h4{font-size:14px;line-height:1.4}.upd-person button{justify-self:start}.upd-review>div{padding:9px;border:1px solid var(--line);border-radius:9px;min-width:0}.upd-review dt{color:var(--txt-2,var(--muted));font-size:12px}.upd-review dd{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}.upd-checks{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px}.upd-checks label{display:flex;align-items:flex-start;gap:9px;line-height:1.45;color:var(--txt)}.upd-checks label input{width:18px!important;height:18px;margin:1px 0;flex:none}.upd-form [role=alert]{color:var(--red,var(--amber));line-height:1.5}.upd-positions{max-height:70vh;overflow:auto;overscroll-behavior:contain}.upd-step-nav [aria-current=step]{scroll-margin-top:12px}@media(max-width:680px){.upd-fields,.upd-review,.upd-position{grid-template-columns:minmax(0,1fr)}.upd-ref{grid-template-columns:minmax(0,1fr);justify-items:start}.upd-actions>.btn,.upd-actions>.desk-button,.upd-actions>.desk-primary{white-space:normal}.upd-positions{max-height:none;overflow:visible}.upd-action button{max-width:100%}}
+
+/* Working card: the customer, responsibility and deadline belong beside the
+   title, not a row below a large empty area occupied by the QR panel. */
+.ow .ow-hero{align-items:start;gap:14px 22px}
+.ow .ow-identity{min-width:0;display:grid;align-content:start;gap:10px}
+.ow .ow-identity h2{margin:0;line-height:1.2}
+.ow .ow-hero-details{grid-template-columns:repeat(2,minmax(0,1fr));border-top:0;padding:0;gap:10px 20px;margin-top:3px}
+.ow .ow-hero-details .ow-info{padding:0}
+.ow .ow-hero-details .ow-info dt{font-size:12px;margin:0 0 4px}
+.ow .ow-hero-details .ow-info dd{font-size:14px}
+.ow .ow-hero-actions{justify-content:flex-start;align-items:center;margin-top:2px}
+.ow .ow-hero-actions .ow-link{min-height:36px;font-size:12px}
+.ow .ow-identity .cc-order{margin-top:0;padding-top:10px}
+.ow .ow-hero-right{align-self:start;min-width:0}
+.ow .ow-state-summary{display:grid;gap:9px;min-width:0}
+.ow .ow-state-summary>h3{font-size:14px;font-weight:650;margin:0 2px;color:var(--txt-2)}
+.ow .ow-summary-metrics .ow-metric{padding:12px 14px;gap:5px}
+.ow .ow-summary-metrics .ow-metric strong{font-size:clamp(16px,1.55vw,20px)}
+@media(min-width:1000px){.ow .ow-hero:has([data-order-identity]){grid-template-columns:minmax(0,1.25fr) minmax(400px,1fr)}}
+@media(min-width:851px) and (max-width:999px){.ow .ow-hero:has([data-order-identity]){grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.ow .ow-identity{gap:9px}.ow .ow-hero-details{gap:9px 14px}.ow .ow-hero-details .ow-info dd{font-size:13px}.ow .ow-hero-actions .ow-link{min-height:44px}.ow .ow-summary-metrics .ow-metric{padding:10px}}
+
+.ow .ow-hero:not(:has([data-order-identity])){grid-template-columns:minmax(0,1fr)}

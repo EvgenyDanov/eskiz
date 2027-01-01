@@ -1,6 +1,6 @@
 import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as salesT, th as salesH } from '../i18n.js'
-import { api, $, $$, esc, money, fmtDate, setPage, toast, go, on, modal, closeModal, formData, daysOut } from '../core.js'
+import { api, $, $$, esc, money, fmtDate, setPage, toast, go, on, modal, closeModal, formData, daysOut, routeToken, routeIsCurrent, shopNumber } from '../core.js'
 import { mountShipments } from '../shared/shipments.js'
 
 /**
@@ -16,9 +16,12 @@ import { mountShipments } from '../shared/shipments.js'
 const stageText=(k,fallback)=>({"quote":salesT("sales-extra.orders.estimate","Estimate"),"paid":salesT("sales-extra.orders.paid","Paid"),"mockup":salesT("sales-extra.orders.mockup","Mockup"),"printing":salesT("sales-extra.orders.printing","Printing"),"shipped":salesT("sales-extra.orders.shipped","Shipped")})[k]||fallback
 const STAGE_TONE = { quote: 'gray', paid: 'green', mockup: 'blue', printing: 'amber', shipped: 'green' }
 
+let salesQuery=''
 export async function ordersView() {
+  const token=routeToken()
   setPage(salesT("sales-extra.orders.orders","Orders"), `<button class="btn ghost" id="ob-refresh">${salesH("sales-extra.orders.refresh","Refresh")}</button>`)
   const d = await api.get('/api/orders')
+  if(!routeIsCurrent(token))return
 
   const card = (c) => {
     // new Date('2026-08-28') is midnight UTC, so comparing it to `now` made an order due TODAY
@@ -27,7 +30,7 @@ export async function ordersView() {
     // view that imports from it, and missed this one because it does its own arithmetic.
     // daysOut() is the shop's own calendar day, the same predicate the job board already uses.
     const late = c.due_date && c.balance > 0 && daysOut(c.due_date) < 0
-    return `<div class="jcard" data-id="${c.id}">
+    return `<div class="jcard" data-id="${c.id}" role="button" tabindex="0" aria-label="${esc([c.invoice_number||c.estimate_number,c.contact_name,c.company].filter(Boolean).join(' · '))}">
       <div class="jc-h">
         <span class="jc-num">${esc(c.invoice_number || c.estimate_number)}</span>
         <strong class="jc-amt">${money(c.total)}</strong>
@@ -45,16 +48,26 @@ export async function ordersView() {
     </div>`
   }
 
+  const all=d.columns.flatMap(c=>c.cards)
+  const searchT=(key,fallback,vars)=>salesH('sales-extra.orders.'+key,fallback,vars)
+  const matches=c=>{const words=salesQuery.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);const fields=[c.invoice_number,c.estimate_number,c.contact_name,c.company,c.tracking_number,c.carrier].map(x=>String(x||'').toLocaleLowerCase());return words.every(word=>fields.some(f=>f.includes(word)))}
+  const columns=()=>d.columns.map(col=>{const cards=col.cards.filter(matches);return `<div class="col" data-stage="${col.key}">
+    <div class="col-h"><span class="nm">${esc(stageText(col.key,col.label))}</span><span class="ct">${cards.length}</span></div>
+    <div class="col-b" data-drop="${col.key}">${cards.map(card).join('') || `<div class="col-empty">${salesQuery.trim()?searchT('no-search-results','No matches in this stage.'):enumHtml("order-hint",col.key,col.hint)}</div>`}</div>
+  </div>`}).join('')
   $('#view').innerHTML = `
-    <p class="dim" style="font-size:12.5px;margin:0 0 12px;line-height:1.6">${salesH("sales-extra.orders.drag-a-card-to-move-the-job-along-tap-one-to-open-it-add-a-tracking-number-or-jump-to-the-estimate","Drag a card to move the job along. Tap one to open it, add a tracking number, or jump to the estimate.")}</p>
-    <div class="board" id="board">
-      ${d.columns.map((col) => `<div class="col" data-stage="${col.key}">
-        <div class="col-h"><span class="nm">${esc(stageText(col.key,col.label))}</span><span class="ct">${col.cards.length}</span></div>
-        <div class="col-b" data-drop="${col.key}">
-          ${col.cards.map(card).join('') || `<div class="col-empty">${enumHtml("order-hint",col.key,col.hint)}</div>`}
-        </div>
-      </div>`).join('')}
-    </div>`
+    <section class="sales-board-toolbar"><label class="board-filter-field" for="ob-search"><span>${searchT('search-label','Find a sales order')}</span><input type="search" class="input" id="ob-search" maxlength="160" autocomplete="off" value="${esc(salesQuery)}" aria-describedby="ob-search-help"></label>
+      <button type="button" class="btn ghost" id="ob-clear">${searchT('clear-search','Clear search')}</button>
+      <span id="ob-result-count" role="status" aria-live="polite" class="dim"></span>
+      <p class="dim" id="ob-search-help">${searchT('search-help','Order or invoice number, customer, company or shipment.')}</p>
+    </section>
+    <p class="dim" style="font-size:12.5px;margin:0 0 12px;line-height:1.6">${salesH("sales-extra.orders.drag-a-card-to-move-the-job-along-tap-one-to-open-it-add-a-tracking-number-or-jump-to-the-estimate","Drag a card to move the job along; open a card to change its stage or see shipment records.")}</p>
+    <div class="board" id="board">${columns()}</div>`
+  const updateCount=()=>{$('#ob-result-count').textContent=salesT('sales-extra.orders.search-count','Showing {visible} of {total}',{visible:shopNumber(all.filter(matches).length),total:shopNumber(all.length)});$('#ob-clear').disabled=!salesQuery.trim()}
+  const updateSearch=()=>{salesQuery=$('#ob-search').value;$('#board').innerHTML=columns();updateCount()}
+  $('#ob-search').addEventListener('input',updateSearch)
+  $('#ob-clear').onclick=()=>{$('#ob-search').value='';updateSearch();$('#ob-search').focus()}
+  updateCount()
 
   $('#ob-refresh').onclick = () => ordersView()
 
@@ -74,6 +87,10 @@ export async function ordersView() {
     if (dragEndedAt && Date.now() - dragEndedAt < 250) return // a drag, not a click
     openCard(byId(t.dataset.id), () => ordersView(), stages)
   })
+  on($('#board'), '.jcard', (e,t)=>{
+    if(!['Enter',' '].includes(e.key))return
+    e.preventDefault();openCard(byId(t.dataset.id),()=>ordersView(),stages)
+  },'keydown')
 }
 
 /** Which column the pointer is over — by x-range, so a drop below a short column still lands. */

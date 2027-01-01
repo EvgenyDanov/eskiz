@@ -1,26 +1,28 @@
 import {coreOnlyUI} from '../shared/core-mode.js'
 import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t, th, tph } from '../i18n.js'
-import { api, $, el, esc, icon, money0, money, fmtDate, relTime, pill, setPage, empty, dueClass, dueLabel, go, onOnce, skeleton, store } from '../core.js'
+import { api, $, el, esc, icon, money0, money, fmtDate, relTime, pill, setPage, empty, dueClass, dueLabel, go, onOnce, skeleton, store, routeToken, routeIsCurrent } from '../core.js'
 
-const ICON = { estimate: '▤', invoice: '▣', payment: '⊕', job: '▦', stage: '→', art: '◈', contact: '◉', note: '✎' }
+const ICON = { estimate: 'estimates', invoice: 'invoices', payment: 'finance', job: 'orders', stage: 'tasks', art: 'art', contact: 'customers', note: 'edit' }
 
 export async function dashboardView() {
+  const workToken=routeToken()
   setPage(t("dashboard.title","Dashboard"), `<button class="btn primary" id="new-est">${th("dashboard.new", "+ New estimate")}</button>`)
   $('#view').innerHTML = skeleton('dashboard')
   const [d, ob] = await Promise.all([api.get('/api/dashboard'), api.get('/api/onboarding').catch(() => null)])
+  if(!routeIsCurrent(workToken))return
   const k = d.kpis
 
   const jobRow = (j) => `<tr class="click" data-job="${j.id}">
-    <td><div style="font-weight:600">${esc(j.title)}</div><div class="mono">${esc(j.job_number)}</div></td>
+    <td><a class="dashboard-record-link" href="#/jobs/${Number(j.id)}">${esc(j.title)}</a><div class="mono">${esc(j.job_number)}</div></td>
     <td class="muted">${esc(j.contact_name || '—')}</td>
     <td><span class="tag">${enumHtml("job-stage",j.stage,j.stage.replace("_"," "))}</span></td>
     <td class="num"><span class="due ${dueClass(j.due_date)}" style="font-size:12px">${esc(dueLabel(j.due_date))}</span></td>
   </tr>`
 
-  $('#view').innerHTML = `
+  $('#view').innerHTML = `<section class="dashboard-structure">
     ${setupCard(ob)}
-    <div class="kpis">
+    <section class="dashboard-summary" aria-labelledby="dashboard-summary-title"><h2 id="dashboard-summary-title">${th("dashboard.summary","Organization figures")}</h2><div class="kpis">
       <div class="kpi"><div class="lbl">${th("dashboard.revenue", "Revenue MTD")}</div><div class="val">${money0(k.revenue_mtd)}</div><div class="sub">${th("dashboard.payments", "Payments received this month")}</div></div>
       <div class="kpi warn"><div class="lbl">${th("dashboard.outstanding", "Outstanding")}</div><div class="val">${money0(k.outstanding)}</div><div class="sub">${k.overdue > 0 ? `<span style="color:var(--red)">${th("dashboard.overdue","{amount} overdue",{amount:money0(k.overdue)})}</span>` : th("dashboard.none-overdue","Nothing overdue")}</div></div>
       <div class="kpi info"><div class="lbl">${th("dashboard.open", "Open Estimates")}</div><div class="val">${money0(k.open_estimates)}</div><div class="sub">${th("dashboard.quoted", "Quoted, not yet approved")}</div></div>
@@ -29,25 +31,26 @@ export async function dashboardView() {
 
     <div class="rollup">
       <a class="rup" href="#/pipeline">
-        <div class="rup-ic" style="color:var(--violet)">◱</div>
+        <div class="rup-ic" style="color:var(--violet)">${icon('pipeline')}</div>
         <div><div class="rup-v">${money0(d.pipeline?.open_value || 0)}</div><div class="rup-l">${th("dashboard.pipe","Open pipeline")} · ${d.pipeline?.win_rate == null ? '—' : th("dashboard.win","{pct}% win",{pct:d.pipeline.win_rate})}</div></div>
       </a>
       ${coreOnlyUI()?'':`<a class="rup" href="#/conversations">
-        <div class="rup-ic" style="color:var(--blue)">▭</div>
+        <div class="rup-ic" style="color:var(--blue)">${icon('conversations')}</div>
         <div><div class="rup-v">${d.inbox?.unread || 0}${d.inbox?.unread ? ' <span class="rup-dot"></span>' : ''}</div><div class="rup-l">${tph("dashboard.unread",d.inbox?.unread||0,{one:"Unread message",other:"Unread messages"})}</div></div>
       </a>
       <a class="rup" href="#/automations">
-        <div class="rup-ic" style="color:var(--accent)">⟳</div>
+        <div class="rup-ic" style="color:var(--accent)">${icon('automations')}</div>
         <div><div class="rup-v">${d.automations_week || 0}</div><div class="rup-l">${th("dashboard.auto", "Auto-actions this week")}</div></div>
       </a>`}
     </div>
 
+    </section><section class="dashboard-work" aria-labelledby="dashboard-work-title"><h2 id="dashboard-work-title">${th("dashboard.work","Deadlines and documents")}</h2>
     ${d.at_risk?.length ? `<div class="card riskcard">
       <div class="card-h"><h3>${icon('alert', 'ico ico-inline')} ${th("dashboard.risk","Deadlines at risk — waiting on customer approval")}</h3><div class="spacer"></div>
         <span class="pill red">${d.at_risk.length}</span></div>
       <table class="tbl"><thead><tr><th>${th("dashboard.job", "Job")}</th><th>${th("dashboard.customer", "Customer")}</th><th>${th("dashboard.promised", "Promised")}</th><th>${th("dashboard.actual", "Really lands")}</th><th class="num">${th("dashboard.proof", "Proof sitting")}</th></tr></thead>
       <tbody>${d.at_risk.map((j) => `<tr class="click" data-job="${j.id}">
-        <td><div style="font-weight:600">${esc(j.title)}</div><div class="mono">${esc(j.job_number)}${j.rush ? ` · <span style="color:var(--red)">${th("dashboard.rush", "RUSH")}</span>` : ''}</div></td>
+        <td><a class="dashboard-record-link" href="#/jobs/${Number(j.id)}">${esc(j.title)}</a><div class="mono">${esc(j.job_number)}${j.rush ? ` · <span style="color:var(--red)">${th("dashboard.rush", "RUSH")}</span>` : ''}</div></td>
         <td class="muted">${esc(j.contact_name || '—')}</td>
         <td><span style="text-decoration:line-through;color:var(--txt-3)">${fmtDate(j.due_date)}</span></td>
         <td><strong style="color:var(--amber)">${fmtDate(j.projected_due)}</strong> <span class="dim" style="font-size:11px">${th("dashboard.slip","+{count}d",{count:j.slip})}</span></td>
@@ -84,7 +87,7 @@ export async function dashboardView() {
           <div class="card-h"><h3>${th("dashboard.invoices", "Outstanding Invoices")}</h3><div class="spacer"></div><a class="btn ghost sm" href="#/invoices">${th("dashboard.all", "All")}</a></div>
           ${d.outstanding_invoices.length ? `<table class="tbl"><tbody>${d.outstanding_invoices.map((i) => `
             <tr class="click" data-inv="${i.id}">
-              <td><div class="mono">${esc(i.invoice_number)}</div><div style="font-size:12px" class="muted">${esc(i.contact_name || '')}</div></td>
+              <td><a class="dashboard-record-link mono" href="#/invoices/${Number(i.id)}">${esc(i.invoice_number)}</a><div style="font-size:12px" class="muted">${esc(i.contact_name || '')}</div></td>
               <td>${pill(i.status)}</td>
               <td class="num"><strong>${money(i.amount_due - i.amount_paid)}</strong><div class="dim" style="font-size:11px">${th("dashboard.due-date","due {date}",{date:fmtDate(i.due_date)})}</div></td>
             </tr>`).join('')}</tbody></table>`
@@ -96,19 +99,20 @@ export async function dashboardView() {
           <div class="card-b">
             ${d.activity.length ? `<div class="tl">${d.activity.map((a) => `
               <div class="tl-i ${['stage', 'note'].includes(a.type) ? 'gray' : ''}">
-                <div class="tx">${ICON[a.type] || '•'} ${esc(a.description)}</div>
+                <div class="tx">${icon(ICON[a.type]||'activity','ico ico-inline')} ${esc(a.description)}</div>
                 <div class="dt">${relTime(a.created_at)}${a.contact_name ? ` · ${esc(a.contact_name)}` : ''}</div>
               </div>`).join('')}</div>` : `<div class="dim">${th("dashboard.no-activity", "No activity yet.")}</div>`}
           </div>
         </div>
       </div>
-    </div>`
+    </div></section></section>`
 
   // #view is repainted, never replaced. A raw addEventListener on it stacked one more copy on
   // every visit to the dashboard — the most-visited screen in the app — so the fourth visit ran
   // go() four times per click. The existing gate rule looks for a delegated binding on #view, so
   // a raw addEventListener slipped past it. onOnce is keyed on (root, event, selector).
   onOnce($('#view'), '[data-job],[data-inv],[data-setup],#setup-dismiss', (e) => {
+    if(e.target.closest('a.dashboard-record-link'))return
     const j = e.target.closest('[data-job]')
     if (j) return go(`/jobs/${j.dataset.job}`)
     const i = e.target.closest('[data-inv]')

@@ -105,33 +105,33 @@ export async function todayView() {
       ${lite ? '' : '<section class="hm-side" id="hm-run" aria-labelledby="hm-run-h" hidden></section>'}</div>`
 
   $('#view').innerHTML = `
-    <div class="tdy-head">
+    <div class="home-structure"><div class="tdy-head">
       <h1>${esc(greet)}${name ? ', ' + esc(name) : ''}</h1>
       <p class="tdy-date">${new Date(`${d.date}T12:00:00`).toLocaleDateString(shopLocale(), { weekday: 'long', month: 'long', day: 'numeric' })}${d.role !== 'owner' ? ` · <span class="dim">${th("shell.role."+d.role,d.role)}</span>` : ''}</p>
     </div>
 
     <section class="home-launch" aria-labelledby="home-q">
-      <h2 id="home-q" class="home-q">${th('nav.workspace.daily','Daily work')}</h2>
+      <div class="home-launch-heading"><h2 id="home-q" class="home-q">${th('nav.workspace.daily','Daily work')}</h2><button type="button" class="btn ghost" data-more-tasks>${th('nav.workspace.createOther','Create and other actions')}</button></div>
       ${dailyTiles(me,window.__EDITION)}
-      <button type="button" class="btn ghost" data-more-tasks>${th('nav.workspace.createOther','Create and other actions')}</button>
       ${first&&me.can_manage!==false&&!operational ? startNote() : ''}
     </section>
 
+    ${!operational&&queue?`<section class="home-priority" aria-labelledby="hm-need">${queue}</section>`:''}
     ${!lite&&me.member?'<section class="work-inbox" id="home-work-inbox"></section>':''}
     <details class="home-overview"${operational?'':' open'}>
       <summary>${th('nav.workspace.overview','Organization overview')}</summary>
-      ${queue}
+      ${operational?queue:''}
       <h2 class="home-sub">${th("today.performance", "How the shop is doing")}</h2>
       ${pulse}
       ${!lite && me.can_manage !== false && !first ? '<div id="tdy-insights"></div>' : ''}
-    </details>`
+    </details></div>`
   if(!lite&&me.member){const personal=$('#home-work-inbox');if(personal)mountWorkInbox(personal,()=>routeIsCurrent(workToken))}
-  if ($('#hm-run')) api.get('/api/run-next').then((r) => { const m = $('#hm-run'); if (m) { m.innerHTML = runCard(r); m.hidden = false } }).catch(() => {})
+  if ($('#hm-run')) api.get('/api/run-next').then((r) => { const m = $('#hm-run'); if (routeIsCurrent(workToken)&&m) { m.innerHTML = runCard(r); m.hidden = false } }).catch(() => {})
   if ($('#hm-more')) $('#hm-more').onclick = (e) => { $('#hm-q').innerHTML = d.actions.map(row).join(''); e.currentTarget.remove(); if (total > d.actions.length) $('#hm-q').insertAdjacentHTML('afterend', `<p class="hm-s">${th("today.more-move-up","{count} more move up as you clear these.",{count:total-d.actions.length})}</p>`); $('#hm-q').children[TOP]?.querySelector('a')?.focus() }
   const more = $('[data-more-tasks]'); if (more) more.onclick = () => document.getElementById('new-trigger')?.click()
   // Action items are plain <a href="#/…"> links; the hash router handles them, no JS click handler needed.
   // The trend card loads after the queue paints: the queue is the job, the trends are context.
-  if ($('#tdy-insights')) api.get('/api/insights').then((i) => { const m = $('#tdy-insights'); if (m) m.innerHTML = insightsCard(i) }).catch(() => $('#tdy-insights')?.remove())
+  if ($('#tdy-insights')) api.get('/api/insights').then((i) => { const m = $('#tdy-insights'); if (routeIsCurrent(workToken)&&m) m.innerHTML = insightsCard(i) }).catch(() => {if(routeIsCurrent(workToken))$('#tdy-insights')?.remove()})
 }
 
 /** The press list in three lines, and what is holding up the rest. */

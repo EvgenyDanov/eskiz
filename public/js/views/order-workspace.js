@@ -117,16 +117,16 @@ function overview(d,L) {
   const c=d.capabilities||{}, j=d.job, e=c.sales===true?d.estimate:null, art=c.production===true||c.sales===true?d.artwork:null, proof=selectedProof(art), tasks=c.production===true?d.tasks:null, po=c.purchasing===true?d.purchasing:null
   const pieces=num(j?.pieces), progress=taskProgress(tasks)
   return `<h2 class="sr-only">${H('overview','Overview')}</h2>
-    ${d.kind==='job'&&c.finance===true?'<section class="ow-card" data-legacy-paykeeper hidden style="display:none"></section>':''}
     ${nextAction(d,L)}
     ${d.constructor_source&&/^[0-9a-f-]{36}$/i.test(d.constructor_source.intake_uid)?card(T('constructorSource','Constructor source'),`<p>${esc(d.constructor_source.source_label)} · № ${esc(String(d.constructor_source.source_order_id))}</p><a class="btn ghost" href="#/move-in?intake=${encodeURIComponent(d.constructor_source.intake_uid)}">${H('constructorOpen','Open immutable request')}</a>`):''}
-    <div class="ow-metrics">
+    <section class="ow-state-summary" aria-labelledby="ow-state-title"><h3 id="ow-state-title">${H('orderState','Order status at a glance')}</h3><div class="ow-metrics ow-summary-metrics">
       ${c.finance===true&&d.finance?metric(T('estimateTotal','Estimate total'),moneyText(d.finance.estimate_total,d.finance.currency)):''}
       ${metric(T('pieces','Pieces'),pieces===null?T('unknown','Not recorded'):count(pieces),T('recordedQuantity','Recorded order quantity'))}
       ${metric(T('artApproval','Artwork approval'),art?proof?status(proof.status):T('noProof','No proof yet'):T('unknown','Not recorded'))}
       ${arrayHasExact(d)&&!tasks?.enrolled?'':metric(T('templateTasks','Template tasks'),progress?T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}):tasks?.enrolled===false?T('templateNotEnrolled','No task template assigned'):T('unknown','Not recorded'))}
       ${c.purchasing===true?metric(T('receiving','Receiving'),po?.total===0?T('noPurchase','No purchases recorded'):po?T('receivedCount','{received} / {ordered} received',{received:count(po.received),ordered:count(po.ordered)}):T('unknown','Not recorded'),T('recordedReceiving','Recorded quantities, not live stock')):''}
-    </div>
+    </div></section>
+    ${d.kind==='job'&&c.finance===true?'<section class="ow-card" data-legacy-paykeeper hidden style="display:none"></section>':''}
     ${fold('details',T('orderDetails','Order details'),`<dl class="ow-details">${info(T('method','Decoration method'),method(j?.decoration))}${info(T('garment','Garment'),value(j?.garment))}${info(T('quantities','Quantity breakdown'),value(j?.quantities))}${info(T('status','Status'),j?status(j.status):e?status(e.status):T('unknown','Not recorded'))}${info(T('estimate','Estimate'),e?value(e.estimate_number):T('unknown','Not recorded'))}</dl>`,[j?.decoration?method(j.decoration):'',j?.quantities].filter(Boolean).join(' · ')||T('showDetails','Show details'))}
     ${fold('handling',t('handling.orderUnits','Order containers'),orderHandlingPlaceholder(d))}
     ${fold('tracking',t('order-workspace.tracking.title','Client order status'),orderTrackingPlaceholder(d))}
@@ -192,10 +192,11 @@ export function renderOrderWorkspace(d, requested='overview') {
   const views={overview,items,revisions:specRevisionsPlaceholder,production,purchasing,finance,documents}
   const warns=arr(d.warnings)
   return `<section class="ow" aria-label="${H('workspace','Order workspace')}">
-    <header class="ow-hero"><div class="ow-identity"><div class="ow-overline">${H('workspace','Order workspace')}${j?.job_number?'':` · <span class="mono">${esc(number)}</span>`}</div><h2>${esc(title)}</h2><div class="ow-hero-status">${pill(j?stage(j.stage):status(e?.status))}${j?.rush?pill(T('rush','Rush'),'warn'):''}${progress?pill(T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}),progress.resolved===progress.total?'good':'neutral'):''}</div></div><div class="ow-hero-right">${orderIdentityPlaceholder(d)}<div class="ow-hero-actions">${link(L.job,T('nextEdit','Open order details'))}${L.job?link(L.estimate,T('openEstimate','Open estimate')):''}${link(L.contact,T('openContact','Open customer'))}</div></div>
+    <header class="ow-hero"><div class="ow-identity"><div class="ow-overline">${H('workspace','Order workspace')}${j?.job_number?'':` · <span class="mono">${esc(number)}</span>`}</div><h2>${esc(title)}</h2><div class="ow-hero-status">${pill(j?stage(j.stage):status(e?.status))}${j?.rush?pill(T('rush','Rush'),'warn'):''}${progress?pill(T('resolvedCount','{resolved} / {total} resolved',{resolved:count(progress.resolved),total:count(progress.total)}),progress.resolved===progress.total?'good':'neutral'):''}</div>
       <dl class="ow-hero-details">${info(T('customer','Customer'),customer)}${info(T('due','Due'),date(j?.due_date))}${info(T('responsible','Responsible'),value(j?.assigned_to))}${info(T('status','Status'),j?status(j.status):status(e?.status))}</dl>
+      <div class="ow-hero-actions">${link(L.job,T('nextEdit','Open order details'))}${L.job?link(L.estimate,T('openEstimate','Open estimate')):''}${link(L.contact,T('openContact','Open customer'))}</div>
       ${L.contact?'<section class="cc-order" data-order-contact-channels></section>':''}
-    </header>
+    </div>${j?.job_number?`<div class="ow-hero-right">${orderIdentityPlaceholder(d)}</div>`:''}</header>
     ${warns.length?`<aside class="ow-notice" role="status">${H('partial','Some related records are missing, unavailable or limited. Open the original screens for the full details.')}</aside>`:''}
     <nav class="ow-tabs" role="tablist" aria-label="${H('sections','Workspace sections')}">${available.map(([k,label])=>`<button type="button" class="ow-tab" id="ow-tab-${k}" role="tab" data-ow-tab="${k}" aria-controls="ow-panel-${k}" aria-selected="${k===active}" tabindex="${k===active?'0':'-1'}">${H(k,label)}</button>`).join('')}</nav>
     ${available.map(([key])=>`<div class="ow-panel" role="tabpanel" id="ow-panel-${key}" aria-labelledby="ow-tab-${key}" tabindex="0"${key===active?'':' hidden'}>${views[key](d,L)}</div>`).join('')}
