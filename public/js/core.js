@@ -359,8 +359,18 @@ export function undoable(msg, { commit, undo, label = t('common.undo','Undo'), d
 // клавиатурному пользователю приходилось заново проходить всё
 // меню, а экранный диктор ничего не сообщал.
 let modalReturnFocus = null
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-export const focusable = (root) => [...$$(FOCUSABLE, root)].filter((n) => n.offsetParent !== null || n === document.activeElement)
+const FOCUSABLE = 'a[href], button, input, select, textarea, details > summary:first-of-type, [contenteditable="true"], [tabindex]'
+// Actual sequential focus targets only: hidden technical inputs, disabled fieldsets,
+// closed disclosures and tabindex=-1 must not become the first/last trapped element.
+export const focusable = (root) => [...$$(FOCUSABLE, root)].filter(n => {
+  if (n.tabIndex < 0 || n.matches(':disabled, input[type="hidden"]') || n.closest('[inert], [hidden]') || !n.getClientRects().length || getComputedStyle(n).visibility !== 'visible') return false
+  // Chromium reports a client rect for controls inside a closed <details>,
+  // although focus() on those controls is ineffective. Only its first summary is reachable.
+  for (let d = n.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) {
+    if (!d.querySelector(':scope > summary:first-of-type')?.contains(n)) return false
+  }
+  return true
+})
 /**
  * Удерживаем Tab внутри перекрывающего окна. Три окна реализованы
  * отдельно от modal(): палитра ⌘K, справка сочетаний и помощник.
@@ -466,8 +476,11 @@ export function modal({ title, body, footer = '', wide = false, onMount }) {
   onMount?.(bg)
   // Всегда ставим фокус внутрь диалога. При отсутствии полей формы
   // confirmModal раньше оставлял фокус на элементе за фоном.
-  const start = $('.modal-b input, .modal-b select, .modal-b textarea', bg) || focusable(bg)[0]
-  start?.focus()
+  // onMount can deliberately focus/select a field (e.g. the manual copy fallback).
+  // Respect that choice. Otherwise prefer the first *visible, usable* form field.
+  const targets = focusable(bg)
+  const start = targets.find(n => n.closest('.modal-b') && n.matches('input:not([readonly]), select, textarea:not([readonly])')) || targets[0]
+  if (!bg.contains(document.activeElement)) start?.focus()
   return bg
 }
 

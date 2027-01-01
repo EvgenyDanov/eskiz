@@ -25,10 +25,11 @@ export async function productsView() {
       <div class="card-h"><h3>${th("products.lookup-title","Style lookup")}</h3><div class="spacer"></div>${connected}</div>
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${coreOnlyUI()?th("core.modules.localLookup","Search the stored local catalog by name or style."):th("products.lookup-help","Type a style number (G500, 3001C, PC61) or a brand. Connect S&S Activewear in Settings for live cost + inventory across S&S and AlphaBroder; otherwise the built-in {count}-style catalog answers instantly.",{count:data.count})}</p>
+        <div class="field"><label for="lookup">${th("products.lookup-label","Style, brand or product name")}</label>
         <div class="row" style="gap:8px">
-          <input class="input" id="lookup" placeholder="${th("products.lookup-placeholder","e.g. G500 or bella hoodie")}" style="flex:1" autofocus>
+          <input class="input" id="lookup" type="search" placeholder="${th("products.lookup-placeholder","e.g. G500 or bella hoodie")}" style="flex:1" autofocus>
           <button class="btn" id="go">${th("products.lookup","Look up")}</button>
-        </div>
+        </div></div>
         <div id="results" style="margin-top:14px"></div>
       </div>
     </div>

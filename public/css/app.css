@@ -322,32 +322,43 @@ svg.ico-inline { width: 1em; height: 1em; vertical-align: -.14em; flex: none; }
 .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 
 .input, select.input, textarea.input {
-  width: 100%; background: var(--field); border: 1px solid var(--line-2); border-radius: var(--r-md);
+  width: 100%; min-width: 0; max-width: 100%; background: var(--field); border: 1px solid var(--line-2); border-radius: var(--r-md);
   padding: var(--sp-4) var(--sp-5); font-size: var(--fs-sm); transition: .12s;
 }
+.input[readonly]:not(:disabled) { background-color: var(--field-disabled); color: var(--txt); cursor: text; }
+.input[aria-invalid="true"]:not(:disabled) { border-color: var(--red); }
 .input:disabled { background-color: var(--field-disabled); color: var(--txt-3); cursor: not-allowed; }
 .input:focus { outline: 0; border-color: var(--accent); box-shadow: var(--ring); }
 textarea.input { resize: vertical; min-height: 76px; line-height: 1.55; }
 select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239aa5b6' fill='none' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 11px center; background-size: 10px; padding-right: var(--sp-9); }
 :root[data-theme="light"] select.input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23566072' fill='none' stroke-width='1.5'/%3E%3C/svg%3E"); }
-.field { margin-bottom: var(--sp-5); }
+.field { min-width: 0; margin-bottom: var(--sp-5); }
 /* A GROUP heading is not a <label>: it names a set of controls, not one control, so it carries
    aria-labelledby from the group instead of `for`. Styled identically so the card reads the same. */
-.field > .lbl { display: block; font-size: var(--fs-2xs); font-weight: 600; color: var(--txt-2); margin-bottom: var(--sp-3); text-transform: uppercase; letter-spacing: .5px; }
-.field label { display: block; font-size: var(--fs-2xs); font-weight: 600; color: var(--txt-2); margin-bottom: var(--sp-3); text-transform: uppercase; letter-spacing: .5px; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-5); }
+.field > .lbl, .field label { display: block; font-size: var(--fs-sm); line-height: 1.4; font-weight: 600; color: var(--txt-2); margin-bottom: var(--sp-3); overflow-wrap: anywhere; }
+/* Keep labels readable and fields distinguishable without growing dense line-item grids. */
+.field > .input { font-size: var(--fs-md); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5); }
 /* Must live beside .grid2, ABOVE the mobile block that stacks them — a later base rule would
    override the media query and the three fields would stay side by side at 375px. */
-.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--sp-5); }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-5); }
 /* Same rule, same reason: a general .grid4 existed only as `.dtf-controls .grid4`, so the four
    extended-size upcharge boxes on the Costing card had no layout at all. Declared here, above the
    mobile block, so the media query below still wins. */
-.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-5); }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-5); }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); }
 .card-h { padding: var(--sp-5) var(--sp-6); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: var(--sp-5); }
 .card-h h3 { font-size: var(--fs-sm); font-weight: 650; }
 .card-h .spacer { flex: 1; }
+/* At 360 px the old pricing heading collapsed to one letter per line while
+   its action went outside the viewport. Keep the matrix toolbar local. */
+@media (max-width: 700px) {
+  .card-h:has(#rate-wizard), .card-h:has(.pm-legend) { flex-wrap: wrap; }
+  .card-h:has(#rate-wizard) h3, .card-h:has(.pm-legend) h3 { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+  .card-h:has(#rate-wizard) .spacer, .card-h:has(.pm-legend) .spacer { display: none; }
+  #rate-wizard, .pm-legend { max-width: 100%; white-space: normal; }
+}
 .card-b { padding: var(--sp-6); }
 
 .pill { display: inline-flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-4); border-radius: var(--r-full); font-size: var(--fs-3xs); font-weight: 650; text-transform: uppercase; letter-spacing: .4px; border: 1px solid transparent; }
@@ -517,17 +528,36 @@ body.dragging { cursor: grabbing; user-select: none; }
 
 /* ---------- modal ---------- */
 
-.modal-bg { position: fixed; inset: 0; background: var(--overlay); backdrop-filter: blur(3px); z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding: 5vh var(--sp-6); overflow-y: auto; }
-.modal { background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-md); width: 100%; max-width: 560px; box-shadow: var(--shadow); animation: pop .16s ease-out; }
+.modal-bg { position: fixed; inset: 0; background: var(--overlay); backdrop-filter: blur(3px); z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding: 5vh var(--sp-6); overflow-y: auto; overscroll-behavior: contain; }
+.modal { display: flex; flex-direction: column; min-width: 0; max-height: 90vh; max-height: 90dvh; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-md); width: 100%; max-width: 560px; box-shadow: var(--shadow); animation: pop .16s ease-out; }
 .modal.wide { max-width: 900px; }
 @keyframes pop { from { opacity: 0; transform: translateY(-8px) scale(.99); } }
-.modal-h { padding: var(--sp-6) var(--sp-7); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: var(--sp-5); }
-.modal-h h3 { font-size: var(--fs-lg); font-weight: 650; }
-.modal-h .x { margin-left: auto; background: 0; border: 0; color: var(--txt-3); font-size: var(--fs-xl); cursor: pointer; line-height: 1; padding: 0 var(--sp-2); }
-.modal-h .x:hover { color: var(--txt); }
-.modal-b { padding: var(--sp-7); }
-.modal-f { padding: var(--sp-5) var(--sp-7); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); justify-content: flex-end; background: var(--bg-2); border-radius: 0 0 var(--r-md) var(--r-md); }
-.modal-f > .btn { white-space: nowrap; }
+.modal-h { flex: none; min-width: 0; padding: var(--sp-6) var(--sp-7); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: var(--sp-5); }
+.modal-h h3 { min-width: 0; font-size: var(--fs-lg); font-weight: 650; overflow-wrap: anywhere; }
+.modal-h .x { display: inline-grid; place-items: center; flex: none; min-width: 36px; min-height: 36px; border-radius: var(--r-sm); margin-left: auto; background: 0; border: 0; color: var(--txt-3); font-size: var(--fs-xl); cursor: pointer; line-height: 1; padding: 0 var(--sp-2); }
+.modal-h .x:hover { color: var(--txt); background: var(--panel-2); }
+/* Long editors scroll only their body. Keep title, cancel and commit visible, with
+   enough scroll padding for focus and inline validation. The overlay still scrolls
+   in very short windows, where title/button groups alone may exceed the viewport. */
+.modal-b { flex: 0 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: var(--sp-5); padding: var(--sp-7); }
+.modal-b fieldset { min-width: 0; }
+.modal-b [aria-invalid="true"] { scroll-margin-block: var(--sp-3); }
+.modal-f { flex: none; min-width: 0; padding: var(--sp-5) var(--sp-7); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); justify-content: flex-end; background: var(--bg-2); border-radius: 0 0 var(--r-md) var(--r-md); }
+.modal-f > .btn { white-space: normal; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+@media (max-width: 600px) {
+  .modal-bg { padding: 12px; }
+  .modal { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
+  .modal-h,.modal-b,.modal-f { padding: var(--sp-5); }
+  .modal-h .x { min-width: var(--tap); min-height: var(--tap); }
+  .modal-f > .btn { min-height: var(--tap); }
+  .field > .input:where(:not([type="checkbox"],[type="radio"],[type="range"])),
+  .modal-b .input:where(:not([type="checkbox"],[type="radio"],[type="range"])) { font-size: var(--fs-lg); }
+}
+@media (max-height: 420px) {
+  .modal-bg { padding: var(--sp-5); }
+  .modal { max-height: none; }
+  .modal-b { overflow-y: visible; }
+}
 
 /* ---------- line items ---------- */
 
@@ -1010,10 +1040,10 @@ kbd { background: var(--panel-2); border: 1px solid var(--line-2); border-bottom
      so rows sat 24px apart while the fields inside them sat 12px apart — an
      alternating rhythm that reads as a layout bug. The gap is the single source
      of vertical spacing in the stacked state. */
-  .grid2 { grid-template-columns: 1fr; }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
   .grid2 > .field { margin-bottom: 0; }
-  .grid3 { grid-template-columns: 1fr; }
-  .grid4 { grid-template-columns: 1fr 1fr; }
+  .grid3 { grid-template-columns: minmax(0, 1fr); }
+  .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid4 > .field { margin-bottom: 0; }
   .grid3 > .field { margin-bottom: 0; }
   .view { padding: var(--sp-6); }
@@ -1195,12 +1225,26 @@ body { overflow-x: hidden; }
 .deliv.err .dot { background: var(--red); }
 
 /* ===================== Pricing matrix + margin guard (v21) ===================== */
-.pm-controls { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--sp-5); }
-@media (max-width: 900px) { .pm-controls { grid-template-columns: repeat(3, 1fr); } }
-@media (max-width: 520px) { .pm-controls { grid-template-columns: repeat(2, 1fr); } }
-.pm-input label { display: block; font-size: var(--fs-3xs); font-weight: 600; color: var(--txt-2); margin-bottom: var(--sp-2); text-transform: uppercase; letter-spacing: .4px; }
-.pm-input .input { padding: var(--sp-4) var(--sp-4); font-size: var(--fs-sm); }
-.pm-hint { font-size: var(--fs-3xs); color: var(--txt-3); margin-top: var(--sp-2); }
+/* Cost assumptions are left visible in meaningful groups; columns fit the actual content,
+   not a seven-column strip that forces long labels and narrow numbers. */
+.pm-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px,100%),1fr)); align-items: start; gap: var(--sp-6); }
+.pm-group { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.pm-group legend { padding-inline: 5px; font-size: var(--fs-sm); font-weight: 650; color: var(--txt); }
+.pm-group-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(120px,100%),1fr)); gap: var(--sp-5); }
+.pm-input { min-width: 0; display: flex; flex-direction: column; }
+.pm-input label { display: block; font-size: var(--fs-sm); line-height: 1.4; font-weight: 600; color: var(--txt-2); margin-bottom: var(--sp-3); overflow-wrap: anywhere; flex: 1; }
+.pm-input .input { padding: var(--sp-4) var(--sp-4); font-size: var(--fs-md); }
+.pm-input select.input { padding-inline-end: var(--sp-9); }
+.pm-hint { font-size: var(--fs-2xs); line-height: 1.35; color: var(--txt-3); margin-top: var(--sp-2); }
+.pm-preview-status { color: var(--txt-2); font-size: var(--fs-sm); margin-top: var(--sp-5); overflow-wrap: anywhere; }
+.pm-rate-group { min-width: 0; padding: 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.pm-rate-group legend { padding-inline: 5px; font-size: var(--fs-sm); font-weight: 650; color: var(--txt); }
+.pm-example-note { color: var(--txt-2); border-inline-start: 3px solid var(--amber); background: var(--bg-2); padding: 10px 12px; border-radius: var(--r-sm); margin-bottom: 12px; font-size: var(--fs-sm); }
+@media (max-width: 600px) {
+  .pm-group-grid { grid-template-columns: minmax(0,1fr); }
+  .pm-input .input { font-size: var(--fs-lg); }
+  .pm-legend { flex-wrap: wrap; }
+}
 
 .pm-legend { font-size: var(--fs-2xs); color: var(--txt-2); display: inline-flex; align-items: center; gap: var(--sp-3); }
 .pm-legend .sw { width: 10px; height: 10px; border-radius: var(--r-sm); display: inline-block; margin-left: var(--sp-4); }
@@ -1675,10 +1719,10 @@ select:focus-visible, textarea:focus-visible, .chip:focus-visible, [tabindex]:fo
 
 /* ============ DTF Resize ============ */
 .dtf-wrap { max-width: 940px; margin: 0 auto; }
-.dtf-controls .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-5); margin: var(--sp-5) 0 var(--sp-2); }
+.dtf-controls .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-5); margin: var(--sp-5) 0 var(--sp-2); }
 .dtf-stage { display: grid; place-items: center; min-height: 200px; }
 .dtf-stage canvas { max-width: 100%; border-radius: var(--r-md); }
-@media (max-width: 720px) { .dtf-controls .grid4 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 720px) { .dtf-controls .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Gang sheet builder: design list on the left, live roll preview on the right. */
 .gsb { display: grid; grid-template-columns: 360px 1fr; gap: var(--sp-6); align-items: start; }

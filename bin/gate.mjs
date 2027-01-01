@@ -552,9 +552,15 @@ section('a modal is a dialog, and the keyboard cannot leave it')
     assert.match(core, /e\.shiftKey && \(document\.activeElement === first/, 'and wrap backwards as well as forwards')
   })
   await t('…and focus lands inside it even when there is nothing to type in', () => {
-    // The exact confirmModal case: body is a <p>, so the input query finds nothing.
-    assert.match(core, /\$\('\.modal-b input, \.modal-b select, \.modal-b textarea', bg\) \|\| focusable\(bg\)\[0\]/,
+    // The exact confirmModal case: body is a <p>. Hidden or disabled fields and closed
+    // disclosures must not capture focus, and onMount may have chosen a valid target.
+    assert.match(core, /const targets = focusable\(bg\)/, 'the initial focus follows reachable controls')
+    assert.match(core, /const start = targets\.find\([^\n]+\|\| targets\[0\]/,
       'a dialog with no form control must still take focus off the trigger behind it')
+    assert.match(core, /if \(!bg\.contains\(document\.activeElement\)\) start\?\.focus\(\)/,
+      'preserve an explicit focus inside the modal, otherwise move it in')
+    assert.match(core, /input\[type="hidden"\]/, 'technical inputs are not keyboard targets')
+    assert.match(core, /details:not\(\[open\]\)/, 'closed additional fields cannot capture focus')
   })
 }
 

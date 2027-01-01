@@ -126,6 +126,7 @@ const AXIS_HELP = {
 
 function serviceCard(s) {
   const su = s.setup || {}
+  const fieldId = f => esc(`pb-${encodeURIComponent(s.name)}-${f}`)
   const n = (v) => (v === null || v === undefined ? '' : v)
   return `<div class="card pb-svc" data-svc="${esc(s.name)}">
     <div class="card-h"><h3>${esc(s.name)}</h3>
@@ -135,22 +136,22 @@ function serviceCard(s) {
     <div class="card-b">
       <p class="dim" style="font-size:12px;margin-bottom:12px">${th("pricing.axis-help","{help} Prices below are per piece at 48 pieces; bigger runs get the quantity break automatically.",{help:s.axis==="area"?U().label("units.area-help","Price rises per {unit} printed.","area"):t("pricing.axis-"+s.axis,AXIS_HELP[s.axis]||"")})}</p>
       <div class="grid2">
-        <div class="field"><label>${th("pricing.base","Base rate ($/piece)")}</label>
-          <input class="input" data-f="base" type="number" step="0.01" value="${n(s.base)}"></div>
-        <div class="field"><label>${s.axis === 'stitches' ? th("pricing.per-stitches","Per 1,000 stitches ($)") : s.axis === 'area' ? th("units.area-rate","Per {unit} ({currency})",{unit:U().unit("areaRate"),currency:shopSymbol()}) : s.axis === 'colors' ? th("pricing.per-color","Each extra color ($)") : th("pricing.per-unit","Per extra unit ($)")}</label>
-          <input class="input" data-f="perUnit" type="number" step="${s.axis==="area"&&U().metric?"any":"0.01"}" value="${s.axis==="area"?U().input(s.perUnit,"areaRate"):n(s.perUnit)}"></div>
+        <div class="field"><label for="${fieldId('base')}">${th("pricing.base","Base rate ({currency}/piece)",{currency:shopSymbol()})}</label>
+          <input class="input" id="${fieldId('base')}" data-f="base" type="number" step="0.01" value="${n(s.base)}"></div>
+        <div class="field"><label for="${fieldId('perUnit')}">${s.axis === 'stitches' ? th("pricing.per-stitches","Per 1,000 stitches ({currency})",{currency:shopSymbol()}) : s.axis === 'area' ? th("units.area-rate","Per {unit} ({currency})",{unit:U().unit("areaRate"),currency:shopSymbol()}) : s.axis === 'colors' ? th("pricing.per-color","Each extra color ({currency})",{currency:shopSymbol()}) : th("pricing.per-unit","Per extra unit ({currency})",{currency:shopSymbol()})}</label>
+          <input class="input" id="${fieldId('perUnit')}" data-f="perUnit" type="number" step="${s.axis==="area"&&U().metric?"any":"0.01"}" value="${s.axis==="area"?U().input(s.perUnit,"areaRate"):n(s.perUnit)}"></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>${th("pricing.minimum","Minimum per piece ($)")}</label>
-          <input class="input" data-f="minPerPiece" type="number" step="0.01" value="${n(s.minPerPiece)}"></div>
-        <div class="field"><label>${th("pricing.setup","Setup fee ($)")}</label>
-          <input class="input" data-f="setupFee" type="number" step="0.01" value="${n(su.fee)}"></div>
+        <div class="field"><label for="${fieldId('minPerPiece')}">${th("pricing.minimum","Minimum per piece ({currency})",{currency:shopSymbol()})}</label>
+          <input class="input" id="${fieldId('minPerPiece')}" data-f="minPerPiece" type="number" step="0.01" value="${n(s.minPerPiece)}"></div>
+        <div class="field"><label for="${fieldId('setupFee')}">${th("pricing.setup","Setup fee ({currency})",{currency:shopSymbol()})}</label>
+          <input class="input" id="${fieldId('setupFee')}" data-f="setupFee" type="number" step="0.01" value="${n(su.fee)}"></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>${th("pricing.setup-label","Setup is called")}</label>
-          <input class="input" data-f="setupLabel" type="text" value="${esc(n(su.label))}" placeholder="${th("pricing.ph-setup","leave blank for no setup line")}"></div>
-        <div class="field"><label>${th("pricing.charged","Charged per")}</label>
-          <select class="input" data-f="setupPer">
+        <div class="field"><label for="${fieldId('setupLabel')}">${th("pricing.setup-label","Setup is called")}</label>
+          <input class="input" id="${fieldId('setupLabel')}" data-f="setupLabel" type="text" value="${esc(n(su.label))}" placeholder="${th("pricing.ph-setup","leave blank for no setup line")}"></div>
+        <div class="field"><label for="${fieldId('setupPer')}">${th("pricing.charged","Charged per")}</label>
+          <select class="input" id="${fieldId('setupPer')}" data-f="setupPer">
             <option value="design" ${su.per === 'design' ? 'selected' : ''}>${th("pricing.design","Design (once per artwork)")}</option>
             <option value="color" ${su.per === 'color' ? 'selected' : ''}>${th("pricing.color","Color (once per screen)")}</option>
           </select></div>
@@ -183,14 +184,14 @@ function renderBook(b, fees) {
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;margin-bottom:12px">${settingH("settings-extra.pricing.k8719652d20de","Puff embroidery, sublimation, foil, rhinestones — anything you sell.")}</p>
         <div class="grid2">
-          <div class="field"><label>${th("pricing.name","Name")}</label><input class="input" id="pb-new-name" placeholder="${th("pricing.ph-service","e.g. Puff Embroidery")}"></div>
-          <div class="field"><label>${th("pricing.prices-on","Prices on")}</label><select class="input" id="pb-new-axis">
+          <div class="field"><label for="pb-new-name">${th("pricing.name","Name")}</label><input class="input" id="pb-new-name" placeholder="${th("pricing.ph-service","e.g. Puff Embroidery")}"></div>
+          <div class="field"><label for="pb-new-axis">${th("pricing.prices-on","Prices on")}</label><select class="input" id="pb-new-axis">
             ${b.axes.map((a) => `<option value="${a.key}">${esc(a.label)}</option>`).join('')}
           </select></div>
         </div>
         <div class="grid2">
-          <div class="field"><label>${th("pricing.base","Base rate ($/piece)")}</label><input class="input" id="pb-new-base" type="number" step="0.01" value="5.00"></div>
-          <div class="field"><label>${th("pricing.setup","Setup fee ($)")}</label><input class="input" id="pb-new-fee" type="number" step="0.01" value="0"></div>
+          <div class="field"><label for="pb-new-base">${th("pricing.base","Base rate ({currency}/piece)",{currency:shopSymbol()})}</label><input class="input" id="pb-new-base" type="number" step="0.01" value="5.00"></div>
+          <div class="field"><label for="pb-new-fee">${th("pricing.setup","Setup fee ({currency})",{currency:shopSymbol()})}</label><input class="input" id="pb-new-fee" type="number" step="0.01" value="0"></div>
         </div>
         <button class="btn sm" id="pb-add" type="button">${th("pricing.add","Add service")}</button>
       </div></div>
@@ -483,20 +484,59 @@ function wireTabs() {
  * thing that actually drives the price across the top — but no margin colouring, because these are
  * sell-price cards a shop reads off to a customer rather than a costing model.
  */
-function renderChart(m) {
+function pmGroup(title, fields) { return `<fieldset class="pm-group"><legend>${title}</legend><div class="pm-group-grid">${fields.join('')}</div></fieldset>` }
+
+function publishPricingPreview(html, resultOnly) {
+  const view = $('#view')
+  if (!resultOnly) { view.innerHTML = html; return }
+  const fresh = document.createElement('template'); fresh.innerHTML = html
+  const result = view.querySelector('#pm-result')
+  const next = fresh.content.querySelector('#pm-result')
+  if (result && next) result.replaceWith(next)
+  const margin = view.querySelector('#pm-margin-floor')
+  const nextMargin = fresh.content.querySelector('#pm-margin-floor')
+  if (margin && nextMargin) margin.textContent = nextMargin.textContent
+}
+
+// A recalculation is a read-only preview. Updating the whole page on blur erased the
+// caret in the next field, and a slow older response could display the wrong price.
+function wirePreview(read, redraw) {
+  const controls = $('#view .pm-controls'), status = $('#pm-preview-status')
+  let revision = 0
+  const recompute = async () => {
+    const request = ++revision, q = read(controls)
+    status.textContent = t('pricing.recalculating','Recalculating preview…')
+    controls.setAttribute('aria-busy','true')
+    try {
+      const r = await api.get(`/api/pricing/matrix?${q}`)
+      if (!controls.isConnected || request !== revision) return
+      state = Object.fromEntries([...q].filter(([key]) => key !== 'chart'))
+      redraw(r.matrix, r.defaults)
+      status.textContent = t('pricing.preview-only','Preview only. These changes do not save prices.')
+    } catch (e) {
+      if (!controls.isConnected || request !== revision) return
+      status.textContent = t('pricing.preview-error','Could not update the preview. Check the values and try again.')
+      toast(e.message, true)
+    } finally { if (controls.isConnected && request === revision) controls.removeAttribute('aria-busy') }
+  }
+  controls.querySelectorAll('[name]').forEach(el => { el.onchange = recompute })
+}
+const pmStatus=()=>`<p class="pm-preview-status" id="pm-preview-status" role="status">${th('pricing.preview-only','Preview only. These changes do not save prices.')}</p>`
+
+function renderChart(m, resultOnly = false) {
   const emb = m.kind === 'embroidery'
   const cols = emb ? m.stitchCounts.map((s) => `${(s / 1000).toLocaleString()}k`) : m.sizes.map((z) => {if(!U().metric)return z.label;const n=String(z.label).match(/[0-9]+(?:\.[0-9]+)?/g);return n?.length===2?U().size(Number(n[0]),Number(n[1])):U().show(z.sqIn,'area')})
   const controls = emb
-    ? [num('garment', th("pricing.control-1","Blank cost $"), th("pricing.control-12","per piece")), num('markup', th("pricing.control-2","Markup ×"), th("pricing.control-13","on the blank")),
-       num('rate_1k', th("pricing.control-3","Per 1,000 stitches $"), th("pricing.control-14","your stitch rate"), '0.05'),
-       num('min_charge', th("pricing.control-4","Minimum $"), th("pricing.control-15","per piece floor"), '0.5'),
-       num('digitizing', th("pricing.control-5","Digitizing $"), th("pricing.control-16","one-time setup"), '1')]
-    : [num('garment', th("pricing.control-1","Blank cost $"), th("pricing.control-12","per piece")), num('markup', th("pricing.control-2","Markup ×"), th("pricing.control-13","on the blank")),
+    ? [num('garment', th("pricing.control-1","Blank cost {currency}",{currency:shopSymbol()}), th("pricing.control-12","per piece")), num('markup', th("pricing.control-2","Markup ×"), th("pricing.control-13","on the blank")),
+       num('rate_1k', th("pricing.control-3","Per 1,000 stitches {currency}",{currency:shopSymbol()}), th("pricing.control-14","your stitch rate"), '0.05'),
+       num('min_charge', th("pricing.control-4","Minimum {currency}",{currency:shopSymbol()}), th("pricing.control-15","per piece floor"), '0.5'),
+       num('digitizing', th("pricing.control-5","Digitizing {currency}",{currency:shopSymbol()}), th("pricing.control-16","one-time setup"), '1')]
+    : [num('garment', th("pricing.control-1","Blank cost {currency}",{currency:shopSymbol()}), th("pricing.control-12","per piece")), num('markup', th("pricing.control-2","Markup ×"), th("pricing.control-13","on the blank")),
        num('per_sq_in', th("units.area-price","Price / {unit} {currency}",{unit:U().unit("areaRate"),currency:shopSymbol()}), th("pricing.control-17","printed film"), '0.005'),
-       num('press_fee', th("pricing.control-7","Pressing $"), th("pricing.control-18","per piece labor"), '0.25'),
-       num('min_charge', th("pricing.control-4","Minimum $"), th("pricing.control-15","per piece floor"), '0.5')]
+       num('press_fee', th("pricing.control-7","Pressing {currency}",{currency:shopSymbol()}), th("pricing.control-18","per piece labor"), '0.25'),
+       num('min_charge', th("pricing.control-4","Minimum {currency}",{currency:shopSymbol()}), th("pricing.control-15","per piece floor"), '0.5')]
 
-  $('#view').innerHTML = `<div class="stack" style="max-width:1040px">
+  const markup = `<div class="stack" style="max-width:1040px">
     ${chartTabs()}
     <div class="card">
       <div class="card-h"><h3>${th("pricing.chart-title","{method} price card",{method:emb?t("pricing.tab-embroidery","Embroidery"):"DTF"})}</h3><div class="spacer"></div>
@@ -506,11 +546,12 @@ function renderChart(m) {
           ? ("Embroidery is sold by <strong style=\"color:var(--txt-2)\">"+settingH("settings-extra.pricing.k443df068275c","stitch count")+"</strong>, not colors — thread is cheap, machine time is not. Set your rate per 1,000 stitches and the whole card prices itself. Digitizing is a one-time charge on the first order.")
           : th("units.dtf-price-explain","DTF is sold by the {unit} of printed film, plus pressing labor per piece. Set your area rate and pressing fee.",{unit:U().unit("areaRate")})}
           ${th("pricing.price-card-helper","Decoration price drops as the run grows; the blank and the pressing don't.")}</p>
-        <div class="pm-controls">${controls.join('')}</div>
+        <div class="pm-controls">${pmGroup(th("pricing.group-product","Blank and markup"),controls.slice(0,2))}${pmGroup(th("pricing.group-operation","Decoration and setup"),controls.slice(2))}</div>
+        ${pmStatus()}
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="pm-result">
       <div class="card-h"><h3>${th("pricing.per-piece","Per-piece price")}</h3><div class="spacer"></div>
         <span class="dim" style="font-size:11.5px">${th("pricing.blank-included","blank {money} included",{money:money(m.blank)})}</span></div>
       <div class="card-b">
@@ -532,48 +573,48 @@ function renderChart(m) {
     </div>
   </div>`
 
-  const recompute = async () => {
+  publishPricingPreview(markup,resultOnly)
+  if (resultOnly) return
+  wirePreview(controls => {
     const q = new URLSearchParams({ chart })
-    $$('#view .pm-controls [name]').forEach((el) => q.set(el.name, el.name==='per_sq_in'?U().read(el.value,'areaRate',state[el.name]):el.value))
-    try {
-      const r = await api.get(`/api/pricing/matrix?${q}`)
-      $$('#view .pm-controls [name]').forEach((el) => { state[el.name] = q.get(el.name) })
-      renderChart(r.matrix)
-    } catch (e) { toast(e.message, true) }
-  }
-  $$('#view .pm-controls [name]').forEach((el) => { el.onchange = recompute })
+    controls.querySelectorAll('[name]').forEach(el => q.set(el.name, el.name==='per_sq_in'?U().read(el.value,'areaRate',state[el.name]):el.value))
+    return q
+  }, matrix => renderChart(matrix,true))
   wireTabs()
 }
 
 function num(name, label, hint, step = '0.1') {
-  return `<div class="pm-input"><label>${label}</label>
-    <input class="input" name="${name}" type="number" step="${name==="per_sq_in"&&U().metric?"any":step}" value="${esc(name==="per_sq_in"?U().input(state[name],"areaRate"):state[name]??"")}">
-    <div class="pm-hint">${hint}</div></div>`
+  return `<div class="pm-input"><label for="pm-${name}">${label}</label>
+    <input class="input" id="pm-${name}" aria-describedby="pm-${name}-hint" name="${name}" type="number" inputmode="decimal" step="${name==="per_sq_in"&&U().metric?"any":step}" value="${esc(name==="per_sq_in"?U().input(state[name],"areaRate"):state[name]??"")}">
+    <div class="pm-hint" id="pm-${name}-hint">${hint}</div></div>`
 }
 
-function render(matrix, defaults) {
+function render(matrix, defaults, resultOnly = false) {
   const cellClass = (c) => c.belowFloor ? 'pm-cell below' : `pm-cell ${c.verdict}`
-  $('#view').innerHTML = `<div class="stack" style="max-width:1040px">
+  const markup = `<div class="stack" style="max-width:1040px">
     ${chartTabs()}
     <div class="card">
-      <div class="card-h"><h3>${th("pricing.pricing-matrix","Pricing matrix")}</h3><span class="pill green">${th("pricing.margin-floor","margin floor {pct}%",{pct:matrix.targetMargin})}</span><div class="spacer"></div><button class="btn ghost sm" id="rate-wizard">◱ ${th("pricing.wizard","True shop rate")}</button></div>
+      <div class="card-h"><h3>${th("pricing.pricing-matrix","Pricing matrix")}</h3><span class="pill green" id="pm-margin-floor">${th("pricing.margin-floor","margin floor {pct}%",{pct:matrix.targetMargin})}</span><div class="spacer"></div><button class="btn ghost sm" id="rate-wizard">◱ ${th("pricing.wizard","True shop rate")}</button></div>
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${settingH("settings-extra.pricing.kea9f528ebe06","Your whole price grid, generated from")} <strong style="color:var(--txt-2)">${settingH("settings-extra.pricing.k4d040d3f6466","your")}</strong> ${settingH("settings-extra.pricing.kbc9ad145c660","costing — garment, markup, real press time, and the load-bearing")} <strong style="color:var(--txt-2)">${settingH("settings-extra.pricing.k9fd63bf710e1","press-utilization %")}</strong>${settingH("settings-extra.pricing.k4013e68c036c",". Every cell shows the true margin, and anything under your floor is flagged")} <span style="color:var(--red);font-weight:600">${settingH("settings-extra.pricing.k6db7d803e74f","before")}</span> ${settingH("settings-extra.pricing.k485e9007c670","a customer ever asks. Change an assumption and the whole grid re-prices live — no spreadsheet.")}</p>
         <div class="pm-controls">
-          <div class="pm-input"><label>${th("pricing.decoration","Decoration")}</label>
-            <select class="input" name="deco">${DECOS.map((d) => `<option value="${esc(d)}" ${state.deco === d ? 'selected' : ''}>${th("pricing.method-"+({"Screen Print":"screen","DTF Transfer":"dtf","Embroidery":"embroidery","UV DTF":"uv","Vinyl":"vinyl","Patch":"patch"})[d],d)}</option>`).join('')}</select>
-            <div class="pm-hint">${th("pricing.cost-basis","changes cost basis")}</div></div>
-          ${num('garment', th("pricing.control-1","Blank cost $"), th("pricing.control-12","per piece"))}
-          ${num('markup', th("pricing.control-2","Markup ×"), th("pricing.control-13","on the blank"))}
-          ${num('rate', th("pricing.control-8","Shop rate $/hr"), th("pricing.control-19","loaded"))}
-          ${num('util', th("pricing.control-9","Utilization %"), th("pricing.control-20","press-on time"), '1')}
-          ${num('screen_fee', th("pricing.control-10","Screen fee $"), th("pricing.control-21","per color"), '1')}
-          ${num('target', th("pricing.control-11","Margin floor %"), th("pricing.control-22","flag below"), '1')}
+          ${pmGroup(th("pricing.group-product","Blank and markup"),[
+          `<div class="pm-input"><label for="pm-deco">${th("pricing.decoration","Decoration")}</label>
+            <select class="input" id="pm-deco" name="deco" aria-describedby="pm-deco-hint">${DECOS.map((d) => `<option value="${esc(d)}" ${state.deco === d ? 'selected' : ''}>${th("pricing.method-"+({"Screen Print":"screen","DTF Transfer":"dtf","Embroidery":"embroidery","UV DTF":"uv","Vinyl":"vinyl","Patch":"patch"})[d],d)}</option>`).join('')}</select>
+            <div class="pm-hint" id="pm-deco-hint">${th("pricing.cost-basis","changes cost basis")}</div></div>`,
+          num('garment', th("pricing.control-1","Blank cost {currency}",{currency:shopSymbol()}), th("pricing.control-12","per piece")),
+          num('markup', th("pricing.control-2","Markup ×"), th("pricing.control-13","on the blank"))])}
+          ${pmGroup(th("pricing.group-operation-margin","Production costs and target"),[
+          num('rate', th("pricing.control-8","Shop rate {currency}/hr",{currency:shopSymbol()}), th("pricing.control-19","loaded")),
+          num('util', th("pricing.control-9","Utilization %"), th("pricing.control-20","press-on time"), '1'),
+          num('screen_fee', th("pricing.control-10","Screen fee {currency}",{currency:shopSymbol()}), th("pricing.control-21","per color"), '1'),
+          num('target', th("pricing.control-11","Margin floor %"), th("pricing.control-22","flag below"), '1')])}
         </div>
+        ${pmStatus()}
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="pm-result">
       <div class="card-h"><h3>${th("pricing.true-margin","{decoration} · per-piece price & true margin",{decoration:matrix.decoration})}</h3>
         <div class="spacer"></div>
         <span class="pm-legend"><span class="sw good"></span>${th("pricing.healthy","Healthy")} <span class="sw warn"></span>${th("pricing.tight","Tight")} <span class="sw bad"></span>${th("pricing.loss","Losing money")}</span></div>
@@ -593,19 +634,9 @@ function render(matrix, defaults) {
     </div>
   </div>`
 
-  const recompute = async () => {
-    const q = new URLSearchParams({
-      deco: $('[name=deco]').value,
-      garment: $('[name=garment]').value, markup: $('[name=markup]').value, rate: $('[name=rate]').value,
-      util: $('[name=util]').value, screen_fee: $('[name=screen_fee]').value, target: $('[name=target]').value,
-    })
-    try {
-      const r = await api.get(`/api/pricing/matrix?${q}`)
-      state = { deco: $('[name=deco]').value, garment: $('[name=garment]').value, markup: $('[name=markup]').value, rate: $('[name=rate]').value, util: $('[name=util]').value, screen_fee: $('[name=screen_fee]').value, target: $('[name=target]').value }
-      render(r.matrix, r.defaults)
-    } catch (e) { toast(e.message, true) }
-  }
-  $$('#view .pm-controls [name]').forEach((el) => { el.onchange = recompute })
+  publishPricingPreview(markup,resultOnly)
+  if (resultOnly) return
+  wirePreview(controls => new URLSearchParams([...controls.querySelectorAll('[name]')].map(el => [el.name,el.value])), (matrix, defaults) => render(matrix,defaults,true))
   $('#rate-wizard').onclick = () => openRateWizard()
   wireTabs()
 }
@@ -616,44 +647,61 @@ function render(matrix, defaults) {
  * it to settings so the whole pricing engine and every margin verdict recalculate from truth.
  */
 function openRateWizard() {
-  const f = (name, label, val, hint) => `<div class="field"><label>${label}</label>
-    <input class="input" name="${name}" type="number" min="0" step="1" value="${val}" inputmode="decimal">
-    <div class="dim" style="font-size:11px;margin-top:3px">${hint}</div></div>`
+  const f = (name, label, val, hint) => `<div class="field"><label for="rate-${name}">${label}</label>
+    <input class="input" id="rate-${name}" aria-describedby="rate-${name}-hint" name="${name}" type="number" required min="${name==='staff'?1:name==='hours'?0.01:0}" step="${name==='staff'?1:'any'}" placeholder="${val}" inputmode="${name==='staff'?'numeric':'decimal'}">
+    <div class="dim" id="rate-${name}-hint" style="font-size:12px;margin-top:3px">${hint}</div></div>`
   modal({
     title: t("pricing.wizard-title","Calculate your true shop rate"), wide: true,
-    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${settingH("settings-extra.pricing.k6e6bd2f90e25","Add up what the shop actually costs to run each month and the hours you actually work. We divide one by the other — that is the real rate your pricing should be built on, not a number you guessed.")}</p>
-      <div class="grid2">
-        ${f('rent', th("pricing.control-23","Rent + facilities / mo"), 2800, th("pricing.control-24","Lease, insurance, utilities"))}
-        ${f('wages', th("pricing.control-25","Total wages / mo"), 9000, th("pricing.control-26","Everyone who touches production"))}
+    body: `<p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${settingH("settings-extra.pricing.k6e6bd2f90e25","Add up what the shop actually costs to run each month and the hours you actually work. We divide one by the other — that is the real rate your pricing should be built on, not a number you guessed.")}</p><p class="pm-example-note">${th("pricing.example-values","Enter actual values. Use 0 for a cost you do not have; gray examples are only hints.")}</p>
+      <fieldset class="pm-rate-group"><legend>${th("pricing.monthly-costs","Monthly expenses")}</legend><div class="grid2">
+        ${f('rent', th("pricing.control-23","Rent + facilities / mo")+` (${esc(shopSymbol())})`, 2800, th("pricing.control-24","Lease, insurance, utilities"))}
+        ${f('wages', th("pricing.control-25","Total wages / mo")+` (${esc(shopSymbol())})`, 9000, th("pricing.control-26","Everyone who touches production"))}
       </div>
       <div class="grid2">
-        ${f('other', th("pricing.control-27","Equipment + software / mo"), 1200, th("pricing.control-28","Presses, RIP, subscriptions, maintenance"))}
-        ${f('owner', th("pricing.control-29","Owner pay / mo"), 4000, th("pricing.control-30","Pay yourself — it belongs in the rate"))}
-      </div>
-      <div class="grid2">
+        ${f('other', th("pricing.control-27","Equipment + software / mo")+` (${esc(shopSymbol())})`, 1200, th("pricing.control-28","Presses, RIP, subscriptions, maintenance"))}
+        ${f('owner', th("pricing.control-29","Owner pay / mo")+` (${esc(shopSymbol())})`, 4000, th("pricing.control-30","Pay yourself — it belongs in the rate"))}
+      </div></fieldset>
+      <fieldset class="pm-rate-group"><legend>${th("pricing.working-time","Working time")}</legend><div class="grid2">
         ${f('staff', th("pricing.control-31","Production people"), 3, th("pricing.control-32","Bodies on the floor"))}
         ${f('hours', th("pricing.control-33","Hours each / week"), 40, th("pricing.control-34","Actual worked hours"))}
-      </div>
-      <div id="rate-out" class="rate-out"></div>`,
-    footer: `<button class="btn ghost" data-close>${th("pricing.cancel","Cancel")}</button><button class="btn" id="apply-rate">${th("pricing.use-rate","Use this rate")}</button>`,
+      </div></fieldset>
+      <div id="rate-out" class="rate-out" role="status" aria-live="polite"></div>`,
+    footer: `<button class="btn ghost" data-close>${th("pricing.cancel","Cancel")}</button><button class="btn" id="apply-rate" disabled>${th("pricing.use-rate","Use this rate")}</button>`,
     onMount: (bg) => {
+      const button = $('#apply-rate', bg), result = $('#rate-out', bg), fields = $$('input[name]', bg)
+      let saving = false
       const calc = () => {
-        const v = (n) => Number($(`[name=${n}]`, bg).value) || 0
+        if (saving) return
+        const complete = fields.every(el => el.value.trim()!=='' && el.validity.valid && Number.isFinite(Number(el.value)))
+        if (!complete) {
+          bg.__rate = null; button.disabled = true
+          result.textContent = t('pricing.rate-incomplete','Enter all expenses and positive working time to calculate the rate.')
+          return
+        }
+        const v = (n) => Number($(`[name=${n}]`, bg).value)
         const monthly = v('rent') + v('wages') + v('other') + v('owner')
         const workedHours = v('staff') * v('hours') * 4.33
         const rate = workedHours > 0 ? monthly / workedHours : 0
-        $('#rate-out', bg).innerHTML = `<div class="rate-big">${money(rate)}<span>${settingH("settings-extra.pricing.k5bf90e68c0e4","/ loaded hour")}</span></div>
-          <div class="dim" style="font-size:12px;line-height:1.6">${money(monthly)}/mo ÷ ${Math.round(workedHours)} worked hours. The pricing engine then divides this by your utilization %, since presses only run part of the clock — so the effective cost of press time is higher still.</div>`
+        if (!Number.isFinite(rate) || rate <= 0 || !Number.isSafeInteger(Math.round(rate)) || Math.round(rate) <= 0) {
+          bg.__rate = null; button.disabled = true
+          result.textContent = t('pricing.rate-positive','The hourly rate must be a positive number. Check monthly expenses and working time.')
+          return
+        }
+        button.disabled = false
+        result.innerHTML = `<div class="rate-big">${money(Math.round(rate))}<span>${settingH("settings-extra.pricing.k5bf90e68c0e4","/ loaded hour")}</span></div>
+          <div class="dim" style="font-size:12px;line-height:1.6">${th("pricing.rate-result","{monthly}/mo ÷ {hours} worked hours. The pricing engine then divides this by your utilization percentage.",{monthly:money(monthly),hours:Math.round(workedHours)})} ${th("pricing.rate-rounded","The applied rate is rounded to a whole currency unit.")}</div>`
         bg.__rate = Math.round(rate)
       }
       $$('[name]', bg).forEach((el) => { el.oninput = calc })
       calc()
-      $('#apply-rate', bg).onclick = async () => {
+      button.onclick = async () => {
+        if (saving || button.disabled || !Number.isSafeInteger(bg.__rate) || bg.__rate <= 0) return
+        const rate = bg.__rate; saving = true; button.disabled = true; fields.forEach(el => {el.disabled = true})
         try {
-          await api.put('/api/settings', { shop_hourly_rate: bg.__rate })
-          closeModal(); toast(`Shop rate set to ${money(bg.__rate)}/hr — matrix recalculated`)
+          await api.put('/api/settings', { shop_hourly_rate: rate })
+          closeModal(); toast(t("pricing.rate-saved","Shop rate set to {rate}/hr — matrix recalculated",{rate:money(rate)}))
           pricingView()
-        } catch (e) { toast(e.message, true) }
+        } catch (e) { toast(e.message, true); saving = false; fields.forEach(el => {el.disabled = false}); calc() }
       }
     },
   })
