@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readRasterHeader, MOCKUP_LIMITS, RASTER_HEADER_BYTES } from '../public/js/shared/raster-header.js'
+import { readRasterHeader, readCatalogSourceRasterHeader, MOCKUP_LIMITS, RASTER_HEADER_BYTES } from '../public/js/shared/raster-header.js'
 
 const be32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b }
 const le32 = n => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b }
@@ -96,4 +96,12 @@ test('metadata and header budgets are bounded while compressed payload can be sk
   assert.equal(readRasterHeader(jpegWithPixels.subarray(0, RASTER_HEADER_BYTES)).orientation, 6)
   assert.throws(() => readRasterHeader(png(640, 480, Array.from({ length: 4096 }, () => chunk('tEXt', Buffer.alloc(0))))), /too much metadata/)
   assert.throws(() => readRasterHeader(new Uint8Array(MOCKUP_LIMITS.outputBytes + 1)), /16 MiB/)
+})
+
+test('catalog source accepts common phone photos, original mockup limits remain strict',()=>{
+ const phone=png(4000,3000)
+ assert.throws(()=>readRasterHeader(phone),/Resize this image/)
+ assert.equal(readCatalogSourceRasterHeader(phone).width,4000)
+ assert.equal(readCatalogSourceRasterHeader(png(6000,4000)).height,4000)
+ for(const [w,h] of [[6001,1],[6000,4001],[5000,5000]])assert.throws(()=>readCatalogSourceRasterHeader(png(w,h)),/Resize this image/)
 })

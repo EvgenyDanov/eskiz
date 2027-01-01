@@ -9326,6 +9326,7 @@ const EXPORT_SKIP = new Map([
   ['password_resets', 'single-use password reset tokens — credentials, not shop data'],
   ['blank_cache', 'cached supplier catalogue — refetched from the supplier, not yours'],
   ['garments', 'cached supplier catalogue — refetched from the supplier, not yours'],
+  ['catalog_photos', 'binary catalog photos — included in SQLite backups; download images from the catalog itself'],
 ])
 
 /**

@@ -37,15 +37,19 @@ function exifOrientation(bytes) {
   return orientation
 }
 
-function result(format, width, height, orientation = 1, animated = false) {
+function makeResult(limits) { return (format, width, height, orientation = 1, animated = false) => {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) malformed()
-  if (width > MOCKUP_LIMITS.inputEdge || height > MOCKUP_LIMITS.inputEdge || width * height > MOCKUP_LIMITS.combinedPixels)
-    fail('Resize this image before uploading: at most 4096 pixels per edge and 8 million pixels.')
+  if (width > limits.edge || height > limits.edge || width * height > limits.pixels)
+    fail('Resize this image before uploading: at most '+limits.edge+' pixels per edge and '+(limits.pixels/1000000)+' million pixels.')
   return { format, mime: `image/${format}`, width, height, orientation,
     orientedWidth: orientation >= 5 ? height : width, orientedHeight: orientation >= 5 ? width : height, animated }
-}
+}}
+const mockupResult=makeResult({edge:MOCKUP_LIMITS.inputEdge,pixels:MOCKUP_LIMITS.combinedPixels})
+// Separate opt-in source inspection for catalog thumbnails only; stored photos and
+// the production mockup pipeline retain the original tighter defaults.
+const catalogSourceResult=makeResult({edge:6000,pixels:24000000})
 
-function png(b, d) {
+function png(b, d, result) {
   let p = 8, chunks = 0, metadata = 8, width, height, orientation = 1
   let seenData = false, endedData = false, seenExif = false, animated = false
   while (p < b.length) {
@@ -86,7 +90,7 @@ function png(b, d) {
   malformed()
 }
 
-function jpeg(b, d) {
+function jpeg(b, d, result) {
   let p = 2, segments = 0, width, height, orientation = 1, seenExif = false
   const limit = Math.min(b.length, RASTER_HEADER_BYTES)
   while (p < limit) {
@@ -125,7 +129,7 @@ function jpeg(b, d) {
   malformed()
 }
 
-function webp(b, d) {
+function webp(b, d, result) {
   if (b.length < 20 || d.getUint32(4, true) + 8 !== b.length) malformed()
   let p = 12, chunks = 0, metadata = 12, width, height, imageWidth, imageHeight
   let flags = 0, extended = false, animated = false, seenExif = false, orientation = 1, images = 0
@@ -172,12 +176,15 @@ function webp(b, d) {
   return result('webp', width, height, orientation, animated)
 }
 
-export function readRasterHeader(bytes) {
+function inspectRaster(bytes,result) {
   if (!(bytes instanceof Uint8Array) || bytes.length < 4) malformed()
   if (bytes.length > MOCKUP_LIMITS.outputBytes) fail('This image exceeds the 16 MiB inspection limit.')
   const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (bytes.length >= 8 && ascii(bytes, 0, 8) === '\x89PNG\r\n\x1a\n') return png(bytes, d)
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return jpeg(bytes, d)
-  if (bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WEBP') return webp(bytes, d)
+  if (bytes.length >= 8 && ascii(bytes, 0, 8) === '\x89PNG\r\n\x1a\n') return png(bytes, d, result)
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return jpeg(bytes, d, result)
+  if (bytes.length >= 12 && ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 4) === 'WEBP') return webp(bytes, d, result)
   fail('Choose a still PNG, JPEG or WebP image. Other file types cannot be used in this composer.')
 }
+
+export const readRasterHeader=bytes=>inspectRaster(bytes,mockupResult)
+export const readCatalogSourceRasterHeader=bytes=>inspectRaster(bytes,catalogSourceResult)

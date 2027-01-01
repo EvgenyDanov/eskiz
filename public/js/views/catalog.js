@@ -1,3 +1,4 @@
+import {catalogPhotoImage,catalogPhotoEditor,mountCatalogPhoto,collectCatalogPhoto} from '../shared/catalog-photo.js'
 import {lockModalSave} from '../shared/modal-save-lock.js'
 import {stockLookupDialog} from './storage-locations.js'
 import {reviewCatalogDialog,sourceDetailsMarkup,wireSourceDetails} from './catalog-import-ui.js'
@@ -45,7 +46,7 @@ function groupTree(groups){
 const groupOptions=(gs,v,allowAll=false)=> (allowAll?option('all',T('all'),v):'')+option('none',T('ungrouped'),v??'none')+arr(gs).map(g=>option(id(g.id),groupText(g),v)).join('')
 function listTable(rows,manage){
  const fields=['name','code','kind','unit','variants','status']
- return '<div class="cat-table-wrap"><table class="cat-table"><thead><tr>'+fields.map(k=>'<th scope="col">'+H(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(x=>'<tr><td class="cat-name" data-label="'+H('name')+'"><a href="'+itemUrl(x.id)+'">'+E(x.name)+'<span aria-hidden="true" class="cat-open-arrow">›</span></a>'+(x.group_path?'<small>'+E(x.group_path)+'</small>':'')+(x.catalog_article?'<small>'+H('article')+': '+E(x.catalog_article)+'</small>':'')+'</td><td class="cat-code" data-label="'+H('code')+'">'+E(x.article)+'</td><td data-label="'+H('kind')+'">'+E(kindLabel(x))+'</td><td data-label="'+H('unit')+'">'+(x.product_type==='service'?'—':E(unitLabel(x.unit)))+'</td><td data-label="'+H('variants')+'">'+(x.product_type==='service'?'—':E(x.variant_count??0))+'</td><td data-label="'+H('status')+'">'+badge(x)+'</td></tr>').join('')+'</tbody></table></div>'
+ return '<div class="cat-table-wrap"><table class="cat-table"><thead><tr>'+fields.map(k=>'<th scope="col">'+H(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(x=>'<tr><td class="cat-name" data-label="'+H('name')+'"><div class="cat-photo-name">'+catalogPhotoImage('item',x,'cat-photo-thumb')+'<div><a href="'+itemUrl(x.id)+'">'+E(x.name)+'<span aria-hidden="true" class="cat-open-arrow">›</span></a>'+(x.group_path?'<small>'+E(x.group_path)+'</small>':'')+(x.catalog_article?'<small>'+H('article')+': '+E(x.catalog_article)+'</small>':'')+'</div></div></td><td class="cat-code" data-label="'+H('code')+'">'+E(x.article)+'</td><td data-label="'+H('kind')+'">'+E(kindLabel(x))+'</td><td data-label="'+H('unit')+'">'+(x.product_type==='service'?'—':E(unitLabel(x.unit)))+'</td><td data-label="'+H('variants')+'">'+(x.product_type==='service'?'—':E(x.variant_count??0))+'</td><td data-label="'+H('status')+'">'+badge(x)+'</td></tr>').join('')+'</tbody></table></div>'
 }
 export async function catalogView(focusSelector=''){
  styles();const who=checkAccount(),tok=routeToken(),visit=++seq,current=()=>routeIsCurrent(tok)&&visit===seq&&globalThis.window?.__me===who,root=$('#view')
@@ -105,8 +106,8 @@ function metadataRead(x,manage,withAttrs=false){
  const details=pair('article',x.catalog_article)+pair('external',x.external_code)+pair('description',x.description)+(withAttrs?pair('country',x.country)+(manage?pair('supplier',x.supplier)+pair('vat',x.vat):''):'')
  return '<div class="cat-details-grid"><dl>'+details+'</dl><div>'+(arr(x.barcodes).length?'<h4>'+H('barcodes')+'</h4><div class="cat-tags">'+barcodeText(x.barcodes)+'</div>':'')+(withAttrs&&Object.keys(x.attributes||{}).length?'<h4>'+H('attributes')+'</h4><div class="cat-tags">'+attrs(x.attributes)+'</div>':'')+'</div>'+(manage?'<div class="cat-price"><h4>'+H('prices')+'</h4><dl>'+pair('sale',price(x.prices,'sale_minor'))+pair('purchase',price(x.prices,'purchase_minor'))+pair('minimum',price(x.prices,'minimum_minor'))+'</dl><small>'+H('priceHint')+'</small></div>':'')+'</div>'+(!details&&!arr(x.barcodes).length&&!Object.keys(x.attributes||{}).length&&!manage?'<p class="cat-muted">'+H('noOptional')+'</p>':'')
 }
-function variantRow(v,manage,archived){
- return '<article class="cat-variant"><div class="cat-variant-head"><div><h4 class="cat-code">'+E(v.sku)+'</h4><div class="cat-tags">'+attrs(v.parameters)+'</div></div><div class="cat-actions">'+badge(v)+(!v.archived&&!archived?'<button type="button" class="btn ghost" data-cat-action="stock-lookup" data-id="'+id(v.id)+'">'+esc(t('storage.lookupChoose','Show locations'))+'</button>':'')+(manage?btn('edit','edit-variant','data-id="'+id(v.id)+'"'):'')+'</div></div><details><summary>'+H('more')+'</summary>'+metadataRead(v,manage)+'</details>'+(manage&&v.has_import_source?sourceDetailsMarkup('variant',v.id):'')+'</article>'
+function variantRow(v,manage,archived,parent){
+ return '<article class="cat-variant"><div class="cat-variant-head"><div class="cat-photo-name">'+(v.photo?catalogPhotoImage('variant',v,'cat-photo-thumb'):catalogPhotoImage('item',parent,'cat-photo-thumb'))+'<div><h4 class="cat-code">'+E(v.sku)+'</h4><div class="cat-tags">'+attrs(v.parameters)+'</div>'+(!v.photo&&parent?.photo?'<small class="cat-muted">'+E(t('catalog.photo_inherited','Using the item photo'))+'</small>':'')+'</div></div><div class="cat-actions">'+badge(v)+(!v.archived&&!archived?'<button type="button" class="btn ghost" data-cat-action="stock-lookup" data-id="'+id(v.id)+'">'+esc(t('storage.lookupChoose','Show locations'))+'</button>':'')+(manage?btn('edit','edit-variant','data-id="'+id(v.id)+'"'):'')+'</div></div><details><summary>'+H('more')+'</summary>'+metadataRead(v,manage)+'</details>'+(manage&&v.has_import_source?sourceDetailsMarkup('variant',v.id):'')+'</article>'
 }
 export async function catalogItemView(raw){
  styles();const who=checkAccount(),tok=routeToken(),visit=++seq,current=()=>routeIsCurrent(tok)&&visit===seq&&globalThis.window?.__me===who,root=$('#view'),key=id(raw)
@@ -119,15 +120,15 @@ export async function catalogItemView(raw){
   if(!x)throw Error('Missing item')
   setPage(x.name,'<a class="btn ghost" href="'+C+'">'+H('back')+'</a>')
   root.innerHTML='<section class="catalog catalog-card"><div class="cat-header"><div><p class="cat-eyebrow"><a href="'+C+'">'+H('title')+'</a>'+(x.group_path?' / '+E(x.group_path):'')+'</p><h2>'+E(x.name)+'</h2><div class="cat-actions"><span class="cat-code">'+E(x.article)+'</span>'+badge(x)+'</div></div><div class="cat-actions">'+(manage?btn('edit','edit-item','',true):'')+'</div></div>'+
-  '<section class="card cat-list"><div class="cat-panel-head"><h3>'+H('details')+'</h3></div><dl class="cat-info">'+pair('kind',kindLabel(x))+pair('group',x.group_path||T('ungrouped'))+(x.product_type==='service'?'':pair('unit',unitLabel(x.unit))+pair('supply',sourceLabel(x.supply_mode))+pair('precision',x.precision))+pair('article',x.catalog_article)+'</dl><details class="cat-card-details"><summary>'+H('more')+'</summary>'+metadataRead(x,manage,true)+'</details>'+(manage&&x.has_import_source?sourceDetailsMarkup('item',x.id):'')+'</section>'+
-  (x.product_type==='service'?'<div class="cat-note">'+H('serviceHelp')+'</div>':'<section class="card cat-list"><div class="cat-panel-head"><div><h3>'+H('variants')+'</h3><span class="cat-muted">'+H('variantHelp')+'</span></div>'+(manage&&!x.archived?btn('addVariant','add-variant','',true):'')+'</div><div class="cat-variants">'+(variants.length?variants.map(v=>variantRow(v,manage,x.archived)).join(''):'<div class="cat-empty"><h3>'+H('noVariants')+'</h3><p>'+H('noVariantsHelp')+'</p>'+(manage&&!x.archived?btn('addVariant','add-variant','',true):'')+'</div>')+'</div>'+(d.variant_pages?pager(d.variant_page??detailPage,d.variant_pages):'')+'</section>')+'</section>'
+  '<section class="card cat-list"><div class="cat-panel-head"><h3>'+H('details')+'</h3></div><div class="cat-item-overview"><div class="cat-item-photo">'+(catalogPhotoImage('item',x,'cat-photo-detail')||'<span class="cat-photo-empty">'+E(t('catalog.photo_empty','No photo'))+'</span>')+(manage?'<button type="button" class="btn ghost" data-cat-action="edit-item-photo">'+E(t(x.photo?'catalog.photo_replace':'catalog.photo_choose',x.photo?'Replace photo':'Choose photo'))+'</button>':'')+'</div><dl class="cat-info">'+pair('kind',kindLabel(x))+pair('group',x.group_path||T('ungrouped'))+(x.product_type==='service'?'':pair('unit',unitLabel(x.unit))+pair('supply',sourceLabel(x.supply_mode))+pair('precision',x.precision))+pair('article',x.catalog_article)+'</dl></div><details class="cat-card-details"><summary>'+H('more')+'</summary>'+metadataRead(x,manage,true)+'</details>'+(manage&&x.has_import_source?sourceDetailsMarkup('item',x.id):'')+'</section>'+
+  (x.product_type==='service'?'<div class="cat-note">'+H('serviceHelp')+'</div>':'<section class="card cat-list"><div class="cat-panel-head"><div><h3>'+H('variants')+'</h3><span class="cat-muted">'+H('variantHelp')+'</span></div>'+(manage&&!x.archived?btn('addVariant','add-variant','',true):'')+'</div><div class="cat-variants">'+(variants.length?variants.map(v=>variantRow(v,manage,x.archived,x)).join(''):'<div class="cat-empty"><h3>'+H('noVariants')+'</h3><p>'+H('noVariantsHelp')+'</p>'+(manage&&!x.archived?btn('addVariant','add-variant','',true):'')+'</div>')+'</div>'+(d.variant_pages?pager(d.variant_page??detailPage,d.variant_pages):'')+'</section>')+'</section>'
   const page=root.querySelector('.catalog-card'),refresh=()=>catalogItemView(key)
   if(manage)wireSourceDetails(page,current)
   page.addEventListener('click',async e=>{const b=e.target.closest('[data-cat-action]');if(!b||!current())return;const a=b.dataset.catAction
    if(a==='page'){detailPage=n(b.dataset.page);refresh();return}if(a==='stock-lookup'){stockLookupDialog(current,id(b.dataset.id));return}if(!manage)return
    if(a==='add-variant')variantDialog(null,x,current,refresh)
    if(a==='edit-variant')variantDialog(variants.find(v=>v.id===id(b.dataset.id)),x,current,refresh)
-   if(a==='edit-item'){b.disabled=true;try{const g=await api.get(P+'/groups');if(current())itemDialog(x,arr(g.groups),current,refresh)}catch{if(current())toast(T('errorLoad'))}finally{b.disabled=false}}
+   if(a==='edit-item'||a==='edit-item-photo'){b.disabled=true;try{const g=await api.get(P+'/groups');if(current())itemDialog(x,arr(g.groups),current,refresh,null,undefined,a==='edit-item-photo')}catch{if(current())toast(T('errorLoad'))}finally{b.disabled=false}}
   })
  }catch(e){if(current()){root.innerHTML='<section class="catalog"><div class="card cat-empty" role="alert">'+H(e.status===403||e.status===404?'errorAccess':'errorLoad')+'</div></section>'}}
 }
@@ -183,6 +184,8 @@ function readMetadata(f,withAttrs){
  return meta
 }
 function errorText(e){const code=e?.data?.code||''
+ if(code==='catalog_photo_invalid')return t('catalog.photo_bad_format','Choose a valid still PNG, JPEG or WebP.')
+ if(code==='catalog_photo_quota')return t('catalog.photo_quota','The catalog photo storage limit has been reached.')
  if(code.includes('duplicate')||code.includes('barcode')&&e.status===409)return T('duplicate')
  if(code==='catalog_barcode')return T('invalidBarcode')
  if(code==='catalog_price')return T('invalidPrice')
@@ -300,7 +303,7 @@ function mountGroupPicker(f,bg,name,groups,current,onGroupsUpdated){
  }
 }
 
-function itemDialog(x,groups,current,done,defaultGroup=null,onGroupsUpdated){
+function itemDialog(x,groups,current,done,defaultGroup=null,onGroupsUpdated,focusPhoto=false){
  const editing=!!x,service=x?.product_type==='service',group=x?.group_id??defaultGroup??'none'
  const precisionLabel=v=>v===0?T('precisionWhole'):T('precisionExample',{sample:(1/10**v).toLocaleString(shopLocale(),{maximumFractionDigits:3})})
  let body=formGroup('identityGroup','<div class="cat-form-grid">'+
@@ -309,13 +312,14 @@ function itemDialog(x,groups,current,done,defaultGroup=null,onGroupsUpdated){
  groupPickerField('group','group_id',groups,group)+
  field('code',input('article',x?.article,'required maxlength="100" '+(editing?'readonly':'')),'codeHelp')+
  field('article',input('catalog_article',x?.catalog_article??'','maxlength="100"'),'articleHelp')+'</div>')
+ body+=formGroup('photo_title',catalogPhotoEditor('item',x))
  body+=formGroup('stockGroup','<div class="cat-form-grid">'+field('kind',select('kind',options(kinds,x?.kind??'product')))+field('supply',select('supply_mode',options(sources,x?.supply_mode??'unspecified',sourceLabel)))+
  field('unit',select('unit',options(units,x?.unit??'piece',unitLabel),editing?'disabled':''),'unitHelp')+field('precisionStep',select('precision',options([0,1,2,3],x?.precision??0,precisionLabel),editing?'disabled':''),'precisionHelp')+'</div>'+(editing?'<p class="cat-muted">'+H('immutable')+'</p>':''),'cat-stock-fields',service)+
  '<p class="cat-service-hint cat-note" '+(service?'':'hidden')+'>'+H('serviceHelp')+'</p>'+
  optionalFields(x,true)+(editing?formGroup('recordState',stateSelect(x)):'')
  formDialog(editing?'edit':'createTitle',body,current,async f=>{
   const product_type=editing?x.product_type:f.elements.product_type.value,isService=product_type==='service',meta=readMetadata(f,true)
-  const data={name:val(f,'name'),group_id:f.elements.group_id.value==='none'?null:id(f.elements.group_id.value),...meta}
+  const data={name:val(f,'name'),group_id:f.elements.group_id.value==='none'?null:id(f.elements.group_id.value),...meta,...await collectCatalogPhoto(f)}
   if(!isService)Object.assign(data,{kind:f.elements.kind.value,supply_mode:f.elements.supply_mode.value})
   if(editing){Object.assign(data,{revision:x.revision,metadata_revision:x.metadata_revision,archived:f.elements.archived.value==='true'});return (await api.put(P+'/items/'+id(x.id),data)).item}
   Object.assign(data,{product_type,article:val(f,'article')});if(!isService)Object.assign(data,{unit:f.elements.unit.value,precision:n(f.elements.precision.value)})
@@ -325,7 +329,7 @@ function itemDialog(x,groups,current,done,defaultGroup=null,onGroupsUpdated){
   const type=f.elements.product_type,stock=f.querySelector('.cat-stock-fields'),hint=f.querySelector('.cat-service-hint'),unit=f.elements.unit,precision=f.elements.precision
   const update=()=>{const isService=type.value==='service';stock.hidden=isService;hint.hidden=!isService;for(const e of stock.querySelectorAll('input,select'))e.disabled=isService||editing&&['unit','precision'].includes(e.name)
    if(!editing&&!isService){const fixed=['piece','pack','set'].includes(unit.value);if(fixed)precision.value='0';precision.disabled=fixed}
-  };type.onchange=update;unit.onchange=update;update()
+  };type.onchange=update;unit.onchange=update;update();mountCatalogPhoto(f,{focus:focusPhoto})
  })
 }
 function variantDialog(v,x,current,done){
@@ -333,13 +337,14 @@ function variantDialog(v,x,current,done){
  const body=formGroup('variantIdentity',field('sku',input('sku',v?.sku,'required maxlength="100" '+(editing?'readonly':'')),'skuHelp')+
  field('article',input('catalog_article',v?.catalog_article??'','maxlength="100"'),'articleHelp')+
  '<p class="cat-muted">'+H(editing?'variantImmutable':'variantHelp')+'</p>')+
+ formGroup('photo_title',catalogPhotoEditor('variant',v,x))+
  formGroup('parameters',editing?'<div class="cat-tags">'+(attrs(v.parameters)||H('noOptional'))+'</div>':entries('parameter',{},'addParameter'))+
  optionalFields(v,false)+(editing?formGroup('recordState',stateSelect(v)):'')
  formDialog(editing?'editVariant':'addVariant',body,current,async f=>{
-  const meta=readMetadata(f,false)
+  const meta={...readMetadata(f,false),...await collectCatalogPhoto(f)}
   if(editing)return api.put(P+'/variants/'+id(v.id),{revision:v.revision,metadata_revision:v.metadata_revision,archived:f.elements.archived.value==='true',...meta})
   return api.post(P+'/items/'+id(x.id)+'/variants',{sku:val(f,'sku'),parameters:readEntries(f,'parameter'),...meta})
- },done)
+ },done,f=>mountCatalogPhoto(f))
 }
 function groupDialog(g,groups,current,done,parent=null,onGroupsUpdated){
  const editing=!!g,body=field('groupName',input('name',g?.name,'required maxlength="120"'))+(editing?'':groupPickerField('parent','parent_id',groups,parent||0))
