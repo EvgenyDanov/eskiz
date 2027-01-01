@@ -1,0 +1,409 @@
+import {api,$,esc,setPage,routeToken,routeIsCurrent,modal,closeModal,confirmModal,guardLeave,go,shopLocale} from '../core.js'
+import {t} from '../i18n.js'
+import {PROFILE_BOUNDS,makeProfileId,currencyPrecision,newProfileDraft,profileDraft,serializeProfile,newPlacement,serializePreview,configIncomplete} from '../shared/pricing-profile-form.js'
+
+const P='/api/pricing/profiles',PAGE='/pricing/profiles'
+const fallback={
+ title:'Calculation rules',legacy:'Existing prices and matrices',intro:'Configure calculation profiles for your production. Each profile is one calculation method, with its own formats, quantity prices, limits and optional effects.',
+ warning:'Preview only. Saving a profile or checking a price does not change existing orders, invoices, estimates, price books or matrices.',
+ noAccess:'Calculation rules are available to managers only.',loading:'Loading profiles…',loadError:'Could not load calculation profiles.',retry:'Retry',
+ new:'New profile',empty:'No calculation profiles configured',emptyHelp:'Start with the method you need. No prices or equipment limits are filled automatically.',
+ name:'Profile name',method:'Calculation method',dtf:'DTF',screenprint:'Screen printing',custom:'Other format-based technique',currency:'Currency',currencyHelp:'A profile uses this organization’s current currency. Prices are not converted.',
+ configure:'Configure',check:'Check calculation',savedVersion:'Version {n}',incomplete:'Not configured',configured:'Check with inputs',archive:'Archive',archived:'Archived profiles',archiveStatus:'Archived',archivedNote:'Saved history is retained; archived profiles are not used in new previews.',
+ archiveTitle:'Archive this profile?',archiveText:'The profile will no longer be used for new previews. Its saved versions and old documents remain unchanged.',archiveDone:'Profile archived.',
+ newTitle:'New calculation profile',continue:'Continue to configuration',cancel:'Cancel',saved:'Version {n} saved.',back:'Back to profiles',save:'Save version',saving:'Saving…',
+ noCurrency:'The organization has no supported currency configured. Set it in Settings before creating a profile.',currencyMismatch:'This profile uses {currency}, while the organization uses {current}. It cannot calculate a quote. Create a new profile with the current currency; no amounts are converted.',
+ structure:'Formats',structureHelp:'Describe the real print formats, with their physical dimensions. Add only the formats you offer. The engine selects a fitting format from geometry, not by the name.',
+ formatName:'Format name',width:'Width, mm',height:'Height, mm',addFormat:'Add format',formatEmpty:'No formats yet. Add the sizes your equipment supports.',
+ remove:'Remove',formatReferenced:'Remove the tariffs that use this format first.',formatCount:'{count} tariff rows',
+ tariffs:'Tariffs',tariffHelp:'Enter actual prices by format and quantity. Missing cells and quantity gaps are not extrapolated. A zero is a deliberate free rate, not a missing value.',
+ tariffFormat:'Tariffs for format',chooseFormat:'Choose a format',addTariff:'Add tariff',tariffEmpty:'No tariffs for this format.',needFormat:'Add a physical format before creating a tariff.',
+ bands:'Quantity ranges',nearest:'Nearest configured quantity',quantityMode:'Quantity price rule',bandsHelp:'The quantity must belong to a configured range. Use “No upper limit” only if that range is truly open-ended.',
+ nearestHelp:'Among matching format and form tariffs, use the closest configured quantity point; if equally close, the lower one is selected. No range prices are inferred.',
+ fromQty:'Quantity from',toQty:'Quantity to',pointQty:'Quantity point',unlimited:'No upper limit',forms:'Number of chargeable forms',unit:'Price per piece ({currency})',
+ limits:'Equipment and calculation',limitsHelp:'These are physical constraints before selecting a tariff. Blank limits mean not configured, not unlimited.',maxWidth:'Maximum width, mm',maxHeight:'Maximum height, mm',maxForms:'Maximum physical forms',
+ rotation:'Allow rotating a format when it fits',grouping:'DTF grouping',noneGroup:'Count each placement separately',sameGroup:'Combine compatible placements on the same surface',groupHelp:'Grouping requires measured coordinates on the same named surface. Without coordinates, each placement remains separate.',
+ charges:'Additional charges',setup:'Setup per calculated line ({currency})',setupHelp:'Leave blank if unknown. Enter 0 explicitly when no setup is charged.',minTotal:'Minimum total ({currency})',minHelp:'Optional; blank means no minimum total is applied.',
+ effects:'Special effects',effectsHelp:'Optional additions. Enter a fixed per-piece amount and a percentage explicitly; use 0 only when the corresponding charge does not apply.',
+ addEffect:'Add effect',effectName:'Effect name',effectMoney:'Surcharge per piece ({currency})',effectPercent:'Surcharge, %',physicalForms:'Additional physical forms',billingForms:'Additional chargeable forms',
+ formsHelp:'Physical forms are added together. For tariff forms, the largest additional chargeable-form count among selected effects is added to the physical count.',
+ emptyEffects:'No special effects configured.',page:'Page {page} of {total}',previous:'Previous',next:'Next',notConfigured:'Not configured',
+ duplicateFormat:'A format with these dimensions already exists.',duplicateTariff:'This quantity range or point overlaps another tariff for the same format and forms.',requiredText:'Enter a name (1–120 characters).',invalidMethod:'Select a supported calculation method.',currencyError:'Select a supported currency.',dimension:'Enter an integer from 1 to 100,000 mm.',quantity:'Enter a positive integer quantity within the allowed range.',formsError:'Enter an integer count within the permitted range.',money:'Enter a nonnegative amount in the selected currency, using its permitted decimal places.',percent:'Enter a percentage from 0 to 1,000%, up to two decimals.',invalidReference:'Select a valid reference.',rowLimit:'The allowed number of rows has been reached.',underbaseError:'Specify whether there is an underbase.',coordinate:'Enter an integer coordinate from −100,000 to 100,000 mm.',
+ error:'Check the highlighted values.',serverError:'The server could not save the profile. Check the rules and try again.',stale:'The saved profile has changed. Return to the profiles list and reload it before saving a new version.',uncertain:'The result of saving is not confirmed. Retry the same request, without editing the submitted values, or return to the list and check the saved version.',
+ invalidProfile:'The profile configuration is invalid (for example, overlapping quantity ranges or duplicate rows). Check formats and tariffs.',accessError:'You no longer have permission for this action.',limitError:'The allowed profile or version limit has been reached.',
+ discardTitle:'Discard unsaved configuration?',discardText:'The values entered in this profile will be lost. Saved versions remain unchanged.',discard:'Discard changes',discardUncertain:'The save result is uncertain. Return to the list and check the saved version before trying again.',
+ modeTitle:'Change the quantity price rule?',modeText:'The upper bounds are not used in nearest mode. When returning to ranges, define the upper bounds again. Existing amounts and formats are retained.',modeChange:'Change rule',
+ preview:'Check a saved profile',previewIntro:'Enter the actual order quantity and the dimensions of each placement. This does not save a document, quote or amount. Only the selected profile version is used.',
+ qty:'Order quantity, pcs',placements:'Placements',placement:'Placement {n}',addPlacement:'Add placement',colors:'Visible ink colors (without underbase)',underbase:'White underbase',undecided:'Not specified',yes:'Yes',no:'No',plane:'Surface name',positionX:'X, mm',positionY:'Y, mm',planeHelp:'Optional. Matching surface names mean the same physical surface. Enter both measured coordinates if you specify a surface. Leave all three blank to calculate this placement separately.',effectChoose:'Special effects',
+ calculate:'Calculate preview',calculating:'Calculating…',previewWait:'Enter the actual data to check a saved version.',previewChanged:'Input changed. Calculate again to obtain an up-to-date result.',previewError:'Could not calculate. Check the data and retry.',quoteInvalid:'The order data is invalid. Review placement dimensions, quantities and selected effects.',
+ unconfigured:'Price cannot be calculated',unconfiguredHelp:'The total is unknown; missing or incompatible values are not interpreted as zero or guessed.',
+ calculated:'Calculated preview',total:'Estimated total',line:'Calculation line {n}',format:'Format',physical:'Physical forms',chargeable:'Chargeable forms',perPiece:'Per piece',run:'Run',setupShort:'Setup',lineTotal:'Line total',minimumAdjustment:'Minimum total adjustment',versionUsed:'Profile version {n}',grouped:'Placements calculated together',
+ issue_config_limits_missing:'Equipment limits are not configured.',issue_config_setup_missing:'Setup charge is not configured. Enter an explicit value.',issue_config_formats_missing:'No print formats configured.',issue_config_tariffs_missing:'No tariffs configured.',issue_currency_mismatch:'The profile and current organization use different currencies.',issue_underbase_required:'Specify the underbase.',issue_physical_form_limit:'The number of physical forms exceeds equipment limits.',issue_physical_size_limit:'The dimensions exceed the physical print limits.',issue_effect_missing:'A selected effect is no longer configured.',issue_format_missing:'No configured format fits this placement.',issue_tariff_missing:'There is no tariff for this format, quantity and chargeable forms.',issue_incompatible_overlap:'Incompatible placements overlap on the same surface.',issue_group_limit:'This placement grouping exceeds supported limits.',issue_amount_limit:'The resulting amount exceeds supported limits.',integrityError:'The saved profile failed integrity verification; reload the profile before trying again.',tariffOnly:'The amount covers the configured placement tariffs. Product cost and taxes are not calculated here.',groupingEvidence:'Grouping uses your declared axis-aligned coordinates. It does not confirm actual pattern geometry.',unpositioned:'{count} placements without coordinates calculated separately.',issueUnknown:'The calculation could not be completed for these inputs.',
+ noResult:'No confirmed price yet.'
+}
+const T=(k,p)=>t('pricing.profile_'+k,fallback[k]??k,p),H=(k,p)=>esc(T(k,p))
+const method=k=>T(k),a=(k,path='',extra='')=>`<button type="button" class="btn ghost" data-pr-action="${esc(k)}" ${path!==''?'data-pr-target="'+esc(path)+'"':''} ${extra}>${H(k)}</button>`
+const button=(k,action,extra='',primary=false)=>`<button type="button" class="btn ${primary?'':'ghost'}" data-pr-action="${esc(action)}" ${extra}>${H(k)}</button>`
+const opt=(v,label,selected)=>`<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(label)}</option>`
+const fld=(path,label,html,help='')=>`<div class="pr-field"><label for="pr-${esc(path)}">${label}</label>${html}${help?'<small id="pr-help-'+esc(path)+'">'+help+'</small>':''}</div>`
+const input=(path,k,value,attrs='',help='',params)=>fld(path,H(k,params),`<input class="input" type="text" id="pr-${esc(path)}" data-pr-path="${esc(path)}" value="${esc(value)}" ${attrs} ${help?'aria-describedby="pr-help-'+esc(path)+'"':''}>`,help)
+const select=(path,k,value,choices,help='')=>fld(path,H(k),`<select class="input" id="pr-${esc(path)}" data-pr-path="${esc(path)}" ${help?'aria-describedby="pr-help-'+esc(path)+'"':''}>${choices.map(([v,label])=>opt(v,label,value)).join('')}</select>`,help)
+const check=(path,k,value)=>`<label class="pr-check"><input type="checkbox" data-pr-path="${esc(path)}" ${value?'checked':''}><span>${H(k)}</span></label>`
+const section=(k,help,body)=>`<section class="card pr-section"><header><h2>${H(k)}</h2>${help?'<p>'+H(help)+'</p>':''}</header>${body}</section>`
+const grid=body=>`<div class="pr-grid">${body}</div>`,num='inputmode="numeric" autocomplete="off"',decimal='inputmode="decimal" autocomplete="off"'
+const pager=(page,pages)=>pages<=1?'':`<div class="pr-pager">${button('previous','page','data-page="'+(page-1)+'" '+(page===1?'disabled':''))}<span>${H('page',{page,total:pages})}</span>${button('next','page','data-page="'+(page+1)+'" '+(page===pages?'disabled':''))}</div>`
+const text=(k,p)=>`<p class="pr-muted">${H(k,p)}</p>`
+const set=(root,path,value)=>{const bits=path.split('.');let o=root;for(const k of bits.slice(0,-1)){if(!o||!Object.hasOwn(o,k))return;o=o[k]}const key=bits.at(-1);if(o&&Object.hasOwn(o,key))o[key]=value}
+const validCurrency=c=>typeof c==='string'&&/^[A-Z]{3}$/.test(c)&&Intl.supportedValuesOf('currency').includes(c)
+const getPath=(root,path)=>path.split('.').reduce((o,k)=>o?.[k],root)
+const stateError=(e,kind='save')=>{
+ const code=e?.data?.code
+ if(e?.status===403)return T('accessError')
+ if(code==='pricing_profile_stale'||code==='pricing_profile_archived'||code==='pricing_profile_request_conflict'||code==='pricing_profile_missing')return T('stale')
+ if(code==='pricing_profile_corrupt')return T('integrityError')
+ if(code==='pricing_profile_limit')return T('limitError')
+ if(code==='pricing_profile_invalid')return T('invalidProfile')
+ if(code==='pricing_quote_invalid')return T('quoteInvalid')
+ return T(kind==='preview'?'previewError':!e?.status||e.status>=500?'uncertain':'serverError')
+}
+const validationKey=k=>({forms:'formsError',underbase:'underbaseError',currency:'currencyError'}[k]||k)
+function localError(err){return T(validationKey(err.key||'error'))}
+function displayAmount(value,currency,digits){
+ if(!Number.isSafeInteger(value)||value<0||!Number.isInteger(digits)||digits<0||digits>3)return '—'
+ try{
+  const minor=BigInt(value),scale=10n**BigInt(digits),whole=minor/scale,fraction=(minor%scale).toString().padStart(digits,'0')
+  return new Intl.NumberFormat(shopLocale(),{style:'currency',currency,minimumFractionDigits:digits,maximumFractionDigits:digits}).formatToParts(whole).map(part=>part.type==='fraction'?fraction:part.value).join('')
+ }catch{return '—'}
+}
+const profileStatus=p=>configIncomplete(p.config)?'incomplete':'configured'
+const uniq=a=>[...new Set(a)]
+const fieldPath=(root,path)=>[...root.querySelectorAll('[data-pr-path]')].find(el=>el.dataset.prPath===path)
+function showError(root,message,path){
+ const el=root.querySelector('.pr-error');el.hidden=false;el.textContent=message
+ if(path){const field=fieldPath(root,path);if(field){field.setAttribute('aria-invalid','true');field.scrollIntoView({block:'center'});field.focus({preventScroll:true});return}}
+ el.scrollIntoView({block:'nearest'});el.focus({preventScroll:true})
+}
+function clearError(root){const el=root.querySelector('.pr-error');if(el){el.hidden=true;el.textContent=''}root.querySelectorAll('[aria-invalid=true]').forEach(n=>n.removeAttribute('aria-invalid'))}
+function styles(){if(!$('#pricing-profiles-css')){const el=document.createElement('link');el.id='pricing-profiles-css';el.rel='stylesheet';el.href='/css/pricing-profiles.css';document.head.append(el)}}
+function listMarkup(data){
+ const active=data.profiles.filter(p=>!p.archived),archived=data.profiles.filter(p=>p.archived)
+ const row=(p,arch=false)=>`<article class="card pr-profile-card"><div class="pr-profile-title"><h3>${esc(p.name)}</h3><span class="pill ${arch?'gray':configIncomplete(p.config)?'amber':'green'}">${H(arch?'archiveStatus':profileStatus(p))}</span></div><p class="pr-muted">${esc(method(p.config.kind))} · ${esc(p.config.currency)} · ${H('savedVersion',{n:p.revision})}</p>${arch?'':`<div class="pr-actions">${button('configure','edit','data-pr-target="'+esc(p.id)+'"',true)}${button('check','preview','data-pr-target="'+esc(p.id)+'"')}${button('archive','archive','data-pr-target="'+esc(p.id)+'"')}</div>`}</article>`
+ return `<div class="pr-head"><div><h2>${H('title')}</h2>${text('intro')}</div><div class="pr-actions">${button('new','new',validCurrency(data.current_currency)?'':'disabled',true)}</div></div>
+ ${text('warning')}${!validCurrency(data.current_currency)?`<p class="pr-error" role="alert" tabindex="-1">${H('noCurrency')}</p>`:'<p class="pr-error" role="alert" hidden tabindex="-1"></p>'}
+ ${active.length?`<div class="pr-list">${active.map(p=>row(p)).join('')}</div>`:`<div class="card pr-empty"><h3>${H('empty')}</h3>${text('emptyHelp')}${button('new','new',validCurrency(data.current_currency)?'':'disabled',true)}</div>`}
+ ${archived.length?`<details class="pr-archived"><summary>${H('archived')} · ${archived.length}</summary>${text('archivedNote')}<div class="pr-list">${archived.map(p=>row(p,true)).join('')}</div></details>`:''}`
+}
+const tabnav=()=>`<nav class="tabs pr-tabs" aria-label="${H('title')}"><span class="pr-tab-current" aria-current="page">${H('title')}</span><a class="btn ghost" href="#/pricing">${H('legacy')}</a></nav>`
+function startDialog(data,done){
+ let currency=data.current_currency
+ if(!validCurrency(currency))return
+ modal({title:T('newTitle'),body:`<form id="pr-new"><div class="field"><label for="pr-new-name">${H('name')}</label><input class="input" id="pr-new-name" required maxlength="120"></div><div class="field"><label for="pr-new-kind">${H('method')}</label><select class="input" id="pr-new-kind" required>${opt('',T('undecided'),'')}${['dtf','screenprint','custom'].map(k=>opt(k,method(k),'')).join('')}</select></div><div class="field"><label for="pr-new-currency">${H('currency')}</label><input class="input" id="pr-new-currency" readonly value="${esc(currency)}"><small class="pr-muted">${H('currencyHelp')}</small></div></form>`,footer:`<button type="button" data-close class="btn ghost">${H('cancel')}</button><button type="submit" form="pr-new" class="btn">${H('continue')}</button>`,onMount:bg=>{
+ const f=$('#pr-new',bg);f.onsubmit=e=>{e.preventDefault();const name=$('#pr-new-name',bg).value.trim(),kind=$('#pr-new-kind',bg).value;if(!name||!['dtf','screenprint','custom'].includes(kind))return;closeModal();done(newProfileDraft({id:makeProfileId(),name,kind,currency}))}
+ }})
+}
+function editorMarkup(s){
+ const d=s.draft,screen=d.kind==='screenprint',moneyParams={currency:d.currency}
+ const formats=d.formats.map((f,i)=>{
+  const p='formats.'+i+'.',count=d.tariffs.filter(r=>r.format_id===f.id).length
+  return `<div class="pr-row pr-format">${input(p+'name','formatName',f.name,'maxlength="120"')}${input(p+'width_mm','width',f.width_mm,num)}${input(p+'height_mm','height',f.height_mm,num)}<div class="pr-row-tail">${count?'<small class="pr-muted">'+H('formatCount',{count})+'</small>':''}${button('remove','remove-format','data-index="'+i+'"')}</div></div>`
+ }).join('')
+ const selected=d.formats.find(f=>f.id===s.tariffFormat),indexed=d.tariffs.map((r,i)=>({r,i})).filter(({r})=>r.format_id===selected?.id),size=30,pages=Math.max(1,Math.ceil(indexed.length/size));s.tariffPage=Math.min(s.tariffPage,pages)
+ const rows=indexed.slice((s.tariffPage-1)*size,s.tariffPage*size).map(({r,i})=>{
+  const p='tariffs.'+i+'.',bands=d.quantity_mode==='bands'
+  return `<div class="pr-row pr-tariff ${screen?'pr-screen':''} ${bands?'pr-bands':''}">${input(p+'qty_min',bands?'fromQty':'pointQty',r.qty_min,num)}
+  ${bands?`<div class="pr-range">${input(p+'qty_max','toQty',r.qty_max,num+' '+(r.open?'disabled':''))}${check(p+'open','unlimited',r.open)}</div>`:''}
+  ${screen?input(p+'forms','forms',r.forms,num):''}${input(p+'unit_minor','unit',r.unit_minor,decimal,'',moneyParams)}${button('remove','remove-tariff','data-index="'+i+'"')}</div>`
+ }).join('')
+ const es=d.effects.map((e,i)=>{
+  const p='effects.'+i+'.'
+  return `<div class="pr-effect"><div class="pr-top">${input(p+'name','effectName',e.name,'maxlength="120"')}${button('remove','remove-effect','data-index="'+i+'"')}</div>${grid(input(p+'unit_minor','effectMoney',e.unit_minor,decimal,'',moneyParams)+input(p+'percent_bps','effectPercent',e.percent_bps,decimal)+(screen?input(p+'extra_forms','physicalForms',e.extra_forms,num)+input(p+'tariff_forms','billingForms',e.tariff_forms,num):''))}</div>`
+ }).join('')
+ const form=`<form id="pr-editor" novalidate>
+ <p class="pr-error" tabindex="-1" role="alert" hidden></p>
+ ${section('name','',grid(input('name','name',d.name,'maxlength="120"')+`<div class="pr-info"><span>${H('method')}</span><strong>${esc(method(d.kind))}</strong></div><div class="pr-info"><span>${H('currency')}</span><strong>${esc(d.currency)}</strong></div>`))}
+ ${section('structure','structureHelp',(formats||text('formatEmpty'))+`<div class="pr-actions">${button('addFormat','add-format',d.formats.length>=PROFILE_BOUNDS.formats?'disabled':'')}</div>`)}
+ ${section('tariffs','tariffHelp',
+ grid(select('quantity_mode','quantityMode',d.quantity_mode,[['bands',T('bands')],['nearest',T('nearest')]],H(d.quantity_mode==='bands'?'bandsHelp':'nearestHelp'))+
+ `<div class="pr-field"><label for="pr-tariff-filter">${H('tariffFormat')}</label><select class="input" id="pr-tariff-filter" ${!d.formats.length?'disabled':''}>${opt('',T('chooseFormat'),s.tariffFormat)}${d.formats.map(f=>opt(f.id,f.name.trim()||T('notConfigured'),s.tariffFormat)).join('')}</select></div>`)+
+ (selected?rows||text('tariffEmpty'):text('needFormat'))+pager(s.tariffPage,pages)+`<div class="pr-actions">${button('addTariff','add-tariff',!selected||d.tariffs.length>=PROFILE_BOUNDS.tariffs?'disabled':'')}</div>`)}
+ ${section('limits','limitsHelp',grid(input('limits.max_width_mm','maxWidth',d.limits.max_width_mm,num)+input('limits.max_height_mm','maxHeight',d.limits.max_height_mm,num)+(screen?input('limits.max_forms','maxForms',d.limits.max_forms,num):''))+check('allow_format_rotation','rotation',d.allow_format_rotation)+(d.kind==='dtf'?select('grouping','grouping',d.grouping,[['none',T('noneGroup')],['same_plane',T('sameGroup')]],H('groupHelp')):''))}
+ ${section('charges','',grid(input('setup_minor','setup',d.setup_minor,decimal,H('setupHelp'),moneyParams)+input('minimum_total_minor','minTotal',d.minimum_total_minor,decimal,H('minHelp'),moneyParams)))}
+ ${section('effects','effectsHelp',(screen?text('formsHelp'):'')+(es||text('emptyEffects'))+`<div class="pr-actions">${button('addEffect','add-effect',d.effects.length>=PROFILE_BOUNDS.effects?'disabled':'')}</div>`)}
+ <div class="pr-savebar"><p role="status" id="pr-save-status">${esc(s.message||'')}</p><div class="pr-actions">${button('cancel','back')}<button type="submit" class="btn" id="pr-save">${H('save')}</button></div></div>
+ </form>`
+ return `<div class="pr-head"><div><h2>${esc(d.name||T('newTitle'))}</h2><p class="pr-muted">${esc(method(d.kind))} · ${esc(d.currency)}${d.revision?' · '+H('savedVersion',{n:d.revision}):''}</p></div><div class="pr-actions">${button('back','back')}${button('check','preview-saved',!d.revision||s.dirty?'disabled':'')}</div></div>${text('warning')}${d.currency!==s.currentCurrency?text('currencyMismatch',{currency:d.currency,current:s.currentCurrency}):''}${form}`
+}
+function placementsMarkup(s){
+ const c=s.profile.config,screen=c.kind==='screenprint',group=c.kind==='dtf'&&c.grouping==='same_plane'
+ return s.placements.map((r,i)=>{
+  const p='placements.'+i+'.',effects=c.effects.map(e=>`<label class="pr-check"><input type="checkbox" data-pr-effect="${esc(e.id)}" data-index="${i}" ${r.effects.includes(e.id)?'checked':''}><span>${esc(e.name)}</span></label>`).join('')
+  return `<div class="pr-placement"><div class="pr-top"><h3>${H('placement',{n:i+1})}</h3>${button('remove','remove-placement','data-index="'+i+'" '+(s.placements.length<=1?'disabled':''))}</div>${grid(input(p+'width_mm','width',r.width_mm,num)+input(p+'height_mm','height',r.height_mm,num)+(screen?input(p+'colors','colors',r.colors,num)+select(p+'underbase','underbase',r.underbase,[['',T('undecided')],['true',T('yes')],['false',T('no')]]):''))}
+  ${effects?`<fieldset class="pr-effects-select"><legend>${H('effectChoose')}</legend><div class="pr-check-grid">${effects}</div></fieldset>`:''}
+  ${group?`<details ${r.plane_id||r.x_mm||r.y_mm?'open':''}><summary>${H('plane')}</summary>${text('planeHelp')}${grid(input(p+'plane_id','plane',r.plane_id,'maxlength="120" list="pr-plane-options"')+input(p+'x_mm','positionX',r.x_mm,num)+input(p+'y_mm','positionY',r.y_mm,num))}</details>`:''}</div>`
+ }).join('')
+}
+function previewMarkup(s,embedded=false){
+ const p=s.profile,planes=uniq(s.placements.map(r=>r.plane_id.trim()).filter(Boolean))
+ return `<div class="pr-head"><div><h2>${esc(p.name)}</h2><p class="pr-muted">${esc(method(p.config.kind))} · ${esc(p.config.currency)} · ${H('versionUsed',{n:p.revision})}</p></div><div class="pr-actions">${embedded?'':button('back','back')+button('configure','edit','data-pr-target="'+esc(p.id)+'"')}</div></div>
+ ${text('previewIntro')}${text('tariffOnly')}<${embedded?'div role="group"':'form novalidate'} id="pr-preview"><p class="pr-error" role="alert" hidden tabindex="-1"></p>
+ ${section('qty','',input('quantity','qty',s.quantity,num))}
+ ${section('placements','',placementsMarkup(s)+`<datalist id="pr-plane-options">${planes.map(v=>'<option value="'+esc(v)+'"></option>').join('')}</datalist><div class="pr-actions">${button('addPlacement','add-placement',s.placements.length>=PROFILE_BOUNDS.placements?'disabled':'')}</div>`)}
+ <div class="pr-actions"><button type="${embedded?'button':'submit'}" class="btn" id="pr-calculate">${H('calculate')}</button></div></${embedded?'div':'form'}>
+ <div id="pr-preview-result" aria-live="polite">${s.result?renderPreviewResult(s.result,s.profile,s.placements):text(s.changed?'previewChanged':'previewWait')}</div>`
+}
+function renderPreviewResult(r,p,placements){
+ const placementName=id=>{const i=placements.findIndex(x=>x.id===id);return i<0?'':T('placement',{n:i+1})}
+ const names=ids=>Array.isArray(ids)?ids.map(placementName).filter(Boolean).join(' · '):''
+ if(r.status!=='priced'||r.total_minor===null)return `<section class="card pr-section pr-result pr-unconfigured"><h2>${H('unconfigured')}</h2>${text('unconfiguredHelp')}${text('tariffOnly')}<ul>${(Array.isArray(r.issues)?r.issues:[]).map(i=>`<li>${H(fallback['issue_'+i.code]?'issue_'+i.code:'issueUnknown')}${names(i.placement_ids)?'<small>'+esc(names(i.placement_ids))+'</small>':''}</li>`).join('')}</ul><p class="pr-muted">${H('versionUsed',{n:r.revision})}</p></section>`
+ const amount=n=>esc(displayAmount(n,r.currency,r.currency_digits)),m=(k,v)=>`<div><dt>${H(k)}</dt><dd>${v}</dd></div>`
+ return `<section class="card pr-section pr-result"><div class="pr-total"><div><h2>${H('calculated')}</h2><span class="pr-muted">${H('versionUsed',{n:r.revision})}</span></div><div><span class="pr-muted">${H('total')}</span><strong>${amount(r.total_minor)}</strong></div></div>
+ ${(r.lines||[]).map((line,i)=>`<article class="pr-result-line"><div class="pr-top"><h3>${H('line',{n:i+1})}</h3><strong>${amount(line.total_minor)}</strong></div>${names(line.placement_ids)?'<p class="pr-muted">'+esc(names(line.placement_ids))+'</p>':''}<dl>${m('format',esc(p.config.formats.find(f=>f.id===line.format_id)?.name||'—'))}${m('qty',esc(line.quantity))}${line.forms===null||line.forms===undefined?'':m('physical',esc(line.forms))}${line.tariff_forms===null||line.tariff_forms===undefined?'':m('chargeable',esc(line.tariff_forms))}${m('perPiece',amount(line.unit_minor))}${m('run',amount(line.run_minor))}${m('setupShort',amount(line.setup_minor))}</dl></article>`).join('')}
+ ${r.minimum_adjustment_minor>0?`<p>${H('minimumAdjustment')}: <strong>${amount(r.minimum_adjustment_minor)}</strong></p>`:''}${text('tariffOnly')}${r.grouping?.mode==='same_plane'?text('groupingEvidence')+(r.grouping.unpositioned_ids?.length?text('unpositioned',{count:r.grouping.unpositioned_ids.length}):''):''}</section>`
+}
+
+function validPreviewResult(r,p){
+ if(!r||!['priced','unconfigured'].includes(r.status)||r.profile_id!==p.id||r.revision!==p.revision||r.config_sha256!==p.config_sha256||!Array.isArray(r.lines)||!Array.isArray(r.issues))return false
+ if(r.status==='unconfigured')return r.total_minor===null
+ return r.currency===p.config.currency&&Number.isSafeInteger(r.total_minor)&&r.total_minor>=0&&Number.isInteger(r.currency_digits)&&r.currency_digits>=0&&r.currency_digits<=3&&r.lines.length>0&&r.snapshot?.profile_id===p.id&&r.snapshot?.revision===p.revision&&r.snapshot?.config_sha256===p.config_sha256&&typeof r.snapshot?.input_sha256==='string'
+}
+function bindPreview(container,s,{current,onResult,embedded=false}){
+ let generation=0,busy=false
+ const live=()=>container.isConnected&&current()
+ const resultRoot=()=>container.querySelector('#pr-preview-result')
+ const setBusy=()=>{const f=container.querySelector('#pr-preview');if(f){f.setAttribute('aria-busy',String(busy));const b=f.querySelector('#pr-calculate');b.disabled=busy;b.textContent=T(busy?'calculating':'calculate')}}
+ const render=(focus='')=>{
+  if(!live())return
+  container.innerHTML=previewMarkup(s,embedded);setBusy()
+  if(focus){const el=fieldPath(container,focus);el?.focus()}
+ }
+ function invalidate(){
+  generation++;s.result=null;s.changed=true;onResult?.(null)
+  if(resultRoot())resultRoot().innerHTML=text('previewChanged')
+ }
+ container.addEventListener('input',e=>{
+  const el=e.target,path=el.dataset.prPath,effect=el.dataset.prEffect
+  if(!el.closest('#pr-preview'))return
+  if(path){set(s,path,el.value);invalidate();el.removeAttribute('aria-invalid')}
+  else if(effect!==undefined){const p=s.placements[Number(el.dataset.index)];if(p){p.effects=el.checked?uniq([...p.effects,effect]):p.effects.filter(x=>x!==effect);invalidate()}}
+ })
+ // Native select/input changes are also fired by assistive technology or keyboard actions.
+ container.addEventListener('change',e=>{
+  const el=e.target,path=el.dataset.prPath
+  if(path&&el.closest('#pr-preview')&&getPath(s,path)!==el.value){set(s,path,el.value);invalidate()}
+ })
+ container.addEventListener('click',e=>{
+  const b=e.target.closest('[data-pr-action]');if(!b||!live())return
+  if(b.dataset.prAction==='add-placement'&&s.placements.length<PROFILE_BOUNDS.placements){
+   s.placements.push(newPlacement(makeProfileId()));invalidate();render('placements.'+(s.placements.length-1)+'.width_mm')
+  }else if(b.dataset.prAction==='remove-placement'&&s.placements.length>1){
+   const i=Number(b.dataset.index);if(!Number.isInteger(i)||i<0||i>=s.placements.length)return
+   s.placements.splice(i,1);invalidate();render('placements.'+Math.min(i,s.placements.length-1)+'.width_mm')
+  }
+ })
+ async function calculate(){
+  if(busy||!live())return
+  clearError(container);let payload
+  try{payload=serializePreview(s.profile,s.quantity,s.placements)}catch(err){showError(container,localError(err),err.path);onResult?.(null);return}
+  const ticket=++generation;s.result=null;s.changed=false;onResult?.(null);resultRoot().innerHTML=text('calculating');busy=true;setBusy()
+  try{
+   const r=await api.post(P+'/'+encodeURIComponent(s.profile.id)+'/quote',payload)
+   if(!live()||ticket!==generation)return
+   if(!validPreviewResult(r,s.profile))throw Error('preview response mismatch')
+   s.result=r;resultRoot().innerHTML=renderPreviewResult(r,s.profile,s.placements)
+   if(r.status==='priced')onResult?.({result:r,profile:s.profile});else onResult?.(null)
+  }catch(err){
+   if(live()&&ticket===generation){showError(container,stateError(err,'preview'));resultRoot().innerHTML=text('noResult');onResult?.(null)}
+  }finally{busy=false;if(live())setBusy()}
+ }
+ container.addEventListener('submit',e=>{if(e.target.id==='pr-preview'){e.preventDefault();e.stopPropagation();calculate()}})
+ if(embedded){
+  container.addEventListener('click',e=>{if(e.target.closest('#pr-calculate')){e.preventDefault();calculate()}})
+  container.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('#pr-preview input[type=text]')){e.preventDefault();e.stopPropagation();calculate()}},true)
+ }
+ render()
+ return ()=>{generation++;onResult?.(null)}
+}
+const makePreview=(profile,initialQuantity='')=>({profile,quantity:initialQuantity===null||initialQuantity===undefined?'':String(initialQuantity),placements:[newPlacement(makeProfileId())],result:null,changed:false})
+
+/** Read-only server preview, reusable inside a document editor; does not write prices/documents. */
+export async function mountPricingCalculator(root,{current=()=>root.isConnected,onResult,initialQuantity='',readOnly=false}={}){
+ const live=()=>root.isConnected&&current(),emit=value=>onResult?.(readOnly?null:value)
+ const clear=()=>emit(null)
+ root.classList.add('pricing-profiles','pr-embedded');styles();clear()
+ if(window.__me?.can_manage!==true){root.innerHTML=text('noAccess');return}
+ root.innerHTML=`<p role="status">${H('loading')}</p>`
+ let data
+ try{data=await api.get(P)}catch(e){if(live())root.innerHTML=`<p role="alert" class="pr-error">${H(e.status===403?'noAccess':'loadError')}</p>`;return}
+ if(!live())return
+ const active=(data.profiles||[]).filter(p=>!p.archived)
+ if(!active.length){root.innerHTML=`<p class="pr-muted">${H('empty')}</p>${text('emptyHelp')}`;return}
+ root.innerHTML=`<div class="pr-field"><label for="pr-embedded-profile">${H('name')}</label><select class="input" id="pr-embedded-profile">${opt('',T('undecided'),'')}${active.map(p=>opt(p.id,p.name+' · '+method(p.config.kind)+' · '+p.config.currency,T('undecided'))).join('')}</select></div><div class="pr-embedded-body"></div>`
+ const selector=$('#pr-embedded-profile',root),body=root.querySelector('.pr-embedded-body')
+ let cleanup
+ selector.onchange=()=>{
+  cleanup?.();clear();body.replaceChildren()
+  const profile=active.find(p=>p.id===selector.value);if(!profile)return
+  const host=document.createElement('div');body.append(host)
+  cleanup=bindPreview(host,makePreview(profile,initialQuantity),{current:live,onResult:emit,embedded:true})
+ }
+ return ()=>{cleanup?.();clear();selector.onchange=null}
+}
+
+export async function pricingProfilesView(){
+ const token=routeToken(),current=()=>routeIsCurrent(token),view=$('#view')
+ setPage(T('title'));styles()
+ view.innerHTML=`<section class="pricing-profiles"><p role="status">${H('loading')}</p></section>`
+ const root=view.querySelector('.pricing-profiles'),live=()=>current()&&root.isConnected
+ if(window.__me?.can_manage!==true){root.innerHTML=tabnav()+`<p role="alert">${H('noAccess')}</p>`;return}
+ let data,mode='list',editor=null,busy=false,previewCleanup=null
+ const archiveAttempts=new Map()
+ const profileById=id=>data.profiles.find(p=>p.id===id&&!p.archived)
+ const prefix=()=>tabnav()+'<div class="pr-pane">'
+ async function readList(){
+  if(!live())return
+  previewCleanup?.();previewCleanup=null;mode='list';editor=null
+  root.innerHTML=prefix()+`<p role="status">${H('loading')}</p></div>`
+  try{const response=await api.get(P);if(!live())return;data=response;renderList()}
+  catch(e){if(live())root.innerHTML=prefix()+`<p role="alert" class="pr-error">${H(e.status===403?'noAccess':'loadError')}</p>${button('retry','retry')}</div>`}
+ }
+ function renderList(){if(!live())return;mode='list';editor=null;root.innerHTML=prefix()+listMarkup(data)+'</div>'}
+ function focus(path){const el=fieldPath(root,path);el?.focus();el?.scrollIntoView({block:'nearest'})}
+ function pendingControls(){
+  if(!editor)return
+  const form=$('#pr-editor',root);if(!form)return
+  const locked=busy||!!editor.pending
+  form.setAttribute('aria-busy',String(busy))
+  if(locked){
+   form.querySelectorAll('input,select,button').forEach(el=>{if(el.id!=='pr-save'&&el.dataset.prAction!=='back')el.disabled=true})
+   $('#pr-save',form).disabled=busy;$('#pr-save',form).textContent=T(busy?'saving':'retry')
+  }
+  if(!locked)$('#pr-save',form).disabled=!editor.dirty
+  if(busy)root.querySelectorAll('[data-pr-action=back]').forEach(el=>el.disabled=true)
+ }
+ function renderEditor(focusPath=''){
+  if(!live()||!editor)return
+  mode='editor';root.innerHTML=prefix()+editorMarkup(editor)+'</div>';pendingControls()
+  if(editor.pending&&!busy)showError(root,T('uncertain'))
+  if(focusPath)focus(focusPath)
+ }
+ function openEditor(draft,isNew=false){
+  previewCleanup?.();previewCleanup=null;editor={draft,dirty:isNew,tariffFormat:draft.formats[0]?.id||'',tariffPage:1,currentCurrency:data.current_currency,message:'',pending:null};renderEditor(isNew?'name':'')
+ }
+ function openPreview(profile){
+  previewCleanup?.();editor=null;mode='preview'
+  root.innerHTML=prefix()+'<div class="pr-preview-host"></div></div>'
+  previewCleanup=bindPreview(root.querySelector('.pr-preview-host'),makePreview(profile),{current:live})
+ }
+ function clearDirty(){if(editor){editor.dirty=false;editor.pending=null}}
+ const discard=(next)=>{
+  if(busy)return
+  if(!editor||!editor.dirty&&!editor.pending){next();return}
+  confirmModal(T('discardTitle'),T(editor.pending?'discardUncertain':'discardText'),()=>{clearDirty();next()},T('discard'))
+ }
+ guardLeave(target=>{
+  if(!live())return true
+  if(busy)return false
+  if(mode==='editor'&&editor&&(editor.dirty||editor.pending)){
+   discard(()=>{if(target===location.hash||target===PAGE||target==='#'+PAGE)pricingProfilesView();else go(target)})
+   return false
+  }
+  previewCleanup?.();return true
+ })
+ function markDirty(){if(!editor)return;editor.dirty=true;editor.message='';const b=root.querySelector('[data-pr-action=preview-saved]');if(b)b.disabled=true;const m=$('#pr-save-status',root);if(m)m.textContent='';const save=$('#pr-save',root);if(save)save.disabled=false}
+ function validateFocus(err){
+  if(err.path?.startsWith('tariffs.')){
+   const i=Number(err.path.split('.')[1]),r=editor.draft.tariffs[i]
+   if(r){editor.tariffFormat=r.format_id;const group=editor.draft.tariffs.filter(x=>x.format_id===r.format_id);editor.tariffPage=Math.floor(group.indexOf(r)/30)+1;renderEditor()}
+  }
+  showError(root,localError(err),err.path)
+ }
+ async function save(){
+  if(busy||!editor||!live())return
+  clearError(root);let payload
+  if(editor.pending)payload=editor.pending
+  else{
+   try{payload={...serializeProfile(editor.draft),request_id:makeProfileId()}}
+   catch(e){validateFocus(e);return}
+   editor.pending=payload
+  }
+  busy=true;pendingControls()
+  try{
+   const r=await api.post(P,payload)
+   if(!live())return
+   if(!r?.profile||r.profile.id!==payload.id||r.profile.revision!==payload.expected_revision+1||!r.profile.config)throw Error('save outcome unconfirmed')
+   data.profiles=[...data.profiles.filter(p=>p.id!==r.profile.id),r.profile]
+   const oldFormat=editor.tariffFormat,page=editor.tariffPage
+   editor={draft:profileDraft(r.profile),dirty:false,pending:null,tariffFormat:oldFormat,tariffPage:page,currentCurrency:data.current_currency,message:T('saved',{n:r.profile.revision})}
+   busy=false;renderEditor()
+   $('#pr-save-status',root)?.scrollIntoView({block:'nearest'})
+  }catch(e){
+   if(!live())return
+   if(e.status>=400&&e.status<500)editor.pending=null
+   busy=false;renderEditor();showError(root,stateError(e))
+  }finally{busy=false;if(live())pendingControls()}
+ }
+ async function archive(profile){
+  if(busy||!live())return
+  const key=profile.id+':'+profile.revision,request_id=archiveAttempts.get(key)||makeProfileId();archiveAttempts.set(key,request_id)
+  busy=true;root.querySelectorAll('button').forEach(b=>b.disabled=true)
+  try{
+   const r=await api.post(P+'/'+encodeURIComponent(profile.id)+'/archive',{expected_revision:profile.revision,request_id})
+   if(!live())return
+   if(!r?.profile||r.profile.id!==profile.id||r.profile.revision!==profile.revision+1||!r.profile.archived)throw Error('archive outcome unconfirmed')
+   archiveAttempts.delete(key);data.profiles=[...data.profiles.filter(p=>p.id!==profile.id),r.profile];renderList()
+  }catch(e){if(!live())return;if(e.status>=400&&e.status<500)archiveAttempts.delete(key);renderList();showError(root,stateError(e))}
+  finally{busy=false}
+ }
+ root.addEventListener('input',e=>{
+  if(mode!=='editor'||!editor||busy||editor.pending)return
+  const el=e.target,path=el.dataset.prPath;if(!path||path==='quantity_mode'||!el.closest('#pr-editor'))return
+  set(editor.draft,path,el.type==='checkbox'?el.checked:el.value);el.removeAttribute('aria-invalid');markDirty()
+  if(path==='name'){const header=root.querySelector('.pr-head h2');if(header)header.textContent=el.value.trim()||T('newTitle')}
+  if(/formats\.\d+\.name/.test(path)){
+   const index=Number(path.split('.')[1]),id=editor.draft.formats[index]?.id,option=[...($('#pr-tariff-filter',root)?.options||[])].find(o=>o.value===id);if(option)option.textContent=el.value.trim()||T('notConfigured')
+  }
+  if(path.endsWith('.open')){const field=fieldPath(root,path.slice(0,-5)+'.qty_max');if(field)field.disabled=el.checked}
+ })
+ root.addEventListener('change',e=>{
+  if(mode!=='editor'||!editor||busy||editor.pending)return
+  const el=e.target,path=el.dataset.prPath
+  if(el.id==='pr-tariff-filter'){editor.tariffFormat=el.value;editor.tariffPage=1;renderEditor();$('#pr-tariff-filter',root)?.focus();return}
+  if(path==='quantity_mode'){
+   const old=editor.draft.quantity_mode,value=el.value
+   if(value===old)return
+   el.value=old
+   const change=()=>{editor.draft.quantity_mode=value;if(value==='bands')editor.draft.tariffs.forEach(r=>{r.qty_max='';r.open=false});markDirty();renderEditor('quantity_mode')}
+   if(editor.draft.tariffs.length)confirmModal(T('modeTitle'),T('modeText'),change,T('modeChange'));else change()
+  }else if(path&&getPath(editor.draft,path)!==(el.type==='checkbox'?el.checked:el.value)){set(editor.draft,path,el.type==='checkbox'?el.checked:el.value);markDirty()}
+ })
+ root.addEventListener('submit',e=>{if(e.target.id==='pr-editor'){e.preventDefault();save()}})
+ root.addEventListener('click',e=>{
+  const b=e.target.closest('[data-pr-action]');if(!b||busy||!live())return
+  const action=b.dataset.prAction,target=b.dataset.prTarget,index=Number(b.dataset.index)
+  if(b.disabled)return
+  if(action==='retry')return readList()
+  if(action==='new')return startDialog(data,d=>openEditor(d,true))
+  if(action==='back')return mode==='editor'?discard(readList):readList()
+  if(action==='edit'){const p=profileById(target);if(p)openEditor(profileDraft(p));return}
+  if(action==='preview'){const p=profileById(target);if(p)openPreview(p);return}
+  if(action==='archive'){const p=profileById(target);if(p)confirmModal(T('archiveTitle'),T('archiveText'),()=>archive(p),T('archive'));return}
+  if(action==='preview-saved'&&mode==='editor'&&editor&&!editor.dirty&&!editor.pending){const p=profileById(editor.draft.id);if(p)openPreview(p);return}
+  if(mode!=='editor'||!editor||editor.pending)return
+  const d=editor.draft
+  if(action==='page'){editor.tariffPage=Math.max(1,Number(b.dataset.page)||1);renderEditor();return}
+  if(action==='add-format'&&d.formats.length<PROFILE_BOUNDS.formats){
+   const id=makeProfileId();d.formats.push({id,name:'',width_mm:'',height_mm:''});editor.tariffFormat=id;editor.tariffPage=1;markDirty();renderEditor('formats.'+(d.formats.length-1)+'.name')
+  }else if(action==='remove-format'&&Number.isInteger(index)&&d.formats[index]){
+   const id=d.formats[index].id
+   if(d.tariffs.some(r=>r.format_id===id)){showError(root,T('formatReferenced'),'formats.'+index+'.name');return}
+   d.formats.splice(index,1);if(editor.tariffFormat===id){editor.tariffFormat=d.formats[0]?.id||'';editor.tariffPage=1}markDirty();renderEditor()
+  }else if(action==='add-tariff'&&d.formats.some(f=>f.id===editor.tariffFormat)&&d.tariffs.length<PROFILE_BOUNDS.tariffs){
+   d.tariffs.push({format_id:editor.tariffFormat,qty_min:'',qty_max:'',open:false,forms:'',unit_minor:''})
+   editor.tariffPage=Math.ceil(d.tariffs.filter(r=>r.format_id===editor.tariffFormat).length/30);markDirty();renderEditor('tariffs.'+(d.tariffs.length-1)+'.qty_min')
+  }else if(action==='remove-tariff'&&Number.isInteger(index)&&d.tariffs[index]){d.tariffs.splice(index,1);markDirty();renderEditor()}
+  else if(action==='add-effect'&&d.effects.length<PROFILE_BOUNDS.effects){d.effects.push({id:makeProfileId(),name:'',unit_minor:'',percent_bps:'',extra_forms:'',tariff_forms:''});markDirty();renderEditor('effects.'+(d.effects.length-1)+'.name')}
+  else if(action==='remove-effect'&&Number.isInteger(index)&&d.effects[index]){d.effects.splice(index,1);markDirty();renderEditor()}
+ })
+ await readList()
+}
+export {renderPreviewResult,displayAmount}

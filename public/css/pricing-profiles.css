@@ -1,0 +1,69 @@
+/* One optional rules workspace; existing pricing and document UI remain unchanged. */
+.pricing-profiles{max-width:1160px;width:100%;margin-inline:auto;min-width:0;display:grid;gap:14px}
+.pricing-profiles .pr-tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pricing-profiles .pr-tab-current{display:inline-flex;align-items:center;min-height:38px;padding:8px 14px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;color:var(--accent);font-weight:750}
+.pricing-profiles .pr-pane,.pricing-profiles #pr-editor,.pricing-profiles #pr-preview{display:grid;gap:14px;min-width:0}
+.pricing-profiles .pr-head,.pricing-profiles .pr-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;min-width:0}
+.pricing-profiles .pr-head>div:first-child,.pricing-profiles .pr-top>div:first-child{min-width:0;flex:1}
+.pricing-profiles h2,.pricing-profiles h3,.pricing-profiles p{margin:0;overflow-wrap:anywhere}
+.pricing-profiles h2{font-size:clamp(18px,2.4vw,25px);line-height:1.25;font-weight:750}
+.pricing-profiles h3{font-size:15px;line-height:1.35;font-weight:700}
+.pricing-profiles .pr-head .pr-muted{margin-top:5px}
+.pricing-profiles .pr-muted,.pricing-profiles header p{font-size:13px;color:var(--txt-2);line-height:1.5;overflow-wrap:anywhere}
+.pricing-profiles .pr-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
+.pricing-profiles .btn{min-height:38px;white-space:normal;line-height:1.35;text-align:center;max-width:100%}
+.pricing-profiles .pr-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px}
+.pricing-profiles .pr-profile-card,.pricing-profiles .pr-empty,.pricing-profiles .pr-section{padding:16px;display:grid;gap:12px;min-width:0}
+.pricing-profiles .pr-profile-title{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:0}
+.pricing-profiles .pr-profile-card .pr-actions{margin-top:3px}
+.pricing-profiles .pr-empty{justify-items:start;padding:22px}
+.pricing-profiles .pr-archived summary{cursor:pointer;font-size:14px;font-weight:650;color:var(--txt-2);padding:10px 0}
+.pricing-profiles .pr-archived .pr-list{margin-top:12px}
+.pricing-profiles .pr-section header{display:grid;gap:5px;min-width:0}
+.pricing-profiles .pr-section h2{font-size:16px}
+.pricing-profiles .pr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px;align-items:start}
+.pricing-profiles .pr-field{display:grid;gap:6px;min-width:0;align-content:start}
+.pricing-profiles .pr-field label,.pricing-profiles .pr-info span{font-size:13px;font-weight:650;color:var(--txt-2);line-height:1.4;overflow-wrap:anywhere}
+.pricing-profiles .pr-field .input{min-width:0;min-height:40px;width:100%;box-sizing:border-box;font-size:14px}
+.pricing-profiles .pr-field small{color:var(--txt-2);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.pricing-profiles .pr-info{display:grid;gap:8px;align-content:start;padding:8px 0;min-width:0}
+.pricing-profiles .pr-info strong{overflow-wrap:anywhere}
+.pricing-profiles .pr-row{display:grid;gap:9px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);align-items:end}
+.pricing-profiles .pr-format{grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr)) auto}
+.pricing-profiles .pr-row-tail{display:grid;gap:5px;justify-items:end}
+.pricing-profiles .pr-row-tail small{font-size:11px}
+.pricing-profiles .pr-tariff{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+.pricing-profiles .pr-tariff.pr-bands{grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+.pricing-profiles .pr-tariff.pr-screen{grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+.pricing-profiles .pr-tariff.pr-screen.pr-bands{grid-template-columns:repeat(4,minmax(0,1fr)) auto}
+.pricing-profiles .pr-range{display:grid;gap:6px;min-width:0}
+.pricing-profiles .pr-check{display:flex;align-items:flex-start;gap:8px;line-height:1.4;font-size:13px;cursor:pointer;width:fit-content;max-width:100%}
+.pricing-profiles .pr-check input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.pricing-profiles .pr-check span{overflow-wrap:anywhere}
+.pricing-profiles .pr-range .pr-check{font-size:11px}
+.pricing-profiles .pr-effect,.pricing-profiles .pr-placement,.pricing-profiles .pr-result-line{display:grid;gap:12px;min-width:0;padding:12px;background:var(--panel-2);border:1px solid var(--line);border-radius:10px}
+.pricing-profiles .pr-placement summary{font-weight:650;font-size:13px;cursor:pointer;color:var(--txt-2);padding:8px 0}
+.pricing-profiles .pr-placement details[open] .pr-grid{margin-top:8px}
+.pricing-profiles .pr-effects-select{display:block;min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px;margin:0}
+.pricing-profiles .pr-effects-select legend{font-size:13px;color:var(--txt-2);font-weight:650;padding:0 5px}
+.pricing-profiles .pr-check-grid{display:flex;flex-wrap:wrap;gap:10px}
+.pricing-profiles .pr-pager{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap;font-size:12px;color:var(--txt-2)}
+.pricing-profiles .pr-error{background:var(--panel-2);border:1px solid var(--red);border-radius:8px;color:var(--red);padding:11px;font-size:13px;line-height:1.5}
+.pricing-profiles .pr-error[hidden]{display:none}
+.pricing-profiles .input[aria-invalid=true]{border-color:var(--red)}
+.pricing-profiles .pr-savebar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px}
+.pricing-profiles .pr-savebar [role=status]{font-size:13px;color:var(--txt-2);min-width:0}
+.pricing-profiles .pr-total{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
+.pricing-profiles .pr-total>div:last-child{display:grid;gap:3px;min-width:0}
+.pricing-profiles .pr-total strong{font-size:clamp(24px,3vw,34px);line-height:1.2;overflow-wrap:anywhere}
+.pricing-profiles .pr-result-line dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:12px;margin:0}
+.pricing-profiles .pr-result-line dt{font-size:12px;color:var(--txt-2);line-height:1.3}
+.pricing-profiles .pr-result-line dd{font-size:14px;font-weight:700;margin:3px 0 0;overflow-wrap:anywhere}
+.pricing-profiles .pr-unconfigured{border-color:var(--amber)}
+.pricing-profiles .pr-unconfigured ul{margin:0;padding-inline-start:20px;display:grid;gap:7px}
+.pricing-profiles .pr-unconfigured li small{display:block;color:var(--txt-2);font-size:12px}
+.pricing-profiles.pr-embedded{max-width:none;gap:12px}
+.pricing-profiles.pr-embedded .pr-section{padding:12px}
+.pricing-profiles .pr-embedded-body>div{display:grid;gap:12px;min-width:0}
+@media(max-width:850px){.pricing-profiles .pr-format,.pricing-profiles .pr-tariff,.pricing-profiles .pr-tariff.pr-screen,.pricing-profiles .pr-tariff.pr-bands,.pricing-profiles .pr-tariff.pr-screen.pr-bands{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.pricing-profiles .pr-row-tail{justify-items:start}}
+@media(max-width:540px){.pricing-profiles{gap:10px}.pricing-profiles .pr-profile-card,.pricing-profiles .pr-empty,.pricing-profiles .pr-section{padding:12px}.pricing-profiles .pr-row,.pricing-profiles .pr-effect,.pricing-profiles .pr-placement,.pricing-profiles .pr-result-line{padding:9px}.pricing-profiles .btn,.pricing-profiles .pr-field .input{min-height:44px}.pricing-profiles .pr-grid{grid-template-columns:minmax(0,1fr)}.pricing-profiles .pr-head>div:first-child,.pricing-profiles .pr-actions{width:100%;flex-basis:100%}.pricing-profiles .pr-actions .btn{flex:1 1 auto}.pricing-profiles .pr-check{min-height:32px;align-items:center}.pricing-profiles .pr-range .pr-check{align-items:flex-start}.pricing-profiles .pr-savebar{justify-content:flex-start}.pricing-profiles .pr-savebar .pr-actions{width:100%}}

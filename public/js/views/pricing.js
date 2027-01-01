@@ -25,6 +25,7 @@ export async function pricingView() {
 
 async function loadChart(which) {
   // "Your matrices" is a screen of its own (list + editor + deep links), not a tab body.
+  if (which === 'profiles') return go('/pricing/profiles')
   if (which === 'matrices') return go('/matrices')
   chart = which
   // Every branch below re-emits chartTabs(), which is the control that was just pressed — so the
@@ -41,7 +42,7 @@ async function loadChart(which) {
 }
 
 const chartTabs = () => `<div class="tabs" id="pm-tabs" style="margin-bottom:14px" role="tablist" aria-label="${th("pricing.tabs","Price book views")}">
-  ${[['screen', 'Screen Print'], ['embroidery', 'Embroidery'], ['dtf', 'DTF'], ['book', 'Your prices'], ['matrices', 'Your matrices']]
+  ${[...(window.__me?.can_manage===true?[['profiles','Calculation rules']]:[]),['screen', 'Screen Print'], ['embroidery', 'Embroidery'], ['dtf', 'DTF'], ['book', 'Your prices'], ['matrices', 'Your matrices']]
     .map(([k, l]) => `<button type="button" role="tab" data-c="${k}" class="${chart === k ? 'on' : ''}" aria-selected="${chart === k}" tabindex="${chart === k ? 0 : -1}">${th("pricing.tab-"+k,l)}</button>`).join('')}
 </div>`
 

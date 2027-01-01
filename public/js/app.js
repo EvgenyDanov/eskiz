@@ -26,6 +26,7 @@ import { agentView } from './views/agent.js'
 import { productsView } from './views/products.js'
 import { pricingView } from './views/pricing.js'
 import { matricesView, matrixEditor } from './views/matrices.js'
+import { pricingProfilesView } from './views/pricing-profiles.js'
 import { contactsView, contactDetailView } from './views/contacts.js'
 import { estimatesView, estimateEditor, estimateDetailView } from './views/estimates.js'
 import { documentFormsView, invoiceFormsView } from './views/document-forms.js'
@@ -139,6 +140,7 @@ route(/^\/production-demands\/(stock|detached)$/, productionDemandsView)
 route(/^\/production-demands\/(job)\/(\d+)$/, productionDemandsView)
 route(/^\/products$/, productsView)
 route(/^\/pricing$/, pricingView)
+route(/^\/pricing\/profiles$/, pricingProfilesView)
 // Пользовательские матрицы находятся в разделе цен, а не в боковой панели: навигация
 // упрощена (2026-08-24), это экран настройки, а не ежедневная работа.
 route(/^\/matrices$/, matricesView)
