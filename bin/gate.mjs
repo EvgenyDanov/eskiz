@@ -3410,7 +3410,11 @@ section('a second click does not make a second record')
     assert.match(create, /if\(pending\)\{\(\{payload,url\}=pending\)\}/, 'A retry sends the identical request')
     // A second customer splits that customer's job history, lifetime value and A/R balance across
     // two rows, and there is no merge anywhere in the product.
-    assert.match(read('public/js/views/contacts.js'), /onceClick\(\$\('#save', bg\)/, 'New Customer')
+    const contacts=read('public/js/views/contacts.js')
+    // Native form submission and the pending-save lock cover mouse and Enter.
+    // The browser delayed-response regression additionally checks exact retries.
+    assert.match(contacts,/form\.onsubmit=async e=>\{\s*e\.preventDefault\(\);if\(!current\(\)\|\|pending\)return/,'New Customer submission guard')
+    assert.match(contacts,/pending=true;error\.hidden=true\s*const unlock=lockModalSave\(bg,form,save,[^\n]+\)\s*try\{\s*const saved = c \? await api\.put/,'New Customer lock before awaiting save')
     // These two mail a live customer.
     assert.match(read('public/js/views/invoices.js'), /onceClick\(\$\('#send'\)/, 'Send Invoice')
     assert.match(read('public/js/views/estimates.js'), /onceClick\(\$\('#send'\)/, 'Send Estimate')
@@ -3660,8 +3664,8 @@ await t('no switch, picker or number box is left for a screen reader to guess at
 
   // Settings: the control that changes a teammate's permissions, and the two that decide whether
   // the app emails customers by itself. The latter read as two identical "combo box, Automatic".
-  named('public/js/views/team.js', /class="input role-sel"[^>]*aria-label=/,
-    "the control that changes a teammate's permissions has no name")
+  named('public/js/views/team.js', /<label[^>]*for="team-role-choice">[\s\S]{0,160}<select id="team-role-choice" class="input role-sel"[^>]*aria-describedby="team-role-help"/,
+    "the control that changes a teammate's permissions must have a visible associated label and help")
   named('public/js/views/misc.js', /<select class="input" name="\$\{name\}"[^>]*aria-label=/,
     'the follow-up mode pickers are indistinguishable from each other')
 
