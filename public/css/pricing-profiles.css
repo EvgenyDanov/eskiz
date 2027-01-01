@@ -51,8 +51,13 @@
 .pricing-profiles .pr-error{background:var(--panel-2);border:1px solid var(--red);border-radius:8px;color:var(--red);padding:11px;font-size:13px;line-height:1.5}
 .pricing-profiles .pr-error[hidden]{display:none}
 .pricing-profiles .input[aria-invalid=true]{border-color:var(--red)}
-.pricing-profiles .pr-savebar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px}
+.pricing-profiles .pr-savebar{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:6;box-shadow:0 4px 18px color-mix(in srgb,var(--txt) 12%,transparent);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px}
 .pricing-profiles .pr-savebar [role=status]{font-size:13px;color:var(--txt-2);min-width:0}
+.pricing-profiles .pr-savebar [role=status]:empty{display:none}
+.pricing-profiles .pr-savebar .pr-actions{margin-inline-start:auto}
+.pricing-profiles #pr-editor :is(input,select,button,[tabindex]):not(.pr-savebar *){scroll-margin-block-end:115px}
+/* When an on-screen keyboard leaves little vertical space, keep the editor usable. */
+@media(max-height:400px){.pricing-profiles .pr-savebar{position:static;box-shadow:none}.pricing-profiles #pr-editor :is(input,select,button,[tabindex]){scroll-margin-block-end:12px}}
 .pricing-profiles .pr-total{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
 .pricing-profiles .pr-total>div:last-child{display:grid;gap:3px;min-width:0}
 .pricing-profiles .pr-total strong{font-size:clamp(24px,3vw,34px);line-height:1.2;overflow-wrap:anywhere}

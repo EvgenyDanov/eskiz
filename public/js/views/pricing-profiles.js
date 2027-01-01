@@ -34,7 +34,7 @@ const fallback={
  discardTitle:'Discard unsaved configuration?',discardText:'The values entered in this profile will be lost. Saved versions remain unchanged.',discard:'Discard changes',discardUncertain:'The save result is uncertain. Return to the list and check the saved version before trying again.',
  modeTitle:'Change the quantity price rule?',modeText:'The upper bounds are not used in nearest mode. When returning to ranges, define the upper bounds again. Existing amounts and formats are retained.',modeChange:'Change rule',
  preview:'Check a saved profile',previewIntro:'Enter the actual order quantity and the dimensions of each placement. This does not save a document, quote or amount. Only the selected profile version is used.',
- qty:'Order quantity, pcs',placements:'Placements',placement:'Placement {n}',addPlacement:'Add placement',colors:'Visible ink colors (without underbase)',underbase:'White underbase',undecided:'Not specified',yes:'Yes',no:'No',plane:'Surface name',positionX:'X, mm',positionY:'Y, mm',planeHelp:'Optional. Matching surface names mean the same physical surface. Enter both measured coordinates if you specify a surface. Leave all three blank to calculate this placement separately.',effectChoose:'Special effects',
+ previewParameters:'Calculation parameters',qty:'Order quantity, pcs',placements:'Placements',placement:'Placement {n}',addPlacement:'Add placement',colors:'Visible ink colors (without underbase)',underbase:'White underbase',undecided:'Not specified',yes:'Yes',no:'No',plane:'Surface name',positionX:'X, mm',positionY:'Y, mm',planeHelp:'Optional. Matching surface names mean the same physical surface. Enter both measured coordinates if you specify a surface. Leave all three blank to calculate this placement separately.',effectChoose:'Special effects',
  calculate:'Calculate preview',calculating:'Calculating…',previewWait:'Enter the actual data to check a saved version.',previewChanged:'Input changed. Calculate again to obtain an up-to-date result.',previewError:'Could not calculate. Check the data and retry.',quoteInvalid:'The order data is invalid. Review placement dimensions, quantities and selected effects.',
  unconfigured:'Price cannot be calculated',unconfiguredHelp:'The total is unknown; missing or incompatible values are not interpreted as zero or guessed.',
  calculated:'Calculated preview',total:'Estimated total',line:'Calculation line {n}',format:'Format',physical:'Physical forms',chargeable:'Chargeable forms',perPiece:'Per piece including effects',baseUnit:'Base tariff per piece',dimensions:'Application size',millimetres:'mm',tariffQuantity:'Configured tariff quantity',setupRate:'Setup rate',run:'Run',setupShort:'Setup',lineTotal:'Line total',materialRunAdjustment:'Material surcharge on run',materialSetupAdjustment:'Material surcharge on setup',materialAdjustment:'Material surcharge',minimumFloor:'Application floor',applicationMinimum:'Application minimum adjustment',minimumAdjustment:'Overall minimum adjustment',minimumAppliedTotal:'Application minimum adjustments, total',materialAppliedTotal:'Material surcharges, total',versionUsed:'Profile version {n}',grouped:'Placements calculated together',
@@ -148,7 +148,7 @@ function previewMarkup(s,embedded=false){
  const p=s.profile,planes=uniq(s.placements.map(r=>r.plane_id.trim()).filter(Boolean))
  return `<div class="pr-head"><div><h2>${esc(p.name)}</h2><p class="pr-muted">${esc(method(p.config.kind))} · ${esc(p.config.currency)} · ${H('versionUsed',{n:p.revision})}</p></div><div class="pr-actions">${embedded?'':button('back','back')+button('configure','edit','data-pr-target="'+esc(p.id)+'"')}</div></div>
  ${text('previewIntro')}${text('tariffOnly')}<${embedded?'div role="group"':'form novalidate'} id="pr-preview"><p class="pr-error" role="alert" hidden tabindex="-1"></p>
- ${section('qty','',input('quantity','qty',s.quantity,num))}
+ ${section('previewParameters','',input('quantity','qty',s.quantity,num))}
  ${section('placements','',placementsMarkup(s)+`<datalist id="pr-plane-options">${planes.map(v=>'<option value="'+esc(v)+'"></option>').join('')}</datalist><div class="pr-actions">${button('addPlacement','add-placement',s.placements.length>=PROFILE_BOUNDS.placements?'disabled':'')}</div>`)}
  <div class="pr-actions"><button type="${embedded?'button':'submit'}" class="btn" id="pr-calculate">${H('calculate')}</button></div></${embedded?'div':'form'}>
  <div id="pr-preview-result" aria-live="polite">${s.result?renderPreviewResult(s.result,s.profile,s.placements):text(s.changed?'previewChanged':'previewWait')}</div>`
@@ -356,6 +356,15 @@ export async function pricingProfilesView(){
   }catch(e){if(!live())return;if(e.status>=400&&e.status<500)archiveAttempts.delete(key);renderList();showError(root,stateError(e))}
   finally{busy=false}
  }
+ // Keep keyboard and validation focus visible above the sticky save action.
+ root.addEventListener('focusin',e=>{
+  const el=e.target;if(!el.closest('#pr-editor')||el.closest('.pr-savebar'))return
+  requestAnimationFrame(()=>{
+   const bar=root.querySelector('.pr-savebar');if(!live()||!bar||document.activeElement!==el||getComputedStyle(bar).position!=='sticky')return
+   const focused=el.getBoundingClientRect(),footer=bar.getBoundingClientRect()
+   if(focused.bottom>footer.top-8&&focused.top<footer.bottom)el.scrollIntoView({block:'center',behavior:'instant'})
+  })
+ })
  root.addEventListener('input',e=>{
   if(mode!=='editor'||!editor||busy||editor.pending)return
   const el=e.target,path=el.dataset.prPath;if(!path||(path==='quantity_mode'||path==='minimum_scope')||!el.closest('#pr-editor'))return

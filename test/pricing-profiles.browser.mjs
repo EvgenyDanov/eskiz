@@ -33,7 +33,7 @@ try{
  const owner=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');secrets.push(owner)
  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
  async function context(token,lang,mobile,theme='light'){
-  const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
+  const c=await browser.newContext({viewport:{width:mobile?360:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(c,server.base,evidence)
   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
   await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
@@ -57,8 +57,22 @@ try{
   await page.locator('#pr-calculate').click();const res=await response;assert.equal(res.status(),200,await res.text());return res.json()
  }
  const newProfile=async(name,kind,page=p)=>{await act('new',page).click();await page.locator('#pr-new-name').fill(name);await page.locator('#pr-new-kind').selectOption(kind);await page.locator('button[form=pr-new]').click();await page.locator('#pr-editor').waitFor()}
+ const savebar=async(page=p)=>{
+  await page.evaluate(()=>window.scrollTo(0,0));await page.waitForTimeout(100)
+  const state=()=>page.locator('.pr-savebar').evaluate(el=>{const r=el.getBoundingClientRect(),save=el.querySelector('#pr-save').getBoundingClientRect();return {position:getComputedStyle(el).position,top:r.top,bottom:r.bottom,viewport:innerHeight,saveWidth:save.width}})
+  let r=await state();assert.equal(r.position,'sticky');assert(r.top>=0&&r.bottom<=r.viewport+1&&r.saveWidth>=44,JSON.stringify(r))
+  if(shotDir)await page.screenshot({path:join(shotDir,'pricing-profile-sticky-'+page.viewportSize().width+'.png'),animations:'disabled'})
+  await page.locator('#pr-editor').evaluate(el=>{const fields=[...el.querySelectorAll('input:not(:disabled), select:not(:disabled)')];fields.at(-1).blur();fields.at(-1).focus()})
+  await page.waitForTimeout(100)
+  const visible=await page.evaluate(()=>{const e=document.activeElement,r=e.getBoundingClientRect(),footer=document.querySelector('.pr-savebar').getBoundingClientRect();return r.top>=0&&r.bottom<=footer.top-2&&e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})
+  assert(visible,'focused last field must remain visible above save bar')
+  await page.keyboard.press('Tab');assert(await page.evaluate(()=>document.activeElement.closest('#pr-editor')!==null))
+  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));await page.waitForTimeout(100)
+  r=await state();assert(r.top>=0&&r.bottom<=r.viewport+1,JSON.stringify(r))
+  await page.evaluate(()=>window.scrollTo(0,0));
+ }
  const edit=async(page=p)=>{await act('edit',page).click();await page.locator('#pr-editor').waitFor()}
- await newProfile('ДТФ контроль','dtf')
+ await newProfile('ДТФ контроль','dtf');await savebar()
  assert.equal(await field('limits.max_width_mm').inputValue(),'')
  assert.equal(await field('limits.max_height_mm').inputValue(),'')
  assert.equal(await field('setup_minor').inputValue(),'')
@@ -68,7 +82,7 @@ try{
  await save();await p.locator('#pr-save-status').filter({hasText:'Редакция 1 сохранена'}).waitFor()
  let stored=(await list()).profiles[0]
  assert.equal(stored.revision,1);assert.equal(stored.config.setup_minor,null);assert.deepEqual(stored.config.tariffs,[])
- await act('preview-saved').click();await p.locator('#pr-preview').waitFor()
+ await act('preview-saved').click();await p.locator('#pr-preview').waitFor();await p.getByRole('heading',{name:'Параметры расчёта'}).waitFor()
  await fill('quantity','50');await fill('placements.0.width_mm','100');await fill('placements.0.height_mm','100')
  const unknown=await calc();assert.equal(unknown.status,'unconfigured');assert.equal(unknown.total_minor,null)
  await p.locator('.pr-unconfigured').waitFor();assert.doesNotMatch(await p.locator('#pr-preview-result').innerText(),/0[,.]00/)
@@ -78,7 +92,7 @@ try{
  await fill('limits.max_width_mm','380');await fill('limits.max_height_mm','480');await fill('formats.0.setup_minor','0')
  await field('grouping').selectOption('same_plane')
  await act('add-effect').click();await fill('effects.0.name','Тестовый эффект');await fill('effects.0.unit_minor','2');await fill('effects.0.percent_bps','0')
- await shot(p,'pricing-profile-config-ru')
+ await savebar();await shot(p,'pricing-profile-config-ru')
  // Response is deliberately lost after the real server commits. Retrying exact revision/request ID
  // must not create another version or lose the values.
  let attempted=[]
@@ -115,14 +129,14 @@ try{
  const mob=await context(manager,'ru',true,'dark'),mp=mob.p
  await mp.goto(server.base+'/#/pricing/profiles');await mp.locator('.pr-profile-card').waitFor()
  assert(await mp.locator('.pricing-profiles').evaluate(el=>el.scrollWidth<=el.clientWidth+2))
- await newProfile('Шелкография контроль','screenprint',mp)
+ await newProfile('Шелкография контроль','screenprint',mp);await savebar(mp)
  assert.equal(await field('limits.max_forms',mp).inputValue(),'')
  assert.equal(await field('setup_minor',mp).inputValue(),'')
  await act('add-format',mp).click();await fill('formats.0.name','F1',mp);await fill('formats.0.width_mm','200',mp);await fill('formats.0.height_mm','200',mp)
  await act('add-tariff',mp).click();await fill('tariffs.0.qty_min','10',mp);await field('tariffs.0.open',mp).check();await fill('tariffs.0.forms','1',mp);await fill('tariffs.0.unit_minor','3,25',mp)
  await fill('limits.max_width_mm','380',mp);await fill('limits.max_height_mm','480',mp);await fill('limits.max_forms','6',mp);await fill('setup_minor','10',mp);await fill('material_factor_bps','1,2',mp);await field('minimum_scope',mp).selectOption('application');await fill('minimum_quantity_threshold','20',mp);await fill('minimum_total_minor','60',mp)
  assert(await mp.locator('.pricing-profiles').evaluate(el=>el.scrollWidth<=el.clientWidth+2))
- await shot(mp,'pricing-profile-config-mobile')
+ await savebar(mp);await shot(mp,'pricing-profile-config-mobile')
  await save(mp);await mp.locator('#pr-save-status').filter({hasText:'Редакция 1 сохранена'}).waitFor()
  await act('preview-saved',mp).click();await mp.locator('#pr-preview').waitFor()
  await fill('quantity','10',mp);await fill('placements.0.width_mm','100',mp);await fill('placements.0.height_mm','100',mp);await fill('placements.0.colors','0',mp)
