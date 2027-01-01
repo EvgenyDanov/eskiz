@@ -71,6 +71,14 @@ try{
    if(screenshots&&publicExpected===true){await page.screenshot({path:join(screenshots,stem+'.png'),animations:'disabled'})}
    if(screenshots&&!publicExpected)await page.screenshot({path:join(screenshots,stem+'-internal.png'),animations:'disabled'})
    await block.locator('[data-copy-order-number]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),identity.number)
+   // Existing callers without options retain the shared manual-link fallback.
+   await page.evaluate(()=>{window.__copyExec=document.execCommand;document.execCommand=()=>false;Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:()=>Promise.reject(Error('Denied synthetic clipboard'))})})
+   await block.locator('[data-copy-order-number]').click()
+   await page.locator('#copy-fallback').waitFor()
+   assert.equal(await page.locator('#copy-fallback').inputValue(),identity.number)
+   assert.equal(await page.locator('#copy-fallback').evaluate(e=>e.selectionStart===0&&e.selectionEnd===e.value.length),true)
+   await page.keyboard.press('Escape')
+   await page.evaluate(()=>{delete navigator.clipboard.writeText;document.execCommand=window.__copyExec;delete window.__copyExec})
    if(publicExpected){await block.locator('[data-copy-order-link]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),expected)}else assert.equal(await block.locator('[data-copy-order-link]').count(),0)
    await block.locator('[data-copy-order-qr]').click()
    await page.getByText(publicExpected?(lang==='ru'?'QR с номером скопирован. Вставьте в мессенджер.':'QR image copied. Paste it into your messenger.'):(lang==='ru'?'Служебный QR скопирован. Используйте только внутри ЭСКИЗ.':'Service QR copied. Use it inside Eskiz only.'),{exact:true}).first().waitFor()

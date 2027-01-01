@@ -35,15 +35,15 @@ try {
   const session=login.headers.getSetCookie().find(c=>c.startsWith('psc_session='))?.split(';')[0].slice('psc_session='.length)
   assert(session);secrets.push(session)
   browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
-  const exercise=async (operator,mobile=false)=>{
+  const exercise=async (operator,mobile=false,lang='ru',theme='light')=>{
     const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
     const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]}
     const isolation=await isolateBrowser(context,server.base,evidence)
-    await context.addInitScript(()=>localStorage.setItem('eskiz-interface-language','ru'))
+    await context.addInitScript(({lang,theme})=>{localStorage.setItem('eskiz-interface-language',lang);localStorage.setItem('psc-theme',theme)},{lang,theme})
     const page=await context.newPage()
     const errors=[], calls=[]
     page.on('pageerror',e=>errors.push(String(e.message || e)))
-    let disabled=true,polls=0,terminal=null,started=false
+    let disabled=true,polls=0,terminal=null,started=false,revoked=false
     const testBranch='feature/test', selectable=mobile
     let branchRequests=0
     const enabled={...baseEnabled,...(selectable?{branch_selection:true,branch_mode:'repository',branches:[],default_branch:'main'}:{})}
@@ -61,7 +61,7 @@ try {
       calls.push({path,method:req.method(),body:req.postDataJSON?.()})
       assert.equal(url.origin,server.base)
       if(path.endsWith('/status')&&req.method()==='GET'){
-        if(operator==='support')return reply(route,{error:'operator only',code:'operator_only'},403)
+        if(revoked||operator==='support')return reply(route,{error:'operator only',code:'operator_only'},403)
         if(operator==='unknown')return reply(route,{error:'maintenance',code:'update_maintenance'},503)
         if(disabled)return reply(route,{enabled:false,pending:false,state:'disabled',reason:'unmanaged',repository:enabled.repository,branch:enabled.branch})
         if(terminal)return reply(route,{...enabled,...terminal})
@@ -104,13 +104,14 @@ try {
         assert.equal(await page.locator('#section-links a[href="#/admin/updates"]').count(),0)
         assert.equal(await page.locator('#upd-repo').count(),0)
         assert.equal(await page.locator('#upd-install').count(),0)
+        assert.equal(await page.locator('#upd-diagnostics').count(),0)
         assert.equal(calls.length,['support','unknown'].includes(operator)?1:0,'only operator capability probe allowed')
         assert(calls.every(c=>c.method==='GET' && c.path.endsWith('/status')))
         if(operator==='unknown'){await page.waitForTimeout(3300);assert.equal(calls.length,1,'unconfirmed session must not poll')}
         console.log('PASS',operator,'hidden; no update data/controls; no POST')
         return
       }
-      await page.getByText(/Эта установка не управляется службой/).waitFor()
+      await page.getByText(/Эта установка не управляется службой|This installation is not managed/).waitFor()
       assert.equal(await page.locator('#upd-check').isDisabled(),true)
       assert.equal(await page.locator('#upd-install').isVisible(),false)
       assert.equal(await page.locator('#upd-repo').textContent(),enabled.repository)
@@ -120,7 +121,7 @@ try {
       disabled=false
       await page.locator('#upd-refresh').click()
       if(selectable){
-        await page.getByText(/Не удалось получить список веток/).waitFor()
+        await page.getByText(/Не удалось получить список веток|Could not retrieve the branch list/).waitFor()
         assert.equal(await page.locator('#upd-check').isDisabled(),true)
         await page.locator('#upd-refresh').click()
       }
@@ -136,24 +137,70 @@ try {
       }else assert.equal(await page.locator('#upd-select').isVisible(),false)
       assert.equal(await page.locator('#upd-current').textContent(),old)
       assert.equal(await page.locator('#upd-latest').textContent(),target)
-      page.once('dialog',async d=>{assert.equal(d.type(),'confirm');assert(d.message().includes(target));if(selectable)assert(d.message().includes(testBranch));assert(d.message().includes('резервную копию'));await d.dismiss()})
+      // Local preview, explicit copy and download. No update API calls or external network needed.
+      const beforeDiagnostics=calls.length
+      await page.locator('#upd-diagnostics').click()
+      const preview=page.locator('#upd-diagnostic-report')
+      await preview.waitFor()
+      const expected=await preview.inputValue()
+      assert(await preview.getAttribute('readonly')!==null)
+      assert(expected.includes('installed_revision: '+old));assert(expected.includes('checked_revision: '+target))
+      assert(!expected.includes(enabled.repository));assert(!expected.includes(testBranch));assert(!expected.includes('branch:'))
+      assert.equal(calls.length,beforeDiagnostics)
+      await page.evaluate(()=>{window.__diagnosticClipboard=null;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__diagnosticClipboard=text}}})})
+      await page.locator('#upd-diagnostic-copy').click()
+      await page.getByText(lang==='ru'?'Отчёт скопирован.':'Report copied.',{exact:true}).waitFor()
+      assert.equal(await page.evaluate(()=>window.__diagnosticClipboard),expected)
+      await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new Error('denied')}}});document.execCommand=()=>false})
+      await page.locator('#upd-diagnostic-copy').click()
+      await page.getByText(/Автоматическое копирование недоступно|Automatic copying is unavailable/).waitFor()
+      assert(await preview.evaluate(e=>e.selectionStart===0&&e.selectionEnd===e.value.length))
+      const downloaded=page.waitForEvent('download')
+      await page.locator('#upd-diagnostic-download').click()
+      const file=await downloaded
+      assert.equal(file.suggestedFilename(),'eskiz-update-diagnostics.txt')
+      assert.equal(readFileSync(await file.path(),'utf8'),expected)
+      if(mobile) assert(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth && document.querySelector('.modal-f').getBoundingClientRect().bottom<=innerHeight+1))
+      await page.keyboard.press('Escape')
+      assert.equal(await preview.count(),0)
+      assert.equal(await page.locator('#upd-diagnostics').evaluate(e=>e===document.activeElement),true)
+      assert.equal(calls.length,beforeDiagnostics)
+
+      page.once('dialog',async d=>{assert.equal(d.type(),'confirm');assert(d.message().includes(target));if(selectable)assert(d.message().includes(testBranch));assert(d.message().includes(lang==='ru'?'резервную копию':'back up data'));await d.dismiss()})
       await page.locator('#upd-install').click()
       assert.equal(calls.filter(c=>c.method==='POST').length,0)
       assert.equal(await page.locator('#upd-install').isVisible(),true)
       page.once('dialog',async d=>{assert.equal(d.type(),'confirm');await d.accept()})
       await page.locator('#upd-install').click()
-      await page.getByText(/Ожидаем восстановления связи/).waitFor({timeout:10000})
-      await page.getByText(/Обновление завершено/).waitFor({timeout:15000})
+      await page.getByText(/Ожидаем восстановления связи|Waiting for the server to reconnect/).waitFor({timeout:10000})
+      await page.getByText(/Обновление завершено|Update completed/).waitFor({timeout:15000})
       assert.equal(await page.locator('#upd-current').textContent(),target)
       assert.equal(await page.locator('#upd-reload').isVisible(),true)
       assert.equal(calls.filter(c=>c.method==='POST').length,1)
       assert.equal(await page.locator('#upd-request img').count(),0)
       assert((await page.locator('#upd-request').textContent()).includes('<img src=x onerror=alert(1)>'))
+      await page.locator('#upd-diagnostics').click()
+      const terminalDiagnostic=await page.locator('#upd-diagnostic-report').inputValue()
+      assert(terminalDiagnostic.includes('view_status: succeeded'))
+      assert(terminalDiagnostic.includes('result_code: unknown'))
+      assert(!terminalDiagnostic.includes('<img'));assert(!terminalDiagnostic.includes('ui-test'))
+      await page.keyboard.press('Escape')
+
       terminal={state:'reverted',current_sha:old,target_sha:target}
       await page.locator('#upd-refresh').click()
-      await page.getByText(/Предыдущая версия восстановлена/).waitFor()
+      await page.getByText(/Предыдущая версия восстановлена|The previous version was restored/).waitFor()
       assert.equal(await page.locator('#upd-install').isVisible(),false)
       assert.equal(await page.locator('#upd-current').textContent(),old)
+      // Revocation while preview is open: existing polling observes 403 and removes it.
+      terminal={state:'building',pending:true,target_sha:target}
+      await page.locator('#upd-refresh').click()
+      await page.getByText(/Подготавливаем и проверяем новую сборку|Preparing and verifying the new build/).waitFor()
+      await page.locator('#upd-diagnostics').click()
+      assert((await page.locator('#upd-diagnostic-report').inputValue()).includes('pending_revision: '+target))
+      revoked=true
+      await page.locator('#upd-diagnostic-report').waitFor({state:'detached',timeout:6000})
+      assert((await page.locator('#upd-diagnostics').count())===0||await page.locator('#upd-diagnostics').isDisabled())
+      assert.equal(calls.filter(c=>c.method==='POST').length,1)
       assert.deepEqual(errors,[],'Unexpected browser JavaScript errors')
       assert.deepEqual(evidence.networkErrors,[],'Unexpected browser network errors')
       if(mobile) assert(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth))
@@ -165,7 +212,8 @@ try {
   await exercise('support')
   await exercise('unknown')
   await exercise('admin')
-  await exercise('admin',true)
+  await exercise('admin',true,'en','dark')
+  await exercise('admin',true,'ru','light')
   console.log('PASS Chrome fake update API integration (no real update executed)')
 } catch(error){console.error(redact(error.stack||error,secrets));process.exitCode=1}
 finally{

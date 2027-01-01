@@ -412,22 +412,34 @@ let modalSeq = 0
  * выделяем текст для ручного копирования, не
  * сообщая ложного успеха.
  */
-export async function copyText(text, okMsg = t('common.copied','Copied')) {
+export async function copyText(text, okMsg = t('common.copied','Copied'), options = {}) {
   const s = String(text ?? '')
+  // Dialogs with an existing preview can keep the manual fallback there instead of
+  // opening a second copy-link modal. Default callers retain the same messages.
+  const active = options.active || (() => true)
+  const copied = () => { if (active()) (options.onCopied || (() => toast(okMsg)))(); return true }
+  if (!active()) return false
+  let ok = false
   try {
-    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(s); toast(okMsg); return true }
-  } catch { /* Продолжаем следующим способом: запрет разрешения не повод скрывать неудачу. */ }
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(s); ok = true }
+  } catch { /* Continue with the HTTP fallback. */ }
+  if (ok) return copied()
+  if (!active()) return false
+  let ta
   try {
-    const ta = document.createElement('textarea')
+    ta = document.createElement('textarea')
     ta.value = s
     ta.setAttribute('readonly', '')
     ta.style.cssText = 'position:fixed;top:-1000px;left:0;opacity:0'
     document.body.appendChild(ta)
     ta.select()
-    const ok = document.execCommand('copy')
-    ta.remove()
-    if (ok) { toast(okMsg); return true }
-  } catch { /* Продолжаем к показу текста. */ }
+    ok = document.execCommand('copy') === true
+  } catch { /* Continue with manual copying. */ }
+  finally { ta?.remove() }
+  if (ok) return copied()
+  if (!active()) return false
+  if (options.onUnavailable) { options.onUnavailable(); return false }
+
   modal({
     title: t('common.copy_link','Copy this link'),
     body: `<p class="dim" style="font-size:12.5px;margin-bottom:10px">${th('common.copy_instructions','This browser will not let the page copy for you — it needs an https address. Select the link and copy it.')}</p>

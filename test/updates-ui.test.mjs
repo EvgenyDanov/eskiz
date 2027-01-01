@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {createUpdateController,isUpdateOperator,isUpdateCandidate,verifyUpdateOperator,normalizeUpdateStatus,canStartUpdate} from '../public/js/views/updates.js'
+import {createUpdateController,isUpdateOperator,isUpdateCandidate,verifyUpdateOperator,normalizeUpdateStatus,canStartUpdate,updateDiagnosticReport} from '../public/js/views/updates.js'
 const old='1'.repeat(40), target='2'.repeat(40), newer='3'.repeat(40)
 const base={enabled:true,pending:false,state:'idle',current_sha:old,repository:'https://github.com/EvgenyDanov/eskiz',branch:'main'}
 const available={...base,latest_sha:target,available:true}
@@ -166,4 +166,24 @@ test('automatic branch discovery refreshes once, handles failure, empty/deleted 
   list={branches:['main'],truncated:false,unsupported:0};await c.load();assert.equal(c.model().selectedBranch,'main');assert.equal(c.model().canInstall,false)
   list={branches:[],truncated:false,unsupported:0};await c.load();assert.equal(c.model().canCheck,false)
   c.dispose()
+})
+
+
+test('safe diagnostic snapshot includes only fixed fields and validated enums/revisions',()=>{
+  const secret='secret-example-at-192.168.0.10';const request='tenant-user-123'
+  const x={status:normalizeUpdateStatus({...base,state:'failed',repository:'https://'+secret,
+    branch:'private/'+request,request_id:request,updated_at:'2027-01-01',code:'build_failed',reason:secret}),
+    checked:normalizeUpdateStatus({...available,fast_forward:true,latest_sha:target}),
+    busy:'check', waiting:true,notice:'start_uncertain',selectedBranch:secret,branchList:{branches:[secret]},
+    error:Object.assign(new Error(secret),{status:502,data:{code:'remote_unavailable',details:secret}}),
+    branchError:Object.assign(new Error(request),{status:503,data:{code:'branch_list_unavailable'}}),
+    arbitrary:{secret,request}}
+  const report=updateDiagnosticReport(x)
+  for(const line of ['ESKIZ update diagnostics v1','view_status: failed','installed_revision: '+old,'checked_revision: '+target,
+    'result_code: build_failed','reason: unknown','notice: start_uncertain','activity: check','error_code: remote_unavailable','error_http_status: 502','branch_list_error_code: branch_list_unavailable']) assert(report.includes(line),line)
+  for(const forbidden of [secret,request,'2027-01-01','https://','private/','details:','message:','repository:']) assert(!report.includes(forbidden),forbidden)
+  const hostile=updateDiagnosticReport({status:{enabled:'true',pending:true,state:'state\n'+secret,current_sha:old+'\n',target_sha:secret,code:secret,branch_mode:request},checked:{latest_sha:target+'\n'},busy:secret,notice:request,error:{message:secret,status:'502',data:{code:request}},branchError:{status:999,data:{code:secret}}})
+  assert(hostile.includes('installed_revision: unknown'));assert(hostile.includes('checked_revision: none'));assert(hostile.includes('pending_revision: unknown'));assert(hostile.includes('error_http_status: none'));assert(hostile.includes('branch_list_http_status: none'))
+  assert(!hostile.includes(secret));assert(!hostile.includes(request));assert(!hostile.includes(old));assert(!hostile.includes(target))
+  assert(updateDiagnosticReport({status:null}).includes('enabled: unknown'))
 })

@@ -1,5 +1,5 @@
 // Интерфейс обновлений: только оператор платформы, настройки GitHub задаёт системный администратор.
-import {api, $, setPage, routeToken, routeIsCurrent, empty} from '../core.js'
+import {api, $, setPage, routeToken, routeIsCurrent, empty, modal, closeModal, copyText} from '../core.js'
 import {t, th} from '../i18n.js'
 
 const BASE = '/api/admin/updates'
@@ -266,6 +266,74 @@ function detailError(e) {
   const code=errorCode(e)
   return code && Object.hasOwn(ERRORS,code) ? t(...ERRORS[code]) : String(e?.message || t('updates.error.unknown','The request failed.'))
 }
+// Strictly allowlisted snapshot protocol. Never stringify server payloads or exceptions:
+// even a known endpoint may return a URL, credentials, tenant IDs or arbitrary error text.
+const REPORT_NOTICES=new Set(['denied','poll_timeout','start_uncertain','reconnecting','refresh_required'])
+const REPORT_BUSY=new Set(['status','check','start'])
+const REPORT_CODES=new Set([...Object.keys(REASONS),...Object.keys(ERRORS),
+  'update_maintenance','checking','build_failed','backup_failed','restart_failed','health_failed',
+  'rollback_failed','rollback_succeeded','target_mismatch','git_failed','invalid_request','lock_busy',
+  'internal_error','worker_error','status_unavailable','request_invalid','install_failed','migration_failed',
+  'validation_failed','preflight_failed','service_failed','completed','reverted','success','timeout',
+  'update_failed','rollback_data_failed','rollback_health_failed','rollback_stop_failed','rollback_backup_invalid'])
+const reportEnum=(value,allowed)=>allowed.has(value)?value:value===null||value===undefined||value===''?'none':'unknown'
+const reportBool=value=>typeof value==='boolean'?String(value):'unknown'
+const reportSha=value=>typeof value==='string'&&value.length===40&&SHA.test(value)?value:null
+const reportHttp=value=>Number.isInteger(value)&&value>=100&&value<=599?String(value):'none'
+export function updateDiagnosticReport(x={}) {
+  const v=x.status, checked=x.checked
+  const rows=[
+    ['view_status',v?reportEnum(v.state,KNOWN_STATES):'unknown'],
+    ['enabled',reportBool(v?.enabled)], ['pending',reportBool(v?.pending)],
+    ['installed_revision',reportSha(v?.current_sha)||'unknown'],
+    ['checked_revision',reportSha(checked?.latest_sha)||'none'],
+    ['pending_revision',v?.pending===true?(reportSha(v.target_sha)||'unknown'):'none'],
+    ['view_branch_selection',reportBool(v?.branch_selection)],
+    ['view_branch_mode',reportEnum(v?.branch_mode,new Set(['repository','allowlist']))],
+    ['view_helper_upgrade_required',reportBool(v?.helper_upgrade)],
+    ['fast_forward',reportBool(checked?.fast_forward)],
+    ['available',reportBool(checked?.available)],
+    ['reason',reportEnum(v?.reason,REPORT_CODES)], ['result_code',reportEnum(v?.code,REPORT_CODES)],
+    ['activity',reportEnum(x.busy,REPORT_BUSY)], ['notice',reportEnum(x.notice,REPORT_NOTICES)],
+    ['waiting',reportBool(x.waiting)], ['error_code',reportEnum(errorCode(x.error),REPORT_CODES)],
+    ['error_http_status',reportHttp(x.error?.status)],
+    ['branch_list_error_code',reportEnum(errorCode(x.branchError),REPORT_CODES)],
+    ['branch_list_http_status',reportHttp(x.branchError?.status)]
+  ]
+  return 'ESKIZ update diagnostics v1\n'+rows.map(([key,value])=>`${key}: ${value}`).join('\n')+'\n'
+}
+
+// Snapshot the current already-visible state on request. The report stays stable while the
+// update controller polls. No upload, no extra endpoint, no clipboard operation on open.
+function showUpdateDiagnostic(snapshot,allowed) {
+  const report=updateDiagnosticReport(snapshot)
+  return modal({
+    title:t('updates.diagnostics.title','Update diagnostics'),
+    body:`<div class="field"><p class="dim" id="upd-diagnostic-note">${th('updates.diagnostics.note','Snapshot of the update status already loaded on this screen when opened. It does not contain logs, configuration files, repository addresses, branch names, account data or passwords. Review before sharing. Nothing is sent automatically.')}</p><label for="upd-diagnostic-report">${th('updates.diagnostics.preview','Report preview')}</label><textarea class="input" id="upd-diagnostic-report" rows="12" readonly spellcheck="false" aria-describedby="upd-diagnostic-note" style="width:100%;font-family:monospace;font-size:13px;resize:vertical;min-height:120px"></textarea><p class="dim" role="status" id="upd-diagnostic-message"></p></div>`,
+    footer:`<button type="button" class="btn ghost" data-close>${th('common.close','Close')}</button><button type="button" class="btn ghost" id="upd-diagnostic-download">${th('updates.diagnostics.download','Download text')}</button><button type="button" class="btn primary" id="upd-diagnostic-copy">${th('updates.diagnostics.copy','Copy report')}</button>`,
+    onMount:bg=>{
+      const area=$('#upd-diagnostic-report',bg), msg=$('#upd-diagnostic-message',bg)
+      area.value=report
+      area.focus({preventScroll:true})
+      const alive=()=>bg.isConnected&&allowed()
+      $('#upd-diagnostic-copy',bg).onclick=async()=>{
+        if(!alive())return
+        await copyText(report,t('updates.diagnostics.copied','Report copied.'),{
+          active:alive,
+          onCopied:()=>{msg.textContent=t('updates.diagnostics.copied','Report copied.')},
+          onUnavailable:()=>{area.focus();area.select();msg.textContent=t('updates.diagnostics.manual','Automatic copying is unavailable. The text is selected; copy it manually or download the file.')}
+        })
+      }
+      $('#upd-diagnostic-download',bg).onclick=()=>{
+        if(!alive())return
+        const url=URL.createObjectURL(new Blob([report],{type:'text/plain;charset=utf-8'}))
+        const link=document.createElement('a');link.href=url;link.download='eskiz-update-diagnostics.txt';bg.append(link);link.click();link.remove()
+        setTimeout(()=>URL.revokeObjectURL(url),1000)
+      }
+    }
+  })
+}
+
 function statusText(x) {
   if (x.notice==='denied') return t('updates.denied','This screen is only for the server operator.')
   if (x.notice==='poll_timeout') return t('updates.poll_timeout','Automatic status checks timed out. The update may still be running; refresh the status, do not start an update again blindly.')
@@ -324,6 +392,7 @@ export async function updatesView() {
       <button class="btn" type="button" id="upd-check" disabled>${th('updates.check','Check GitHub')}</button>
       <button class="btn primary" type="button" id="upd-install" hidden disabled>${th('updates.install','Install update')}</button>
       <button class="btn ghost" type="button" id="upd-refresh">${th('updates.refresh','Refresh status')}</button>
+      <button class="btn ghost" type="button" id="upd-diagnostics" disabled>${th('updates.diagnostics.open','Diagnostics')}</button>
       <button class="btn ghost" type="button" id="upd-reload" hidden>${th('updates.reload','Reload page')}</button>
     </div>
     <div id="upd-status" role="status" aria-live="polite"></div>
@@ -334,6 +403,7 @@ export async function updatesView() {
   const active=()=>card.isConnected && routeIsCurrent(token)
   const set=(id,value)=>{ $('#'+id,card).textContent=value }
   const field=(id,value)=>set(id,value || '—')
+  let diagnosticDialog=null
   const render=x=>{
     if(!active())return
     const v=x.status
@@ -365,6 +435,9 @@ export async function updatesView() {
     $('#upd-install',card).disabled=!x.canInstall
     $('#upd-refresh',card).disabled=!!x.busy
     $('#upd-reload',card).hidden=v?.state!=='succeeded' && v?.state!=='reverted'
+    const diagnose=window.__me===me && isUpdateOperator(me) && x.notice!=='denied' && !!(v||x.error||x.notice)
+    $('#upd-diagnostics',card).disabled=!diagnose
+    if(!diagnose&&diagnosticDialog?.isConnected)closeModal()
   }
   const recordAccess=value=>{
     if(window.__me!==me || me.update_access===value)return
@@ -392,5 +465,10 @@ export async function updatesView() {
   $('#upd-install',card).onclick=()=>void controller.start()
   $('#upd-refresh',card).onclick=()=>void controller.load()
   $('#upd-reload',card).onclick=()=>location.reload()
+  $('#upd-diagnostics',card).onclick=()=>{
+    const allowed=()=>active()&&window.__me===me&&isUpdateOperator(me)&&controller.model().notice!=='denied'
+    if(!allowed()||$('#upd-diagnostics',card).disabled)return
+    diagnosticDialog=showUpdateDiagnostic(controller.model(),allowed)
+  }
   await controller.load()
 }
