@@ -272,20 +272,20 @@ function newShopModal() {
       // The response contains a one-time credential. Keep the dialog in place
       // while we wait rather than discarding it on backdrop/escape or a double tap.
       const blockPendingClose = e => {
-        if(pending && ((e.type==='keydown' && e.key==='Escape') ||
+        if(bg.isConnected && pending && ((e.type==='keydown' && e.key==='Escape') ||
           (e.type==='mousedown' && e.target===bg) ||
           (e.type==='click' && e.target.closest?.('[data-close]')))) {
           e.preventDefault();e.stopImmediatePropagation()
         }
       }
-      for(const name of ['keydown','mousedown','click'])bg.addEventListener(name,blockPendingClose,true)
+      for(const name of ['mousedown','click'])bg.addEventListener(name,blockPendingClose,true)
       $('#ns-go', bg).onclick = async () => {
         if(pending)return
         const button=$('#ns-go',bg)
         const shop_name = $('#ns-shop', bg).value.trim(), owner_email = $('#ns-email', bg).value.trim()
         if (!shop_name || !owner_email) return err(at('required','Organization name and owner email are required.'))
         try {
-          pending=true;button.disabled=true;button.setAttribute('aria-busy','true');button.textContent=at('creating','Creating…');for(const close of bg.querySelectorAll('[data-close]'))close.disabled=true
+          pending=true;document.addEventListener('keydown',blockPendingClose,true);button.disabled=true;button.setAttribute('aria-busy','true');button.textContent=at('creating','Creating…');for(const close of bg.querySelectorAll('[data-close]'))close.disabled=true
           const r = await api.post('/api/admin/shops', { shop_name, owner_name: $('#ns-name', bg).value.trim(), owner_email, password: $('#ns-pw', bg).value.trim() })
           if(!bg.isConnected){toast(at('created_elsewhere','Organization created. The temporary password is no longer displayed.'));return}
           closeModal()
@@ -301,7 +301,7 @@ function newShopModal() {
           })
           adminView()
         } catch (e) { err(e.message || at('create_failed','Could not create the organization.')) }
-        finally {pending=false;if(bg.isConnected){button.disabled=false;button.removeAttribute('aria-busy');button.textContent=settingT('settings-extra.admin.k0774ef1780d4','Create shop');for(const close of bg.querySelectorAll('[data-close]'))close.disabled=false}}
+        finally {pending=false;document.removeEventListener('keydown',blockPendingClose,true);if(bg.isConnected){button.disabled=false;button.removeAttribute('aria-busy');button.textContent=settingT('settings-extra.admin.k0774ef1780d4','Create shop');for(const close of bg.querySelectorAll('[data-close]'))close.disabled=false}}
       }
     },
   })

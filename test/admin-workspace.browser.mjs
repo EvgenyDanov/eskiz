@@ -99,6 +99,31 @@ try{
       await p.reload();await p.locator('.admin-shop').first().waitFor()
       assert.equal(await p.locator('.admin-usage-kpis').count(),0)
       assert(await p.locator('#ad-kind-'+secondId).isDisabled());assert(await save.isDisabled())
+      // Actual create under a deliberately delayed synthetic response: one write,
+      // draft/credential cannot be dismissed by a second tap or Escape during pending.
+      if(width===390&&lang==='en'){
+        await p.locator('#ad-new').click();await p.locator('#ns-shop').fill('Synthetic created inline')
+        await p.locator('#ns-name').fill('Synthetic owner')
+        await p.locator('#ns-email').fill('another-synthetic-admin@example.test')
+        await p.locator('#ns-pw').fill('fixture-only-123456')
+        let count=0
+        await p.route(server.base+'/api/admin/shops',async r=>{
+          if(r.request().method()!=='POST')return r.fallback()
+          count++;await new Promise(r=>setTimeout(r,450));await r.fallback()
+        })
+        await p.locator('#ns-go').click()
+        await p.waitForFunction(()=>document.querySelector('#ns-go')?.disabled)
+        await p.keyboard.press('Escape')
+        assert(await p.locator('#ns-shop').isVisible())
+        assert(await p.locator('#ns-go').isDisabled())
+        await p.locator('#ns-go').evaluate(el=>el.click())
+        await p.getByText('Done',{exact:true}).waitFor()
+        assert.equal(count,1)
+        assert(await p.locator('.modal-b').innerText().then(x=>x.includes('another-synthetic-admin@example.test')))
+        await p.getByText('Done',{exact:true}).click()
+        await p.waitForFunction(()=>document.querySelectorAll('.admin-shop').length===3)
+        await p.unroute(server.base+'/api/admin/shops')
+      }
       await iso.waitForIdle();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])
       console.log('PASS',width,lang,theme)
     }finally{await iso.close();await context.close()}
