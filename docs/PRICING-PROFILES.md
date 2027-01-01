@@ -26,8 +26,10 @@
   за крайними точками. Если для выбранной точки нет ячейки нужного формата/форм —
   «не рассчитано». Никакой интерполяции, перехода к другой ячейке или подстановки заводских цен.
 - Подготовка `setup_minor` — за каждую физическую форму шелкографии, за одно
-  тарифицируемое нанесение в остальных профилях. `null` — неизвестно, расчёт заблокирован;
-  0 — явно задано отсутствие оплаты подготовки.
+  тарифицируемое нанесение в остальных профилях. У каждого формата может быть собственная
+  явно заданная ставка `formats[].setup_minor`; пустая/null использует общую ставку профиля.
+  Если обе ставки для выбранного формата неизвестны, расчёт заблокирован. Нулевое число —
+  явно бесплатная подготовка, не переход к общей ставке.
 - Эффекты настраиваются отдельно: фиксированная доплата за тарифицируемое нанесение,
   процент от базовой ставки (basis points, 100 = 1%), число дополнительных физических форм,
   условная прибавка к тарифной колонке. Для неформных услуг последние два значения равны
@@ -103,7 +105,7 @@
 unit_minor = roundHalfUp(base_unit_minor × (10000 + sum(percent_bps)) / 10000)
              + sum(effect.unit_minor)
 run_minor = unit_minor × quantity
-setup_minor = profile.setup_minor × (physical_forms для шелкографии, иначе 1)
+setup_minor = selected_setup_rate_minor × (physical_forms для шелкографии, иначе 1)
 material_run_adjustment_minor = roundHalfUp(run_minor × material_factor) − run_minor
 material_setup_adjustment_minor = roundHalfUp(setup_minor × material_factor) − setup_minor
 material_adjustment_minor = material_run_adjustment_minor + material_setup_adjustment_minor
@@ -161,7 +163,7 @@ total_minor = сумма line_total_minor + minimum_adjustment_minor (тольк
  minimum_quantity_threshold: <int|null>,
  minimum_rate_multiplier_bps: <int|null>,
  material_factor_bps: <int|null>,
- formats: [{id,name,width_mm,height_mm}],
+ formats: [{id,name,width_mm,height_mm,setup_minor: <int|null>}],
  tariffs: [{qty_min,qty_max,format_id,forms,unit_minor}],
  effects: [{id,name,unit_minor,percent_bps,extra_forms,tariff_forms}]
 }
