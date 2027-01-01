@@ -1,7 +1,7 @@
 import { enumText, enumHtml } from '../shared/display-labels.js'
 import { t as salesT, th as salesH } from '../i18n.js'
-import { api, $, $$, esc, money, money0, relTime, initials, setPage, empty, toast, undoable, on, go, modal, closeModal, confirmModal, formData } from '../core.js'
-import { contactForm } from './contacts.js'
+import { api, $, $$, esc, money, money0, relTime, initials, setPage, empty, toast, undoable, on, go, modal, closeModal, confirmModal, formData, routeToken, routeIsCurrent } from '../core.js'
+import {canCreateContact,inlineContactMarkup,mountInlineContact} from '../shared/inline-contact.js'
 
 /**
  * Sales pipeline — GHL's opportunities board, kept separate from production on purpose.
@@ -145,8 +145,10 @@ async function openOpp(id) {
 }
 
 function oppForm(o) {
-  const isNew = !o
+  const isNew = !o, token=routeToken()
   api.get('/api/contacts').then(({ contacts }) => {
+    if(!routeIsCurrent(token))return
+    const canAdd=isNew&&canCreateContact(window.__me)
     modal({
       title: isNew ? salesT("sales-extra.pipeline.new-opportunity-alt","New opportunity") : o.title,
       /* A brand-new shop has no contacts, and this select had no empty state and no placeholder.
@@ -159,12 +161,11 @@ function oppForm(o) {
        * select silently pre-selects whichever contact sorts first, so a distracted click files the
        * deal against the wrong customer. board.js solves both, twenty lines away, and estimates.js
        * has a comment about precisely this hazard. */
-      body: `<div class="field"><label>Customer${isNew ? ' *' : ''}</label>${o || contacts.length
-        ? `<select class="input" name="contact_id" ${o ? 'disabled' : ''}>
+      body: `<div class="field"><label for="opp-contact">${salesH('contacts.list.customer','Customer')}${isNew ? ' *' : ''}</label>
+        <select class="input" id="opp-contact" name="contact_id" ${o ? 'disabled' : ''}>
           ${o ? '' : `<option value="">${salesH("sales-extra.pipeline.choose-a-customer","Choose a customer…")}</option>`}
-          ${contacts.map((c) => `<option value="${c.id}" ${c.id === o?.contact_id ? 'selected' : ''}>${esc(c.name)}${c.company ? ` — ${esc(c.company)}` : ''}</option>`).join('')}</select>`
-        : `<div class="dim" style="font-size:13px">${salesH("sales-extra.pipeline.no-customers-yet-every-deal-belongs-to-one","No customers yet — every deal belongs to one.")}</div>
-          <button class="btn ghost sm" id="add-contact" type="button" style="margin-top:7px">${salesH("sales-extra.pipeline.add-your-first-customer","+ Add your first customer")}</button>`}</div>
+          ${contacts.map((c) => `<option value="${c.id}" ${c.id === o?.contact_id ? 'selected' : ''}>${esc(c.name)}${c.company ? ` — ${esc(c.company)}` : ''}</option>`).join('')}</select>
+        ${canAdd?inlineContactMarkup('opp-new-contact'):''}</div>
         <div class="grid2">
           <div class="field"><label>${salesH("sales-extra.pipeline.title","Title")}</label><input class="input" name="title" value="${esc(o?.title || '')}" placeholder="${salesH("sales-extra.pipeline.fall-spirit-wear","Fall spirit wear")}"></div>
           <div class="field"><label>${salesH("sales-extra.pipeline.value","Value ($)")}</label><input class="input" name="value" type="number" min="0" value="${esc(o?.value || '')}"></div>
@@ -177,19 +178,27 @@ function oppForm(o) {
           ${o.estimate_id ? `<div class="dim" style="font-size:11.5px"><a href="#/estimates/${o.estimate_id}" style="color:var(--accent)">${salesH("sales-extra.pipeline.view-estimate","view estimate →")}</a></div>` : ''}` : ''}`,
       footer: `${o ? `<button class="btn danger" id="del" style="margin-right:auto">${salesH("sales-extra.pipeline.delete","Delete")}</button>` : ''}<button class="btn ghost" data-close>${salesH("sales-extra.pipeline.cancel","Cancel")}</button><button class="btn" id="save">${isNew ? salesT("sales-extra.pipeline.create","Create") : salesT("sales-extra.pipeline.save","Save")}</button>`,
       onMount: (bg) => {
-        // Reopens this dialog when the customer is saved, so the deal being written is not lost.
-        $('#add-contact', bg)?.addEventListener('click', () => contactForm(null, () => oppForm(o)))
+        const selector=$('#opp-contact',bg),saveBtn=$('#save',bg)
+        let contactBusy=false
+        const update=(rows,selected)=>{contacts.splice(0,contacts.length,...rows);selector.replaceChildren(new Option(salesT('sales-extra.pipeline.choose-a-customer','Choose a customer…'),''));for(const c of contacts)selector.add(new Option([c.name,c.company].filter(Boolean).join(' — '),String(c.id)));selector.value=String(selected||'');selector.focus()}
+        const quick=mountInlineContact($('#opp-new-contact',bg),{
+          active:()=>bg.isConnected&&routeIsCurrent(token),
+          canStart:()=>!saving,
+          onBusy:v=>{contactBusy=v;selector.disabled=v||!!o;saveBtn.disabled=v||saving||quick.isOpen()},onToggle:v=>{saveBtn.disabled=v||saving||contactBusy},
+          onCreated:c=>update([...contacts.filter(x=>x.id!==c.id),c],c.id),
+          onRefresh:rows=>update(rows,selector.value)
+        })
         // One save per press: a double-click made two deals, and on edit re-sent the stage change
         // that fires the won/lost automations.
         let saving = false
         $('#save', bg).onclick = async () => {
-          if (saving) return
+          if (saving||contactBusy||quick.isOpen()) return
           const data = formData(bg)
           if (isNew && !data.title) return toast(salesT("sales-extra.pipeline.give-it-a-title","Give it a title"), true)
           // Said here rather than by a 400 the dialog cannot act on.
           if (isNew && !data.contact_id) return toast(contacts.length ? salesT("sales-extra.pipeline.choose-a-customer-for-this-deal-first","Choose a customer for this deal first") : salesT("sales-extra.pipeline.add-a-customer-first","Add a customer first"), true)
           saving = true
-          const saveBtn = $('#save', bg); if (saveBtn) saveBtn.disabled = true
+          quick.sync(true);saveBtn.disabled = true
           try {
             if (isNew) await api.post('/api/opportunities', data)
             else {
@@ -202,7 +211,7 @@ function oppForm(o) {
               }
             }
             closeModal(); toast(isNew ? salesT("sales-extra.pipeline.opportunity-created","Opportunity created") : salesT("sales-extra.pipeline.saved","Saved")); pipelineView()
-          } catch (e) { toast(e.message, true) } finally { saving = false; if (saveBtn) saveBtn.disabled = false }
+          } catch (e) { toast(e.message, true) } finally { saving = false; if (saveBtn.isConnected){saveBtn.disabled = contactBusy||quick.isOpen();quick.sync(false)} }
         }
         const stageSel = $('#opp-stage', bg)
         if (stageSel) stageSel.onchange = () => { $('#opp-lost-wrap', bg).style.display = stageSel.value === 'lost' ? 'block' : 'none' }

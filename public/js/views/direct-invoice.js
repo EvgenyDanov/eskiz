@@ -2,6 +2,7 @@ import {includedLineGross,includedTaxTotals} from '../shared/included-tax.js'
 import {t,th} from '../i18n.js'
 import {api,$,esc,go,setPage,today,money,toast,routeToken,routeIsCurrent,guardLeave,fmtDate,shopLocale,setShopFormat,confirmModal} from '../core.js'
 import {computeTotals,lineAmount} from '../shared/pricing.js'
+import {canCreateContact,inlineContactMarkup,mountInlineContact} from '../shared/inline-contact.js'
 
 const T=(k,en,params)=>t('invoices.direct.'+k,en,params), H=(k,en,params)=>th('invoices.direct.'+k,en,params)
 const UNITS={piece:'pc',service:'service',hour:'h',meter:'m',square_meter:'m²',kg:'kg',set:'set'}
@@ -43,11 +44,12 @@ export async function directInvoiceView(){
  }
  const options=contacts.map(c=>`<option value="${c.id}" ${job?.contact_id===c.id?'selected':''}>${esc([c.name,c.company].filter(Boolean).join(' · '))}</option>`).join('')
  let initial=job?job.rows.map(r=>({description:r.description,source_description:r.description,detail:[r.sku,r.style,r.color,r.garment_color,r.decoration,Object.entries(r.sizes).map(([k,n])=>`${k}: ${n}`).join(' · ')].filter(Boolean).join(' · '),unit:'piece',qty:r.quantity,unit_price:''})): [{description:'',unit:'piece',qty:'1',unit_price:''}]
- let dirty=false,busy=false,submitted=null,requestId=newKey()
+ let dirty=false,busy=false,contactBusy=false,quickContact=null,submitted=null,requestId=newKey()
+ const canAddBuyer=!job&&canCreateContact(window.__me)
  const form=`<form id="di-form" class="di-page finance-create" novalidate><div class="di-main">
  ${selectors}
  <section class="card card-b di-details" aria-labelledby="di-details-title"><h2 id="di-details-title">${H('details','Invoice details')}</h2><div class="di-details-grid">
- ${box(H('buyer','Buyer'),'di-buyer',`<select class="input" id="di-buyer" required ${job?'disabled':''}><option value="">${H('pick-buyer','Choose customer')}</option>${options}</select>`)}
+ ${box(H('buyer','Buyer'),'di-buyer',`<select class="input" id="di-buyer" required ${job?'disabled':''}><option value="">${H('pick-buyer','Choose customer')}</option>${options}</select>`+(canAddBuyer?inlineContactMarkup('di-new-buyer'):'') )}
  ${box(H('due','Payment due'),'di-due',input('di-due',`type="date" value="${date()}" required`)+(shopLocale()==='ru-RU'?'<small class="dim di-date-caption" id="di-date-preview"></small>':''))}
  ${box(H('reference','Reference / contract'),'di-basis',input('di-basis',`type="text" maxlength="300" value="${esc(job?.job_number||'')}"`))}
  </div></section>
@@ -64,7 +66,7 @@ export async function directInvoiceView(){
  </aside></form>`
  $('#view').innerHTML=form
  const root=$('#di-form'),lines=$('#di-lines'), mode=$('#di-mode'),rate=$('#di-rate'),save=$('#di-save'),verify=$('#di-confirm'),error=$('#di-error'),buyer=$('#di-buyer')
- const alive=()=>root.isConnected;activeInvoiceDraft={hash:location.hash,alive,hasWork:()=>dirty||busy||!!submitted}
+ const alive=()=>root.isConnected;activeInvoiceDraft={hash:location.hash,alive,hasWork:()=>dirty||busy||contactBusy||quickContact?.hasWork()||!!submitted}
  const readRaw=()=>[...lines.querySelectorAll('.di-line')].map(r=>({description:r.querySelector('[data-desc]').value,unit:r.querySelector('[data-unit]').value,qty:r.querySelector('[data-qty]').value,unit_price:r.querySelector('[data-price]').value}))
  const addRow=(r,i)=>`<article class="di-line"><div class="field di-description"><label for="di-desc-${i}">${H('description','Description')}</label><input id="di-desc-${i}" class="input" data-desc required maxlength="300" value="${esc(r.description)}">${r.detail?`<p class="dim">${esc(r.source_description||'')} · ${esc(r.detail)}</p>`:''}</div><div class="field"><label for="di-unit-${i}">${H('unit','Unit')}</label><select class="input" id="di-unit-${i}" data-unit ${job?'disabled':''}>${Object.keys(UNITS).map(u=>`<option value="${u}" ${r.unit===u?'selected':''}>${esc(invoiceUnitLabel(u))}</option>`).join('')}</select></div><div class="field"><label for="di-qty-${i}">${H('qty','Quantity')}</label><input class="input" id="di-qty-${i}" inputmode="decimal" data-qty required value="${esc(r.qty)}" ${job?'readonly':''}></div><div class="field"><label for="di-price-${i}">${H('price','Unit price')}</label><input class="input" id="di-price-${i}" data-price required inputmode="decimal" autocomplete="off" value="${esc(r.unit_price)}"></div><div class="field"><span class="dim">${H('line-total','Amount')}</span><strong data-line-total class="di-static">—</strong></div>${job?'':`<button type="button" class="btn ghost" data-remove="${i}" aria-label="${H('remove','Remove position')}">×</button>`}</article>`
  const paint=(rows)=>{lines.innerHTML=rows.map(addRow).join('');lines.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{const r=readRaw();r.splice(Number(b.dataset.remove),1);paint(r.length?r:[{description:'',unit:'piece',qty:'1',unit_price:''}]);changed()})}
@@ -101,11 +103,12 @@ export async function directInvoiceView(){
   $('#di-tax-field').hidden=!['exclusive','included'].includes(mode.value)
   lines.querySelectorAll('label[for^=di-price-]').forEach(label=>label.textContent=included?T('gross-price','Unit price incl. tax'):T('price','Unit price'))
   lines.querySelectorAll('[data-line-total]').forEach(el=>el.previousElementSibling.textContent=included?T('gross-amount','Amount incl. tax'):T('line-total','Amount'))
-  const v=values();save.disabled=busy||!v||!verify.checked;const transfer=$('#di-proposal-copy');if(transfer)transfer.disabled=busy||!!submitted
+  const v=values();save.disabled=busy||contactBusy||quickContact?.isOpen()||!v||!verify.checked;quickContact?.sync(busy||!!submitted);const transfer=$('#di-proposal-copy');if(transfer)transfer.disabled=busy||!!submitted
   $('#di-total').innerHTML=v?`<div><span>${included?H('net-subtotal','Total excluding tax'):H('subtotal','Subtotal')}</span><span>${money(v.total.subtotal)}</span></div><div><span>${included?H('included-tax','Tax included'):H('tax-amount','Tax amount')}</span><span>${money(v.total.tax)}</span></div><div class="g"><span>${H('total-due','Total due')}</span><strong>${money(v.total.total)}</strong></div>`:H('complete','Complete buyer, prices, quantities and tax to review totals.')
   // The disabled issue button now has an actionable explanation. Field errors are
   // shown after leaving the field (or deliberately jumping to it), not on every untouched input.
   root.querySelectorAll('input,select').forEach(el=>{
+   if(el.closest('[data-inline-contact]'))return
    const problem=issues.find(x=>x.id===el.id)
    const old=el.parentElement.querySelector('[data-di-field-error]')
    const show=problem&&checkedFields.has(el)
@@ -127,6 +130,18 @@ export async function directInvoiceView(){
 
  function changed(){dirty=true;verify.checked=false;draw()}
  paint(initial);draw()
+ function updateBuyerOptions(rows,preferred){
+  contacts.splice(0,contacts.length,...rows)
+  buyer.replaceChildren(new Option(T('pick-buyer','Choose customer'),''))
+  for(const c of contacts)buyer.add(new Option([c.name,c.company].filter(Boolean).join(' · '),String(c.id)))
+  buyer.value=String(preferred||'')
+ }
+ if(canAddBuyer)quickContact=mountInlineContact($('#di-new-buyer'),{
+  active:alive,canStart:()=>!busy&&!submitted,
+  onBusy:v=>{contactBusy=v;buyer.disabled=v||!!job;draw()},onToggle:()=>draw(),
+  onCreated:c=>{updateBuyerOptions([...contacts.filter(x=>x.id!==c.id),c],c.id);changed();buyer.focus()},
+  onRefresh:rows=>{updateBuyerOptions(rows,buyer.value);changed();buyer.focus()}
+ })
  const copyButton=$('#di-proposal-copy'),copyStatus=$('#di-proposal-status')
  if(copyButton)copyButton.onclick=()=>{
   if(busy||submitted||!alive())return
@@ -158,13 +173,13 @@ export async function directInvoiceView(){
  $('#di-add')?.addEventListener('click',()=>{const r=readRaw();if(r.length>=50)return;paint([...r,{description:'',unit:'piece',qty:'1',unit_price:''}]);changed();lines.lastElementChild.querySelector('[data-desc]').focus()})
  guardLeave(to=>{
   if(String(to)===activeInvoiceDraft?.hash)return false
-  if(busy){toast(T('wait-save','Wait for the current invoice request.'),true);return false}
-  if(!dirty&&!submitted)return true
+  if(busy||contactBusy){toast(T('wait-save','Wait for the current invoice request.'),true);return false}
+  if(!dirty&&!submitted&&!quickContact?.hasWork())return true
   confirmModal(T('leave','Discard the unsaved invoice?'),submitted?T('retry-same','The preceding request may have succeeded. Check the invoice list before issuing different terms.'):T('discard-detail','The draft is only in this browser. Leaving will discard the unsaved changes.'),()=>{dirty=false;submitted=null;activeInvoiceDraft=null;go(to)},T('discard','Leave page'))
   return false
  })
  root.onsubmit=async e=>{
-  e.preventDefault();const v=values();if(!v||busy||!verify.checked)return
+  e.preventDefault();const v=values();if(!v||busy||contactBusy||quickContact?.isOpen()||!verify.checked)return
   const payload={request_id:requestId,contact_id:v.contact_id,basis:$('#di-basis').value,due_date:$('#di-due').value,tax_mode:mode.value,tax_rate:v.tax_rate,currency,verified:true,...(job?{job_id:job.job_id,base:job.base,prices:v.items.map(i=>i.unit_price),descriptions:v.items.map(i=>i.description)}:{items:v.items.map(({taxable,...i})=>i)})}
   if(submitted&&JSON.stringify(payload)!==JSON.stringify(submitted)){error.hidden=false;error.textContent=T('retry-same','The preceding request may have succeeded. Check the invoice list before issuing different terms.');return}
   submitted=payload;busy=true;draw();error.hidden=true

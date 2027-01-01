@@ -1,0 +1,12 @@
+.inline-contact{display:block;min-width:0;margin-top:8px;border:1px solid var(--line);border-radius:var(--r-md);padding:4px 10px;background:var(--bg-2)}
+.inline-contact>summary{cursor:pointer;color:var(--txt);font-weight:600;font-size:13px;line-height:1.55;padding:7px 1px;overflow-wrap:anywhere}
+.inline-contact>summary[aria-disabled=true]{opacity:.62;cursor:not-allowed}
+.inline-contact-body{display:grid;min-width:0;gap:8px;padding:3px 0 8px}
+.inline-contact-body>p{margin:0;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.inline-contact-field{display:grid!important;min-width:0;gap:5px;margin:0!important;font-size:13px;line-height:1.35;color:var(--txt-2)}
+.inline-contact-field .input{width:100%;min-width:0;box-sizing:border-box}
+.inline-contact-actions{display:flex;flex-wrap:wrap;gap:7px;min-width:0}
+.inline-contact-actions .btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.inline-contact-status:empty{display:none}
+.inline-contact-status.inline-contact-error{color:var(--red)}
+@media(max-width:680px){.inline-contact-actions .btn{min-height:44px;flex:1 1 124px}.inline-contact>summary{min-height:36px;display:list-item}}
