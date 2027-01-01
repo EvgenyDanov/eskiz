@@ -75,10 +75,20 @@ try{
     const body=result.texts.join('\n')
     if(name==='settings'){
       const label=async key=>p.locator('label[for="fs-'+key+'"]').innerText()
-      assert.equal(await label('shop_hourly_rate'),language==='ru'?'СТАВКА ПРОИЗВОДСТВА (₽/Ч)':'SHOP RATE (₽/HR)')
+      assert.equal((await label('shop_hourly_rate')).toLocaleLowerCase(language),language==='ru'?'ставка производства (₽/ч)':'shop rate (₽/hr)')
+      // Settings now use local task-oriented panes. Review every available pane,
+      // not the unrelated hidden DOM, while keeping the original language checks.
+      const paneText=[]
+      for(const button of await p.locator('.settings-nav-group [data-settings-jump][aria-controls]').all()){
+       await button.click()
+       await p.locator('#view [data-settings-pane]:not([hidden]) details').evaluateAll(nodes=>nodes.forEach(n=>n.open=true))
+       paneText.push(await p.locator('#view [data-settings-pane]:not([hidden])').first().innerText())
+      }
+      const allSettings=paneText.join('\n').toLocaleUpperCase(language)
+      await p.locator('[data-settings-jump=shop]').click()
       assert.match(await label('screen_fee'),/₽/);assert.match(await label('dtf_min_charge'),/₽/);assert(! (await label('dtf_min_charge')).includes('$'))
       assert.match(await p.locator('#fs-smtp_pass').getAttribute('placeholder'),language==='ru'?/сохранено/:/saved/);assert.equal(await p.locator('#fs-smtp_pass').inputValue(),'')
-      if(language==='ru'){assert(!body.includes('SHOP RATE'));assert(!body.includes('SCREEN FEE CHARGED'));assert(!body.includes('EXTENDED-SIZE UPCHARGES'));assert(!result.texts.includes('off'));assert(body.includes('КЛЮЧ API'))}
+      if(language==='ru'){assert(!allSettings.includes('SHOP RATE'));assert(!allSettings.includes('SCREEN FEE CHARGED'));assert(!allSettings.includes('EXTENDED-SIZE UPCHARGES'));assert(!paneText.some(x=>x.split('\n').includes('off')));assert(allSettings.includes('КЛЮЧ API'))}
       assert.equal(await p.locator('#fs-currency').inputValue(),'RUB');assert.equal(await p.locator('#fs-locale').inputValue(),'ru-RU');assert.equal(await p.locator('#fs-timezone').inputValue(),'Europe/Moscow')
     }
     if(name==='cost-settings'){
