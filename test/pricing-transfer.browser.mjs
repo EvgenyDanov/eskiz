@@ -9,6 +9,7 @@ try{
  const buyer=Number(db.prepare("INSERT INTO contacts(name,email) VALUES('Synthetic buyer','pricing-browser@example.test')").run().lastInsertRowid)
  db.prepare("INSERT INTO settings(key,value) VALUES('currency','RUB'),('locale','ru-RU') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run()
  const job=Number(db.prepare("INSERT INTO jobs(contact_id,job_number,title,status,stage,line_sizes,sizes) VALUES(?,'JOB-PRICING-USE','Synthetic order','active','new',?,?)").run(buyer,JSON.stringify([{description:'Synthetic garment',sizes:{M:3,L:2}}]),'{"M":3,"L":2}').lastInsertRowid)
+ const estimateJob=Number(db.prepare("INSERT INTO jobs(contact_id,job_number,title,status,stage,line_sizes,sizes) VALUES(?,'JOB-PRICING-ESTIMATE','Synthetic exact order','active','new',?,?)").run(buyer,JSON.stringify([{description:'Synthetic exact garment',sizes:{M:5},sku:f.variant.sku,catalog_variant_id:f.variant.id}]),'{"M":5}').lastInsertRowid)
  const path='/pricing/profiles'
  const config={kind:'dtf',currency:'RUB',quantity_mode:'bands',allow_format_rotation:true,grouping:'none',limits:{max_width_mm:400,max_height_mm:500,max_forms:null},setup_minor:301,minimum_total_minor:1000,minimum_scope:'quote',minimum_quantity_threshold:null,minimum_rate_multiplier_bps:null,material_factor_bps:null,formats:[{id:'p',name:'Synthetic format',width_mm:200,height_mm:300}],tariffs:[{qty_min:1,qty_max:null,format_id:'p',forms:null,unit_minor:125}],effects:[]}
  const create=async(id,value)=>f.expect(200,path,{id,name:'Private '+id,config:value,expected_revision:0,request_id:'fixture-create-'+id},manager.cookie)
@@ -127,7 +128,7 @@ try{
  const linked=await open(manager,false,'ru');await start(linked.p,job);await calc(linked.p)
  assert.equal(await apply(linked.p).count(),0);assert.equal(await linked.p.locator('[data-price]').inputValue(),'9.87');await linked.end()
  const estimate=await open(manager,true,'en'),ep=estimate.p
- await ep.goto(server.base+'/#/work-order/job/'+job+'?tab=finance')
+ await ep.goto(server.base+'/#/work-order/job/'+estimateJob+'?tab=finance')
  await ep.locator('[data-ow-estimate-draft]').click()
  await ep.locator('[data-draft-price]').fill('8.76')
  await ep.locator('#od-tax').fill('0')

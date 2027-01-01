@@ -6,7 +6,7 @@ const H=(key,fallback,params)=>th('pricing.transfer.'+key,fallback,params)
  * when no configured profile/manager endpoint is available. */
 export function draftPricingMarkup(id,{readOnly=false}={}){
  return `<details class="draft-pricing" id="${esc(id)}" data-draft-pricing><summary>${readOnly?H('reference','Decoration estimate (reference only)'):H('title','Calculate decoration services')}</summary>
- <p class="dim draft-pricing-hint">${readOnly?H('reference-hint','This tariff is only for decoration services before tax, not the full product price. The saved order has fixed positions; calculate here for reference and enter the full unit prices manually.'):H('hint','Only decoration services before tax are calculated here. Material and product costs are not included. Reviewing the result does not change or issue this invoice.')}</p>
+ <p class="dim draft-pricing-hint">${readOnly?H('reference-hint','This tariff is only for decoration services before tax, not the full product price. The saved order has fixed positions; calculate here for reference and enter the full unit prices manually.'):H('hint','Only decoration services before tax are calculated here. The actual cost of materials and the product is not calculated. Reviewing the result does not change or issue this invoice.')}</p>
  <div data-draft-calculator></div>
  ${readOnly?'':`<div class="draft-pricing-actions"><button type="button" class="btn ghost" data-draft-apply disabled>${H('append','Add calculated service lines to the draft')}</button><p class="dim" data-draft-transfer-status role="status" aria-live="polite">${H('no-result','Calculate a configured profile first.')}</p></div>`}
  </details>`
