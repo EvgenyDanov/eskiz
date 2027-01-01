@@ -76,7 +76,10 @@ test('"ready to bill" leaves out estimates that already carry a live invoice', (
 test('every way to start an estimate lands on the guided screen, with the full editor one click away', () => {
   assert.match(read('public/js/views/estimates.js'), /go\('\/do\/estimate'\)/)
   assert.match(read('public/js/views/contacts.js'), /go\(`\/do\/estimate\?contact=\$\{id\}`\)/)
-  assert.match(read('public/js/keys.js'), /'\*': '\/do\/estimate'/)
+  // The estimate-context shortcut still opens the guided estimate. The global
+  // shortcut is now contextual and prioritizes authorized order/invoice creation.
+  assert.match(read('public/js/keys.js'), /'\/estimates': '\/do\/estimate'/)
+  assert.match(read('public/js/keys.js'), /'\/invoices': '\/invoices\/new'/)
   assert.match(read('public/js/views/do-estimate.js'), /href="#\/estimates\/new">\$\{salesH\("sales-extra.do-estimate.use-the-full-editor"/)
   assertLabel("sales-extra.do-estimate.use-the-full-editor","Use the full editor","Открыть полный редактор","sales-extra")
 })
