@@ -64,12 +64,36 @@ try{
  await p.locator('#di-mode').selectOption('none')
  await p.locator('#di-confirm').check()
  assert.equal(await apply(p).isEnabled(),true)
+ // Contact creation and quote transfer are mutually exclusive draft operations.
+ const quick=p.locator('#di-new-buyer')
+ await quick.locator('summary').click()
+ await quick.locator('[data-contact-field=name]').fill('Synthetic new buyer')
+ assert(await apply(p).isDisabled());assert(await p.locator('#di-save').isDisabled())
+ let contactRelease,contactSeen;const contactFound=new Promise(r=>contactSeen=r),contactWait=new Promise(r=>contactRelease=r)
+ const contactsUrl='**/api/contacts'
+ const contactDelay=async route=>{if(route.request().method()!=='POST')return route.continue();contactSeen();await contactWait;return route.continue()}
+ await p.route(contactsUrl,contactDelay)
+ await quick.locator('[data-contact-create]').click();await contactFound
+ assert(await apply(p).isDisabled());assert(await p.locator('#di-save').isDisabled())
+ assert.equal(await p.locator('[data-price]').inputValue(),'9.87')
+ contactRelease()
+ await p.waitForFunction(()=>!document.querySelector('#di-new-buyer').open)
+ await p.unroute(contactsUrl,contactDelay)
+ const created=db.prepare('SELECT id FROM contacts WHERE name=?').get('Synthetic new buyer')
+ assert.equal(await p.locator('#di-buyer').inputValue(),String(created.id))
+ assert.equal(await p.locator('[data-price]').inputValue(),'9.87');assert.equal(await p.locator('#di-basis').inputValue(),'Preserve basis')
+ await p.locator('#di-confirm').check()
  // A delayed real recheck cannot overwrite changed draft fields.
  let release,seen;const found=new Promise(r=>seen=r),wait=new Promise(r=>release=r)
  const quoteUrl='**/api/pricing/profiles/ready/quote'
  const delay=async route=>{seen();await wait;return route.continue()}
  await p.route(quoteUrl,delay)
- await apply(p).click();await found;await p.locator('#di-basis').fill('Changed during calculation');release()
+ await apply(p).click();await found
+ assert.equal(await quick.locator('summary').getAttribute('aria-disabled'),'true')
+ await quick.locator('summary').click()
+ assert.equal(await quick.evaluate(n=>n.open),false)
+ assert(await p.locator('#di-save').isDisabled())
+ await p.locator('#di-basis').fill('Changed during calculation');release()
  await p.waitForFunction(()=>!document.querySelector('[data-draft-apply]').disabled)
  await p.unroute(quoteUrl,delay)
  assert.equal(await p.locator('.di-line').count(),1)
