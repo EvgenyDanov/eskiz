@@ -22,7 +22,7 @@ try{
  }
  const ru=await context(f.manager.cookie,'ru',false),p=ru.p
  await p.goto(f.server.base+'/#/production')
- await p.locator('#page-actions a[href="#/production-stats"]').click()
+ await p.locator('.prod-work-links a[href="#/production-stats"]').click()
  await p.locator('.stats-row').first().waitFor()
  assert.equal(await p.locator('.stats-row').count(),3)
  assert.match(await p.locator('.stats-page').innerText(),/Выборка длительности/)

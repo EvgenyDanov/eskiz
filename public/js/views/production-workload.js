@@ -44,7 +44,9 @@ const normFields=['ruleset_id','ruleset_revision','ruleset_sha256','department_i
 const normIdentity=g=>Object.fromEntries(normFields.map(k=>[k,g[k]]))
 const minuteText=v=>minorText(v,3,shopLocale().startsWith('ru')?',':'.')+' '+T('minutes')
 const normInput=v=>Number.isSafeInteger(v)?minorText(v,3,shopLocale().startsWith('ru')?',':'.'):''
+let workloadFieldSerial=0
 function normPanel(g){
+ const fid="workload-norm-"+(++workloadFieldSerial)
  const n=g.norm,e=g.norm_estimate
  if(!e)return ''
  let result=''
@@ -56,10 +58,10 @@ function normPanel(g){
  ${n?`<small>${H('normVersion',{n:n.revision})} · ${H(n.enabled?'normActive':'normDisabled')}</small><small>${H('normValues',{setup:normInput(n.setup_milli_minutes),per:normInput(n.per_unit_milli_minutes),unit:t('inventory.'+g.unit,g.unit)})}</small>`:''}
  <details><summary>${H('normEdit')}</summary><p class="dim">${H('normScope',{unit:t('inventory.'+g.unit,g.unit),precision:g.precision})}</p>${n?`<p class="dim">${E(n.reason)} · ${E(n.actor)} · ${E(fmtDate(n.created_at))}</p>`:''}<p class="dim">${H('normMethod')}</p>
  <form class="workload-norm-form" data-norm-identity="${identity}" data-norm-revision="${n?.revision??0}">
- <div class="workload-norm-fields"><label class="workload-field">${H('normSetup')}<input class="input" type="text" inputmode="decimal" maxlength="24" name="setup" value="${E(normInput(n?.setup_milli_minutes))}" required></label>
- <label class="workload-field">${H('normPerUnit')} (${E(t('inventory.'+g.unit,g.unit))})<input class="input" type="text" inputmode="decimal" maxlength="24" name="per_unit" value="${E(normInput(n?.per_unit_milli_minutes))}" required></label></div>
- <small>${H('normFormat')}</small>
- <label class="workload-field">${H('normReason')}<input class="input" name="reason" maxlength="500" required></label>
+ <div class="workload-norm-fields"><label class="workload-field" for="${fid}-setup">${H('normSetup')}<input class="input" id="${fid}-setup" aria-describedby="${fid}-format" type="text" inputmode="decimal" maxlength="24" name="setup" value="${E(normInput(n?.setup_milli_minutes))}" required></label>
+ <label class="workload-field" for="${fid}-per">${H('normPerUnit')} (${E(t('inventory.'+g.unit,g.unit))})<input class="input" id="${fid}-per" aria-describedby="${fid}-format" type="text" inputmode="decimal" maxlength="24" name="per_unit" value="${E(normInput(n?.per_unit_milli_minutes))}" required></label></div>
+ <small id="${fid}-format">${H('normFormat')}</small>
+ <label class="workload-field" for="${fid}-reason">${H('normReason')}<input class="input" id="${fid}-reason" name="reason" maxlength="500" required></label>
  <div class="workload-norm-actions"><button type="submit" class="btn primary" value="save">${H('normSave')}</button>${n?.enabled?'<button type="submit" class="btn ghost" value="disable" formnovalidate>'+H('normDisable')+'</button>':''}<button type="button" class="btn ghost" data-norm-history>${H('normHistory')}</button></div><p class="dim" data-norm-message role="status"></p><div data-norm-history-result></div></form></details></section>`
 }
 function showNormHistory(rows){
@@ -91,7 +93,7 @@ export async function productionWorkloadView(){
  if(!$('#production-workload-css')){const el=document.createElement('link');el.id='production-workload-css';el.rel='stylesheet';el.href='/css/production-workload.css';document.head.append(el)}
  setPage(T('title'),`<a class="btn ghost" href="#/production">${H('back')}</a><a class="btn ghost" href="#/production-stats">${H('stats')}</a><a class="btn ghost" href="#/production-rules">${H('calendar')}</a>`)
  if(window.__me?.can_manage!==true){root.innerHTML='<p role="alert">'+H('forbidden')+'</p>';return}
- const input=(key,label)=>`<label class="workload-field">${H(label)}<input name="${key}" class="input" type="date" required></label>`
+ const input=(key,label)=>`<label class="workload-field" for="workload-date-${key}">${H(label)}<input id="workload-date-${key}" name="${key}" class="input" type="date" required></label>`
  root.innerHTML=`<section class="stack workload-page"><p class="workload-notice">${H('intro')}</p>
  <div class="workload-toolbar"><details class="card card-b workload-filter-panel"><summary>${H('filterPeriods')} <small id="workload-periods"></small></summary><form id="workload-filter" class="workload-filters" hidden>
  <fieldset><legend>${H('calendarRange')}</legend>${input('from','calFrom')}${input('to','calTo')}<span id="workload-zone" class="dim"></span></fieldset>

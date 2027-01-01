@@ -55,6 +55,8 @@ try{
  await form.locator('#pd-quantity').fill('1,234')
  await form.locator('#pd-source').selectOption('manufactured')
  await form.locator('#pd-purpose').fill('Пополнение <img src=x onerror=alert(1)>')
+ assert.match(await form.locator('#pd-review').innerText(),/1[.,]234/)
+ assert.match(await form.locator('#pd-quantity-label').innerText(),/кг/)
  await page.locator('button[form=pd-form]').click()
  await page.locator('.pd-row').waitFor({state:'visible'})
  assert.match(await page.locator('.pd-row').innerText(),/Пополнение <img src=x onerror=alert\(1\)>/)

@@ -25,7 +25,7 @@ try{
  const group=(p,op,v,unit='piece')=>p.locator('.workload-operation').filter({has:p.locator(`[data-norm-identity*='"operation_id":"${op}"'][data-norm-identity*='"ruleset_revision":${v}'][data-norm-identity*='"unit":"${unit}"']`)})
  const ru=await context(f.manager.cookie,'ru',false),p=ru.p
  await p.goto(f.server.base+'/#/production')
- await p.locator('#page-actions a[href="#/production-workload"]').click()
+ await p.locator('.prod-work-links a[href="#/production-workload"]').click()
  const cut=group(p,'cut',1),sew=group(p,'sew',1)
  await cut.locator('.workload-norm').waitFor()
  assert.match(await cut.locator('.workload-norm').innerText(),/Норматив не задан/)

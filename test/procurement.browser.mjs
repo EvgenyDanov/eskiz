@@ -56,7 +56,7 @@ try{
  await create(p,'2,5',true)
  await p.locator('.pc-supplier-snapshot a[href="#/contacts/'+supplier+'"]').waitFor();assert.equal(db.prepare('SELECT contact_id FROM procurement_counterparties').get().contact_id,supplier)
  assert.equal(db.prepare('SELECT count(*) n FROM inventory_documents').get().n,1)
- await button(p,'confirm').click();await f(p).locator('input[name=reference]').fill('Внешнее подтверждение');await save(p)
+ await button(p,'confirm').click();await f(p).locator('input[name=reference]').fill('Внешнее подтверждение');assert(await p.locator('button[form=pc-form]').isDisabled(),'External confirmation is not a default')
  assert.equal(await f(p).isVisible(),true);assert.equal(db.prepare("SELECT count(*) n FROM procurement_events WHERE kind='confirmed'").get().n,0)
  await f(p).locator('input[name=confirmed]').check();await save(p);await button(p,'receive').waitFor()
  await command(p,'receive','Накладная 01','1,0');await p.locator('.pc-badge[data-status=partial]').waitFor()

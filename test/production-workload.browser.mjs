@@ -30,7 +30,7 @@ try{
  }
  const ru=await context(f.manager.cookie,'ru',false),p=ru.p
  await p.goto(f.server.base+'/#/production')
- await p.locator('#page-actions a[href="#/production-workload"]').click()
+ await p.locator('.prod-work-links a[href="#/production-workload"]').click()
  await p.locator('.workload-dept-head').waitFor()
  await filter(p)
  assert.match(await p.locator('.workload-dept-head').innerText(),/Швейный цех/)

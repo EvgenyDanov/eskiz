@@ -83,7 +83,7 @@ try{
  await manager.end()
  const staff=await context(staffToken,true),p=staff.p
  await p.goto(server.base+'/#/production')
- await p.locator('#page-actions a[href="#/production-execution/mine"]').click()
+ await p.locator('.prod-work-links a[href="#/production-execution/mine"]').click()
  await p.locator('.ex-queue-task').first().waitFor()
  assert.equal(await p.locator('.ex-queue-task').count(),2)
  assert.equal(await p.locator('.ex-queue-task .ex-department').filter({hasText:'Цех: Швейный цех'}).count(),2)
@@ -120,6 +120,7 @@ try{
  await p.locator('[data-ex-filter=running]').click()
  await p.locator('.ex-queue-task').click()
  await p.locator('[data-ex-finish] input').fill('3')
+ assert.match(await p.locator('[data-ex-finish] .ex-output-help').innerText(),/После отчёта останется/)
  await p.locator('[data-ex-finish] button').click()
  await p.waitForFunction(()=>document.querySelectorAll('[data-ex-action=start]').length===2)
  assert(await p.locator('.ex-page').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Execution overflows on mobile')

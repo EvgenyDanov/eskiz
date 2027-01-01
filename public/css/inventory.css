@@ -54,3 +54,12 @@
  .inv-search-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end}
  .inv-search-tools>.btn{min-height:48px}
 }
+/* Exact stock actions stay attached to their row, not three separate selectors. */
+.inv-filter-selection{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.inv-position{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,auto);align-items:start;gap:8px 18px;background:var(--panel)}
+.inv-position-title{align-self:center}.inv-position-title>strong{font-size:15px}.inv-position-qty{text-align:right}.inv-position-qty small{display:block;color:var(--txt-2);font-size:12px}
+.inv-position>.inv-muted,.inv-position-actions{grid-column:1/-1}.inv-position>.inv-muted{padding:9px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);line-height:1.75}
+.inv-position-actions{justify-content:flex-start}.inv-position-actions .btn{min-height:40px}
+.inv-move-context,.inv-move-fields{min-width:0;display:grid;gap:10px}.inv-move-context{padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2)}.inv-move-context h3{margin:0;font-size:13px;color:var(--txt-2)}.inv-move-context>div{display:grid;gap:3px;overflow-wrap:anywhere}.inv-move-context>div span{color:var(--txt-2);font-size:13px}
+.inv-move-context dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:6px 0 0}.inv-move-context dt{font-size:12px;color:var(--txt-2)}.inv-move-context dd{margin:4px 0 0;font-weight:650;font-size:19px;font-variant-numeric:tabular-nums}.inv-move-fields #inv-destination{display:grid;gap:8px}.inv-move-fields p{margin:0}.inv-move-impact{padding:10px;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;display:grid;gap:4px;color:var(--txt-2);font-size:13px}.inv-move-impact strong{font-size:12px}.inv-move-impact span{font-size:20px;font-weight:700;color:var(--txt)}
+@media(max-width:700px){.inv-filter-selection{grid-template-columns:minmax(0,1fr)}.inv-position-actions .btn{min-height:44px}.inv-position-actions>a,.inv-position-actions>button{flex:1 1 43%;white-space:normal}.inv-move-fields .inv-field .input{min-height:44px}}
