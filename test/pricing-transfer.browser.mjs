@@ -90,7 +90,7 @@ try{
  await apply(p).click()
  await p.waitForFunction(()=>!document.querySelector('[data-draft-apply]').disabled)
  assert.equal(await p.locator('.di-line').count(),4)
- assert.match(await p.locator('[data-draft-transfer-status]').innerText(),/провер/iu)
+ assert.match(await p.locator('[data-draft-transfer-status]').innerText(),/подтвердить актуальный расчёт/iu)
  await d.end()
  const m=await open(manager,true,'en');await start(m.p);await calc(m.p,'adjusted');await m.p.locator('#di-mode').selectOption('exclusive');await m.p.locator('#di-rate').fill('10')
  await apply(m.p).click();await m.p.waitForFunction(()=>document.querySelectorAll('.di-line').length===5)
