@@ -3,6 +3,7 @@ import {t} from '../i18n.js'
 import {receiptPlacementDialog,placementButtonLabel} from './receipt-placement.js'
 import {minorText,parseMinor} from '../shared/inventory-quantity.js'
 import {evidenceCurrencyPrecision,evidenceCurrencies} from '../shared/procurement-evidence-amount.js'
+import {canCreateContact,inlineContactMarkup,mountInlineContact} from '../shared/inline-contact.js'
 
 const en={
  title:'Demand-based purchasing',intro:'Internal purchase records for exact catalog variants. Drafts and confirmed purchases do not change stock. Only a verified receipt adds stock.',legacy:'Previous purchase records',legacyHint:'Previous purchase orders use separate counts. They are not imported, connected to a SKU or counted again here.',search:'Search by SKU, item or order number',find:'Find',refresh:'Refresh',back:'All purchase needs',loading:'Loading…',failed:'Could not load purchasing records.',unavailable:'Purchasing records are available to managers only.',empty:'No purchased demands found.',job:'Order',stock:'Stock replenishment',required:'Required',planned:'Covered by purchase records',received:'Received into stock (net)',unplanned:'Not yet in purchase records',draftQuantity:'In drafts',awaiting:'Awaiting delivery',draft:'Draft',confirmed:'Confirmed by supplier',partial:'Partially received',cancelled:'Cancelled',open:'Open',inactive:'Job not active',archived:'Variant archived',done:'Fully received',create:'New purchase draft',supplier:'Supplier (manual reference)',supplierHint:'Enter the supplier name or a reference to the supplier. Nothing is sent to the supplier.',warehouse:'Destination warehouse',warehouseHint:'Receipt adds stock to this warehouse without assigning a bin or reserving it for production.',noWarehouses:'Create an active warehouse in Inventory first.',quantity:'Quantity',ordered:'Purchase quantity',remaining:'Outstanding delivery',balance:'Recorded warehouse balance',unknown:'Balance not counted',opening:'Record a verified opening balance before delivery. Do not count the received goods again as an opening balance.',inventory:'Open inventory',confirm:'Record external confirmation',confirmHint:'Use this only after you have independently agreed the order with the supplier. No message, invoice or payment is created.',confirmCheck:'I confirm that the supplier has agreed to this purchase and the quantity is correct.',externalRef:'Supplier order / confirmation reference',receive:'Record receipt',receiptHint:'This records actual goods received into the selected warehouse and creates an immutable inventory receipt. It does not pay an invoice, assign stock to a bin, or reserve it.',receiptCheck:'I verified the actual received quantity and it has not already been entered in Inventory.',receiptRef:'Delivery note / receipt reference',cancel:'Cancel remaining purchase',cancelHint:'This cancels only the outstanding internal quantity. Received stock stays in Inventory. This does not cancel an external supplier order; agree any cancellation separately.',cancelCheck:'I understand that already received goods and supplier commitments are not reversed.',reason:'Cancellation reason',history:'History',created:'Draft created',receipt:'Stock receipt',confirmedEvent:'External confirmation recorded',cancelledEvent:'Remaining quantity cancelled',reversed:'Inventory receipt reversed',document:'Inventory document',historyLimit:'Showing the latest 100 events. Older inventory documents remain in the journal.',none:'No purchase records yet.',paused:'This demand is no longer active. New confirmations and receipts are blocked. Review the external commitment; you may cancel the outstanding internal quantity.',save:'Save',close:'Close',retry:'Retry identical request',saved:'Saved.',uncertain:'Result uncertain. Retry the identical request below; do not make a second record.',conflict:'The demand, warehouse or receipt quantity changed. Close this form, refresh and review.',invalid:'Check the required fields, reference and quantity.',select:'Select…',previous:'Previous',next:'Next',page:'Page {page} of {total}',completion:'Completion here means goods received; it is not completion of the customer order or production demand.',financial:'No accounting posting, invoice, payment, supplier message or cost calculation is performed.',overview:'Purchase need',purchaseDraft:'Draft receipt records are independent of old purchase orders.',known:'Verified baseline',historyRef:'Reference',stockReceipt:'Inventory receipt',emptyRef:'No reference',linkDemand:'Open procurement',sourceOrder:'Original order',receipts:'Purchase records'
@@ -84,27 +85,40 @@ function draftDialog(d,current,done){
  <div id="pc-supplier-manual" hidden><label>${H('supplier')}<input name="supplier" maxlength="160" disabled aria-describedby="pc-supplier-manual-help"></label><small id="pc-supplier-manual-help">${H('supplierHint')}</small></div>
  <div id="pc-supplier-contact" class="pc-supplier"><div id="pc-supplier-unselected"><p>${H('supplierExactHint')}</p><div class="pc-supplier-search"><label>${H('supplierSearch')}<input name="supplier_query" maxlength="120" type="search" autocomplete="off"></label><button class="btn ghost" id="pc-supplier-find" type="button">${H('find')}</button></div><div id="pc-supplier-results" aria-live="polite"></div></div><div id="pc-supplier-selected" hidden></div><label class="pc-check" id="pc-supplier-confirm" hidden><input name="supplier_confirmed" type="checkbox" disabled> ${H('supplierCheck')}</label></div></section>
  <section class="pc-form-group"><h3>${H('deliverySection')}</h3><div class="pc-form-columns"><div><label>${H('warehouse')}<select name="warehouse" required aria-describedby="pc-warehouse-help pc-draft-note"></select></label><div id="pc-warehouse-page"></div><small id="pc-warehouse-help">${H('warehouseHint')}</small><small id="pc-draft-note" role="status"></small></div><div><label>${H('quantityUnit',{unit:t('inventory.'+d.unit,d.unit)})}<input name="quantity" required inputmode="decimal" maxlength="18" aria-describedby="pc-quantity-preview"></label><small class="pc-quantity-preview" id="pc-quantity-preview" role="status">${H('qtyInvalid')}</small></div></div></section><p class="pc-note">${H('intro')}</p></fieldset><p role="alert" hidden></p></form>`,footer:footer(),onMount:bg=>{
-  let warehouses=[],loading=false,seq=0,supplierSeq=0,supplierLoading=false,choice=null,query=''
+  let warehouses=[],loading=false,seq=0,supplierSeq=0,supplierLoading=false,choice=null,query='',contactBusy=false,quick=null,syncQuick=()=>{}
   const {f,submit}=submitRequest(bg,P+'/demands/'+encodeURIComponent(d.uid),current,()=>{
    const warehouse=warehouses.find(w=>String(w.id)===f.elements.warehouse.value),q=parseMinor(f.elements.quantity.value,d.precision)
-   if(loading||!warehouse||!q||q>d.unplanned_minor)throw Error(T('invalid'))
+   if(loading||contactBusy||quick?.isOpen()||!warehouse||!q||q>d.unplanned_minor)throw Error(T('invalid'))
    if(f.elements.supplier_mode.value==='manual'){const supplier=f.elements.supplier.value.trim();if(!supplier)throw Error(T('invalid'));return {warehouse_id:warehouse.id,quantity_minor:q,supplier_reference:supplier}}
    if(supplierLoading||!choice||!f.elements.supplier_confirmed.checked)throw Error(T('supplierChoose'))
    return {warehouse_id:warehouse.id,quantity_minor:q,supplier:{contact_id:choice.contact_id,selection_sha256:choice.selection_sha256,confirmed:true}}
   },done)
   const note=f.querySelector('#pc-draft-note'),select=f.elements.warehouse,mode=f.elements.supplier_mode,manual=f.querySelector('#pc-supplier-manual'),picker=f.querySelector('#pc-supplier-contact'),results=f.querySelector('#pc-supplier-results'),selected=f.querySelector('#pc-supplier-selected'),confirm=f.elements.supplier_confirmed,searchBox=f.elements.supplier_query
   const alive=()=>current()&&f.isConnected
-  const quantity=f.elements.quantity,preview=f.querySelector('#pc-quantity-preview'),unselected=f.querySelector('#pc-supplier-unselected'),confirmWrap=f.querySelector('#pc-supplier-confirm');const refresh=()=>{const q=parseMinor(quantity.value,d.precision);preview.textContent=q&&q<=d.unplanned_minor?T('qtyPreview',{quantity:Q(d.unplanned_minor-q,d)}):T('qtyInvalid');submit.disabled=loading||!warehouses.some(w=>String(w.id)===select.value)||!q||q>d.unplanned_minor||(mode.value==='contact'&&(supplierLoading||!choice||!confirm.checked))||(mode.value==='manual'&&!f.elements.supplier.value.trim())};f.addEventListener('input',refresh);f.addEventListener('change',refresh)
+  const quantity=f.elements.quantity,preview=f.querySelector('#pc-quantity-preview'),unselected=f.querySelector('#pc-supplier-unselected'),confirmWrap=f.querySelector('#pc-supplier-confirm');const refresh=()=>{const q=parseMinor(quantity.value,d.precision);preview.textContent=q&&q<=d.unplanned_minor?T('qtyPreview',{quantity:Q(d.unplanned_minor-q,d)}):T('qtyInvalid');submit.disabled=loading||contactBusy||quick?.isOpen()||!warehouses.some(w=>String(w.id)===select.value)||!q||q>d.unplanned_minor||(mode.value==='contact'&&(supplierLoading||!choice||!confirm.checked))||(mode.value==='manual'&&!f.elements.supplier.value.trim())};f.addEventListener('input',refresh);f.addEventListener('change',refresh)
   const clear=()=>{choice=null;confirm.checked=false;confirm.disabled=true;selected.replaceChildren();selected.hidden=true;confirmWrap.hidden=true;unselected.hidden=false;refresh()}
   const detail=c=>[c.company,c.legal_name,c.inn?T('supplierInn')+' '+c.inn:'',c.kpp?T('supplierKpp')+' '+c.kpp:''].filter(Boolean).map(E).join(' · ')
   function choose(c){if(!c)return;choice=c;confirm.disabled=false;confirm.checked=false;selected.hidden=false;confirmWrap.hidden=false;unselected.hidden=true;selected.innerHTML='<div class="pc-selected-supplier"><div><strong>'+H('supplierChosen')+': '+E(c.name)+' #'+E(c.contact_id)+'</strong><small>'+detail(c)+'</small></div><button type="button" class="btn ghost" data-pc-change-supplier>'+H('changeSupplier')+'</button></div>';selected.querySelector('button').onclick=()=>{clear();searchBox.focus()};confirm.focus();refresh()}
-  async function loadSuppliers(page=1){
+  async function loadSuppliers(page=1,exactId=null){
    const ticket=++supplierSeq;clear();supplierLoading=true;refresh();results.innerHTML='<p role="status">'+H('loading')+'</p>'
-   try{const r=await api.get(P+'/suppliers?'+qstr({q:query,page,page_size:10}));if(!alive()||ticket!==supplierSeq||mode.value!=='contact')return
-    results.innerHTML=A(r.rows).map(c=>'<div class="pc-supplier-row"><div><strong>'+E(c.name)+' #'+E(c.contact_id)+'</strong><small>'+detail(c)+'</small></div><button type="button" class="btn ghost" data-supplier-id="'+E(c.contact_id)+'">'+H('supplierUse')+'</button></div>').join('')||'<p>'+H('supplierNone')+'</p>'
-    results.querySelectorAll('[data-supplier-id]').forEach(b=>b.onclick=()=>{if(!f.querySelector('fieldset').disabled)choose(r.rows.find(c=>String(c.contact_id)===b.dataset.supplierId))})
-    if(r.pages>1){const nav=document.createElement('div');nav.className='pc-pagination';nav.innerHTML='<button type="button" class="btn ghost" '+(r.page<=1?'disabled':'')+' data-supplier-page="'+(r.page-1)+'">'+H('previous')+'</button><small>'+H('page',{page:r.page,total:r.pages})+'</small><button type="button" class="btn ghost" '+(r.page>=r.pages?'disabled':'')+' data-supplier-page="'+(r.page+1)+'">'+H('next')+'</button>';results.append(nav);nav.querySelectorAll('button').forEach(b=>b.onclick=()=>loadSuppliers(Number(b.dataset.supplierPage)))}
-   }catch{if(alive()&&ticket===supplierSeq)results.innerHTML='<p role="alert">'+H('failed')+'</p>'}
+   try{const currentQuery=query
+    let r=await api.get(P+'/suppliers?'+qstr({q:currentQuery,page,page_size:10}));if(!alive()||ticket!==supplierSeq||mode.value!=='contact')return
+    // New contacts must still obtain a current supplier-selection proof through the normal
+    // endpoint. A numeric search may also match names/INNs; choose only the returned exact id.
+    if(exactId!==null){
+     let exact=A(r.rows).find(c=>c.contact_id===exactId)
+     for(let next=2;!exact&&next<=Math.min(r.pages,6);next++){
+      const data=await api.get(P+'/suppliers?'+qstr({q:currentQuery,page:next,page_size:10}))
+      if(!alive()||ticket!==supplierSeq||mode.value!=='contact')return
+      exact=A(data.rows).find(c=>c.contact_id===exactId)
+     }
+     if(exact){choose(exact);return}
+    }
+    results.innerHTML=(exactId!==null?'<p role="status">'+H('newSupplierSelect')+'</p>':'')+(A(r.rows).map(c=>'<div class="pc-supplier-row"><div><strong>'+E(c.name)+' #'+E(c.contact_id)+'</strong><small>'+detail(c)+'</small></div><button type="button" class="btn ghost" data-supplier-id="'+E(c.contact_id)+'">'+H('supplierUse')+'</button></div>') .join('')||'<p>'+H('supplierNone')+'</p>')
+    results.querySelectorAll('[data-supplier-id]').forEach(b=>b.onclick=()=>{if(!f.querySelector('fieldset').disabled&&!quick?.isOpen()&&!contactBusy)choose(r.rows.find(c=>String(c.contact_id)===b.dataset.supplierId))})
+    if(r.pages>1){const nav=document.createElement('div');nav.className='pc-pagination';nav.innerHTML='<button type="button" class="btn ghost" '+(r.page<=1?'disabled':'')+' data-supplier-page="'+(r.page-1)+'">'+H('previous')+'</button><small>'+H('page',{page:r.page,total:r.pages})+'</small><button type="button" class="btn ghost" '+(r.page>=r.pages?'disabled':'')+' data-supplier-page="'+(r.page+1)+'">'+H('next')+'</button>';results.append(nav);nav.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(!quick?.isOpen()&&!contactBusy)loadSuppliers(Number(b.dataset.supplierPage))})}
+    syncQuick()
+   }catch{if(alive()&&ticket===supplierSeq)results.innerHTML='<p role="alert">'+H(exactId!==null?'newSupplierProofFailed':'failed')+'</p>'}
    finally{if(alive()&&ticket===supplierSeq){supplierLoading=false;refresh()}}
   }
   function changeMode(){supplierSeq++;supplierLoading=false;clear();const m=mode.value==='manual';manual.hidden=!m;picker.hidden=m;f.elements.supplier.disabled=!m;f.elements.supplier.required=m;searchBox.disabled=m;if(!m){query=searchBox.value.trim();loadSuppliers(1)}refresh()}
@@ -113,6 +127,26 @@ function draftDialog(d,current,done){
   f.querySelector('#pc-supplier-find').onclick=()=>{query=searchBox.value.trim();loadSuppliers(1)}
   searchBox.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();f.querySelector('#pc-supplier-find').click()}}
   f.addEventListener('pc-supplier-stale',()=>{clear();results.replaceChildren();if(mode.value==='contact'){query=searchBox.value.trim();loadSuppliers(1)}})
+  // Standard manager/owner counterparty creation only; the custom buyer workplace has
+  // a separate API restricted to previously reviewed suppliers and is not changed here.
+  if(window.__me?.can_manage!==false&&canCreateContact(window.__me)){
+   unselected.insertAdjacentHTML('beforeend',inlineContactMarkup('pc-new-supplier'))
+   const quickRoot=f.querySelector('#pc-new-supplier'),find=f.querySelector('#pc-supplier-find')
+   const updateLock=()=>{
+    const locked=contactBusy||!!quick?.isOpen()
+    mode.disabled=locked;searchBox.disabled=locked||mode.value==='manual';find.disabled=locked
+    results.querySelectorAll('button').forEach(b=>{if(locked){if(!b.disabled){b.disabled=true;b.dataset.quickDisabled='true'}}else if(b.dataset.quickDisabled==='true'){b.disabled=false;delete b.dataset.quickDisabled}})
+    refresh()
+   }
+   syncQuick=updateLock
+   quick=mountInlineContact(quickRoot,{
+    active:alive,canStart:()=>!f.querySelector('fieldset').disabled&&mode.value==='contact'&&!supplierLoading,
+    onBusy:v=>{contactBusy=v;updateLock()},
+    onToggle:()=>updateLock(),
+    onCreated:c=>{query=String(c.id);searchBox.value=query;loadSuppliers(1,c.id)},
+    onRefresh:()=>{query=quickRoot.querySelector('[data-contact-field=name]').value.trim().slice(0,120);searchBox.value=query;loadSuppliers(1)}
+   })
+  }
   const load=async(page=1)=>{const ticket=++seq;loading=true;refresh();warehouses=[];select.innerHTML=option('',T('select'));note.textContent=T('loading')
    try{const r=await api.get('/api/inventory/warehouses?'+qstr({page,page_size:25}));if(!alive()||ticket!==seq)return
     warehouses=A(r.rows).filter(x=>!x.archived);select.innerHTML=option('',T('select'))+warehouses.map(w=>option(w.id,w.name+' · '+w.code)).join('');f.querySelector('#pc-warehouse-page').innerHTML=r.pages>1?pag(r.page,r.pages):'';note.textContent=warehouses.length?'':T('noWarehouses')
