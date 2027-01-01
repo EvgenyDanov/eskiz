@@ -2730,7 +2730,7 @@ section('the app does not discard what the shop has typed')
     assert.match(pb, /mxDirty = false\s*\n\s*for \(const i of card\.querySelectorAll\('\.pm-in'\)\)/,
       'renderMatrix has to reset the flag and re-bind to the cells it just drew')
     // …and a successful save is not something to be asked about.
-    assert.match(pb, /mxDirty = false\s*\n\s*note\.innerHTML = `<span style="color:var\(--accent\)">Saved\./,
+    assert.match(pb, /mxDirty = false\s*\n\s*note\.innerHTML = `<span style="color:var\(--accent\)">\$\{th\("pricing\.matrix-saved-count"/,
       'saving clears it')
   })
 
@@ -3721,7 +3721,7 @@ await t('every cell of the price matrix says which price it is', async () => {
   const pb = fs.readFileSync(join(root, 'public/js/views/pricing.js'), 'utf8')
   const grid = pb.slice(pb.indexOf('function renderMatrix('), pb.indexOf('card.innerHTML', pb.indexOf('function renderMatrix(')))
   assert.match(grid, /class="pm-in"[\s\S]{0,220}aria-label=/, 'the editable price cells carry no name at all')
-  assert.match(grid, /pieces, \$\{esc\(colName/, 'the name has to say which quantity band and which column')
+  assert.match(grid, /th\("pricing\.matrix-cell",[^\n]*\{qty:row\.qty,column:colName\(m\.cols\[i\]\)\}/, 'the name has to say which quantity band and which column')
   assert.match(grid, /<th scope="col">/, 'and the header row has to be a header row')
   assert.match(grid, /class="pm-qty" scope="row"/, '…as does the quantity column')
 })
@@ -3739,7 +3739,7 @@ await t('…and it says out loud whether the shop\'s prices were saved', async (
     'every outcome on this screen must be spoken — save, matrix save, import (clean AND partial), '
     + 'and each of their failures. If you added an outcome, announce it and bump this number; '
     + 'if this dropped, a note went back to being a silent span.')
-  assert.match(pb, /announce\(`\$\{name\} was not saved\. \$\{err\.message\}`, true\)/,
+  assert.match(pb, /announce\(t\("pricing\.service-not-saved",[^\n]*\{name,error:err\.message\}\), true\)/,
     "the server's rejection is the one thing the shop most needs to hear, and it must interrupt")
 })
 

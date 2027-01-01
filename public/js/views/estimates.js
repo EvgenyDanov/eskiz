@@ -1,3 +1,4 @@
+import { enumHtml, enumText } from '../shared/display-labels.js'
 import { t as salesT, th as salesH } from '../i18n.js'
 import { t as tr, th as trh, tp as trp, tph as trph } from '../i18n.js'
 import { duplicateEstimateModal } from '../shared/estimate-duplicate.js'
@@ -266,7 +267,7 @@ export async function estimateEditor(id) {
       const extras = priced.filter((p) => p !== main)
       items.splice(i + 1, 0, ...extras)
       markEditorDirty(); draw()
-      toast(`Your price book says ${money(main.unit_price)} each${extras.length ? `, plus ${extras.length} setup line${extras.length === 1 ? '' : 's'}` : ''}. Change anything you like.`)
+      toast([tr("estimates.autoprice-result","Price from your price book: {price} each.",{price:money(main.unit_price)}),...(extras.length?[tr("estimates.autoprice-extra","Additional setup lines: {count}.",{count:extras.length})]:[]),tr("estimates.autoprice-edit","You can edit any value.")].join(" "))
     } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = tr("estimates.priceThisLine","Price this line") }
   }
 
@@ -458,7 +459,7 @@ export async function estimateEditor(id) {
           ${scalable ? `<button type="button" class="btn sm pm-apply" data-pm-apply title="${trh("estimates.scaleHint","Scales every garment line's unit price by the same factor. Percentage fees update with garment prices. Flat fees, discounts and size upcharges stay fixed.")}">${trh("estimates.applyPrice","Apply {amount}",{amount:money(walk)})}</button>` : ''}</div>`
         : `<div class="pm-walk">${trh("estimates.walkPrice","Walk-away price at your {floor}% target: {amount} ({unit}/pc)",{floor,amount:money(walk),unit:money(walk/pieces)})}${revenue - walk >= 0.01 ? (" "+trh("estimates.priceRoom","· {v0} of room",{v0:money(revenue - walk)})) : ''}.</div>`
     paintMeter(g, tone, floor, m.margin,
-      `<span class="pm-pct">${m.margin}%</span><span class="pm-verdict">${below && m.margin >= 0 ? trh("estimates.belowTarget","Below target") : esc(v.label)}</span>`,
+      `<span class="pm-pct">${m.margin}%</span><span class="pm-verdict">${below && m.margin >= 0 ? trh("estimates.belowTarget","Below target") : enumHtml("margin",v.label)}</span>`,
       `<div class="pm-label">${trh("estimates.estMargin","Est. margin")}</div>
       <dl class="pm-stats">
         <div class="pm-stat pm-profit"><dt>${trh("estimates.profit","Profit")}</dt><dd>${money(m.profit)}</dd></div>
@@ -981,9 +982,9 @@ export async function estimateDetailView(id) {
           const extra = lineUpcharge(i, up)
           return `<tr>
           <td><div style="font-weight:600">${esc(plainPrintSpec(i.description))}</div>
-            <div class="dim" style="font-size:12px">${esc([i.detail, i.decoration].filter(Boolean).join(' · '))}</div>
+            <div class="dim" style="font-size:12px">${esc([i.detail,i.decoration ? enumText("decoration",i.decoration) : ''].filter(Boolean).join(' · '))}</div>
             ${i.sizes ? `<div class="sizetags">${sizeSummary(i.sizes).split(' / ').map((s) => `<span class="tag">${esc(s)}</span>`).join('')}</div>` : ''}</td>
-          <td class="num" data-label="${trh("estimates.quantity","Qty")}">${lineQty(i)}</td><td class="num" data-label="${trh("estimates.rate","Rate")}">${money(i.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${money(extra)} sizes</div>` : ''}${
+          <td class="num" data-label="${trh("estimates.quantity","Qty")}">${lineQty(i)}</td><td class="num" data-label="${trh("estimates.rate","Rate")}">${money(i.unit_price)}${extra ? `<div class="dim" style="font-size:10.5px">+${trh("estimates.sizeExtra","{amount} size upcharges",{amount:money(extra)})}</div>` : ''}${
             // Внутреннее происхождение цены: мастерская может отследить сумму до
             // исходной таблицы. В документах клиента этого нет.
             i.matrix ? `<div class="dim" style="font-size:10.5px" title="${trh("estimates.matrixSourceTitle","Priced from your {matrix} matrix",{matrix:i.matrix.name})}">▦ ${esc(i.matrix.name)}</div>` : ''}</td>

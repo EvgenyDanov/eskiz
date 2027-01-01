@@ -1,5 +1,7 @@
 import { t as salesT, th as salesH } from '../i18n.js'
-import { $, $$, esc, money, modal, closeModal, toast, on } from '../core.js'
+import { enumHtml, enumText } from '../shared/display-labels.js'
+import { unitsFor } from '../shared/units.js'
+import { $, $$, esc, money, modal, closeModal, toast, on, shopLocale } from '../core.js'
 import { quoteScreenPrint, priceBreaks, jobCost, margin, marginVerdict, markupVsMargin, valuePerHour, RUSH_TIERS, round2, pressColors } from '../shared/pricing.js'
 import { servicePerPiece, SERVICE_METHODS } from '../shared/servicecost.js'
 
@@ -32,6 +34,20 @@ export function quoteModal(settings, onUse) {
     widthIn: 10, heightIn: 12, patchSizeIn: 3, liveEmbroidery: false,
   }
   const isService = () => SERVICE_METHODS.includes(state.decoration)
+  const U=unitsFor({locale:shopLocale()})
+  const locationName=n=>salesH(`sales-extra.quote.location-${n.toLowerCase().replaceAll(' ','-')}`,n)
+  const serviceBasis=()=>{
+    const size=U.size(state.widthIn,state.heightIn)
+    switch(state.decoration){
+      case 'DTF Transfer':return salesT('sales-extra.quote.basis-print','{size} print',{size})
+      case 'UV DTF':return salesT('sales-extra.quote.basis-decal','{size} decal',{size})
+      case 'Embroidery':return state.liveEmbroidery?salesT('sales-extra.quote.basis-live','live-digitized'):salesT('sales-extra.quote.basis-stitch','standard stitch')
+      case 'Patch':return salesT('sales-extra.quote.basis-patch','{size} patch + application',{size:U.show(state.patchSizeIn)})
+      case 'Laser':return salesT('sales-extra.quote.basis-laser','engrave, per-piece tier')
+      default:return ''
+    }
+  }
+  const feeLabel=()=>state.decoration==='Embroidery'?salesT('sales-extra.quote.digitizing-fee','digitizing (one-time)'):salesT('sales-extra.quote.setup','Setup')
 
   const shopRate = Number(settings.shop_hourly_rate) || 75
   const utilization = (Number(settings.utilization_pct) || 30) / 100
@@ -44,7 +60,7 @@ export function quoteModal(settings, onUse) {
     body: `<div class="quote">
       <div class="quote-in">
         <div class="field"><label>${salesH("sales-extra.quote.decoration","Decoration")}</label><select class="input" id="q-deco">
-          ${DECORATIONS.map((d) => `<option ${d === state.decoration ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
+          ${DECORATIONS.map((d) => `<option value="${esc(d)}" ${d === state.decoration ? 'selected' : ''}>${enumHtml('decoration',d)}</option>`).join('')}</select></div>
         <div class="grid2">
           <div class="field"><label>${salesH("sales-extra.quote.garment-cost-what-you-pay","Garment cost (what you pay)")}</label>
             <input class="input" id="q-cost" type="number" step="0.01" min="0" value="${state.garmentCost}"></div>
@@ -60,7 +76,7 @@ export function quoteModal(settings, onUse) {
 
         <div id="q-sp">
           <div class="field"><label>${salesH("sales-extra.quote.print-locations","Print locations")}</label><div id="q-locs"></div>
-            <button class="btn ghost sm" id="q-addloc" style="margin-top:7px">+ Add location</button>
+            <button class="btn ghost sm" id="q-addloc" style="margin-top:7px">${salesH("sales-extra.quote.add-location","+ Add location")}</button>
           </div>
           <div class="grid2">
             <div class="field"><label>${salesH("sales-extra.quote.press","Press")}</label><select class="input" id="q-press">
@@ -74,16 +90,16 @@ export function quoteModal(settings, onUse) {
 
         <div id="q-svc" hidden>
           <div class="grid2" id="q-svc-size">
-            <div class="field"><label>${salesH("sales-extra.quote.print-width-in","Print width (in)")}</label><input class="input" id="q-w" type="number" step="0.25" min="0.5" value="${state.widthIn}"></div>
-            <div class="field"><label>${salesH("sales-extra.quote.print-height-in","Print height (in)")}</label><input class="input" id="q-h" type="number" step="0.25" min="0.5" value="${state.heightIn}"></div>
+            <div class="field"><label>${salesH("sales-extra.quote.print-width-unit","Print width ({unit})",{unit:U.unit()})}</label><input class="input" id="q-w" type="number" step="${U.metric?'any':'0.25'}" min="${U.input(0.5)}" value="${U.input(state.widthIn)}"></div>
+            <div class="field"><label>${salesH("sales-extra.quote.print-height-unit","Print height ({unit})",{unit:U.unit()})}</label><input class="input" id="q-h" type="number" step="${U.metric?'any':'0.25'}" min="${U.input(0.5)}" value="${U.input(state.heightIn)}"></div>
           </div>
-          <div class="field" id="q-svc-patch" hidden><label>${salesH("sales-extra.quote.patch-size-in","Patch size (in)")}</label>
-            <select class="input" id="q-patch">${['2', '2.5', '3', '3.5', '4', '4.5', '5', '5.5'].map((n) => `<option ${+n === state.patchSizeIn ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="field" id="q-svc-patch" hidden><label>${salesH("sales-extra.quote.patch-size-unit","Patch size ({unit})",{unit:U.unit()})}</label>
+            <select class="input" id="q-patch">${['2', '2.5', '3', '3.5', '4', '4.5', '5', '5.5'].map((n) => `<option value="${n}" ${+n === state.patchSizeIn ? 'selected' : ''}>${esc(U.number(+n))}</option>`).join('')}</select></div>
           <label class="row" id="q-svc-emb" hidden style="gap:7px;cursor:pointer"><input type="checkbox" id="q-live"> <span style="font-size:13px">${salesH("sales-extra.quote.live-digitized-embroidery-higher-stitch-count","Live-digitized embroidery (higher stitch count)")}</span></label>
         </div>
 
         <div class="field"><label>${salesH("sales-extra.quote.turnaround","Turnaround")}</label><select class="input" id="q-rush">
-          ${RUSH_TIERS.map((t) => `<option value="${t.mult}:${t.days}">${t.label}${t.mult > 1 ? ` (+${Math.round((t.mult - 1) * 100)}%)` : ''}</option>`).join('')}
+          ${RUSH_TIERS.map((t) => `<option value="${t.mult}:${t.days}">${salesH(`sales-extra.quote.rush-tier-${t.days}`,t.label)}${t.mult > 1 ? ` (+${Math.round((t.mult - 1) * 100)}%)` : ''}</option>`).join('')}
         </select></div>
       </div>
 
@@ -109,7 +125,7 @@ export function quoteModal(settings, onUse) {
     onMount: (bg) => {
       const drawLocs = () => {
         $('#q-locs', bg).innerHTML = state.locations.map((l, i) => `<div class="qloc" data-i="${i}">
-          <select class="input" data-lf="name" aria-label="${salesH("sales-extra.quote.print-location-number","Print location {number}",{number:i+1})}">${LOCS.map((n) => `<option ${n === l.name ? 'selected' : ''}>${n}</option>`).join('')}</select>
+          <select class="input" data-lf="name" aria-label="${salesH("sales-extra.quote.print-location-number","Print location {number}",{number:i+1})}">${LOCS.map((n) => `<option value="${esc(n)}" ${n === l.name ? 'selected' : ''}>${locationName(n)}</option>`).join('')}</select>
           <input class="input num" data-lf="colors" type="number" min="1" max="12" aria-label="${salesH("sales-extra.quote.colors-on-print-location-number","Colors on print location {number}",{number:i+1})}" value="${l.colors}">
           <span class="dim" style="font-size:11px">${salesH("sales-extra.quote.colors","colors")}${state.darkGarment ? salesT("sales-extra.quote.ub"," +UB") : ''}</span>
           ${state.locations.length > 1 ? `<button class="del" data-rmloc="${i}" aria-label="${salesH("sales-extra.quote.remove-print-location-number","Remove print location {number}",{number:i+1})}">&times;</button>` : '<span></span>'}
@@ -134,27 +150,27 @@ export function quoteModal(settings, onUse) {
         const q = serviceQuote(state.qty)
         const v = marginVerdict(q.m.margin)
         $('#q-pp', bg).textContent = money(q.perPiece)
-        $('#q-total', bg).textContent = `${salesT("sales-extra.quote.total-order-total-count-pcs","{total} order total · {count} pcs",{total:money(q.subtotal),count:state.qty})}${q.fee ? ` (incl. ${money(q.fee)} ${q.svc.feeLabel || 'setup'})` : ''}`
+        $('#q-total', bg).textContent = `${salesT("sales-extra.quote.total-order-total-count-pcs","{total} order total · {count} pcs",{total:money(q.subtotal),count:state.qty})}${q.fee ? ` ${salesT("sales-extra.quote.total-with-fee","(incl. {amount} {fee})",{amount:money(q.fee),fee:feeLabel()})}` : ''}`
         $('#q-profit', bg).textContent = money(q.m.profit)
         const me = $('#q-marginv', bg); me.textContent = `${q.m.margin}%`
         me.style.color = v.level === 'good' ? 'var(--accent)' : v.level === 'warn' ? 'var(--amber)' : 'var(--red)'
         $('#q-conf', bg).textContent = q.svc.cost != null ? salesT("sales-extra.quote.cost-model","Cost model") : salesT("sales-extra.quote.estimated","Estimated")
-        $('#q-conf-tile', bg).title = `${state.decoration} priced from real cost data — ${q.svc.basis}.`
-        $('#q-verdict', bg).innerHTML = `<div class="qverdict ${v.level}"><span class="qv-label">${v.label}</span>
-          <span class="qv-vph">${esc(state.decoration)} · ${esc(q.svc.basis)}</span>
+        $('#q-conf-tile', bg).title = salesT("sales-extra.quote.cost-basis-tip","{method}: {basis}.",{method:enumText("decoration",state.decoration),basis:serviceBasis()})
+        $('#q-verdict', bg).innerHTML = `<div class="qverdict ${v.level}"><span class="qv-label">${enumHtml("margin",v.label)}</span>
+          <span class="qv-vph">${enumHtml("decoration",state.decoration)} · ${esc(serviceBasis())}</span>
           ${q.m.margin < 25 ? `<div class="qv-warn">${q.m.margin < 0 ? salesT("sales-extra.quote.this-job-loses-money-raise-the-price","This job loses money. Raise the price.") : salesT("sales-extra.quote.under-25-is-thin-raise-the-price-or-the-quantity","Under 25% is thin. Raise the price or the quantity.")}</div>` : ''}</div>`
         $('#q-break', bg).innerHTML = `
           <div><span>${salesH("sales-extra.quote.garment","Garment")} (${money(state.garmentCost)} × ${state.markup})</span><span>${money(q.garment)}</span></div>
-          <div><span>${esc(state.decoration)} — ${esc(q.svc.basis)}</span><span>${money(q.svc.sell)}</span></div>
-          ${state.rushMult > 1 ? `<div style="color:var(--amber)"><span>Rush +${Math.round((state.rushMult - 1) * 100)}%</span><span>${salesH("sales-extra.quote.included","included")}</span></div>` : ''}
+          <div><span>${enumHtml("decoration",state.decoration)} — ${esc(serviceBasis())}</span><span>${money(q.svc.sell)}</span></div>
+          ${state.rushMult > 1 ? `<div style="color:var(--amber)"><span>${salesH("sales-extra.quote.rush-surcharge","Rush +{pct}%",{pct:Math.round((state.rushMult - 1) * 100)})}</span><span>${salesH("sales-extra.quote.included","included")}</span></div>` : ''}
           <div class="qline"><span>${salesH("sales-extra.quote.per-piece","Per piece")}</span><span>${money(q.perPiece)}</span></div>
           <div><span>${salesH("sales-extra.quote.count-pieces","{count} pieces",{count:state.qty})}</span><span>${money(q.perPiece * state.qty)}</span></div>
-          ${q.fee ? `<div><span>${esc(q.svc.feeLabel || salesT("sales-extra.quote.setup","Setup"))}</span><span>${money(q.fee)}</span></div>` : ''}
+          ${q.fee ? `<div><span>${esc(feeLabel())}</span><span>${money(q.fee)}</span></div>` : ''}
           <div class="qline strong"><span>${salesH("sales-extra.quote.order-total","Order total")}</span><span>${money(q.subtotal)}</span></div>`
         // qty price breaks (methods with real qty tiers move; area-priced ones are flat)
         $('#q-breaks', bg).innerHTML = [24, 48, 72, 144, 288, 500].map((qq) => {
           const b = serviceQuote(qq)
-          return `<button type="button" class="qb ${qq === state.qty ? 'on' : ''}" data-qty="${qq}" aria-pressed="${qq === state.qty}" aria-label="${qq} pieces at ${money(b.perPiece)} each, ${b.m.margin}% margin"><span>${qq}</span><strong>${money(b.perPiece)}</strong>
+          return `<button type="button" class="qb ${qq === state.qty ? 'on' : ''}" data-qty="${qq}" aria-pressed="${qq === state.qty}" aria-label="${salesH("sales-extra.quote.quantity-margin","{qty} pieces at {amount} each, {margin}% margin",{qty:qq,amount:money(b.perPiece),margin:b.m.margin})}"><span>${qq}</span><strong>${money(b.perPiece)}</strong>
             <em class="${marginVerdict(b.m.margin).level}" aria-hidden="true">${b.m.margin}%</em></button>`
         }).join('')
       }
@@ -194,7 +210,7 @@ export function quoteModal(settings, onUse) {
         $('#q-conf-tile', bg).title = salesT("sales-extra.quote.based-on-the-garment-cost-you-typed-connect-a-distributor-in-settings-for-live-blank-costs","Based on the garment cost you typed. Connect a distributor in Settings for live blank costs.")
 
         $('#q-verdict', bg).innerHTML = `<div class="qverdict ${v.level}">
-          <span class="qv-label">${v.label}</span>
+          <span class="qv-label">${enumHtml("margin",v.label)}</span>
           <span class="qv-vph">${money(vph)}/${salesH("sales-extra.quote.productive-hour","productive hour")}</span>
           ${m.margin < 25 ? `<div class="qv-warn">${m.margin < 0
             ? salesT("sales-extra.quote.this-job-loses-money-raise-the-price-or-walk-away","This job loses money. Raise the price or walk away.")
@@ -203,13 +219,13 @@ export function quoteModal(settings, onUse) {
         $('#q-break', bg).innerHTML = `
           <div><span>${salesH("sales-extra.quote.garment","Garment")} (${money(state.garmentCost)} × ${state.markup})</span><span>${money(q.garment)}</span></div>
           <div><span>${salesH("sales-extra.quote.imprint","Imprint")} — ${salesH("sales-extra.quote.count-colors","{count} colors",{count:q.totalColors})}${q.underbase ? salesT("sales-extra.quote.incl-underbase"," (incl. underbase)") : ''}</span><span>${money(q.imprintPerPiece)}</span></div>
-          ${q.rushApplied ? `<div style="color:var(--amber)"><span>Rush +${Math.round((q.rushMult - 1) * 100)}%</span><span>${salesH("sales-extra.quote.included","included")}</span></div>` : ''}
+          ${q.rushApplied ? `<div style="color:var(--amber)"><span>${salesH("sales-extra.quote.rush-surcharge","Rush +{pct}%",{pct:Math.round((q.rushMult - 1) * 100)})}</span><span>${salesH("sales-extra.quote.included","included")}</span></div>` : ''}
           <div class="qline"><span>${salesH("sales-extra.quote.per-piece","Per piece")}</span><span>${money(q.perPiece)}</span></div>
           <div><span>${salesH("sales-extra.quote.count-pieces","{count} pieces",{count:state.qty})}</span><span>${money(q.perPiece * state.qty)}</span></div>
           <div><span>${salesH("sales-extra.quote.screens","Screens")} (${q.totalColors} × ${money(state.screenFee)})</span><span>${money(q.screens)}</span></div>
           <div class="qline strong"><span>${salesH("sales-extra.quote.order-total","Order total")}</span><span>${money(q.subtotal)}</span></div>
           <div class="qm-foot">
-            <span>${cost.minutes} press min · ${money(cost.effectiveRate)}/hr effective</span>
+            <span>${salesH("sales-extra.quote.press-minutes-rate","{minutes} press min · {amount}/hr effective",{minutes:cost.minutes,amount:money(cost.effectiveRate)})}</span>
             <span>${salesH("sales-extra.quote.markup-markup-margin-margin","{markup}% markup = {margin}% margin",{markup:mm.markupPct,margin:mm.marginPct})}</span>
           </div>`
 
@@ -217,7 +233,7 @@ export function quoteModal(settings, onUse) {
           const bc = jobCost({ qty: b.qty, colors: colorsPerLoc, garmentCost: state.garmentCost,
             press: state.press, shopRate, utilization, spoilage, screens: b.totalColors, screenCost: 8 })
           const bm = margin(b.subtotal, bc.total)
-          return `<button type="button" class="qb ${b.qty === state.qty ? 'on' : ''}" data-qty="${b.qty}" aria-pressed="${b.qty === state.qty}" aria-label="${b.qty} pieces at ${money(b.perPiece)} each, ${bm.margin}% margin">
+          return `<button type="button" class="qb ${b.qty === state.qty ? 'on' : ''}" data-qty="${b.qty}" aria-pressed="${b.qty === state.qty}" aria-label="${salesH("sales-extra.quote.quantity-margin","{qty} pieces at {amount} each, {margin}% margin",{qty:b.qty,amount:money(b.perPiece),margin:bm.margin})}">
             <span>${b.qty}</span><strong>${money(b.perPiece)}</strong>
             <em class="${marginVerdict(bm.margin).level}" aria-hidden="true">${bm.margin}%</em></button>`
         }).join('')
@@ -234,8 +250,8 @@ export function quoteModal(settings, onUse) {
         state.rushDays = Math.max(0, Number(rDays) || 0)
         state.press = $('#q-press', bg).value
         state.darkGarment = $('#q-dark', bg).checked
-        state.widthIn = +$('#q-w', bg).value || 0
-        state.heightIn = +$('#q-h', bg).value || 0
+        state.widthIn = Number(U.read($('#q-w', bg).value,'length',state.widthIn)) || 0
+        state.heightIn = Number(U.read($('#q-h', bg).value,'length',state.heightIn)) || 0
         state.patchSizeIn = +$('#q-patch', bg).value || 3
         state.liveEmbroidery = $('#q-live', bg).checked
         drawLocs()
@@ -279,7 +295,7 @@ export function quoteModal(settings, onUse) {
           })
           if (q.fee > 0) onUse({ description: q.svc.feeLabel || salesT("sales-extra.quote.setup","Setup"), detail: salesT("sales-extra.quote.one-time-charge","One-time charge"), qty: 1, unit_price: q.fee, taxable: false })
           closeModal()
-          toast(`Added at ${money(q.perPiece)}/pc — now spread the ${salesH("sales-extra.quote.count-pieces","{count} pieces",{count:state.qty})} across sizes`)
+          toast(salesT("sales-extra.quote.added-price","Added at {amount} per piece. Now distribute {qty} pieces across sizes.",{amount:money(q.perPiece),qty:state.qty}))
           return
         }
         const q = quoteScreenPrint(state)
@@ -299,7 +315,7 @@ export function quoteModal(settings, onUse) {
             detail: salesT("sales-extra.quote.one-time-charge-screens-held-12-months","One-time charge, screens held 12 months"), qty: q.totalColors, unit_price: state.screenFee, taxable: false })
         }
         closeModal()
-        toast(`Added at ${money(q.perPiece)}/pc — now spread the ${salesH("sales-extra.quote.count-pieces","{count} pieces",{count:state.qty})} across sizes`)
+        toast(salesT("sales-extra.quote.added-price","Added at {amount} per piece. Now distribute {qty} pieces across sizes.",{amount:money(q.perPiece),qty:state.qty}))
       }
 
       drawLocs()

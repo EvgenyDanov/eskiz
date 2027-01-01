@@ -1,5 +1,6 @@
 import { t as settingT, th as settingH } from '../i18n.js'
 import { t, th, tph } from '../i18n.js'
+import { enumText } from '../shared/display-labels.js'
 import { feeLabel } from '../shared/fee-presets.js'
 import { unitsFor } from '../shared/units.js'
 import { api, $, $$, esc, money, setPage, toast, on, go, modal, closeModal, onOnce, announce, confirmModal, guardLeave, shopLocale, shopSymbol } from '../core.js'
@@ -8,8 +9,9 @@ import { api, $, $$, esc, money, setPage, toast, on, go, modal, closeModal, onOn
    costing inputs, with the real margin of every cell and a hard flag on anything that loses money. */
 
 const U=()=>unitsFor({locale:shopLocale()})
-const DECOS = ['Screen Print', 'DTF Transfer', 'Embroidery', 'UV DTF', 'Vinyl', 'Patch']
-let state = { deco: 'Screen Print' }
+// The screen-print price preview is a colors/setup/press model, not an honest preview of other processes.
+const SCREEN_METHOD = 'Screen Print'
+let state = {}
 
 /** Which price card is showing. Screen print prices on colors; embroidery on stitch count; DTF on
  *  the square inch of film. They are genuinely different charts, so they get their own tabs. */
@@ -30,9 +32,9 @@ async function loadChart(which) {
   const wasTab = document.activeElement?.dataset?.c
   const keepTab = () => { if (wasTab) $(`#pm-tabs [data-c="${CSS.escape(wasTab)}"]`)?.focus?.() }
   if (which === 'book') { await loadBook(); return keepTab() }
-  const qs = which === 'screen' ? '' : `?chart=${which}`
+  const qs = which === 'screen' ? `?${new URLSearchParams({deco:SCREEN_METHOD})}` : `?chart=${which}`
   const r = await api.get(`/api/pricing/matrix${qs}`)
-  if (which === 'screen') { state = { ...r.defaults, deco: 'Screen Print' }; render(r.matrix, r.defaults) }
+  if (which === 'screen') { state = { ...r.defaults }; render(r.matrix, r.defaults) }
   else { state = { ...r.defaults }; renderChart(r.matrix) }
   keepTab()
 }
@@ -124,15 +126,18 @@ const AXIS_HELP = {
   flat: 'One rate per piece, per placement.',
 }
 
+// Only built-in service identifiers are localized; names of user-defined services are retained.
+const axisText = (axis,fallback) => axis==='colors'?t('pricing.axis-name-colors','Ink colors'):axis==='stitches'?t('pricing.axis-name-stitches','Stitch count'):axis==='area'?U().label('units.area-axis','Printed area ({unit})','area'):axis==='flat'?t('pricing.axis-name-flat','Flat rate'):fallback
+const serviceName = s => s.custom ? s.name : enumText('decoration',s.name)
 function serviceCard(s) {
   const su = s.setup || {}
   const fieldId = f => esc(`pb-${encodeURIComponent(s.name)}-${f}`)
   const n = (v) => (v === null || v === undefined ? '' : v)
   return `<div class="card pb-svc" data-svc="${esc(s.name)}">
-    <div class="card-h"><h3>${esc(s.name)}</h3>
+    <div class="card-h"><h3>${esc(serviceName(s))}</h3>
       ${s.custom ? `<span class="pill">${th("pricing.yours","yours")}</span>` : s.edited ? `<span class="pill amber">${th("pricing.edited","edited")}</span>` : `<span class="pill">${th("pricing.stock","stock")}</span>`}
       <div class="spacer"></div>
-      <span class="dim" style="font-size:11px">${s.axis==="area"?esc(U().label("units.area-axis","Printed area ({unit})","area")):esc(s.axisLabel)}</span></div>
+      <span class="dim" style="font-size:11px">${esc(axisText(s.axis,s.axisLabel))}</span></div>
     <div class="card-b">
       <p class="dim" style="font-size:12px;margin-bottom:12px">${th("pricing.axis-help","{help} Prices below are per piece at 48 pieces; bigger runs get the quantity break automatically.",{help:s.axis==="area"?U().label("units.area-help","Price rises per {unit} printed.","area"):t("pricing.axis-"+s.axis,AXIS_HELP[s.axis]||"")})}</p>
       <div class="grid2">
@@ -157,7 +162,7 @@ function serviceCard(s) {
           </select></div>
       </div>
       <div class="row" style="gap:10px;align-items:center;margin-top:4px">
-        <button class="btn sm pb-save" type="button">${th("pricing.save-service","Save {name}",{name:s.name})}</button>
+        <button class="btn sm pb-save" type="button">${th("pricing.save-service","Save {name}",{name:serviceName(s)})}</button>
         ${s.edited ? `<button class="btn ghost sm pb-reset" type="button" data-custom="${s.custom ? '1' : '0'}">${s.custom ? th("pricing.remove-service","Delete this service") : th("pricing.reset-service","Reset to stock")}</button>` : ''}
         <span class="dim pb-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span>
       </div>
@@ -186,7 +191,7 @@ function renderBook(b, fees) {
         <div class="grid2">
           <div class="field"><label for="pb-new-name">${th("pricing.name","Name")}</label><input class="input" id="pb-new-name" placeholder="${th("pricing.ph-service","e.g. Puff Embroidery")}"></div>
           <div class="field"><label for="pb-new-axis">${th("pricing.prices-on","Prices on")}</label><select class="input" id="pb-new-axis">
-            ${b.axes.map((a) => `<option value="${a.key}">${esc(a.label)}</option>`).join('')}
+            ${b.axes.map((a) => `<option value="${a.key}">${esc(axisText(a.key,a.label))}</option>`).join('')}
           </select></div>
         </div>
         <div class="grid2">
@@ -274,10 +279,10 @@ function wireBook(b) {
       }
       // The note element is REPLACED with the card, so writing into a live region is not enough
       // on its own — the region a screen reader was watching no longer exists. Say it out loud.
-      announce(`${name} saved — your quotes use this now.`)
+      announce(t("pricing.service-saved","{name} saved — your quotes use this now.",{name}))
     } catch (err) {
       note.innerHTML = `<span style="color:var(--red)">${esc(err.message)}</span>`
-      announce(`${name} was not saved. ${err.message}`, true)
+      announce(t("pricing.service-not-saved","{name} was not saved. {error}",{name,error:err.message}), true)
     }
   })
   // One click, next to Save, destroyed a custom service AND every price in its matrix out of
@@ -288,20 +293,20 @@ function wireBook(b) {
     const name = el.closest('.pb-svc').dataset.svc
     const custom = el.dataset.custom === '1'
     confirmModal(
-      custom ? `Delete "${name}"?` : `Reset ${name} to stock rates?`,
+      custom ? t("pricing.delete-service-confirm","Delete “{name}”?",{name}) : t("pricing.reset-service-confirm","Reset {name} to stock rates?",{name}),
       custom
-        ? `"${name}" and every price in its matrix are removed. Estimates and invoices already priced from it keep their prices — nothing already quoted changes. This cannot be undone.`
-        : `Every rate you have changed on ${name} goes back to the stock rate. Your custom services are not affected. This cannot be undone.`,
+        ? t("pricing.service-delete-detail","“{name}” and its prices will be deleted. Existing estimates and invoices keep their prices. This cannot be undone.",{name})
+        : t("pricing.reset-service-detail","Every rate you changed on {name} returns to stock. Custom services are unaffected. This cannot be undone.",{name}),
       async () => {
         try {
           // ?name=, not the path: a service the shop called "Front/Back" encodes to %2F, which the
           // path-canonicalisation guard refuses — so in the path this button 404'd on exactly the
           // names a shop is most likely to invent, and left the service unremovable.
           await api.del(`/api/pricebook?name=${encodeURIComponent(name)}`)
-          toast(custom ? `${name} deleted` : `${name} reset`); loadBook()
+          toast(custom ? t("pricing.service-deleted","{name} deleted",{name}) : t("pricing.service-reset","{name} reset",{name})); loadBook()
         } catch (err) { toast(err.message, true) }
       },
-      custom ? 'Delete' : 'Reset')
+      custom ? t('pricing.delete-action','Delete') : t('pricing.reset-action','Reset'))
   })
   onOnce($('#view'), '#mx-svc', (_e, el) => leaveMatrix(() => loadMatrix(el.value)), 'change')
   onOnce($('#view'), '#mx-colors', (_e, el) => leaveMatrix(() => loadMatrix(null, Number(el.value) || 8)), 'change')
@@ -310,12 +315,12 @@ function wireBook(b) {
     try {
       const r = await api.put('/api/pricebook', { matrices: { [mxState.service]: collectMatrixCells() } })
       mxDirty = false
-      note.innerHTML = `<span style="color:var(--accent)">Saved. ${r.cells} custom cell(s) — your quotes use these now.</span>`
-      announce(`Matrix saved. ${r.cells} custom cell${r.cells === 1 ? '' : 's'}.`)
+      note.innerHTML = `<span style="color:var(--accent)">${th("pricing.matrix-saved-count","Saved. Custom cells: {count} — your quotes use these now.",{count:r.cells})}</span>`
+      announce(t("pricing.matrix-saved-count","Saved. Custom cells: {count} — your quotes use these now.",{count:r.cells}))
       reloadMatrixUnlessTyping()
     } catch (err) {
       note.innerHTML = `<span style="color:var(--red)">${esc(err.message)}</span>`
-      announce(`The matrix was not saved. ${err.message}`, true)
+      announce(t("pricing.matrix-not-saved","The matrix was not saved. {error}",{error:err.message}), true)
     }
   })
   // The id is namespaced to this screen, and must stay that way. This is delegated on #view — the
@@ -342,18 +347,18 @@ function wireBook(b) {
       // said "Imported 32 price(s)" over a grid where half of them were the wrong price.
       const cols = (r.unnamed_columns || []).filter(Boolean)
       if (r.skipped > 0) {
-        const which = cols.length ? ` under ${cols.map(esc).join(', ')}` : ''
-        const msg = `Imported ${r.filled} price(s). ${r.skipped}${which} were skipped — that column heading is not a number of colors, stitches or sizes.`
-        note.innerHTML = `<span style="color:var(--amber)">${msg}</span>`
+        const which = cols.length ? ' '+t('pricing.import-columns','Columns: {columns}.',{columns:cols.join(', ')}) : ''
+        const msg = t("pricing.import-partial","Imported prices: {filled}. Skipped: {skipped}. Column headings must be numbers of colors, stitches or sizes.",{filled:r.filled,skipped:r.skipped})+which
+        note.innerHTML = `<span style="color:var(--amber)">${esc(msg)}</span>`
         announce(msg, true)
       } else {
-        note.innerHTML = `<span style="color:var(--accent)">Imported ${r.filled} price(s) from your sheet.</span>`
-        announce(`Imported ${r.filled} price${r.filled === 1 ? '' : 's'} from your sheet.`)
+        note.innerHTML = `<span style="color:var(--accent)">${th("pricing.import-success","Imported prices: {count} from your sheet.",{count:r.filled})}</span>`
+        announce(t("pricing.import-success","Imported prices: {count} from your sheet.",{count:r.filled}))
       }
       reloadMatrixUnlessTyping()
     } catch (err) {
       note.innerHTML = `<span style="color:var(--red)">${esc(err.message)}</span>`
-      announce(`That sheet could not be read. ${err.message}`, true)
+      announce(t("pricing.import-failed","That sheet could not be read. {error}",{error:err.message}), true)
     }
     el.value = ''
     // 'change', not onOnce's default 'click'. The input is display:none inside a <label class="btn">,
@@ -367,7 +372,7 @@ function wireBook(b) {
     const existing = {}
     existing[name] = { axis: $('#pb-new-axis').value, base: $('#pb-new-base').value, perUnit: 0, minPerPiece: $('#pb-new-base').value, setup: { label: Number($('#pb-new-fee').value) > 0 ? 'Setup' : null, fee: $('#pb-new-fee').value, per: 'design' } }
     await api.put('/api/pricebook', { services: existing })
-    toast(`${name} added`); loadBook()
+    toast(t("pricing.service-added","{name} added",{name})); loadBook()
   })
 }
 
@@ -396,13 +401,13 @@ function renderMatrix(card, r) {
   // screen reader calls each one "edit text, blank", with no way to know whether you are typing
   // the 24-piece 3-colour price or the 500-piece 1-colour price. matrices.js labels the identical
   // grid; this one, the one the price book itself uses, never did.
-  const colName = (c) => (isColors ? `${c} color${c === 1 ? '' : 's'}` : String(c))
-  const head = m.cols.map((c) => `<th scope="col">${isColors ? c + (c === 1 ? ' color' : '') : esc(String(c))}</th>`).join('')
+  const colName = (c) => (isColors ? t('pricing.matrix-colors','Colors: {count}',{count:c}) : String(c))
+  const head = m.cols.map((c) => `<th scope="col">${isColors ? th('pricing.count-colors','{count} col.',{count:c}) : esc(String(c))}</th>`).join('')
   const body = m.rows.map((row) => `<tr>
     <th class="pm-qty" scope="row">${row.qty}+</th>
     ${row.cells.map((price, i) => `<td class="pm-cell ${row.custom[i] ? 'pm-custom' : ''}">
       <input class="pm-in" data-cell="${bandKey(m, row.qty)}|${m.cols[i]}" type="number" step="0.01" min="0" inputmode="decimal"
-        aria-label="${esc(String(row.qty))}+ pieces, ${esc(colName(m.cols[i]))}"
+        aria-label="${th("pricing.matrix-cell","{qty}+ pieces, {column}",{qty:row.qty,column:colName(m.cols[i])})}"
         value="${row.custom[i] ? Number(price).toFixed(2) : ''}" placeholder="${Number(price).toFixed(2)}"></td>`).join('')}
   </tr>`).join('')
   card.innerHTML = `<div class="card-h"><h3>${th("pricing.matrix","Your price matrix")}</h3><div class="spacer"></div>
@@ -411,7 +416,7 @@ function renderMatrix(card, r) {
       <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${settingH("settings-extra.pricing.ke246e3090e29","Type your real price into any cell and that exact number is what quotes use for that quantity and color count, even if it doesn't match the calculator. Leave a cell blank to let the calculator fill it. Or upload your existing price sheet.")}</p>
       <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
         <div class="field" style="margin:0"><label style="font-size:11px">${th("pricing.service","Service")}</label>
-          <select class="input" id="mx-svc">${r.services.map((sv) => `<option ${sv === m.service ? 'selected' : ''}>${esc(sv)}</option>`).join('')}</select></div>
+          <select class="input" id="mx-svc">${r.services.map((sv) => `<option value="${esc(sv)}" ${sv === m.service ? 'selected' : ''}>${esc(serviceName(bookData?.services?.find(x=>x.name===sv)||{name:sv,custom:true}))}</option>`).join('')}</select></div>
         ${isColors ? `<div class="field" style="margin:0"><label style="font-size:11px">${th("pricing.press-colors","Colors on your press")}</label>
           <input class="input" id="mx-colors" type="number" min="1" max="14" value="${m.cols.length}" style="width:90px"></div>` : ''}
         <div class="spacer"></div>
@@ -525,7 +530,7 @@ const pmStatus=()=>`<p class="pm-preview-status" id="pm-preview-status" role="st
 
 function renderChart(m, resultOnly = false) {
   const emb = m.kind === 'embroidery'
-  const cols = emb ? m.stitchCounts.map((s) => `${(s / 1000).toLocaleString()}k`) : m.sizes.map((z) => {if(!U().metric)return z.label;const n=String(z.label).match(/[0-9]+(?:\.[0-9]+)?/g);return n?.length===2?U().size(Number(n[0]),Number(n[1])):U().show(z.sqIn,'area')})
+  const cols = emb ? m.stitchCounts.map((s) => new Intl.NumberFormat(shopLocale()).format(s)) : m.sizes.map((z) => {if(!U().metric)return z.label;const n=String(z.label).match(/[0-9]+(?:\.[0-9]+)?/g);return n?.length===2?U().size(Number(n[0]),Number(n[1])):U().show(z.sqIn,'area')})
   const controls = emb
     ? [num('garment', th("pricing.control-1","Blank cost {currency}",{currency:shopSymbol()}), th("pricing.control-12","per piece")), num('markup', th("pricing.control-2","Markup ×"), th("pricing.control-13","on the blank")),
        num('rate_1k', th("pricing.control-3","Per 1,000 stitches {currency}",{currency:shopSymbol()}), th("pricing.control-14","your stitch rate"), '0.05'),
@@ -543,7 +548,7 @@ function renderChart(m, resultOnly = false) {
         <span class="pill">${th("pricing.breaks","quantity breaks built in")}</span></div>
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${emb
-          ? ("Embroidery is sold by <strong style=\"color:var(--txt-2)\">"+settingH("settings-extra.pricing.k443df068275c","stitch count")+"</strong>, not colors — thread is cheap, machine time is not. Set your rate per 1,000 stitches and the whole card prices itself. Digitizing is a one-time charge on the first order.")
+          ? th("pricing.embroidery-explain","Embroidery is priced by stitch count, not colors. Set the rate per 1,000 stitches. Digitizing is a one-time charge on the first order.")
           : th("units.dtf-price-explain","DTF is sold by the {unit} of printed film, plus pressing labor per piece. Set your area rate and pressing fee.",{unit:U().unit("areaRate")})}
           ${th("pricing.price-card-helper","Decoration price drops as the run grows; the blank and the pressing don't.")}</p>
         <div class="pm-controls">${pmGroup(th("pricing.group-product","Blank and markup"),controls.slice(0,2))}${pmGroup(th("pricing.group-operation","Decoration and setup"),controls.slice(2))}</div>
@@ -561,14 +566,14 @@ function renderChart(m, resultOnly = false) {
             <th class="pm-qty">${r.qty}+<div class="dim" style="font-weight:400;font-size:10px">${th("pricing.off","{pct}% off deco",{pct:Math.round((1-r.factor)*100)})}</div></th>
             ${r.cells.map((c) => `<td class="pm-cell">
               <div class="pm-price">${money(c.perPiece)}</div>
-              <div class="pm-margin">${emb ? money(c.decoration) + ' stitch' : money(c.film) + ' film'}</div>
+              <div class="pm-margin">${emb ? th("pricing.stitch-cost","{amount} stitching",{amount:money(c.decoration)}) : th("pricing.film-cost","{amount} film",{amount:money(c.film)})}</div>
             </td>`).join('')}
           </tr>`).join('')}</tbody>
         </table></div>
         <p class="dim" style="font-size:11.5px;margin-top:12px;line-height:1.6">${emb
-          ? `Add <strong style="color:var(--txt-2)">${money(m.inputs.digitizingFee)}</strong> digitizing once per new design. Re-orders of the same file skip it.`
-          : `Every price includes <strong style="color:var(--txt-2)">${money(m.inputs.pressFee)}</strong> pressing per piece.`}
-          Change any number above and the card re-prices instantly. These are sell prices — nothing here is saved until you edit your defaults in Settings.</p>
+          ? th("pricing.digitizing-note","Add {amount} digitizing once per new design. Re-orders of the same file skip it.",{amount:money(m.inputs.digitizingFee)})
+          : th("pricing.pressing-note","Every price includes {amount} pressing per piece.",{amount:money(m.inputs.pressFee)})}
+          ${th("pricing.instant-preview-note","Change any number above and the card re-prices instantly. These are sell prices — nothing here is saved until you edit your defaults in Settings.")}</p>
       </div>
     </div>
   </div>`
@@ -599,9 +604,6 @@ function render(matrix, defaults, resultOnly = false) {
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:14px">${settingH("settings-extra.pricing.kea9f528ebe06","Your whole price grid, generated from")} <strong style="color:var(--txt-2)">${settingH("settings-extra.pricing.k4d040d3f6466","your")}</strong> ${settingH("settings-extra.pricing.kbc9ad145c660","costing — garment, markup, real press time, and the load-bearing")} <strong style="color:var(--txt-2)">${settingH("settings-extra.pricing.k9fd63bf710e1","press-utilization %")}</strong>${settingH("settings-extra.pricing.k4013e68c036c",". Every cell shows the true margin, and anything under your floor is flagged")} <span style="color:var(--red);font-weight:600">${settingH("settings-extra.pricing.k6db7d803e74f","before")}</span> ${settingH("settings-extra.pricing.k485e9007c670","a customer ever asks. Change an assumption and the whole grid re-prices live — no spreadsheet.")}</p>
         <div class="pm-controls">
           ${pmGroup(th("pricing.group-product","Blank and markup"),[
-          `<div class="pm-input"><label for="pm-deco">${th("pricing.decoration","Decoration")}</label>
-            <select class="input" id="pm-deco" name="deco" aria-describedby="pm-deco-hint">${DECOS.map((d) => `<option value="${esc(d)}" ${state.deco === d ? 'selected' : ''}>${th("pricing.method-"+({"Screen Print":"screen","DTF Transfer":"dtf","Embroidery":"embroidery","UV DTF":"uv","Vinyl":"vinyl","Patch":"patch"})[d],d)}</option>`).join('')}</select>
-            <div class="pm-hint" id="pm-deco-hint">${th("pricing.cost-basis","changes cost basis")}</div></div>`,
           num('garment', th("pricing.control-1","Blank cost {currency}",{currency:shopSymbol()}), th("pricing.control-12","per piece")),
           num('markup', th("pricing.control-2","Markup ×"), th("pricing.control-13","on the blank"))])}
           ${pmGroup(th("pricing.group-operation-margin","Production costs and target"),[
@@ -615,15 +617,15 @@ function render(matrix, defaults, resultOnly = false) {
     </div>
 
     <div class="card" id="pm-result">
-      <div class="card-h"><h3>${th("pricing.true-margin","{decoration} · per-piece price & true margin",{decoration:matrix.decoration})}</h3>
+      <div class="card-h"><h3>${th("pricing.true-margin","{decoration} · per-piece price & true margin",{decoration:enumText("decoration",matrix.decoration)})}</h3>
         <div class="spacer"></div>
         <span class="pm-legend"><span class="sw good"></span>${th("pricing.healthy","Healthy")} <span class="sw warn"></span>${th("pricing.tight","Tight")} <span class="sw bad"></span>${th("pricing.loss","Losing money")}</span></div>
       <div class="card-b">
         <div class="tbl-wrap"><table class="pm-table">
-          <thead><tr><th>${th("pricing.header-screen","Qty ↓ / Colors →")}</th>${matrix.colorCounts.map((c) => `<th>${c} color${c === 1 ? '' : 's'}</th>`).join('')}</tr></thead>
+          <thead><tr><th>${th("pricing.header-screen","Qty ↓ / Colors →")}</th>${matrix.colorCounts.map((c) => `<th>${th("pricing.count-colors","{count} col.",{count:c})}</th>`).join('')}</tr></thead>
           <tbody>${matrix.rows.map((r) => `<tr>
             <th class="pm-qty">${r.qty}</th>
-            ${r.cells.map((c) => `<td class="${cellClass(c)}" title="${c.belowFloor ? 'Below your ' + matrix.targetMargin + '% floor — ' + c.label : c.label}">
+            ${r.cells.map((c) => `<td class="${cellClass(c)}" title="${esc(c.belowFloor ? t('pricing.below-floor-tip','Below your {target}% floor — {margin}',{target:matrix.targetMargin,margin:enumText('margin',c.label)}) : enumText('margin',c.label))}">
               <div class="pm-price">${money(c.perPiece)}</div>
               <div class="pm-margin">${c.margin}%${c.belowFloor ? ' ⚠' : ''}</div>
             </td>`).join('')}
@@ -636,7 +638,7 @@ function render(matrix, defaults, resultOnly = false) {
 
   publishPricingPreview(markup,resultOnly)
   if (resultOnly) return
-  wirePreview(controls => new URLSearchParams([...controls.querySelectorAll('[name]')].map(el => [el.name,el.value])), (matrix, defaults) => render(matrix,defaults,true))
+  wirePreview(controls => { const q = new URLSearchParams([...controls.querySelectorAll('[name]')].map(el => [el.name,el.value])); q.set('deco',SCREEN_METHOD); return q }, (matrix, defaults) => render(matrix,defaults,true))
   $('#rate-wizard').onclick = () => openRateWizard()
   wireTabs()
 }
