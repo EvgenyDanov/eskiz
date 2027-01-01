@@ -172,3 +172,18 @@
 }
 .cat-editor-group .cat-field>label{margin:0;color:var(--txt);font-size:13px;font-weight:650;line-height:1.35}
 .cat-inline-error{display:block;color:var(--red);font-size:12px;line-height:1.45}
+/* Reference creation stays beside the chooser, not in a second modal. */
+.cat-group-picker{display:grid;gap:8px;min-width:0}
+.cat-group-picker-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:stretch}
+.cat-group-picker-line>.btn{padding-inline:10px;font-size:12px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.cat-inline-group{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel-2)}
+.cat-inline-group>h4{font-size:14px;margin:0;color:var(--txt)}
+.cat-inline-group .cat-field{gap:5px}
+.cat-inline-group-status,.cat-inline-group-result{min-width:0;overflow-wrap:anywhere;line-height:1.45;font-weight:400;font-size:12px;color:var(--txt-2)}
+.cat-inline-group-status.cat-error{color:var(--red)}
+.cat-inline-group-status:empty{display:none}
+@media(max-width:680px){
+ .cat-group-picker-line{grid-template-columns:minmax(0,1fr)}
+ .cat-group-picker-line>.btn{justify-self:start;min-height:44px}
+ .cat-inline-group .btn{min-height:44px}
+}

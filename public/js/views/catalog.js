@@ -33,7 +33,7 @@ function listQuery(){
  return {q,group_id,status,...(type==='service'?{product_type:'service'}:type!=='all'?{product_type:'stock',kind:type}:{})}
 }
 const typeOptions=()=>[option('all',T('allTypes'),pageState.type),option('service',T('service'),pageState.type),...kinds.map(k=>option(k,T(k),pageState.type))].join('')
-Object.assign(en,{allTypes:'All types',resetFilters:'Reset filters',noResults:'No matching items',filterActive:'Filters applied',activeOnly:'Active items',filterSearch:'Search: {q}',filterType:'Type: {type}',filterStatus:'Status: {status}',showAllStatuses:'Show all statuses',filterExport:'Download matching Excel',notActive:'No active items',filterRange:'Showing {start}–{end} of {total}'})
+Object.assign(en,{addGroupHere:'Create a group',addParentHere:'Create a parent group',inlineGroupTitle:'New group',groupNameHint:'The group is saved separately and will stay in the catalog even if you cancel this item.',groupNameInvalid:'Enter a group name without a slash or backslash.',groupCreating:'Creating group…',groupCreated:'Group created and selected.',groupError:'Could not confirm group creation. Refresh the groups or retry; your input is preserved.',groupDuplicate:'A group with this name already exists here. Refresh the list and choose the existing group, or change the name.',groupRefresh:'Refresh groups',groupRefreshDone:'Group list updated. Cancel group creation to select an existing group.',groupRefreshFailed:'Could not refresh groups. Your input is preserved.',groupLimit:'The group limit or maximum nesting depth has been reached.',allTypes:'All types',resetFilters:'Reset filters',noResults:'No matching items',filterActive:'Filters applied',activeOnly:'Active items',filterSearch:'Search: {q}',filterType:'Type: {type}',filterStatus:'Status: {status}',showAllStatuses:'Show all statuses',filterExport:'Download matching Excel',notActive:'No active items',filterRange:'Showing {start}–{end} of {total}'})
 
 function styles(){if(!$('#catalog-css')){const el=document.createElement('link');el.id='catalog-css';el.rel='stylesheet';el.href='/css/catalog.css';document.head.append(el)}}
 function pager(page,pages){return '<div class="cat-pagination">'+btn('previous','page','data-page="'+(page-1)+'" '+(page<=1?'disabled':''))+'<span>'+H('page',{page,total:pages})+'</span>'+btn('next','page','data-page="'+(page+1)+'" '+(page>=pages?'disabled':''))+'</div>'}
@@ -68,6 +68,14 @@ export async function catalogView(focusSelector=''){
   (rows.length?listTable(rows,manage):'<div class="cat-empty"><h3>'+H(filtered?'noResults':'notActive')+'</h3><p>'+H(filtered?'emptyHelp':manage?'emptyInitial':'readOnly')+'</p><div class="cat-actions">'+(filtered?btn('resetFilters','reset'):((manage?btn('add','add','',true):'')+btn('showAllStatuses','all-statuses')))+'</div></div>')+(rows.length&&result.pages>1?pager(pageNumber,result.pages):'')+'</section>'+(!manage?'<p class="cat-muted">'+H('readOnly')+'</p>':'')+'</div></div></section>'
   const page=root.querySelector('.catalog-page'), form=page.querySelector('#cat-filter')
   const refresh=(selector='')=>catalogView(typeof selector==='string'?selector:''), doFilter=(selector)=>{pageState.q=form.q.value.trim();pageState.status=form.status.value;pageState.type=form.type.value;pageState.group_id=form.group_id.value;pageState.page=1;refresh(selector)}
+  const syncGroups=()=>{
+   if(!current())return
+   // Keep the route and draft; refresh only the reference widgets.
+   const tree=page.querySelector('.cat-tree')
+   if(tree)tree.outerHTML=groupTree(groups)
+   const selectedValue=form.group_id.value
+   form.group_id.innerHTML=groupOptions(groups,selectedValue,true)
+  }
   form.onsubmit=e=>{e.preventDefault();doFilter('#cat-q')};form.status.onchange=()=>doFilter('#cat-status');form.type.onchange=()=>doFilter('#cat-type');form.group_id.onchange=()=>doFilter('#cat-group-select')
   form.q.addEventListener('input',()=>{form.querySelector('#cat-reset').disabled=!hasFilters()&&!form.q.value})
   page.addEventListener('click',e=>{const b=e.target.closest('[data-cat-action]');if(!b||!current())return;const a=b.dataset.catAction
@@ -77,8 +85,8 @@ export async function catalogView(focusSelector=''){
    else if(a==='reset'){pageState=defaultPageState();refresh('#cat-q')}
    else if(a==='all-statuses'){pageState.status='all';pageState.page=1;refresh('#cat-status')}
    else if(a==='refresh')refresh('[data-cat-action="refresh"]')
-   else if(manage&&a==='add')itemDialog(null,groups,current,x=>{location.hash=itemUrl(x.id)},selected?.id??null)
-   else if(manage&&a==='add-group')groupDialog(null,groups,current,refresh,selected?.id??null)
+   else if(manage&&a==='add')itemDialog(null,groups,current,x=>{location.hash=itemUrl(x.id)},selected?.id??null,syncGroups)
+   else if(manage&&a==='add-group')groupDialog(null,groups,current,refresh,selected?.id??null,syncGroups)
    else if(manage&&a==='rename-group'&&selected)groupDialog(selected,groups,current,refresh)
    else if(manage&&a==='xlsx')reviewCatalogDialog(current,refresh)
    else if(manage&&a==='export')downloadCatalog(b,current)
@@ -86,7 +94,7 @@ export async function catalogView(focusSelector=''){
   const newItem=new URLSearchParams(location.hash.split('?')[1]||'').get('new')==='1'
   if(newItem&&current()){
    history.replaceState(null,'','#/catalog')
-   if(manage)itemDialog(null,groups,current,x=>{location.hash=itemUrl(x.id)},selected?.id??null)
+   if(manage)itemDialog(null,groups,current,x=>{location.hash=itemUrl(x.id)},selected?.id??null,syncGroups)
   }
   restoreFocus()
  }catch(e){if(current()){root.innerHTML='<section class="catalog"><div class="card cat-empty" role="alert">'+H(e.status===403?'errorAccess':'errorLoad')+btn('retry','retry')+btn('resetFilters','reset')+'</div></section>';root.querySelector('[data-cat-action=retry]').onclick=()=>catalogView();root.querySelector('[data-cat-action=reset]').onclick=()=>{pageState=defaultPageState();catalogView('#cat-q')}}}
@@ -207,13 +215,98 @@ function formDialog(title,body,current,action,done,mount,saveKey='save'){
   mount?.(f,bg)
  }})
 }
-function itemDialog(x,groups,current,done,defaultGroup=null){
+// A saved reference is a separate record, not free text. Keep the enclosing
+// form and its nodes intact; never navigate or auto-submit the item.
+const parentOptions=(gs,v)=>option(0,T('root'),v||0)+arr(gs).map(g=>option(id(g.id),groupText(g),v)).join('')
+function groupPickerField(label,name,groups,value){
+ const isParent=name==='parent_id',options=isParent?parentOptions(groups,value):groupOptions(groups,value)
+ const panelId='cat-inline-group-'+(++fieldSeq),nameId=panelId+'-name',parentId=panelId+'-parent',statusId=panelId+'-status'
+ return field(label,'<div class="cat-group-picker"><div class="cat-group-picker-line">'+select(name,options)+
+ '<button type="button" class="btn ghost cat-group-create" data-inline-group-open aria-controls="'+panelId+'" aria-expanded="false">'+icon('plus')+' '+H(isParent?'addParentHere':'addGroupHere')+'</button></div>'+
+ '<div class="cat-inline-group" id="'+panelId+'" data-inline-group-panel hidden role="group" aria-label="'+H('inlineGroupTitle')+'">'+
+ '<h4>'+H('inlineGroupTitle')+'</h4><p class="cat-muted">'+H('groupNameHint')+'</p>'+
+ '<div class="cat-field"><label for="'+nameId+'">'+H('groupName')+' <span aria-hidden="true">*</span></label><input id="'+nameId+'" class="input" type="text" maxlength="120" autocomplete="off" data-inline-group-name aria-required="true" aria-describedby="'+statusId+'"></div>'+
+ '<div class="cat-field"><label for="'+parentId+'">'+H('parent')+'</label><select class="input" id="'+parentId+'" data-inline-group-parent>'+parentOptions(groups,id(value))+'</select></div>'+
+ '<div class="cat-actions"><button type="button" class="btn" data-inline-group-save>'+H('addGroupHere')+'</button><button type="button" class="btn ghost" data-inline-group-cancel>'+H('cancel')+'</button><button type="button" class="btn ghost" data-inline-group-refresh hidden>'+H('groupRefresh')+'</button></div>'+
+ '<p class="cat-inline-group-status" id="'+statusId+'" role="status" aria-live="polite"></p></div><p class="cat-inline-group-result cat-muted" role="status" aria-live="polite" hidden></p></div>')
+}
+function mountGroupPicker(f,bg,name,groups,current,onGroupsUpdated){
+ const chooser=f.elements[name],picker=chooser.closest('.cat-group-picker'),opener=picker.querySelector('[data-inline-group-open]'),panel=picker.querySelector('[data-inline-group-panel]'),nameInput=panel.querySelector('[data-inline-group-name]'),parent=panel.querySelector('[data-inline-group-parent]'),create=panel.querySelector('[data-inline-group-save]'),cancel=panel.querySelector('[data-inline-group-cancel]'),refresh=panel.querySelector('[data-inline-group-refresh]'),status=panel.querySelector('.cat-inline-group-status'),result=picker.querySelector('.cat-inline-group-result'),outerSave=bg.querySelector('button[form="cat-dialog-form"]')
+ const live=()=>f.isConnected&&current()
+ let pending=false
+ const showSelectedPath=()=>{chooser.title=chooser.selectedOptions[0]?.textContent||''}
+ chooser.addEventListener('change',showSelectedPath);showSelectedPath()
+ const message=(k,error=false)=>{status.textContent=T(k);status.classList.toggle('cat-error',error)}
+ const resetOptions=(choose,parentChoice=parent.value)=>{
+  chooser.innerHTML=name==='parent_id'?parentOptions(groups,choose):groupOptions(groups,choose)
+  parent.innerHTML=parentOptions(groups,parentChoice)
+  showSelectedPath();onGroupsUpdated?.()
+ }
+ const finish=(focus=true)=>{
+  panel.hidden=true;opener.setAttribute('aria-expanded','false');opener.disabled=false;chooser.disabled=false;outerSave.disabled=false
+  nameInput.value='';nameInput.removeAttribute('aria-invalid');refresh.hidden=true;status.textContent=''
+  if(focus)opener.focus()
+ }
+ opener.onclick=()=>{
+  if(pending||!live())return
+  panel.hidden=false;opener.setAttribute('aria-expanded','true');chooser.disabled=true;opener.disabled=true;outerSave.disabled=true
+  result.hidden=true;parent.innerHTML=parentOptions(groups,id(chooser.value))
+  nameInput.focus()
+ }
+ cancel.onclick=()=>{if(!pending)finish()}
+ bg.addEventListener('keydown',e=>{
+  if(panel.hidden||pending)return
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish()}
+  else if(e.key==='Enter'&&(e.target===nameInput)){e.preventDefault();e.stopImmediatePropagation();create.click()}
+ },true)
+ nameInput.addEventListener('input',()=>{nameInput.removeAttribute('aria-invalid');status.textContent=''})
+ create.onclick=async()=>{
+  if(pending||panel.hidden||!live())return
+  const groupName=nameInput.value.trim(),parentId=id(parent.value)||null
+  if(!groupName||groupName.length>120||/[\/]/.test(groupName)||groupName==='.'||groupName==='..'){
+   nameInput.setAttribute('aria-invalid','true');message('groupNameInvalid',true);nameInput.focus();return
+  }
+  pending=true;message('groupCreating');const unlock=lockModalSave(bg,f,outerSave,T('groupCreating'));let created=null
+  try{
+   const r=await api.post(P+'/groups',{name:groupName,parent_id:parentId}),g=r?.group
+   // Only the confirmed API identity and hierarchy may become selectable.
+   if(!id(g?.id)||typeof g.name!=='string'||typeof g.path!=='string'||(g.parent_id??null)!==parentId)throw Error('Unconfirmed group response')
+   if(!live())return
+   const existing=groups.findIndex(x=>id(x.id)===id(g.id));if(existing===-1)groups.push(g);else groups[existing]=g
+   resetOptions(id(g.id),parentId);created=g
+  }catch(e){
+   if(!live())return
+   const code=e?.data?.code
+   message(code==='catalog_group_duplicate'?'groupDuplicate':code==='catalog_groups_limit'?'groupLimit':e.status===403?'errorAccess':e.status===400?'groupNameInvalid':'groupError',true)
+   refresh.hidden=false
+  }finally{
+   unlock();pending=false
+   if(live()){
+    if(created){finish(false);result.textContent=T('groupCreated');result.hidden=false;chooser.focus()}
+    else nameInput.focus({preventScroll:true})
+   }
+  }
+ }
+ refresh.onclick=async()=>{
+  if(pending||panel.hidden||!live())return
+  pending=true;const old=chooser.value,parentId=parent.value,unlock=lockModalSave(bg,f,outerSave,T('loading'))
+  try{
+   const r=await api.get(P+'/groups')
+   if(!Array.isArray(r?.groups)||r.can_manage!==true)throw Error('Unconfirmed group list')
+   if(!live())return
+   groups.splice(0,groups.length,...r.groups);resetOptions(old,parentId);message('groupRefreshDone')
+  }catch{if(live())message('groupRefreshFailed',true)}
+  finally{unlock();pending=false;if(live())nameInput.focus({preventScroll:true})}
+ }
+}
+
+function itemDialog(x,groups,current,done,defaultGroup=null,onGroupsUpdated){
  const editing=!!x,service=x?.product_type==='service',group=x?.group_id??defaultGroup??'none'
  const precisionLabel=v=>v===0?T('precisionWhole'):T('precisionExample',{sample:(1/10**v).toLocaleString(shopLocale(),{maximumFractionDigits:3})})
  let body=formGroup('identityGroup','<div class="cat-form-grid">'+
  field('name',input('name',x?.name,'required maxlength="160"'),'','cat-span')+
  field('type',select('product_type',options(['stock','service'],x?.product_type??'stock'),editing?'disabled':''),'typeHelp')+
- field('group',select('group_id',groupOptions(groups,group)))+
+ groupPickerField('group','group_id',groups,group)+
  field('code',input('article',x?.article,'required maxlength="100" '+(editing?'readonly':'')),'codeHelp')+
  field('article',input('catalog_article',x?.catalog_article??'','maxlength="100"'),'articleHelp')+'</div>')
  body+=formGroup('stockGroup','<div class="cat-form-grid">'+field('kind',select('kind',options(kinds,x?.kind??'product')))+field('supply',select('supply_mode',options(sources,x?.supply_mode??'unspecified',sourceLabel)))+
@@ -227,7 +320,8 @@ function itemDialog(x,groups,current,done,defaultGroup=null){
   if(editing){Object.assign(data,{revision:x.revision,metadata_revision:x.metadata_revision,archived:f.elements.archived.value==='true'});return (await api.put(P+'/items/'+id(x.id),data)).item}
   Object.assign(data,{product_type,article:val(f,'article')});if(!isService)Object.assign(data,{unit:f.elements.unit.value,precision:n(f.elements.precision.value)})
   return (await api.post(P+'/items',data)).item
- },done,f=>{
+ },done,(f,bg)=>{
+  mountGroupPicker(f,bg,'group_id',groups,current,onGroupsUpdated)
   const type=f.elements.product_type,stock=f.querySelector('.cat-stock-fields'),hint=f.querySelector('.cat-service-hint'),unit=f.elements.unit,precision=f.elements.precision
   const update=()=>{const isService=type.value==='service';stock.hidden=isService;hint.hidden=!isService;for(const e of stock.querySelectorAll('input,select'))e.disabled=isService||editing&&['unit','precision'].includes(e.name)
    if(!editing&&!isService){const fixed=['piece','pack','set'].includes(unit.value);if(fixed)precision.value='0';precision.disabled=fixed}
@@ -247,9 +341,9 @@ function variantDialog(v,x,current,done){
   return api.post(P+'/items/'+id(x.id)+'/variants',{sku:val(f,'sku'),parameters:readEntries(f,'parameter'),...meta})
  },done)
 }
-function groupDialog(g,groups,current,done,parent=null){
- const editing=!!g,body=field('groupName',input('name',g?.name,'required maxlength="120"'))+(editing?'':field('parent',select('parent_id',option(0,T('root'),parent||0)+arr(groups).map(x=>option(id(x.id),groupText(x),parent)).join(''))))
- formDialog(editing?'renameGroup':'addGroup',body,current,async f=>editing?api.put(P+'/groups/'+id(g.id),{name:val(f,'name'),revision:g.revision}):api.post(P+'/groups',{name:val(f,'name'),parent_id:id(f.elements.parent_id.value)||null}),done)
+function groupDialog(g,groups,current,done,parent=null,onGroupsUpdated){
+ const editing=!!g,body=field('groupName',input('name',g?.name,'required maxlength="120"'))+(editing?'':groupPickerField('parent','parent_id',groups,parent||0))
+ formDialog(editing?'renameGroup':'addGroup',body,current,async f=>editing?api.put(P+'/groups/'+id(g.id),{name:val(f,'name'),revision:g.revision}):api.post(P+'/groups',{name:val(f,'name'),parent_id:id(f.elements.parent_id.value)||null}),done,editing?undefined:(f,bg)=>mountGroupPicker(f,bg,'parent_id',groups,current,onGroupsUpdated))
 }
 
 async function downloadCatalog(button,current){
