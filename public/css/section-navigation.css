@@ -16,7 +16,7 @@
 .section-nav { display:flex; align-self:stretch; align-items:stretch; flex:1 1 0; min-width:0; overflow-x:auto; scrollbar-width:thin; gap:2px; }
 .section-link { position:relative; display:flex; flex:1 0 auto; flex-direction:column; align-items:center; justify-content:center; min-width:62px; gap:4px; white-space:nowrap; padding:8px 8px; font-size:clamp(11px,.91vw,13px); font-weight:550; color:var(--txt-2); border-radius:9px 9px 0 0; line-height:1.2; }
 .section-link>.ico { width:24px; height:24px; }
-.section-link:hover { background:var(--panel-2); color:var(--txt); }
+@media (hover:hover) and (pointer:fine) { .section-link:hover { background:var(--panel-2); color:var(--txt); } }
 .section-link.is-current { color:var(--accent-text); background:var(--accent-glow); font-weight:700; }
 .section-link.is-current::after { content:''; position:absolute; bottom:0; left:12px; right:12px; height:3px; border-radius:3px 3px 0 0; background:var(--accent); }
 .section-count { display:inline-grid; place-items:center; min-width:18px; padding:1px 5px; background:var(--panel-2); border:1px solid var(--line); border-radius:999px; font-size:10px; font-weight:650; color:var(--txt-2); font-variant-numeric:tabular-nums; line-height:1.35; }
@@ -24,7 +24,7 @@
 .section-link.is-current .section-count,.section-page.is-current .section-count { color:var(--accent-text); background:var(--panel); border-color:color-mix(in srgb,var(--accent) 45%,var(--line)); }
 .business-header .shopcard { flex:0 1 190px; min-width:100px; padding:0 0 0 11px; border:0; border-left:1px solid var(--line); gap:8px; }
 .business-header .profile-link { flex:1; min-width:0; gap:8px; padding:4px; margin:0; }
-.business-header .profile-link[href]:hover { background:var(--panel-2); }
+@media (hover:hover) and (pointer:fine) { .business-header .profile-link[href]:hover { background:var(--panel-2); } }
 .business-header .profile-link[href]:focus-visible { outline:2px solid var(--accent); outline-offset:0; }
 .business-header .profile-summary { min-width:0; flex:1; }
 .business-header .shopcard .nm { color:var(--txt); font-size:12px; }
@@ -36,13 +36,14 @@
 .section-subnav { position:relative; display:flex; align-items:stretch; gap:10px; min-height:44px; padding-inline:clamp(10px,1.3vw,24px); background:var(--bg-2); border-top:1px solid var(--line); }
 .section-visible { display:flex; gap:4px; align-items:stretch; flex:1; min-width:0; overflow-x:auto; scrollbar-width:thin; }
 .section-page { position:relative; display:flex; align-items:center; gap:7px; flex:none; min-height:43px; padding:8px 13px; font-size:13px; white-space:nowrap; color:var(--txt-2); font-weight:550; }
-.section-page:hover { color:var(--txt); background:var(--panel-2); }
+@media (hover:hover) and (pointer:fine) { .section-page:hover { color:var(--txt); background:var(--panel-2); } }
 .section-page.is-current { color:var(--accent-text); font-weight:700; background:var(--accent-glow); }
 .section-visible>.section-page.is-current::after { content:''; position:absolute; bottom:0; height:2px; left:12px; right:12px; background:var(--accent); border-radius:2px; }
 .section-more { flex:none; align-self:center; position:static; }
 .section-more summary { display:flex; align-items:center; gap:6px; min-height:36px; border:1px solid var(--line-2); background:var(--panel); color:var(--txt-2); border-radius:var(--r-md); padding:5px 10px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; list-style:none; }
 .section-more summary::-webkit-details-marker { display:none; }
-.section-more summary:hover,.section-more[open] summary { border-color:var(--accent); color:var(--accent-text); }
+@media (hover:hover) and (pointer:fine) { .section-more summary:hover { border-color:var(--accent); color:var(--accent-text); } }
+.section-more[open] summary { border-color:var(--accent); color:var(--accent-text); }
 .section-more summary .ico { width:13px;height:13px; }
 .section-more[open] summary .ico { transform:rotate(180deg); }
 .section-more-count { font-size:11px;color:var(--txt-3); }

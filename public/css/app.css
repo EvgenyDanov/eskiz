@@ -265,7 +265,7 @@ a.host-badge:hover { color: var(--accent); }
   width: 34px; height: 34px; flex: none; border-radius: var(--r-md); border: 1px solid var(--line-2);
   background: var(--panel-2); cursor: pointer; position: relative; transition: .18s; overflow: hidden;
 }
-.theme-toggle:hover { border-color: var(--accent); }
+@media (hover:hover) and (pointer:fine) { .theme-toggle:not(:disabled):hover { border-color: var(--accent); } }
 .theme-toggle { display:grid; place-items:center; }
 .theme-toggle .ico { width:20px; height:20px; }
 .theme-toggle .theme-moon, :root[data-theme="light"] .theme-toggle .theme-sun { display:none; }
@@ -279,7 +279,7 @@ a.host-badge:hover { color: var(--accent); }
   background-color: var(--panel-2); background-position: right 9px center; background-size: 9px;
   color: var(--txt); font-size: var(--fs-xs); font-weight: 650; cursor: pointer;
 }
-.topbar-preferences select.language-select:hover:not(:disabled) { border-color: var(--accent); }
+@media (hover:hover) and (pointer:fine) { .topbar-preferences select.language-select:hover:not(:disabled) { border-color: var(--accent); } }
 .topbar-preferences select.language-select:disabled { opacity: .6; cursor: not-allowed; }
 .topbar-preferences select.language-select option { background: var(--panel); color: var(--txt); }
 @media (max-width: 900px) {
@@ -297,24 +297,24 @@ a.host-badge:hover { color: var(--accent); }
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-3); min-height: 36px; text-decoration: none;
 }
 .btn[hidden] { display: none; } /* an explicit display beats the UA [hidden] rule */
-.btn:hover { background: var(--accent-2); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+@media (hover:hover) and (pointer:fine) { .btn:not(:disabled):not([aria-disabled=true]):hover { background: var(--accent-2); box-shadow: var(--shadow-sm); } }
 .btn:active { transform: none; }
 .btn.ghost { background: var(--panel-2); color: var(--txt); border: 1px solid var(--line-2); }
-.btn.ghost:hover { background: var(--line); border-color: var(--txt-3); }
+@media (hover:hover) and (pointer:fine) { .btn.ghost:not(:disabled):not([aria-disabled=true]):hover { background: var(--line); border-color: var(--txt-3); } }
 .btn.danger { background: transparent; color: var(--red); border: 1px solid color-mix(in srgb, var(--red) 35%, transparent); }
-.btn.danger:hover { background: color-mix(in srgb, var(--red) 12%, transparent); }
+@media (hover:hover) and (pointer:fine) { .btn.danger:not(:disabled):not([aria-disabled=true]):hover { background: color-mix(in srgb, var(--red) 12%, transparent); } }
 .btn.sm { padding: var(--sp-3) var(--sp-5); font-size: var(--fs-xs); min-height: 30px; }
 /* Three emphasis levels. Plain .btn has always been the accent fill, so .primary is that fill made
    explicit (developers.js, scan.js and production.js used it with no rule behind it) plus a soft
    glow so the one main action on a screen reads first. .secondary is the mid step between that and
    .ghost: an accent-tinted outline for the action that matters but is not THE action. */
 .btn.primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 1px 0 rgba(255,255,255,.12) inset, 0 4px 14px var(--accent-glow); }
-.btn.primary:hover { background: var(--accent-2); }
+@media (hover:hover) and (pointer:fine) { .btn.primary:not(:disabled):not([aria-disabled=true]):hover { background: var(--accent-2); } }
 .btn.secondary { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
-.btn.secondary:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
+@media (hover:hover) and (pointer:fine) { .btn.secondary:not(:disabled):not([aria-disabled=true]):hover { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); } }
 /* A square, quiet toolbar button for an icon with an aria-label (the sidebar toggle). */
 .icon-btn { width: 34px; height: 34px; flex: none; display: inline-grid; place-items: center; border-radius: var(--r-md); border: 1px solid var(--line-2); background: var(--panel-2); color: var(--txt-2); cursor: pointer; transition: .12s; padding: 0; }
-.icon-btn:hover { color: var(--txt); border-color: var(--txt-3); }
+@media (hover:hover) and (pointer:fine) { .icon-btn:not(:disabled):not([aria-disabled=true]):hover { color: var(--txt); border-color: var(--txt-3); } }
 .icon-btn:focus-visible { outline: 0; border-color: var(--accent); box-shadow: var(--ring); }
 .icon-btn svg.ico { width: 16px; height: 16px; }
 /* A sprite icon sitting inside a line of text (✓ / ⚠ / ✕ used to be glyphs). */
@@ -391,7 +391,7 @@ table.tbl th {
 }
 table.tbl td { padding: var(--sp-5) var(--sp-6); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
 table.tbl tr:last-child td { border-bottom: 0; }
-table.tbl tbody tr { transition: .1s; }
+table.tbl tbody tr { transition: none; }
 table.tbl tbody tr.click { cursor: pointer; }
 table.tbl tbody tr.click:hover { background: var(--panel-2); }
 .roi-list td.num { white-space: nowrap; }
@@ -535,7 +535,7 @@ body.dragging { cursor: grabbing; user-select: none; }
 .modal-h { flex: none; min-width: 0; padding: var(--sp-6) var(--sp-7); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: var(--sp-5); }
 .modal-h h3 { min-width: 0; font-size: var(--fs-lg); font-weight: 650; overflow-wrap: anywhere; }
 .modal-h .x { display: inline-grid; place-items: center; flex: none; min-width: 36px; min-height: 36px; border-radius: var(--r-sm); margin-left: auto; background: 0; border: 0; color: var(--txt-3); font-size: var(--fs-xl); cursor: pointer; line-height: 1; padding: 0 var(--sp-2); }
-.modal-h .x:hover { color: var(--txt); background: var(--panel-2); }
+@media (hover:hover) and (pointer:fine) { .modal-h .x:not(:disabled):hover { color: var(--txt); background: var(--panel-2); } }
 /* Long editors scroll only their body. Keep title, cancel and commit visible, with
    enough scroll padding for focus and inline validation. The overlay still scrolls
    in very short windows, where title/button groups alone may exceed the viewport. */

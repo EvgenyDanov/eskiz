@@ -1,0 +1,90 @@
+/* Lightweight interaction feedback. Never transition geometry of a working control,
+   wait for animation before an action, or animate batches of data. */
+:root {
+  --motion-press: 80ms;
+  --motion-state: 140ms;
+  --motion-overlay: 160ms;
+  --motion-dismiss: 100ms;
+  --motion-ease: cubic-bezier(.2,.72,.28,1);
+  --motion-inset: inset 0 2px 5px rgb(0 0 0 / .24), inset 0 0 0 1px rgb(0 0 0 / .12);
+}
+/* Explicit properties: no transition:all, opacity/size/layout changes or artificial delay. */
+:is(.btn,.icon-btn,.theme-toggle,.modal-h .x,.section-link,.section-page,.section-more summary,.profile-link,.create-action,.tabs button,.module-expander>summary) {
+  transition-property: background-color,border-color,color,box-shadow;
+  transition-duration: var(--motion-state);
+  transition-timing-function: var(--motion-ease);
+  transition-delay: 0s;
+}
+:is(.btn,.icon-btn,.theme-toggle,.modal-h .x):not(:disabled):not([aria-disabled=true]):is(:active,.motion-touch-pressed) {
+  transition-duration: var(--motion-press);
+  transform: none;
+  box-shadow: var(--motion-inset);
+}
+.btn:not(:disabled):not([aria-disabled=true]):is(:active,.motion-touch-pressed) {background-color:color-mix(in srgb,var(--accent) 88%,var(--accent-ink))}
+.btn.ghost:not(:disabled):not([aria-disabled=true]):is(:active,.motion-touch-pressed) {background-color:var(--line-2)}
+.btn.danger:not(:disabled):not([aria-disabled=true]):is(:active,.motion-touch-pressed) {background-color:color-mix(in srgb,var(--red) 18%,transparent)}
+.btn.secondary:not(:disabled):not([aria-disabled=true]):is(:active,.motion-touch-pressed) {background-color:color-mix(in srgb,var(--accent) 24%,transparent);border-color:var(--accent)}
+:is(.icon-btn,.theme-toggle,.modal-h .x):not(:disabled):not([aria-disabled=true]):is(:active,.motion-touch-pressed) {background-color:var(--line-2)}
+:is(.section-link,.section-page,.section-more summary,.profile-link[href],.create-action,.module-expander>summary):not([aria-disabled=true]):is(:active,.motion-touch-pressed) {
+  background-color:var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition-duration:var(--motion-press);
+}
+/* The actual hit target stays fixed. Only the decorative icon/label of the global
+   navigation controls has a tiny press compression, and only on a fine pointer. */
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  :is(#new-trigger>.ico,#new-trigger>.lbl,#theme-toggle>.ico,.section-link>.ico) {
+    transition:transform var(--motion-state) var(--motion-ease);
+  }
+  :is(#new-trigger,#theme-toggle):not(:disabled):not([aria-disabled=true]):active>:is(.ico,.lbl),.section-link:not([aria-disabled=true]):active>.ico {
+    transform:scale(.985);
+    transition-duration:var(--motion-press);
+  }
+}
+:is(.btn,.icon-btn,.theme-toggle,.modal-h .x,.tabs button):is(:disabled,[aria-disabled=true]) {
+  transition:none;
+  transform:none;
+  box-shadow:none;
+}
+/* A disability change is immediate, as is the focus ring. The ring must never
+   be delayed or disappear under a pressed-state inset shadow. */
+:is(.btn,.icon-btn,.theme-toggle,.modal-h .x,.section-link,.section-page,.section-more summary,.profile-link,.create-action,.tabs button,.module-expander>summary):focus-visible {
+  transition:none;
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+:is(.section-link,.section-page,.module-expander>summary):focus-visible {outline-offset:-2px}
+:is(input.input,select.input,textarea.input) {transition:background-color var(--motion-state) var(--motion-ease),border-color var(--motion-state) var(--motion-ease)}
+:is(input.input,select.input,textarea.input):is(:focus,:disabled,[aria-invalid=true]) {transition:none}
+/* Native disclosure behavior remains immediate: only the indicator rotates.
+   No max-height animation, clipping, delayed ARIA state or hidden focusable content. */
+.module-expander>summary {display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none}
+.module-expander>summary::-webkit-details-marker {display:none}
+.module-expander>summary::after {content:'';flex:none;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);margin-right:3px;transition:transform var(--motion-state) var(--motion-ease)}
+.module-expander[open]>summary::after {transform:rotate(45deg)}
+.section-more summary .ico,.create-more summary svg,.disc>summary::before,summary.fold-sum::before {transition:transform var(--motion-state) var(--motion-ease)}
+/* Opening shows readable content immediately and changes neither geometry nor hit testing.
+   Closing destroys the real dialog synchronously; only the empty-root veil fades. */
+.modal-bg,.cmd-bg {animation:eskiz-veil-enter var(--motion-overlay) var(--motion-ease)}
+.modal,.cmd {animation:eskiz-dialog-enter var(--motion-overlay) var(--motion-ease)}
+.section-more[open] .section-more-panel {animation:eskiz-dialog-enter var(--motion-state) var(--motion-ease)}
+.toast {animation:eskiz-dialog-enter var(--motion-state) var(--motion-ease)}
+@keyframes eskiz-veil-enter {from{background-color:color-mix(in srgb,var(--overlay) 65%,transparent)}to{background-color:var(--overlay)}}
+@keyframes eskiz-dialog-enter {from{opacity:.92}to{opacity:1}}
+#modal-root::after {pointer-events:none}
+@media (prefers-reduced-motion:no-preference) {
+  #modal-root.motion-veil-dismissed:empty::after {content:'';position:fixed;inset:0;z-index:99;background:var(--overlay);pointer-events:none;animation:eskiz-veil-exit var(--motion-dismiss) linear both}
+}
+@keyframes eskiz-veil-exit {from{opacity:.60;visibility:visible}to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce) {
+  :is(.btn,.icon-btn,.theme-toggle,.modal-h .x,.section-link,.section-page,.section-more summary,.profile-link,.create-action,.tabs button,.module-expander>summary,input.input,select.input,textarea.input),
+  :is(.section-more summary .ico,.create-more summary svg,.disc>summary::before,summary.fold-sum::before,.module-expander>summary::after),
+  :is(#new-trigger>.ico,#new-trigger>.lbl,#theme-toggle>.ico,.section-link>.ico) {transition:none!important}
+  :is(.modal-bg,.cmd-bg,.modal,.cmd,.section-more .section-more-panel,.toast) {animation:none!important}
+}
+
+/* Production, scanner and warehouse routes keep action controls and confirmation
+   surfaces completely still. CSS class is a presentation flag only, never a permission. */
+.steady-work-motion :is(#view,#page-actions,#modal-root) :is(.btn,.icon-btn,.modal-h .x,.input,.tabs button) {transition:none!important}
+.steady-work-motion :is(.modal-bg,.cmd-bg,.modal,.cmd,.toast) {animation:none!important}
+.steady-work-motion #modal-root.motion-veil-dismissed:empty::after {content:none;animation:none}

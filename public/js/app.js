@@ -20,7 +20,7 @@ import { applyShopBranding,toggleShopTheme } from './shop-branding.js'
 import {suppliersView} from './views/suppliers.js'
 import {costingView,costingSettingsView,jobCostingView} from './views/costing.js'
 import { productionView,productionJobView,workflowsView } from './views/production.js'
-import { api, $, $$, esc, route, runRouter, initials, on, toast, announce, acceptRoute, modal, closeModal, store, setShopFormat } from './core.js'
+import { api, $, $$, esc, route, runRouter, initials, on, toast, announce, acceptRoute, modal, closeModal, store, setShopFormat, wireTouchPress } from './core.js'
 import { dashboardView } from './views/dashboard.js'
 import { agentView } from './views/agent.js'
 import { productsView } from './views/products.js'
@@ -492,6 +492,7 @@ function openTaskMenu() {
 $('#new-trigger')?.addEventListener('click', openTaskMenu)
 window.addEventListener('psc:tasks', openTaskMenu)
 window.addEventListener('psc:assistant', (e) => openAssistant(e.detail))
+wireTouchPress()
 wireSearchHotkey()
 wireKeys()
 

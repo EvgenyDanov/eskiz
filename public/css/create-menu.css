@@ -12,7 +12,7 @@
 .create-group h4{margin:2px 6px 5px;font-size:12px;font-weight:650;color:var(--txt-2);letter-spacing:.015em}
 .create-action-list{display:grid;gap:2px;margin:0;padding:0;list-style:none}
 .create-action{display:grid;grid-template-columns:34px minmax(0,1fr) 16px;align-items:center;gap:10px;min-height:45px;padding:5px 7px;text-decoration:none;color:var(--txt);border-radius:8px;border:1px solid transparent;transition:background .12s,border-color .12s}
-.create-action:hover{background:var(--panel-2);border-color:var(--line)}
+@media(hover:hover) and (pointer:fine){.create-action:hover{background:var(--panel-2);border-color:var(--line)}}
 .create-action:focus-visible,.create-more summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .create-action-icon{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:8px;color:var(--accent-text,var(--txt));background:var(--panel-2)}
 .create-action-icon svg{width:18px;height:18px}

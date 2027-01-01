@@ -7,3 +7,7 @@
 
 svg.icon-sprite { display:none!important }
 .desk-icon { flex:none; width:18px; height:18px; vertical-align:-.22em; margin-inline-end:5px; }
+
+/* Production-floor actions intentionally have no animated movement or delayed state. */
+button:not(:disabled):not([aria-disabled=true]):active{box-shadow:inset 0 2px 5px rgb(0 0 0 / .25)}
+button:disabled,button[aria-disabled=true]{box-shadow:none;transition:none}

@@ -33,7 +33,7 @@ a{color:inherit}
 .desk-stock>div:not(:first-child),.desk-task>div:not(:first-child){text-align:right}
 .desk-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap;color:var(--muted);font-size:13px}
 .desk-button,.desk-primary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:7px 12px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font-weight:600;border-radius:8px;cursor:pointer;text-decoration:none}
-.desk-button:hover{background:var(--accent-bg)}
+@media(hover:hover) and (pointer:fine){.desk-button:not(:disabled):not([aria-disabled=true]):hover{background:var(--accent-bg)}}
 .desk-primary{background:var(--accent);color:var(--btn-txt);border-color:var(--accent)}
 .desk-button:disabled,.desk-primary:disabled{opacity:.5;cursor:not-allowed}
 .desk-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;align-items:start}
@@ -202,3 +202,14 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 
 svg.icon-sprite { display:none!important }
 .desk-icon { flex:none; width:18px; height:18px; vertical-align:-.22em; margin-inline-end:5px; }
+
+/* Shared interaction philosophy: fixed hit targets, immediate action and disabled state. */
+:root{--desk-motion-state:140ms;--desk-motion-press:80ms;--desk-motion-ease:cubic-bezier(.2,.72,.28,1)}
+.desk-nav button{transition:background-color var(--desk-motion-state) var(--desk-motion-ease),border-color var(--desk-motion-state) var(--desk-motion-ease),color var(--desk-motion-state) var(--desk-motion-ease),box-shadow var(--desk-motion-state) var(--desk-motion-ease)}
+:is(.desk-nav button,.desk-button,.desk-primary):not(:disabled):not([aria-disabled=true]):active{box-shadow:inset 0 2px 5px rgb(0 0 0 / .24)}
+.desk-nav button:not(:disabled):active{transition-duration:var(--desk-motion-press)}
+.desk-button,.desk-primary{transition:none}
+.desk-button:not(:disabled):not([aria-disabled=true]):active{background:var(--accent-bg)}
+.desk-primary:not(:disabled):not([aria-disabled=true]):active{background:color-mix(in srgb,var(--accent) 89%,var(--btn-txt))}
+:is(.desk-nav button,.desk-button,.desk-primary):is(:disabled,[aria-disabled=true],:focus-visible){transition:none}
+@media(prefers-reduced-motion:reduce){.desk-nav button,.desk-button,.desk-primary{transition:none!important}}

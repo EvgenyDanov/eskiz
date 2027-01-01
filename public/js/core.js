@@ -502,7 +502,12 @@ const escClose = (e) => { if (e.key === 'Escape') closeModal() }
 export function closeModal() {
   const root = $('#modal-root')
   const wasOpen = !!(root && root.firstElementChild)
-  if (root) root.innerHTML = ''
+  if (root) {
+    // Remove the real dialog synchronously (including sensitive fields, focus trap and
+    // pending observers). CSS may fade only a non-interactive, empty-root backdrop.
+    root.classList.toggle('motion-veil-dismissed', !!root.querySelector(':scope > .modal-bg'))
+    root.innerHTML = ''
+  }
   document.removeEventListener('keydown', escClose)
   const back = modalReturnFocus
   modalReturnFocus = null
@@ -689,11 +694,50 @@ let routeGen = 0
 export const routeToken = () => routeGen
 export const routeIsCurrent = (token) => token === routeGen
 
+// Some touch browsers defer :active until the tap is released. Paint the pressed
+// state on primary touch pointerdown, but never implement a click or intercept a gesture.
+// This is visual only: capture/passive listeners leave native activation, scrolling and
+// all disabled/pending checks untouched. Cancel/blur/navigation cannot strand a class.
+let touchPressWired = false, releaseTouchPress = () => {}
+export function wireTouchPress() {
+  if (touchPressWired) return
+  touchPressWired = true
+  let target = null, pointer = null
+  const clear = event => {
+    if (event && event.pointerId !== pointer) return
+    target?.classList.remove('motion-touch-pressed')
+    target = null; pointer = null
+  }
+  releaseTouchPress = () => clear()
+  const options = {capture:true, passive:true}
+  const controls = 'button.btn,a.btn[href],button.icon-btn,button.theme-toggle,.modal-h button.x,.section-link[href],.section-page[href],.section-more summary,.profile-link[href],a.create-action[href],.tabs button,.module-expander>summary'
+  document.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch') return
+    if (!event.isPrimary) { clear(); return } // multi-touch is a gesture, not a held button
+    clear()
+    const el = event.target?.closest?.(controls)
+    if (!el || el.matches(':disabled,[aria-disabled=true]') || el.closest('[inert],[aria-disabled=true]')) return
+    target = el; pointer = event.pointerId
+    target.classList.add('motion-touch-pressed')
+  }, options)
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) document.addEventListener(type,clear,options)
+  document.addEventListener('contextmenu',releaseTouchPress,options)
+  document.addEventListener('visibilitychange',() => { if(document.hidden)releaseTouchPress() },{passive:true})
+  window.addEventListener('blur',releaseTouchPress,{passive:true})
+}
+
+// Operational routes keep time-sensitive controls and confirmations visually still.
+// This set is presentation-only; it is deliberately not used for routing or access decisions.
+const STEADY_WORK_SECTIONS = new Set(['scan','lookup','production','production-execution','production-rules','production-demands','production-workload','production-stats','inventory','storage','warehouse-transfers','warehouse-picks','handling-transfers','handling-units','handling-groups','quarantine','cml-dispatch','board','tv','procurement','purchasing','run','move-in'])
+export const steadyWorkMotion = path => typeof path==='string' && STEADY_WORK_SECTIONS.has(path.replace(/^\//,'').split('/')[0])
+
 export async function runRouter() {
   const gen = ++routeGen
   // Сопоставляем только путь: параметры ?query (например ?new=1 или ?sep=1) не ломают
   // маршруты с $. Обработчики читают полный location.hash самостоятельно.
   const path = (location.hash.replace(/^#/, '') || '/').split('?')[0] || '/'
+  releaseTouchPress()
+  document.documentElement.classList.toggle('steady-work-motion', steadyWorkMotion(path))
   if(disabledCorePath(path)){lastHandler=null;setPage(t('core.modules.disabled','Optional integration unavailable'));$('#view').innerHTML=`<div class="card card-b"><p>${esc(t('core.modules.explanation','This optional integration is not installed. Your existing records are retained.'))}</p><a class="btn" href="#/settings">${esc(t('nav.settings','Settings'))}</a></div>`;return}
   // Панель ошибки назначает #view областью alert. Снимаем это при каждом
   // переходе, иначе всё приложение стало бы живой областью и
