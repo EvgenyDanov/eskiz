@@ -1,7 +1,8 @@
 import { t as settingT, th as settingH } from '../i18n.js'
 import { t, th, tph } from '../i18n.js'
 import { quantityBands } from '../shared/location-pricing.js'
-import { api, $, $$, esc, money, fmtDate, setPage, empty, toast, go, on, modal, closeModal, confirmModal , onOnce, guardLeave, onceClick } from '../core.js'
+import { parseMatrixPrice } from '../shared/matrix-price-input.js'
+import { api, $, $$, esc, money, fmtDate, shopLocale, setPage, empty, toast, go, on, modal, closeModal, confirmModal , onOnce, guardLeave, onceClick } from '../core.js'
 
 /* Custom price matrices — the shop's own price sheets, in any shape.
  *
@@ -201,11 +202,19 @@ function newMatrixModal() {
 let m = null
 let dirty = false
 let importing = false
+let pendingSave = null
+// The canonical server prices stay numeric. Preserve the editable text separately
+// until Save so an incomplete decimal or invalid value survives a grid redraw.
+let draftCells = []
+function resetDraftCells() {
+  const comma = new Intl.NumberFormat(shopLocale()).formatToParts(1.1).find(p=>p.type==='decimal')?.value===','
+  draftCells=m.cells.map(row=>row.map(price=>price===null?'':Number(price).toFixed(2).replace('.',comma?',':'.')))
+}
 
 export async function matrixEditor(id) {
   try { m = (await api.get(`/api/matrices/${id}`)).matrix }
   catch { setPage(t("matrices.one-title","Price matrix")); $('#view').innerHTML = empty('pricing', t("matrices.not-found","Matrix not found"), t("matrices.deleted-maybe","It may have been deleted."), `<a class="btn" href="#/matrices">${th("matrices.back-list","Back to matrices")}</a>`); return }
-  dirty = false; importing = false
+  dirty = false; importing = false; pendingSave=null; resetDraftCells()
   setPage(m.name, `<button class="btn ghost" id="mx-back">${th("matrices.back","Back")}</button><button class="btn primary" id="mx-save">${th("matrices.save","Save matrix")}</button>`,
     `<a href="#/pricing">${th("matrices.pricing","Pricing")}</a> / <a href="#/matrices">${th("matrices.title","Price matrices")}</a> /`)
   drawEditor()
@@ -278,18 +287,20 @@ function drawGrid() {
         <button class="mx-x" data-delrow="${ri}" title="${th("matrices.delete-row","Delete this row")}" type="button" aria-label="${th("matrices.remove-row","Delete the {name} row",{name:r})}">&times;</button>
       </th>
       ${m.cols.map((_c, ci) => `<td class="mx-cell">
-        <input class="mx-in" data-r="${ri}" data-c="${ci}" type="number" step="0.01" min="0" inputmode="decimal"
-          value="${m.cells[ri][ci] === null ? '' : Number(m.cells[ri][ci]).toFixed(2)}" placeholder="—"
+        <input class="mx-in" data-r="${ri}" data-c="${ci}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+          value="${esc(draftCells[ri][ci])}" placeholder="—" ${parseMatrixPrice(draftCells[ri][ci])===null?'aria-invalid="true"':''}
           aria-label="${esc(r)}, ${esc(m.cols[ci])}"></td>`).join('')}
     </tr>`).join('')}</tbody>`
   countCells()
 }
 
 function countCells() {
-  const filled = m.cells.flat().filter((v) => v !== null).length
+  const prices = draftCells.flat().map(parseMatrixPrice)
+  const filled = prices.filter(v=>v!==null&&v!=='').length
+  const invalid = prices.filter(v=>v===null).length
   const total = m.rows.length * m.cols.length
   const el = $('#mx-count')
-  if (el) el.textContent = `${m.rows.length} × ${m.cols.length} · ${t("matrices.priced-count","Prices entered: {filled} of {total}",{filled,total})}${dirty ? ' · '+t("matrices.unsaved","unsaved") : ''}`
+  if (el) el.textContent = `${m.rows.length} × ${m.cols.length} · ${t("matrices.priced-count","Prices entered: {filled} of {total}",{filled,total})}${invalid?' · '+t("matrices.invalid-prices-count","Invalid prices: {count}",{count:invalid}):''}${dirty ? ' · '+t("matrices.unsaved","unsaved") : ''}`
 }
 
 function wireEditor() {
@@ -297,8 +308,9 @@ function wireEditor() {
 
   // Header + cell edits patch the working copy in place — redrawing would blur the field mid-type.
   onOnce(root, '.mx-in', (_e, el) => {
-    const v = el.value.trim()
-    m.cells[+el.dataset.r][+el.dataset.c] = v === '' ? null : Math.max(0, Math.round(Number(v) * 100) / 100)
+    draftCells[+el.dataset.r][+el.dataset.c] = el.value
+    if(parseMatrixPrice(el.value)===null)el.setAttribute('aria-invalid','true')
+    else el.removeAttribute('aria-invalid')
     markDirty()
   }, 'input')
   onOnce(root, '.mx-h[data-col]', (_e, el) => { m.cols[+el.dataset.col] = el.value; markDirty() }, 'input')
@@ -307,25 +319,25 @@ function wireEditor() {
   onOnce(root, '[data-delrow]', (_e, el) => {
     if (m.rows.length <= 1) return toast(t("matrices.need-row","A matrix needs at least one row"))
     const i = +el.dataset.delrow
-    m.rows.splice(i, 1); m.cells.splice(i, 1)
+    m.rows.splice(i, 1); m.cells.splice(i, 1); draftCells.splice(i, 1)
     markDirty(); drawGrid()
   })
   onOnce(root, '[data-delcol]', (_e, el) => {
     if (m.cols.length <= 1) return toast(t("matrices.need-column","A matrix needs at least one column"))
     const i = +el.dataset.delcol
-    m.cols.splice(i, 1); m.cells.forEach((row) => row.splice(i, 1))
+    m.cols.splice(i, 1); m.cells.forEach((row) => row.splice(i, 1)); draftCells.forEach(row=>row.splice(i,1))
     markDirty(); drawGrid()
   })
 
   $('#mx-add-row').onclick = () => {
     m.rows.push(nextRowLabel())
-    m.cells.push(m.cols.map(() => null))
+    m.cells.push(m.cols.map(() => null)); draftCells.push(m.cols.map(()=>''))
     markDirty(); drawGrid()
     $$('.mx-h[data-row]').pop()?.select()
   }
   $('#mx-add-col').onclick = () => {
     m.cols.push(`${m.colLabel} ${m.cols.length + 1}`)
-    m.cells.forEach((row) => row.push(null))
+    m.cells.forEach((row) => row.push(null)); draftCells.forEach(row=>row.push(''))
     markDirty(); drawGrid()
     $$('.mx-h[data-col]').pop()?.select()
   }
@@ -350,6 +362,7 @@ function wireEditor() {
   // grid is the one screen where a shop types for ten minutes before saving once.
   const leaveEditor = (to) => {
     if (importing) return toast(t("matrices.wait-import","Wait for the price sheet to finish importing"))
+    if(pendingSave)return toast(t('matrices.wait-save','Wait for the matrix to finish saving'))
     if (!dirty) return go(to)
     confirmModal(t("matrices.leave","Leave without saving?"),
       settingT("settings-extra.matrices.kff926bdf7aba","The prices you typed are only in this browser. Leaving now discards them."),
@@ -363,6 +376,7 @@ function wireEditor() {
    * Refusing owns re-issuing the navigation once the shop has answered. */
   guardLeave((to) => {
     if (importing) { toast(t("matrices.wait-import","Wait for the price sheet to finish importing")); return false }
+    if(pendingSave){toast(t('matrices.wait-save','Wait for the matrix to finish saving'));return false}
     if (!dirty) return true
     confirmModal(t("matrices.leave","Leave without saving?"),
       settingT("settings-extra.matrices.kff926bdf7aba","The prices you typed are only in this browser. Leaving now discards them."),
@@ -393,7 +407,7 @@ function wireEditor() {
 
   $('#mx-file').onchange = e => {
     const file = e.target.files?.[0]; e.target.value = ''
-    if (!file || importing) return
+    if (!file || importing || pendingSave) return
     try { validateSheetFile(file) } catch (e) { $('#mx-note').textContent = e.message; return }
     const id = m.id, active = captureImportContext($('#mx-table'))
     confirmModal(t("matrices.replace","Replace saved prices?"), replacementWarning(), async () => {
@@ -415,7 +429,7 @@ function markDirty() { dirty = true; countCells() }
 if (typeof window !== 'undefined' && !window.__pscMxGuard) {
   window.__pscMxGuard = true
   window.addEventListener('beforeunload', (e) => {
-    if ((!dirty && !importing) || !document.getElementById('mx-table')) return
+    if ((!dirty && !importing && !pendingSave) || !document.getElementById('mx-table')) return
     e.preventDefault()
     e.returnValue = ''
   })
@@ -437,7 +451,7 @@ function replacementWarning() {
 }
 
 async function importSheet(request, onSuccess = () => {}) {
-  if (importing) return false
+  if (importing || pendingSave) return false
   const note = $('#mx-note'), active = captureImportContext($('#mx-table'))
   const controls = $$('#view input, #view select, #view button, #mx-save')
   const disabled = controls.map(el => el.disabled)
@@ -447,7 +461,7 @@ async function importSheet(request, onSuccess = () => {}) {
     const r = await request()
     if (!active()) return false
     onSuccess()
-    m = r.matrix; dirty = false
+    m = r.matrix; dirty = false; resetDraftCells()
     drawEditor()
     $('#mx-note').textContent = t("matrices.imported-saved","Imported and saved prices: {count}. Quotes use these prices now.",{count:r.filled})
     return true
@@ -461,7 +475,7 @@ async function importSheet(request, onSuccess = () => {}) {
 }
 
 function pasteModal() {
-  if (importing) return
+  if (importing || pendingSave) return
   const id = m.id, active = captureImportContext($('#mx-table'))
   modal({
     title: settingT("settings-extra.matrices.k8aba6e769bf6","Paste a price grid"), wide: true,
@@ -486,27 +500,51 @@ function pasteModal() {
   })
 }
 
+function validatedDraftCells() {
+  return draftCells.map((row,ri)=>row.map((raw,ci)=>{
+    const price=parseMatrixPrice(raw)
+    if(price!==null)return price===''?null:price
+    const input=$(`#mx-table .mx-in[data-r="${ri}"][data-c="${ci}"]`)
+    input?.setAttribute('aria-invalid','true')
+    input?.focus();input?.scrollIntoView({block:'nearest',inline:'nearest'})
+    throw Error(t('matrices.invalid-price','Check the price in row {row}, column {col}: enter a non-negative number with up to two decimal digits.',{row:m.rows[ri],col:m.cols[ci]}))
+  }))
+}
+
 async function save() {
-  if (importing) return
-  const note = $('#mx-note')
-  note.textContent = t("matrices.save-progress","Saving…")
+  if (importing || pendingSave) return
+  const note = $('#mx-note'),active=captureImportContext($('#mx-table'))
+  let payload
   try {
-    const payload = {
+    // All values must be valid before a single request is sent. A custom matrix
+    // uses null only for a blank cell; zero stays an actual zero price.
+    payload = {
       name: $('#mx-name').value.trim(),
       decoration:$('#mx-method').value.trim(),customerSupplied:$('#mx-contract').checked,
       description: $('#mx-desc').value.trim(),
       rowLabel: $('#mx-rl').value.trim(),
       colLabel: $('#mx-cl').value.trim(),
       unit: $('#mx-unit').value,
-      rows: m.rows, cols: m.cols, cells: m.cells,
+      rows: [...m.rows], cols: [...m.cols], cells: validatedDraftCells(),
     }
-    const r = await api.put(`/api/matrices/${m.id}`, payload)
-    m = r.matrix; dirty = false
+  } catch(e) { note.innerHTML=`<span style="color:var(--red)">${esc(e.message)}</span>`;toast(e.message,true);return }
+  const ticket={};pendingSave=ticket
+  const controls=$$('#view input, #view select, #view button, #mx-save, #mx-back')
+  const disabled=controls.map(el=>el.disabled);controls.forEach(el=>{el.disabled=true})
+  note.textContent=t("matrices.save-progress","Saving…")
+  try {
+    const r=await api.put(`/api/matrices/${m.id}`,payload)
+    if(!active()||pendingSave!==ticket)return
+    m=r.matrix;dirty=false;resetDraftCells()
     // The server may have de-duplicated headings or renamed a blank one, so redraw from its answer.
     drawEditor()
-    $('#mx-note').innerHTML = ("<span style=\"color:var(--accent)\">"+settingH("settings-extra.matrices.k8d35dbb12112","Saved — quotes use these prices now.")+"</span>")
+    $('#mx-note').innerHTML=("<span style=\"color:var(--accent)\">"+settingH("settings-extra.matrices.k8d35dbb12112","Saved — quotes use these prices now.")+"</span>")
     toast(t("matrices.saved","Matrix saved"))
-  } catch (e) { note.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>` }
+  }catch(e){if(active())note.innerHTML=`<span style="color:var(--red)">${esc(e.message)}</span>`}
+  finally{
+    controls.forEach((el,i)=>{el.disabled=disabled[i]})
+    if(pendingSave===ticket)pendingSave=null
+  }
 }
 
 /* ── the quote-side picker ────────────────────────────────────────────────────

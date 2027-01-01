@@ -1,6 +1,7 @@
 /** A price is a plain decimal with up to two fractional digits, never an expression
  * or a grouped number. A comma or a point is accepted, regardless of browser locale.
- * '' and zero retain the price-book API's existing meaning: use the calculated price.
+ * '' is blank and zero remains a real number. Each matrix API keeps its own
+ * semantics (price-book zero clears an override, custom-matrix zero is a price).
  * null means invalid, NOT a price or a request to clear a saved cell. */
 export function parseMatrixPrice(value) {
   if(typeof value!=='string')return null

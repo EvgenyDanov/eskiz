@@ -2371,3 +2371,11 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
   #pm-matrix-card .pm-matrix-scroll{--pm-label-width:90px;--pm-col-width:92px}
   #pm-matrix-card .pm-editable .pm-in{font-size:var(--fs-lg)}
 }
+
+/* Custom matrix direct entry keeps its existing editor, but a malformed price
+   stands out and keyboard focus does not change the silhouette of the field. */
+#mx-table .mx-in{min-height:44px;font-size:var(--fs-md)}
+#mx-table .mx-in[aria-invalid="true"]{border-color:var(--red)}
+#mx-table .mx-in:focus{outline:2px solid var(--accent);outline-offset:1px;border-radius:var(--r-md)}
+#mx-table .mx-in[aria-invalid="true"]:focus{outline-color:var(--red)}
+@media(max-width:640px){#mx-table .mx-in{font-size:var(--fs-lg)}}
