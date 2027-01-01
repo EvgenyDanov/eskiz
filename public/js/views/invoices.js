@@ -1,6 +1,6 @@
 import {updRegisterTitle} from './upd-register.js'
 import {coreOnlyUI} from '../shared/core-mode.js'
-import {invoiceUnitLabel} from './direct-invoice.js'
+import {invoiceUnitLabel,financeWorkflowStyles} from './direct-invoice.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
 import {icon,  api, $, $$, esc, money, fmtDate, pill, setPage, empty, toast, go, on, onOnce, modal, closeModal, confirmModal, formData, daysOut, copyText, onceClick, moreMenu, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
 import { plainPrintSpec } from '../shared/plain-words.js'
@@ -13,6 +13,7 @@ import { invoiceTermsChanges, invoiceTermsExpected } from '../shared/invoice-ter
 let filter = 'all'
 
 export async function invoicesView() {
+  financeWorkflowStyles()
   setPage(tr("invoices.title", "Invoices"), `${window.__me?.role==='owner'&&window.__me?.can_edit_profile===true?`<a class="btn ghost" href="#/invoices/upd-register">${esc(updRegisterTitle())}</a>`: ''}<a class="btn primary" href="#/invoices/new">${icon('file-plus')} ${htr("invoices.new", "New invoice").replace(/^[+＋]\s*/,'')}</a>`)
   const ls = listState()
   let rows = [], state = 'loading'
@@ -75,11 +76,11 @@ export async function invoicesView() {
     }
   }
 
-  $('#view').innerHTML = `<div class="searchbar">
-      <div class="tabs" id="tabs" role="group" aria-label="${htr("invoices.filter.label", "Filter invoices by status")}">${['all', 'unpaid', 'overdue', 'partial', 'paid', 'void'].map((s) => `<button type="button" data-s="${s}" class="${filter === s ? 'on' : ''}" aria-pressed="${filter === s}">${htr('invoices.filter.'+s,s[0].toUpperCase() + s.slice(1))}</button>`).join('')}</div>
-      <input class="input" id="list-q" type="search" placeholder="${htr("invoices.search.placeholder", "Search invoices or customers")}" aria-label="${htr("invoices.search.label", "Search invoices")}" autocomplete="off"><button type="button" id="list-reset" class="btn ghost" hidden>${esc(L("clear","Clear search"))}</button>${mobileSort(sortOptions,ls,L("sort","Sort by"),L("default-sort","Default order"))}
-      <div class="sp"></div><div id="sum" role="status" style="align-self:center"></div>
-    </div><div class="card" id="list"></div>`
+  $('#view').innerHTML = `<section class="finance-list-tools card card-b" aria-label="${htr("invoices.filter.label", "Filter invoices by status")}"><div class="finance-list-status">
+      <div class="tabs" id="tabs" role="group" aria-label="${htr("invoices.filter.label", "Filter invoices by status")}">${['all', 'unpaid', 'overdue', 'partial', 'paid', 'void'].map((s) => `<button type="button" data-s="${s}" class="${filter === s ? 'on' : ''}" aria-pressed="${filter === s}">${htr('invoices.filter.'+s,s[0].toUpperCase() + s.slice(1))}</button>`).join('')}</div></div><div class="finance-search-tools"><div class="finance-search-field"><label for="list-q">${htr("invoices.search.label", "Search invoices")}</label>
+      <input class="input" id="list-q" type="search" placeholder="${htr("invoices.search.placeholder", "Search invoices or customers")}" aria-label="${htr("invoices.search.label", "Search invoices")}" autocomplete="off"></div><button type="button" id="list-reset" class="btn ghost" hidden>${esc(L("clear","Clear search"))}</button>${mobileSort(sortOptions,ls,L("sort","Sort by"),L("default-sort","Default order"))}
+      <div id="sum" role="status"></div>
+    </div></section><div class="card" id="list"></div>`
   // #list is created ONCE per visit and only its innerHTML is repainted, so this binding used to
   // sit inside render() and stacked one more listener on every tab switch: by the sixth tab a
   // single click on a row ran go() six times. onOnce is keyed on (root, event, selector).
@@ -103,6 +104,7 @@ export async function invoicesView() {
 }
 
 export async function invoiceDetailView(id) {
+  financeWorkflowStyles()
   // The shop's size-upcharge map, same as estimateDetailView. Garment lines price off a size grid,
   // so without it this screen showed $0.00 per line above a correct invoice total.
   const nav = routeToken()
@@ -124,7 +126,7 @@ export async function invoiceDetailView(id) {
   // already withdrawn. The list's own balance expression got this right; the detail screen's did not.
   const manager=['owner','manager'].includes(cfg.role)
   const chaseable = bal > 0 && i.status !== 'void' && !i.payment_review
-  // One filled button — ask for the money — and the rare, heavier actions under More.
+  // Document actions remain in the page header; payment recording is beside the outstanding balance.
   const moreItems = [
     i.status !== 'void' && manager ? `<button class="btn ghost" id="credit" style="justify-content:flex-start;text-align:left">${htr("invoices.credit.issue", "Issue credit")}</button>` : '',
     direct ? '' : `<a class="btn ghost" href="/api/invoices/${id}/pdf" target="_blank" style="justify-content:flex-start;text-align:left">${htr("invoices.pdf", "Download PDF")}</a>`,
@@ -132,18 +134,29 @@ export async function invoiceDetailView(id) {
   ].join('')
   setPage(i.invoice_number, `
     ${chaseable && !coreOnlyUI() ? `<button class="btn" id="reqpay">${htr("invoices.pay.request", "Request payment")}</button>` : ''}
-    ${chaseable ? `<button class="btn ghost" id="pay">${htr("invoices.pay.record", "Record payment")}</button>` : ''}
     ${i.status === 'void' || i.payment_review ? '' : `<button class="btn ghost" id="send">${htr("invoices.send.action", "Email invoice")}</button>`}
     ${manager&&Number.isSafeInteger(direct?.job_id)&&direct.job_id>0?`<a class="btn ghost" href="#/work-order/job/${direct.job_id}?tab=documents&focus=upd">${htr('invoices.upd-from-order','UPD from order')}</a>`:''}
     ${manager ? `<a class="btn ${direct?'primary':''}" href="#/invoices/${id}/print-forms">${htr("invoices.ru-print","Russian payment invoice / print")}</a>` : ''}
     ${moreMenu(moreItems)}`,
     `<a href="#/invoices">${htr("invoices.title", "Invoices")}</a> /`)
 
-  $('#view').innerHTML = `${i.payment_review ? `<section class="setup-section" role="status"><h2>${htr("invoices.review.title", "Review this payment change")}</h2><p>${esc(i.payment_review)}</p><p>${htr("invoices.review.help", "Payment requests and invoice automations are paused. A refund returns money; an invoice credit reduces what the customer owes. Check both before resuming.")}</p>${manager ? `<button class="btn" id="review-payment">${htr("invoices.review.balance", "Review balance")}</button>` : `<p>${htr("invoices.review.manager", "An owner or manager must complete this review.")}</p>`} ${coreOnlyUI()?'':`<a class="btn ghost" href="#/payments">${htr("invoices.review.history", "Payment history & recheck")}</a>`}</section>` : ''}<div class="cols invoice-workspace">
-    <div class="card">
-      <div class="card-h"><h3>${esc(i.invoice_number)}</h3>${pill(i.status)}<div class="spacer"></div>
-        <a class="dim" href="#/contacts/${i.contact_id}" style="font-size:13px">${esc(i.contact_name || '')} →</a></div>
-      ${direct?.basis?`<p class="card-b dim">${htr("invoices.direct.reference","Reference / contract")}: ${esc(direct.basis)}</p>`:''}
+  $('#view').innerHTML = `${i.payment_review ? `<section class="setup-section" role="status"><h2>${htr("invoices.review.title", "Review this payment change")}</h2><p>${esc(i.payment_review)}</p><p>${htr("invoices.review.help", "Payment requests and invoice automations are paused. A refund returns money; an invoice credit reduces what the customer owes. Check both before resuming.")}</p>${manager ? `<button class="btn" id="review-payment">${htr("invoices.review.balance", "Review balance")}</button>` : `<p>${htr("invoices.review.manager", "An owner or manager must complete this review.")}</p>`} ${coreOnlyUI()?'':`<a class="btn ghost" href="#/payments">${htr("invoices.review.history", "Payment history & recheck")}</a>`}</section>` : ''}<div class="invoice-workspace finance-detail">
+    <section class="card card-b finance-overview" aria-label="${htr('invoices.detail.summary','Invoice summary')}">
+      <div class="finance-identity"><div><div class="finance-id-line"><h2>${esc(i.invoice_number)}</h2>${pill(i.status)}</div>
+      <a class="finance-customer" href="#/contacts/${i.contact_id}">${esc(i.contact_name || '—')} ${icon('arrow-up-right')}</a>
+      ${direct?.basis?`<p class="dim finance-basis">${htr("invoices.direct.reference","Reference / contract")}: ${esc(direct.basis)}</p>`:''}</div>
+      <div class="finance-due"><span class="dim">${htr("invoices.list.due","Due")}</span><strong>${fmtDate(i.due_date)}</strong>
+      ${bal > 0 && daysOut(i.due_date) < 0 && i.status!=='void' ? `<span class="pill red">${phtr("invoices.detail.late", Math.abs(daysOut(i.due_date)), {one:"{count} day late", other:"{count} days late"})}</span>` : ''}
+      ${i.po_number?`<span class="dim">${htr("invoices.detail.po","PO {number}",{number:i.po_number})}</span>`:''}</div></div>
+      <div class="finance-balance-grid">
+        <div><span>${htr("invoices.detail.invoice-total","Invoice total")}</span><strong>${money(i.amount_due)}</strong></div>
+        <div><span>${htr("invoices.list.paid","Paid")}</span><strong>${money(i.amount_paid)}</strong></div>
+        <div><span>${htr("invoices.detail.balance-due","Balance due")}</span><strong class="finance-due-amount">${i.status==='void'?'—':money(bal)}</strong></div>
+        ${chaseable ? `<button class="btn" id="pay">${htr("invoices.pay.record","Record payment")}</button>`:''}
+      </div>
+    </section>
+    <div class="card finance-document">
+      <div class="card-h"><h3>${htr("invoices.direct.positions","Invoice positions")}</h3></div>
       ${i.items.length ? `<table class="tbl stack doc-lines">
         <thead><tr><th>${htr("invoices.detail.description", "Description")}</th><th class="num">${htr("invoices.detail.qty", "Qty")}</th><th class="num">${included?htr("invoices.direct.gross-price","Unit price incl. tax"):htr("invoices.detail.rate", "Rate")}</th><th class="num">${included?htr("invoices.direct.gross-amount","Amount incl. tax"):htr("invoices.detail.amount", "Amount")}</th></tr></thead>
         <tbody>${i.items.map((it) => {
@@ -159,15 +172,20 @@ export async function invoiceDetailView(id) {
           ${reconciles ? `<div><span>${included?htr("invoices.direct.net-subtotal","Total excluding tax"):htr("invoices.detail.subtotal", "Subtotal")}</span><span>${money(i.subtotal)}</span></div>
           <div><span>${included?htr("invoices.direct.included-tax","Tax included"):htr("invoices.detail.tax", "Tax")}${i.tax_rate ? ` (${i.tax_rate}%)` : ''}</span><span>${money(i.tax)}</span></div>` : ''}
           ${i.credit_base ? `<div><span>${htr("invoices.detail.original", "Original invoice")}</span><span>${money(i.credit_base.amount_due)}</span></div>${i.credits.filter(c=>!c.cancelled_at).map(c=>`<div><span>${htr("invoices.credit.line", "Credit: {reason}", {reason:c.reason})}${c.tax_cents ? " " + htr("invoices.credit.includes-tax", "(includes {amount} tax)", {amount:money(c.tax_cents/100)}) : ''}</span><span>-${money((c.subtotal_cents+c.tax_cents)/100)}</span></div>`).join('')}` : ''}
-          <div><span>${htr("invoices.detail.invoice-total", "Invoice total")}</span><span>${money(i.amount_due)}</span></div>
-          <div><span>${htr("invoices.list.paid", "Paid")}</span><span style="${i.amount_paid > 0 ? 'color:var(--accent)' : ''}">${money(i.amount_paid)}</span></div>
-          <div class="g"><span>${htr("invoices.detail.balance-due", "Balance due")}</span><span style="${bal > 0 ? 'color:var(--amber)' : 'color:var(--accent)'}">${money(bal)}</span></div>
+          <div class="g"><span>${htr("invoices.detail.invoice-total", "Invoice total")}</span><span>${money(i.amount_due)}</span></div>
         </div>
       </div>
     </div>
 
-    <div class="stack">
-      <div class="card"><div class="card-b">
+    <div class="stack finance-payment-side">
+      <section class="card"><div class="card-h"><h3>${htr('invoices.detail.terms-title','Terms and delivery')}</h3></div><div class="card-b">
+        <dl class="finance-terms-values">${[[tr("invoices.terms.billing","Billing address"),i.billing_address],[tr("invoices.detail.ship-to","Ship to"),i.shipping_address]].map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value||tr("invoices.detail.not-set","Not set"))}</dd></div>`).join('')}</dl>
+        ${manager?`<button class="btn ghost sm" id="terms">${htr("invoices.terms.edit","Edit terms & addresses")}</button>`:''}
+      </div></section>
+
+      <div class="card" id="pay-list">
+        <div class="card-h"><h3>${htr("invoices.detail.payments", "Payments")}</h3></div>
+        <div class="card-b finance-payment-progress">
         <div class="row" style="justify-content:space-between;margin-bottom:8px">
           <span class="dim" style="font-size:11px;text-transform:uppercase;letter-spacing:.6px">${htr("invoices.detail.collected", "Collected")}</span>
           <strong>${Math.round(pct)}%</strong>
@@ -175,16 +193,7 @@ export async function invoiceDetailView(id) {
         <div style="height:7px;background:var(--bg);border-radius:5px;overflow:hidden">
           <div style="height:100%;width:${pct}%;background:var(--accent);border-radius:5px;transition:.3s"></div>
         </div>
-        <div class="row" style="margin-top:12px;justify-content:space-between;font-size:12.5px">
-          <span class="dim">${htr("invoices.detail.due-date", "Due {date}", {date:fmtDate(i.due_date)})}${i.po_number ? ` · ${htr("invoices.detail.po", "PO {number}", {number:i.po_number})}` : ''}</span>
-          ${bal > 0 && daysOut(i.due_date) < 0 ? `<span style="color:var(--red);font-weight:600">${phtr("invoices.detail.late", Math.abs(daysOut(i.due_date)), {one:"{count} day late", other:"{count} days late"})}</span>` : ''}
         </div>
-        ${manager ? `<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="terms">${htr("invoices.terms.edit", "Edit terms & addresses")}</button></div>` : ''}
-        ${i.billing_address || i.shipping_address ? `<details style="margin-top:12px"><summary>${htr("invoices.detail.addresses", "Invoice addresses")}</summary>${[[tr("invoices.terms.billing", "Billing address"),i.billing_address],[tr("invoices.detail.ship-to", "Ship to"),i.shipping_address]].map(([label,value]) => `<p><strong>${esc(label)}</strong></p><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(value || tr("invoices.detail.not-set", "Not set"))}</div>`).join('')}</details>` : ''}
-      </div></div>
-
-      <div class="card" id="pay-list">
-        <div class="card-h"><h3>${htr("invoices.detail.payments", "Payments")}</h3><div class="spacer"></div>${chaseable ? `<button class="btn ghost sm" id="pay2">${htr("invoices.pay.add", "+ Add")}</button>` : ''}</div>
         ${i.payments.length ? `<table class="tbl fit"><tbody>${i.payments.map((p) => `<tr>
           <td><strong>${money(p.amount)}</strong><div class="dim" style="font-size:11.5px">${htr("invoices.pay."+p.method,p.method)}${p.note ? ` · ${esc(p.note)}` : ''}</div></td>
           <td class="num dim" style="font-size:12px">${fmtDate(p.created_at)}</td>
@@ -236,9 +245,9 @@ export async function invoiceDetailView(id) {
   const openPay = () => modal({
     title: tr("invoices.pay.record", "Record payment"),
     body: `<div class="field"><label for="pay-amount">${htr("invoices.pay.amount", "Amount ({symbol})", {symbol:shopSymbol()})}</label><input class="input" id="pay-amount" name="amount" type="number" inputmode="decimal" step="0.01" value="${bal.toFixed(2)}"></div>
-      <div class="field"><label>${htr("invoices.pay.method", "Method")}</label><select class="input" name="method">
+      <div class="field"><label for="pay-method">${htr("invoices.pay.method", "Method")}</label><select class="input" id="pay-method" name="method">
         ${[['card', tr("invoices.pay.card", "Card")], ['check', tr("invoices.pay.check", "Check")], ['cash', tr("invoices.pay.cash", "Cash")], ['ach', tr("invoices.pay.ach", "Bank transfer (ACH)")], ['other', tr("invoices.pay.other", "Other")]].map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></div>
-      <div class="field"><label>${htr("invoices.pay.note", "Note")}</label><input class="input" name="note" placeholder="${htr("invoices.pay.note-place", "Check #1042, deposit, etc.")}"></div>
+      <div class="field"><label for="pay-note">${htr("invoices.pay.note", "Note")}</label><input class="input" id="pay-note" name="note" placeholder="${htr("invoices.pay.note-place", "Check #1042, deposit, etc.")}"></div>
       <p class="muted" style="font-size:12.5px">${htr("invoices.pay.balance-help", "Balance due is {balance}. A smaller amount is fine; the invoice then shows as partly paid.", {balance:money(bal)})}</p>
       <p id="pay-dup" role="alert" hidden style="font-size:12px;color:var(--amber);margin-top:8px"></p>`,
     footer: `<button class="btn ghost" data-close>${htr("invoices.cancel", "Cancel")}</button><button class="btn" id="go">${htr("invoices.pay.record", "Record payment")}</button>`,
@@ -278,7 +287,6 @@ export async function invoiceDetailView(id) {
   })
 
   $('#pay')?.addEventListener('click', openPay)
-  $('#pay2')?.addEventListener('click', openPay)
 
   // Amend terms and postal addresses. The amount is owned by the estimate's
   // line items, so it stays read-only here rather than letting the two documents disagree.

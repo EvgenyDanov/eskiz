@@ -1,4 +1,5 @@
 import { t as salesT, th as salesH } from '../i18n.js'
+import { financeWorkflowStyles } from './direct-invoice.js'
 import { api, today, $, esc, money, fmtDate, setPage, toast, go, on, copyText } from '../core.js'
 
 /**
@@ -16,8 +17,9 @@ const TERMS = [['due_on_receipt', 'Due now'], ['net_15', 'In 15 days'], ['net_30
 let state = null
 
 export async function doInvoiceView() {
+  financeWorkflowStyles()
   state = { step: 1, estimate: null, invoice: null }
-  setPage(salesT("sales-extra.do-invoice.bill-a-customer","Bill a customer"), `<a class="btn primary" href="#/invoices/new">${salesH("invoices.direct.title","New invoice")}</a>`, `<a href="#/">${salesH("sales-extra.do-invoice.home","Home")}</a> /`)
+  setPage(salesT("sales-extra.do-invoice.bill-a-customer","Bill a customer"), '', `<a href="#/">${salesH("sales-extra.do-invoice.home","Home")}</a> /`)
   const [approved, sent] = await Promise.all([api.get('/api/estimates?status=approved'), api.get('/api/estimates?status=sent')])
   // The shop's own deposit setting, for the hint on the terms step. Never worth failing the screen.
   api.get('/api/settings').then((cfg) => { const n = Number((cfg?.settings || cfg)?.deposit_percent); if (n >= 1 && n <= 100) depositPct = Math.round(n) }).catch(() => {})
@@ -37,7 +39,7 @@ function stepper() {
 }
 
 function draw() {
-  $('#view').innerHTML = `<div class="guide">${state.step===1?`<section class="card card-b" style="margin-bottom:16px"><h2>${salesH('invoices.direct.title','New invoice')}</h2><p>${salesH('invoices.direct.intro','Create an invoice directly, without a quote, or use an existing order.')}</p><a class="btn primary" href="#/invoices/new">${salesH('invoices.direct.title','New invoice')} →</a></section>`:''}${stepper()}<div id="g-body"></div></div>`
+  $('#view').innerHTML = `<div class="guide finance-quote">${state.step===1?`<section class="card card-b finance-quote-direct"><div><h2>${salesH('invoices.direct.title','New invoice')}</h2><p>${salesH('invoices.direct.intro','Create an invoice directly, without a quote, or use an existing order.')}</p></div><a class="btn primary" href="#/invoices/new">${salesH('invoices.direct.title','New invoice')} →</a></section>`:''}${stepper()}<div id="g-body"></div></div>`
   if (state.step === 1) return drawPick()
   if (state.step === 2) return drawTerms()
   return drawSend()
@@ -93,10 +95,10 @@ function drawTerms() {
     <h2 class="guide-q">${salesH("sales-extra.do-invoice.when-should-they-pay","When should they pay?")}</h2>
     <div class="choice-row" id="inv-terms" role="radiogroup" aria-label="${salesH("sales-extra.do-invoice.payment-terms","Payment terms")}">${TERMS.map(([v, l]) => `<button type="button" class="choice${v === term ? ' on' : ''}" role="radio" aria-checked="${v === term}" data-term="${v}">${esc(salesT("sales-extra.do-invoice.term-"+v,l))}</button>`).join('')}</div>
     ${lite() ? '' : `<h2 class="guide-q">${salesH("sales-extra.do-invoice.what-should-we-call-the-job","What should we call the job?")}</h2>
-      <div class="field"><label for="inv-title" class="sr-only">${salesH("sales-extra.do-invoice.job-name","Job name")}</label><input class="input" id="inv-title" value="${esc(e.items?.[0]?.description || 'Custom order')}"></div>
+      <div class="field"><label for="inv-title">${salesH("sales-extra.do-invoice.job-name","Job name")}</label><input class="input" id="inv-title" value="${esc(e.items?.[0]?.description || 'Custom order')}"></div>
       <p class="guide-hint">${salesH("sales-extra.do-invoice.the-job-goes-on-the-board-so-the-shop-can-start-printing","The job goes on the board so the shop can start printing.")}</p>
-      <h2 class="guide-q">When do they need it? <span class="dim" style="font-weight:400;font-size:var(--fs-sm)">${salesH("sales-extra.do-invoice.optional","optional")}</span></h2>
-      <div class="field narrow"><label for="inv-due" class="sr-only">${salesH("sales-extra.do-invoice.date-the-order-is-needed","Date the order is needed")}</label><input class="input" id="inv-due" type="date" min="${today()}"></div>
+      <h2 class="guide-q" id="inv-due-label">${salesH("sales-extra.do-invoice.date-the-order-is-needed","Date the order is needed")} <span class="dim" style="font-weight:400;font-size:var(--fs-sm)">${salesH("sales-extra.do-invoice.optional","optional")}</span></h2>
+      <div class="field narrow"><input class="input" id="inv-due" aria-labelledby="inv-due-label" type="date" min="${today()}"></div>
       <p class="guide-hint">${salesH("sales-extra.do-invoice.leave-it-blank-and-the-job-gets-your-normal-turnaround","Leave it blank and the job gets your normal turnaround.")}</p>`}
     <p class="guide-hint">${depositPct >= 100 ? salesT("sales-extra.do-invoice.if-you-take-cards-the-pay-page-lets-them-pay-the-whole-balance-online","If you take cards, the pay page lets them pay the whole balance online.") : `${salesH("sales-extra.do-invoice.if-you-take-cards-the-payment-page-lets-clients-pay-a-percent-deposit-or-the-full-amount-set-the-dep","If you take cards, the payment page lets clients pay a {percent}% deposit or the full amount. Set the deposit in Settings.",{percent:depositPct})}`}</p>
     <button type="button" class="btn primary big" id="inv-go">${lite() ? salesT("sales-extra.do-invoice.create-invoice","Create invoice →") : salesT("sales-extra.do-invoice.create-invoice-and-job","Create invoice and job →")}</button>
