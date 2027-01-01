@@ -6,7 +6,7 @@ import {mountOrderResponsibility} from './company-order-access.js'
 import {mountContactChannels} from './contact-channels.js'
 import {openOrderEstimateDraft,draftT} from './order-estimate-draft.js'
 import {orderHandlingPlaceholder,mountOrderHandling} from './order-handling-units.js'
-import {icon,  api, $, esc, fmtDate, shopLocale, shopNumber, setPage, routeToken, routeIsCurrent, announce } from '../core.js'
+import {icon,  api, $, esc, fmtDate, fmtTime, shopLocale, shopNumber, setPage, routeToken, routeIsCurrent, announce } from '../core.js'
 import { t, th } from '../i18n.js'
 import { specRevisionsPlaceholder, mountSpecRevisions } from './spec-revisions.js'
 import { orderIdentityPlaceholder, mountOrderIdentity } from './order-identity.js'
@@ -170,15 +170,35 @@ function finance(d,L) {
    ${card(T('estimate','Estimate'),`<div class="ow-metrics">${metric(T('estimateTotal','Estimate total'),moneyText(f?.estimate_total,f?.currency))}${metric(T('invoiceCount','Invoices'),f?countLabel(invoices):T('unknown','Not recorded'))}</div>`,(d.kind==='job'&&d.job?.status==='active'&&!d.estimate&&!invoices.length&&arrayHasExact(d)?`<button type="button" class="btn primary" data-ow-estimate-draft>${esc(draftT('title','Prepare draft estimate'))}</button>`:link(L.estimate,T('openEstimate','Open estimate')))+(d.kind==='job'&&d.job?.status==='active'&&!d.estimate&&!invoices.length&&arr(d.items).length&&arr(d.items).every(i=>i.source==='job_lines')?`<a class="btn" href="#/invoices/new?job=${d.job.id}">${esc(T('directInvoice','New invoice'))}</a>`:'')+link(L.costing,T('openCosting','Job costing')))}
    ${card(T('invoices','Invoices'),rows?`<div class="ow-list">${rows}</div>`:empty(f?T('noInvoices','No linked invoices recorded.'):T('unknown','Not recorded')))}`
 }
+// The API supplies a bounded history in record order. Retain every entry and
+// its source, including mirrored production/shipment entries; do not infer
+// missing timestamps, completion or a new event from presentation.
+function historyTimeline(history) {
+  const groups=[]
+  const shipmentActions=new Set(['record','correct','void'])
+  for(const e of history) {
+    const day=date(e.created_at), time=e.created_at?fmtTime(e.created_at):''
+    let group=groups.at(-1)
+    if(!group||group.day!==day){group={day,rows:[]};groups.push(group)}
+    const action=value(e.action), shipmentAction=e.source==='shipment'?action:e.source==='production'&&action.startsWith('shipment.')?action.slice(9):''
+    const title=shipmentActions.has(shipmentAction)
+      ? t('shared-extra.shipments.action-'+shipmentAction,action)
+      : e.source==='production'?t('production.event.'+action,action):action
+    const source=e.source==='production'?T('production','Production'):e.source==='shipment'?T('shipmentEvent','Shipment'):e.source?value(e.source):''
+    const glyph=e.source==='production'?'factory':e.source==='shipment'?'package':'activity'
+    group.rows.push(`<li class="ow-history-event"><span class="ow-history-icon">${icon(glyph)}</span><div class="ow-history-copy"><strong>${esc(title)}</strong><p>${esc(value(e.actor))}${source?' · '+esc(source):''}</p></div>${time?`<span class="ow-history-time">${esc(time)}</span>`:''}</li>`)
+  }
+  return groups.map(g=>`<section class="ow-history-day"><h4 class="ow-history-date">${esc(g.day)}</h4><ol class="ow-history-list">${g.rows.join('')}</ol></section>`).join('')
+}
 function documents(d,L) {
-  const history=arr(d.events), shipments=arr(d.shipments), c=d.capabilities||{}
-  // Descriptions and actor names are historical user data. Preserve them; escape all output.
-  const historyRows=history.map(e=>`<div class="ow-list-row"><div><strong>${esc(e.source==='production'?t('production.event.'+e.action,value(e.action)):value(e.action))}</strong><p>${esc(value(e.actor))}${e.source?' · '+esc(e.source==='production'?T('production','Production'):e.source==='shipment'?T('shipmentEvent','Shipment'):value(e.source)):''}</p></div><small>${esc(date(e.created_at))}</small></div>`).join('')
+  const history=arr(d.events), shipments=arr(d.shipments)
   const shipRows=shipments.map(s=>`<div class="ow-list-row"><div><strong>${esc(value(s.carrier||s.kind))}</strong><p>${esc(value(s.tracking_number))}</p></div>${pill(status(s.status),color(s.status))}<small>${esc(date(s.dispatched_on||s.created_at))}</small></div>`).join('')
   return `${heading(T('documents','Documents & history'),T('documentsIntro','Open the existing files or inspect recorded shipments and order events. Historical entries are retained as recorded.'))}
-    ${d.kind==='job'?'<section class="ow-card" data-legacy-upd hidden style="display:none"></section><section class="ow-card" data-legacy-primary-drafts hidden></section>':''}
-    ${L.packingSlip||L.manifest?card(T('documents','Documents & history'),`<div class="ow-action-grid">${link(L.manifest,T('manifest','Production manifest'))}${link(L.packingSlip,T('packingSlip','Packing slip'))}</div>`):''}
-    <div class="ow-grid">${card(T('shipments','Shipments'),shipRows?`<div class="ow-list">${shipRows}</div>`:empty(T('noShipments','No shipment records.')),link(L.shipping,T('openShipping','Open shipping')))}${card(T('history','History'),historyRows?`<div class="ow-list">${historyRows}</div>`:empty(T('noHistory','No history records returned.')))}</div>`
+    <div class="ow-documents-layout"><div class="ow-documents-primary">
+      ${d.kind==='job'?'<section class="ow-card" data-legacy-upd hidden style="display:none"></section><section class="ow-card" data-legacy-primary-drafts hidden></section>':''}
+      ${L.packingSlip||L.manifest?card(T('documents','Documents & history'),`<div class="ow-action-grid">${link(L.manifest,T('manifest','Production manifest'))}${link(L.packingSlip,T('packingSlip','Packing slip'))}</div>`):''}
+      ${card(T('shipments','Shipments'),shipRows?`<div class="ow-list">${shipRows}</div>`:empty(T('noShipments','No shipment records.')),link(L.shipping,T('openShipping','Open shipping')))}
+    </div><div class="ow-documents-history">${card(T('history','History'),history.length?`<div class="ow-history">${historyTimeline(history)}</div>`:empty(T('noHistory','No history records returned.')))}</div></div>`
 }
 function visibleTabs(d) {
   const c=d.capabilities||{}

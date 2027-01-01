@@ -27,3 +27,30 @@ test('one recommended next step, stage-aware and not an approval gate',async()=>
   assert.match(staff,/ow-next"><a[^>]+href="#\/production\/jobs\/11"/)
   assert.doesNotMatch(staff,/ow-next"><a[^>]+tab=revisions|href="#\/jobs\/11"/)
 })
+
+test('history retains each source in record order, does not invent time, translates known codes and escapes historical text',async()=>{
+  await initLanguage({language:'ru',fetcher})
+  setShopFormat({currency:'RUB',locale:'ru-RU',timezone:'Europe/Moscow'})
+  const d=fixture()
+  d.events=[
+    {source:'shipment',action:'record',actor:'Анна',created_at:'2026-12-30 09:00:00'},
+    {source:'production',action:'shipment.record',actor:'Анна',created_at:'2026-12-30 09:00:00'},
+    {source:'production',action:'art.changed',actor:'<img src=x>',created_at:'2026-12-29 21:15:00'},
+    {source:'production',action:'garments.counted',actor:'Михаил',created_at:'2026-12-29'},
+    {source:'production',action:'<script>unknown</script>',actor:'Михаил',created_at:null},
+    {source:'production',action:'task.reopen',actor:'Михаил'},
+  ]
+  const html=renderOrderWorkspace(d,'documents')
+  assert.equal((html.match(/class="ow-history-event"/g)||[]).length,6)
+  assert.equal((html.match(/class="ow-history-time"/g)||[]).length,3)
+  assert.equal((html.match(/<strong>Регистрация<\/strong>/g)||[]).length,2)
+  assert.match(html,/12:00/)
+  assert.match(html,/00:15/)
+  assert.match(html,/Макет изменён/)
+  assert.match(html,/Изделия пересчитаны/)
+  assert.match(html,/&lt;img src=x&gt;/)
+  assert.match(html,/&lt;script&gt;unknown&lt;\/script&gt;/)
+  assert.doesNotMatch(html,/<img src=x>|<script>unknown/)
+  d.capabilities.documents=false
+  assert.doesNotMatch(renderOrderWorkspace(d,'documents'),/ow-history-event|ow-tab-documents/)
+})

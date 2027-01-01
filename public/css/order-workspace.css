@@ -212,3 +212,27 @@
 @media(max-width:520px){.ow .ow-identity{gap:9px}.ow .ow-hero-details{gap:9px 14px}.ow .ow-hero-details .ow-info dd{font-size:13px}.ow .ow-hero-actions .ow-link{min-height:44px}.ow .ow-summary-metrics .ow-metric{padding:10px}}
 
 .ow .ow-hero:not(:has([data-order-identity])){grid-template-columns:minmax(0,1fr)}
+
+/* A factual event stream next to the documents it concerns. No fake status or
+   duplicate suppression: the source labels explain each recorded entry. */
+.ow-documents-layout,.ow-documents-primary,.ow-documents-history{display:grid;align-content:start;align-items:start;gap:16px;min-width:0}
+.ow-history{display:grid;gap:16px;min-width:0}
+.ow-history-day{display:grid;gap:8px;min-width:0}
+.ow-history-date{margin:0;color:var(--txt-2);font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
+.ow-history-list{list-style:none;padding:0;margin:0;display:grid;gap:10px;min-width:0}
+.ow-history-event{position:relative;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:10px;align-items:start;min-width:0}
+.ow-history-event:not(:last-child)::before{content:"";position:absolute;inset:30px auto -11px 15px;border-left:1px solid var(--line-2);pointer-events:none}
+.ow-history-icon{z-index:0;width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:var(--panel-2);color:var(--accent-text)}
+.ow-history-icon .ico{width:16px;height:16px}
+.ow-history-copy{min-width:0;padding:7px 0 8px;overflow-wrap:anywhere}
+.ow-history-copy strong{display:block;color:var(--txt);font-size:13.5px;line-height:1.35;font-weight:650}
+.ow-history-copy p{margin:4px 0 0;color:var(--txt-2);font-size:12px;line-height:1.45}
+.ow-history-time{padding-top:7px;color:var(--txt-2);font-size:12px;line-height:1.5;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(min-width:1300px){.ow-documents-layout{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}}
+@media(max-width:520px){.ow-documents-layout,.ow-documents-primary{gap:12px}.ow-history-event{gap:8px;grid-template-columns:32px minmax(0,1fr) auto}.ow-history-copy strong{font-size:13px}}
+/* Tabs stay discoverable on phones: no clipped labels or hidden sections in a
+   horizontally scrolled strip. Native buttons and roving keyboard focus stay intact. */
+@media(max-width:850px){.ow-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}.ow-tab{white-space:normal;overflow-wrap:anywhere;line-height:1.35;min-width:0;padding:9px 10px;text-align:center}}
+@media(max-width:520px){.ow-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.ow [data-legacy-primary-drafts][hidden]{display:none!important}
