@@ -144,3 +144,31 @@
  .catalog-page .cat-header .cat-actions .btn{width:100%;padding-inline:7px;white-space:normal}
  .catalog-page .cat-filter #cat-reset:disabled{display:none}
 }
+/* Catalog editor: identity, stock accounting, reference amounts, optional metadata, archive. */
+.cat-editor-modal .modal{display:flex;flex-direction:column;max-height:calc(100dvh - 2*clamp(8px,3vh,28px))}
+.cat-editor-modal .modal-h,.cat-editor-modal .modal-f{flex:none}
+.cat-editor-modal .modal-b{min-height:0;overflow:auto;overscroll-behavior:contain}
+.cat-editor-group{min-width:0;display:grid;gap:12px;padding:0 0 16px;border:0;border-bottom:1px solid var(--line);margin:0}
+.cat-editor-group[hidden]{display:none!important}
+.cat-editor-group h4{margin:0;font-size:15px;color:var(--txt);line-height:1.35}
+.cat-editor-group p{margin:0}
+.cat-editor-group .cat-field{align-content:start}
+.cat-editor-group .cat-field>span{display:block;color:var(--txt);font-size:13px;font-weight:650}
+.cat-editor-group .cat-field small{color:var(--txt-2);line-height:1.45}
+.cat-editor-group input[aria-invalid=true]{border-color:var(--red)}
+.cat-price-fields{border-top:0;margin-top:0}
+.cat-currency-row{max-width:250px}
+.cat-price-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cat-form-more>summary{padding:10px 0;font-size:14px;color:var(--txt)}
+.cat-form-more .cat-editor-group{margin-top:12px}
+.cat-editor-modal .cat-error:not([hidden]){padding:10px 12px;border:1px solid var(--red);border-radius:8px;font-size:13px}
+@media(max-width:680px){
+ .cat-editor-modal{padding:0!important;align-items:stretch}
+ .cat-editor-modal .modal{max-height:100dvh!important;width:100%;border-radius:0;height:100dvh!important}
+ .cat-editor-modal .modal-f .btn{flex:1;min-height:44px}
+ .cat-editor-group .cat-field .input{min-height:44px}
+ .cat-price-grid{grid-template-columns:1fr}
+ .cat-currency-row{max-width:100%}
+}
+.cat-editor-group .cat-field>label{margin:0;color:var(--txt);font-size:13px;font-weight:650;line-height:1.35}
+.cat-inline-error{display:block;color:var(--red);font-size:12px;line-height:1.45}

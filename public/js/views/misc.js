@@ -14,6 +14,7 @@ const savedSecretHtml=()=>esc(savedSecret())
 // bound once per page load and would otherwise capture only the first render's copy. See the note
 // at its reset in settingsView().
 let settingsDirty = false
+let settingsPane = null, settingsPaneAccount = null, settingsPaneRoute = null
 const outboxKind = kind => ({"estimate":tr("misc.refine.outbox.estimate","Estimate"),"art":tr("misc.refine.outbox.art","Artwork approval"),"invoice":tr("misc.refine.outbox.invoice","Invoice"),"payment":tr("misc.refine.outbox.payment","Payment"),"nudge":tr("misc.refine.outbox.nudge","Reminder"),"automation":tr("misc.refine.outbox.automation","Automation"),"sms":tr("misc.refine.outbox.sms","SMS"),"reply":tr("misc.refine.outbox.reply","Reply"),"chat":tr("misc.refine.outbox.chat","Chat"),"shipping":tr("misc.refine.outbox.shipping","Shipping"),"reorder":tr("misc.refine.outbox.reorder","Reorder")})[kind] || kind
 
 
@@ -329,6 +330,7 @@ export async function settingsView() {
   const route=routeToken()
   if(location.hash.split("?")[0]!=="#/settings")return
   setPage(tr("misc.settings","Settings"))
+  if(!document.getElementById("settings-workflow-css")){const link=document.createElement("link");link.id="settings-workflow-css";link.rel="stylesheet";link.href="/css/settings-workflow.css";document.head.append(link)}
   const d = await api.get('/api/settings')
   const s = d.settings
   const me = await api.get('/api/auth/me').catch(() => ({}))
@@ -349,8 +351,12 @@ export async function settingsView() {
   const zone = String(s.timezone || browserZone || 'UTC')
   const zoneChoices = (() => { let list = []; try { list = Intl.supportedValuesOf('timeZone') } catch { /* older browser */ } return [...new Set([zone, ...list])].sort() })()
   const sym = shopSymbol()
+  const regionalExample=(currency,locale)=>{
+    const fmt=moneyFormatter({currency,locale}),sample=new Date(2026,7,28,17,30)
+    return [fmt.number(1234.5),fmt.money(1234.5),sample.toLocaleDateString(fmt.locale,{day:'numeric',month:'short',year:'numeric'}),sample.toLocaleTimeString(fmt.locale,{hour:'2-digit',minute:'2-digit'})].join(' · ')
+  }
   const f = (name, label, hint = '', type = 'text') => `<div class="field"><label for="fs-${name}">${label}</label>
-    <input class="input" id="fs-${name}" name="${name}" type="${type}"${measureKinds[name]?' step="any"':''} value="${esc(measureKinds[name]?U.input(s[name],measureKinds[name]):s[name]||'')}">${hint ? `<div class="dim" style="font-size:11px;margin-top:4px">${hint}</div>` : ''}</div>`
+    <input class="input" id="fs-${name}" name="${name}" type="${type}"${hint?' aria-describedby="fs-'+name+'-hint"':''}${measureKinds[name]?' step="any"':''} value="${esc(measureKinds[name]?U.input(s[name],measureKinds[name]):s[name]??'')}">${hint ? `<div class="dim" id="fs-${name}-hint" style="font-size:11px;margin-top:4px">${hint}</div>` : ''}</div>`
   // Secret field: never prefills the stored value (it's redacted server-side). Shows a "saved"
   // affordance when one is on file; blank on save means "keep what's stored".
   const sf = (name, label, hint = '') => { const set = !!s[`${name}_set`]; return `<div class="field"><label for="fs-${name}">${label}${set ? (" <span class=\"pill green\" style=\"font-size:9.5px;padding:1px 6px\">" + trh("misc.saved","saved") + "</span>") : ''}</label>
@@ -381,8 +387,10 @@ export async function settingsView() {
   $('#view').innerHTML = `<div class="settings-workspace stack"><nav class="settings-jumps" aria-label="${trh("misc.sections","Settings sections")}">
       <a href="#/setup">${trh("misc.setupGuide","Setup guide")}</a><a href="#/branding">${trh("misc.branding","Logo & colors")}</a>${d.role==='owner'&&me.can_edit_profile===true?`<a href="#/modules">${esc(modulesTitle())}</a>`:''}${["owner","manager"].includes(d.role)?`<a href="#/document-forms">${trh("invoices.document-forms","Templates & seller details")}</a>`: ""}<button type="button" data-settings-jump="shop">${trh("misc.shop","Shop")}</button><button type="button" data-settings-jump="costing">${trh("misc.costing","Costing")}</button><button type="button" data-settings-jump="delivery">${trh("misc.emailSms","Email & SMS")}</button><button type="button" data-settings-jump="ai">${trh("misc.ai","AI")}</button><button type="button" data-settings-jump="slack">Slack</button><button type="button" data-settings-jump="modes">${trh("misc.advancedControls","Advanced controls")}</button></nav>
     <div class="card"><div class="card-h"><h3>${trh("misc.shop","Shop")}</h3></div><div class="card-b" id="shop">
+      <section class="settings-field-group" aria-labelledby="setting-identity"><h4 id="setting-identity">${trh("misc.workflow.identity","Organization identity")}</h4>
+      <div class="grid2">${f('shop_name', trh("misc.shopName","Shop name"))}${f('shop_tagline', trh("misc.tagline","Tagline"))}</div>
       <div class="field">
-        <label>${trh("misc.yourLogo","Your logo")}</label>
+        <label for="logo-file">${trh("misc.yourLogo","Your logo")}</label>
         <div class="logo-row">
           <div class="logo-prev" id="logo-prev">${s.shop_logo ? `<img src="/uploads/${esc(s.shop_logo)}" alt="">` : ("<span class=\"dim\" style=\"font-size:11.5px\">" + trh("misc.noLogo","no logo yet") + "</span>")}</div>
           <div>
@@ -393,21 +401,24 @@ export async function settingsView() {
           </div>
         </div>
       </div>
-      <div class="grid2">${f('shop_name', trh("misc.shopName","Shop name"))}${f('shop_tagline', trh("misc.tagline","Tagline"))}</div>
-      <div class="grid2">${f('shop_email', trh("misc.email","Email"), '', 'email')}${f('shop_phone', trh("misc.phone","Phone"))}</div>
+
+      </section><section class="settings-field-group" aria-labelledby="setting-contact"><h4 id="setting-contact">${trh("misc.workflow.contact","Contacts and address")}</h4><div class="grid2">${f('shop_email', trh("misc.email","Email"), '', 'email')}${f('shop_phone', trh("misc.phone","Phone"), '', 'tel')}</div>
       ${f('shop_address', trh("misc.address","Address"), trh("misc.addressHint","Appears on estimate and invoice PDFs"))}
-      <div class="grid2">${f('tax_rate', trh("misc.taxRate","Default tax rate (%)"), '', 'number')}${window.__EDITION === 'lite' ? '' : f('brand_name', trh("misc.productName","Product name"), trh("misc.productNameHint","What the sidebar says"))}</div>
+      </section><section class="settings-field-group" aria-labelledby="setting-region"><h4 id="setting-region">${trh("misc.workflow.region","Currency, regional format and tax")}</h4>
       <div class="grid2">
         <div class="field"><label for="fs-currency">${trh("misc.currency","Currency")}</label>
           <select class="input" id="fs-currency" name="currency" ${d.direct_invoice_currency_locked?'disabled':''}>${[...new Set([cur, ...CURRENCY_CHOICES])].map((c) => `<option value="${esc(c)}" ${c === cur ? 'selected' : ''}>${esc(c)} — ${esc(moneyFormatter({ currency: c, locale: loc }).money(1234.5))}</option>`).join('')}</select>
           <div class="dim" style="font-size:11px;margin-top:4px">${d.direct_invoice_currency_locked?trh("invoices.direct.currency-lock","Currency is frozen by issued direct invoices. Their balances cannot be relabeled."):trh("misc.currencyHint","Changes how currency is displayed; amounts and existing prices are not converted. Review your own prices and catalog before sending a quote.")}</div></div>
         <div class="field"><label for="fs-locale">${trh("misc.numberDate","Number & date format")}</label>
-          <select class="input" id="fs-locale" name="locale">${[...(LOCALE_CHOICES.some(([t]) => t === loc) ? [] : [[loc, loc]]), ...LOCALE_CHOICES].map(([t, label]) => `<option value="${esc(t)}" ${t === loc ? 'selected' : ''}>${esc(label)} — ${esc(moneyFormatter({ currency: cur, locale: t }).number(1234.5))} · ${esc(new Date(2026, 7, 28, 12).toLocaleDateString(t, { month: 'short', day: 'numeric' }))} · ${esc(new Date(2026, 7, 28, 17, 30).toLocaleTimeString(t, { hour: '2-digit', minute: '2-digit' }))}</option>`).join('')}</select>
-          <div class="dim" style="font-size:11px;margin-top:4px">${trh("misc.numberDateHint","How thousands, decimals and dates are written. Tax stays the rate above.")}</div></div>
+          <select class="input" id="fs-locale" name="locale" aria-describedby="settings-format-preview">${[...(LOCALE_CHOICES.some(([t]) => t === loc) ? [] : [[loc, loc]]), ...LOCALE_CHOICES].map(([t, label]) => `<option value="${esc(t)}" ${t === loc ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+          <div class="dim" style="font-size:11px;margin-top:4px">${trh("misc.numberDateHint","How thousands, decimals and dates are written. Tax stays the rate above.")}</div><div class="settings-format-sample"><strong>${trh("misc.workflow.preview","Preview:")}</strong> <output id="settings-format-preview" aria-live="polite">${esc(regionalExample(cur,loc))}</output></div></div>
       </div>
       <div class="field"><label for="fs-timezone">${trh("misc.timezone","Time zone")}</label>
         <select class="input" id="fs-timezone" name="timezone">${zoneChoices.map((z) => `<option value="${esc(z)}" ${z === zone ? 'selected' : ''}>${esc(z.replace(/_/g, ' '))}</option>`).join('')}</select>
         <div class="dim" style="font-size:11px;margin-top:4px">${trh("misc.timezoneHint","Decides when \"today\" rolls over — due dates, overdue invoices, ship dates and payment terms.")}</div></div>
+      <div class="settings-short-field">${f('tax_rate', trh("misc.taxRate","Default tax rate (%)"), '', 'number')}</div>
+      </section>
+      ${window.__EDITION === 'lite' ? '' : `<section class="settings-field-group" aria-labelledby="setting-brand"><h4 id="setting-brand">${trh("misc.workflow.appName","Interface title")}</h4>${f('brand_name', trh("misc.productName","Product name"), trh("misc.productNameHint","What the sidebar says"))}</section>`}
     </div></div>
 
     <div class="card">
@@ -432,7 +443,7 @@ export async function settingsView() {
             </div>` }).join('')}
           </div>
         </div>
-        <div class="field"><label>${trh("misc.defaultPress","Default press")}</label><select class="input" name="press_type">
+        <div class="field"><label for="fs-press_type">${trh("misc.defaultPress","Default press")}</label><select class="input" id="fs-press_type" name="press_type">
           <option value="auto" ${s.press_type === 'auto' ? 'selected' : ''}>${trh("misc.automatic","Automatic")}</option>
           <option value="manual" ${s.press_type === 'manual' ? 'selected' : ''}>${trh("misc.manual","Manual")}</option>
         </select><div class="dim" style="font-size:11px;margin-top:4px">${trh("misc.manualPressHint","Manual setup runs 12–72 min by color count")}</div></div>
@@ -452,6 +463,14 @@ export async function settingsView() {
           <div class="dim" style="font-size:11px;margin-bottom:6px">${trh("misc.serviceMultipliersHint","What embroidery, DTF, vinyl, patches and laser cost relative to screen printing. The Price Calculator prices every one of those services off these.")}</div>
           <a class="btn ghost sm" href="#/welcome" aria-describedby="svc-mult-lbl">${trh("misc.editServicePrices","Edit service pricing →")}</a>
         </div>
+
+        <section class="settings-field-group" aria-labelledby="setting-dtf"><h4 id="setting-dtf">${trh("misc.workflow.dtf","DTF roll and pricing")}</h4>
+          <p class="dim">${trh("misc.workflow.dtfHelp","These local settings control the roll width and price used by the layout tools. No payment or supplier service is needed.")}</p>
+        <div class="grid2">
+          ${f('dtf_price_per_inch', trh("units.linear-rate","DTF price per {unit} ({currency})",{unit:U.unit("linearRate"),currency:sym}), trh("units.linear-rate-help","What you charge per {unit} of roll used",{unit:U.unit("linearRate")}), 'number')}
+          ${f('dtf_min_charge', trh('misc.locale.dtfMinimum','Minimum charge ({currency})',{currency:sym}), trh("misc.dtfMinimumHint","Floor price for any sheet"), 'number')}
+        </div>
+        ${f('dtf_sheet_width', esc(U.label("units.roll-width-input","Roll width ({unit})")), trh("units.roll-width-help","Your DTF printer roll width, typically {width}",{width:U.show(22)}), 'number')}        </section>
 
         <details class="disc"><summary>${trh("misc.refine.costSummary","Advanced costing — {utilization}% utilization · {spoilage}% spoilage · {margin}% target margin",{utilization:cv('utilization_pct','30'),spoilage:cv('spoilage_pct','2'),margin:cv('target_margin_pct','45')})}</summary>
           <div class="disc-b">
@@ -541,11 +560,7 @@ export async function settingsView() {
       <div class="card-h"><h3>${trh("misc.onlinePayments","Online ordering & payments")}</h3><span class="pill ${s.stripe_secret_set ? 'green' : ''}">${s.payment_provider==='authorize_net' ? settingT("settings-extra.misc.kb2d0b10b1c41","Authorize.net selected") : s.payment_provider==='off' ? settingT("settings-extra.misc.ka0c937297862","Manual payments") : s.stripe_secret_set ? settingT("settings-extra.misc.kd9d5fb791692","Stripe key saved") : settingT("settings-extra.misc.ka2313fd7ba08","Configure payments")}</span></div>
       <div class="card-b" id="online">
         <p class="dim" style="font-size:12.5px;margin-bottom:14px;line-height:1.6">${trh("misc.refine.onlineExplanation","Customers build DTF gang sheets on your website and pay through your payment provider. Funds arrive in your account; we never handle them. Without online payments, orders arrive as quotes for you to follow up.")}</p>
-        <div class="grid2">
-          ${f('dtf_price_per_inch', trh("units.linear-rate","DTF price per {unit} ({currency})",{unit:U.unit("linearRate"),currency:sym}), trh("units.linear-rate-help","What you charge per {unit} of roll used",{unit:U.unit("linearRate")}), 'number')}
-          ${f('dtf_min_charge', trh('misc.locale.dtfMinimum','Minimum charge ({currency})',{currency:sym}), trh("misc.dtfMinimumHint","Floor price for any sheet"), 'number')}
-        </div>
-        ${f('dtf_sheet_width', esc(U.label("units.roll-width-input","Roll width ({unit})")), trh("units.roll-width-help","Your DTF printer roll width, typically {width}",{width:U.show(22)}), 'number')}
+
 
         <p><a class="btn ghost" href="#/payments">${trh("misc.paymentConnections","Payment connections — Stripe or Authorize.net")}</a></p><details class="disc"><summary>${trh("misc.refine.stripeKeys","Stripe keys")} — ${s.stripe_secret_set ? trh("misc.refine.stripeReplace","connected, replace the key") : trh("misc.refine.stripeBuilder","take card payment on the builder")}</summary>
           <div class="disc-b">
@@ -622,9 +637,9 @@ export async function settingsView() {
     ${aiCard(aiInfo, esc)}
     ${slackCard(esc)}
 
-    ${staffCard(d, me, esc)}
+    <div data-settings-card="team">${staffCard(d, me, esc)}</div>
 
-    <div class="card">
+    <div class="card" data-settings-card="data">
       <div class="card-h"><h3>${trh("misc.yourData","Your Data")}</h3><span class="pill green">${trh("misc.noLockin","no lock-in")}</span></div>
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;margin-bottom:12px;line-height:1.6">${trh("misc.dataComplete","Everything is yours, complete, right now —")} <strong style="color:var(--txt-2)">${trh("misc.lineItemsSizes","including line items and size breakdowns")}</strong>.
@@ -646,6 +661,12 @@ export async function settingsView() {
   </div>`
 
   if(core){
+    // Logo and workspace title have one editor now; do not overwrite branding with general settings.
+    const identity=document.getElementById('setting-identity')
+    if(identity)identity.textContent=tr('misc.workflow.orgName','Organization name')
+    document.getElementById('logo-pick')?.closest('.field')?.remove()
+    document.querySelector('[aria-labelledby="setting-brand"]')?.remove()
+    if(me.can_manage!==false&&identity){const note=document.createElement('p');note.className='settings-brand-link';note.innerHTML=trh('misc.workflow.brandHelp','Set the logo, interface name and colors together in')+' <a href="#/branding">'+trh('misc.branding','Logo & colors')+'</a>.';identity.parentElement.append(note)}
     for(const id of ['modes','online','gdrive','suppliers','ai','slack'])document.getElementById(id)?.closest('.card')?.remove()
     document.querySelectorAll('.settings-jumps [data-settings-jump="ai"],.settings-jumps [data-settings-jump="slack"],.settings-jumps [data-settings-jump="modes"],.settings-jumps a[href="#/setup"]').forEach(el=>el.remove())
     const delivery=document.getElementById('delivery')
@@ -674,16 +695,79 @@ export async function settingsView() {
   // again, on the screen holding the SMTP password and the Stripe keys. Every other screen with
   // this pattern (matrices, estimates, agent, pricing, onboarding) already keeps it at module
   // level; this was the one copy that did not.
-  const jumpTo = (id) => {
-    const section = document.getElementById(id)
-    if (!section) return
-    section.closest('details')?.setAttribute('open', '')
-    section.scrollIntoView({ block: 'start' })
-    section.setAttribute('tabindex', '-1'); section.focus({ preventScroll: true })
+  const workspace=document.querySelector('.settings-workspace'),navigation=workspace.querySelector('.settings-jumps')
+  const panel=document.createElement('div');panel.className='settings-panels';panel.id='settings-panels'
+  const paneFor=card=>{
+    if(card.dataset.settingsCard)return card.dataset.settingsCard
+    for(const id of ['shop','costing','delivery','terms','ai','slack','modes','online','gdrive','suppliers'])if(card.querySelector('#'+id))return id==='terms'?'wording':['online','gdrive','suppliers','ai','slack'].includes(id)?'integrations':id
+    return null
   }
-  for (const b of $$('[data-settings-jump]')) b.onclick = () => jumpTo(b.dataset.settingsJump)
-  const requestedSection = new URLSearchParams(location.hash.split('?')[1] || '').get('section')
-  if (['shop','costing','delivery','ai','slack','modes'].includes(requestedSection)) jumpTo(requestedSection)
+  workspace.append(panel)
+  const panels=new Map()
+  for(const card of Array.from(workspace.children)){
+    if(card===panel||card===navigation)continue
+    const key=paneFor(card);if(!key)continue
+    let pane=panels.get(key)
+    if(!pane){pane=document.createElement('section');pane.dataset.settingsPane=key;pane.id='settings-pane-'+key;pane.className='settings-pane';panels.set(key,pane);panel.append(pane)}
+    pane.append(card)
+  }
+  // Existing staff card links are useful once in the global settings menu, not repeated below every form.
+  const team=panels.get('team')
+  const links=team?Array.from(team.querySelectorAll('a[href]')):[]
+  for(const link of links)navigation.append(link)
+  if(core&&links.length){team.remove();panels.delete('team')}
+  const extraPanes={wording:tr("misc.workflow.documents","Document terms and messages"),data:tr("misc.yourData","Your Data"),integrations:tr("misc.workflow.integrations","External services"),team:tr("misc.workflow.access","Employees and access")}
+  // Legacy external-service jump aliases share one pane. Core editions have already removed unsupported services above.
+  navigation.querySelectorAll('[data-settings-jump="ai"],[data-settings-jump="slack"]').forEach(b=>b.remove())
+  const buttons=new Map()
+  for(const [key,pane] of panels){
+    let button=navigation.querySelector('[data-settings-jump="'+key+'"]')
+    if(!button){button=document.createElement('button');button.type='button';button.dataset.settingsJump=key;button.textContent=extraPanes[key]||key;navigation.append(button)}
+    button.setAttribute('aria-controls',pane.id);button.setAttribute('aria-pressed','false');buttons.set(key,button)
+    pane.setAttribute('aria-label',button.textContent)
+  }
+  const regionalSection=workspace.querySelector('[aria-labelledby="setting-region"]')
+  const shopPane=panels.get('shop'),shopHeading=shopPane?.querySelector('.card-h h3')
+  if(regionalSection&&shopPane){
+    const button=document.createElement('button');button.type='button';button.dataset.settingsJump='regional';button.textContent=tr('misc.workflow.regionalNav','Currency and regional format');button.setAttribute('aria-controls',shopPane.id);button.setAttribute('aria-pressed','false');navigation.append(button)
+    const organized=new Map();for(const [key,value] of buttons){organized.set(key,value);if(key==='shop')organized.set('regional',button)}buttons.clear();for(const [key,value] of organized)buttons.set(key,value)
+  }
+  const linkNodes=Array.from(navigation.querySelectorAll('a[href]'))
+  for(const link of linkNodes)link.classList.remove('btn','ghost','primary','sm')
+  const groups=[[tr("misc.workflow.localSettings","Organization settings"),[...buttons.values()]],[tr("misc.workflow.related","Related screens"),linkNodes]]
+  for(const [label,nodes] of groups){if(!nodes.length)continue;const related=nodes===linkNodes,group=document.createElement(related?'details':'div');group.className='settings-nav-group'+(related?' settings-related':'');const heading=document.createElement(related?'summary':'h3');heading.textContent=label;group.append(heading);if(related){group.open=window.matchMedia('(min-width:851px)').matches;const inside=document.createElement('div');inside.className='settings-related-links';for(const node of nodes)inside.append(node);group.append(inside)}else for(const node of nodes)group.append(node);navigation.append(group)}
+  const backToSections=document.createElement('button');backToSections.type='button';backToSections.className='btn ghost settings-back-sections';backToSections.textContent=tr('misc.workflow.backSections','Back to settings sections');backToSections.onclick=()=>{backToSections.classList.remove('is-needed');navigation.scrollIntoView({block:'start'});buttons.get(settingsPane)?.focus({preventScroll:true})};panel.prepend(backToSections)
+  const saveButton=workspace.querySelector('#save')
+  if(saveButton){saveButton.textContent=tr('misc.workflow.saveAll','Save all changes');const bar=saveButton.parentElement;bar.classList.add('settings-action-row');panel.append(bar)}
+  const readonly=Array.from(workspace.children).find(el=>el!==navigation&&el!==panel&&el.classList.contains('card'));if(readonly)panel.append(readonly)
+  const alias=key=>['ai','slack','online','gdrive','suppliers'].includes(key)?'integrations':key==='terms'||key==='tpl'?'wording':key
+  function selectSettingsPane(key,{focus=false}={}){
+    key=alias(key);if(!panels.has(key)&&key!=='regional')key='shop'
+    settingsPane=key
+    for(const [name,pane] of panels)pane.hidden=name!==key&&!(key==='regional'&&name==='shop')
+    if(regionalSection&&shopPane){
+      for(const fieldGroup of shopPane.querySelectorAll('.settings-field-group'))fieldGroup.hidden=key==='regional'?fieldGroup!==regionalSection:fieldGroup===regionalSection
+      if(shopHeading){shopHeading.textContent=key==='regional'?tr('misc.workflow.regionalNav','Currency and regional format'):tr('misc.shop','Shop');shopPane.setAttribute('aria-label',shopHeading.textContent)}
+    }
+    for(const [name,button] of buttons)button.setAttribute('aria-pressed',String(name===key))
+    if(focus){backToSections.classList.add('is-needed');const pane=panels.get(key==='regional'?'shop':key);pane.setAttribute('tabindex','-1');pane.focus({preventScroll:true});panel.scrollIntoView({block:'start'})}
+  }
+  function revealSettingsField(el,message){
+    const pane=el?.closest('[data-settings-pane]')
+    if(pane)selectSettingsPane(regionalSection?.contains(el)?'regional':pane.dataset.settingsPane)
+    for(let d=el?.closest('details');d;d=d.parentElement?.closest('details'))d.open=true
+    if(el&&message){const error=document.createElement('small');error.className='settings-inline-error';error.id=el.id+'-error';document.getElementById(error.id)?.remove();error.textContent=message;el.after(error);el.setAttribute('aria-invalid','true');el.dataset.settingsErrorId=error.id;el.setAttribute('aria-describedby',[...new Set((el.getAttribute('aria-describedby')||'').split(' ').filter(Boolean).concat(error.id))].join(' '))}
+    el?.focus();el?.select?.()
+  }
+  const requestedSection=new URLSearchParams(location.hash.split('?')[1]||'').get('section')
+  const currentAccount=window.__me
+  if(settingsPaneAccount!==currentAccount||settingsPaneRoute!==location.hash){settingsPaneAccount=currentAccount;settingsPaneRoute=location.hash;settingsPane=alias(requestedSection||'shop')}
+  for(const [key,button] of buttons)button.onclick=()=>selectSettingsPane(key,{focus:true})
+  selectSettingsPane(settingsPane||'shop')
+  const formatPreview=document.getElementById('settings-format-preview')
+  const syncRegion=()=>{if(formatPreview)formatPreview.textContent=regionalExample(document.getElementById('fs-currency').value,document.getElementById('fs-locale').value)}
+  document.getElementById('fs-currency')?.addEventListener('change',syncRegion)
+  document.getElementById('fs-locale')?.addEventListener('change',syncRegion)
   settingsDirty = false
   // Element-based, not '#view [name]'. Two sets of real settings carry no name attribute at all:
   // the extended-size upcharge grid (id/data-up only) and the whole lite-edition "Sending Email"
@@ -696,18 +780,24 @@ export async function settingsView() {
    * tax rate at the top and nothing in sight says it is not saved yet, or how to save it. This bar
    * appears with the first change and stays at the foot of the screen; it presses the same button,
    * so there is still one save path. */
-  let leavingAfterSave = false
+  let leavingAfterSave = false, savingSettings = false
   const showSaveBar = () => {
     if (!$('#save') || $('#settings-savebar')) return
     const bar = document.createElement('div')
     bar.id = 'settings-savebar'
     bar.setAttribute('role', 'status')
     bar.className = 'settings-savebar'
-    bar.innerHTML = ("<span class=\"settings-savebar-msg\">" + trh("misc.unsavedChanges","You have unsaved changes") + "</span><button type=\"button\" class=\"btn\" id=\"settings-savebar-go\">" + trh("misc.saveSettings","Save settings") + "</button>")
+    bar.innerHTML = '<span class="settings-savebar-msg">'+trh("misc.unsavedChanges","You have unsaved changes")+'</span>'
+    const button=$('#save');bar.append(button)
     $('#view').appendChild(bar)
-    $('#settings-savebar-go').onclick = () => $('#save')?.click()
   }
-  const markSettingsDirty = () => { settingsDirty = true; showSaveBar() }
+  const markSettingsDirty = event => {
+    settingsDirty = true; showSaveBar()
+    const field=event?.target
+    if(field?.dataset.settingsErrorId){document.getElementById(field.dataset.settingsErrorId)?.remove();const references=(field.getAttribute('aria-describedby')||'').split(' ').filter(x=>x&&x!==field.dataset.settingsErrorId);delete field.dataset.settingsErrorId;field.removeAttribute('aria-invalid');if(references.length)field.setAttribute('aria-describedby',references.join(' '));else field.removeAttribute('aria-describedby')}
+    const key=regionalSection?.contains(field)?'regional':field?.closest('[data-settings-pane]')?.dataset.settingsPane,button=buttons.get(key)
+    if(button){button.dataset.dirty='true';button.setAttribute('aria-label',button.textContent+' — '+tr('misc.unsavedChanges','You have unsaved changes'))}
+  }
   for (const el of $$('#view input:not([type=file]), #view select, #view textarea')) el.addEventListener('input', markSettingsDirty)
   const repaint = () => repaintSettings()
   const repaintChrome = () => { repaint(); window.dispatchEvent(new Event('psc:settings')) }
@@ -725,6 +815,7 @@ export async function settingsView() {
   }
   guardLeave((to) => {
     if (!settingsDirty) return true
+    if(savingSettings){toast(tr("misc.workflow.saving","Saving settings, please wait…"));return false}
     confirmModal(tr("misc.leaveWithoutSave","Leave without saving?"), tr("misc.browserOnly","The settings you changed are only in this browser so far."),
       () => { settingsDirty = false; go(to) }, tr("misc.discardChanges","Discard changes"), { label: tr("misc.saveContinue","Save and continue"), run: () => saveThenGo(to) })
     return false
@@ -872,6 +963,7 @@ export async function settingsView() {
 
   const saveBtn = $('#save')
   if (saveBtn) saveBtn.onclick = async () => {
+    if(savingSettings)return
     // Every settings card that holds a [name] field. #gdrive was missing from this list, and the
     // only other writer of its two keys is the Connect Drive button — which is rendered disabled
     // until they are already saved. A shop pasted its Google Client ID and secret, was told
@@ -903,7 +995,7 @@ export async function settingsView() {
       const n = Number(payload[key])
       if (!Number.isFinite(n) || n < lo || n > hi) {
         const el = $(`[name="${key}"]`)
-        if (el) { el.closest('details')?.setAttribute('open', ''); el.focus(); el.select?.() }
+        if(el) revealSettingsField(el,what)
         toast(what, true)
         return
       }
@@ -916,7 +1008,7 @@ export async function settingsView() {
       // The field is inside a closed disclosure, so an inline message alone would be invisible.
       // Open its drawer, put the cursor in the offending box, and say it out loud too.
       const el = $(`[name="${bad.name}"]`)
-      if (el) { el.closest('details')?.setAttribute('open', ''); el.focus(); el.select?.() }
+      if(el) revealSettingsField(el,bad.msg)
       if (err) err.textContent = bad.msg
       toast(bad.msg, true)
       return
@@ -926,6 +1018,11 @@ export async function settingsView() {
       if (!window.confirm(tr("misc.currencyChangeConfirm","Changing the currency changes its label only. Amounts are not converted. Existing invoices will be shown in the new currency. Make sure the amounts belong to it."))) return
       payload.confirm_currency_change = true
     }
+    savingSettings=true
+    const locked=Array.from(workspace.querySelectorAll('input:not(:disabled),select:not(:disabled),textarea:not(:disabled),button:not(:disabled)'))
+    if(!locked.includes(saveBtn))locked.push(saveBtn)
+    for(const element of locked)element.disabled=true
+    saveBtn.textContent=tr('misc.workflow.saving','Saving settings, please wait…')
     try {
       const saved = await api.put('/api/settings', payload)
       // The server answers with what it stored (normalised — 'eur' came back 'EUR'). Apply it here
@@ -933,9 +1030,10 @@ export async function settingsView() {
       setShopFormat(saved)
       // Saving on the way out (the leave dialog) must not repaint Settings: that repaint is async
       // and landed AFTER the next screen had drawn, leaving Settings on screen under another URL.
-      toast(tr("misc.settingsSaved","Settings saved")); settingsDirty = false; if (!leavingAfterSave && routeIsCurrent(route) && location.hash.split('?')[0]==='#/settings') settingsView(); window.dispatchEvent(new Event('psc:settings'))
+      toast(tr("misc.settingsSaved","Settings saved")); settingsDirty = false; if (!leavingAfterSave && routeIsCurrent(route) && location.hash.split('?')[0]==='#/settings') await settingsView(); window.dispatchEvent(new Event('psc:settings'))
     }
     catch (e) { toast(e.message, true) }
+    finally{savingSettings=false;for(const element of locked)if(element.isConnected)element.disabled=false;if(saveBtn.isConnected)saveBtn.textContent=tr('misc.workflow.saveAll','Save all changes')}
   }
 
   // AI card: swap the model list when the provider changes; test the key without saving.
@@ -1122,7 +1220,7 @@ function emailCard(s, notif, esc) {
       <p class="dim" style="font-size:12.5px;margin-bottom:15px;line-height:1.6">${trh("misc.sendingEmailHint","Connect your shop's email and estimates, invoices and reminders go out")} <strong style="color:var(--txt-2)">${trh("misc.ownAddress","from your own address")}</strong> — ${trh('misc.locale.mailAddressHelp','your customers see {address}, reply straight to you, and receive it in their inbox like any other email from you.',{address:from||'you@yourshop.com'})}
         ${live ? '' : ("<br><span style=\"color:var(--txt-3)\">" + trh("misc.emailNotConnectedHint","Until this is connected, what you send is saved to your Outbox with a shareable link, but not emailed.") + "</span>")}</p>
 
-      <div class="field"><label>${trh("misc.emailHost","Who hosts your email?")}</label>
+      <div class="field"><label for="mail-prov">${trh("misc.emailHost","Who hosts your email?")}</label>
         <select class="input" id="mail-prov">
           <option value="">${trh("misc.chooseProvider","— choose your provider —")}</option>
           ${Object.entries(MAIL_PRESETS).map(([k, v]) => `<option value="${k}"${cur === k ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}
@@ -1130,17 +1228,17 @@ function emailCard(s, notif, esc) {
       </div>
 
       <div class="grid2" style="margin-top:10px">
-        <div class="field"><label>${trh("misc.yourEmail","Your email address")}</label>
+        <div class="field"><label for="mail-user">${trh("misc.yourEmail","Your email address")}</label>
           <input class="input" id="mail-user" type="email" value="${esc(s.smtp_user || s.shop_email || '')}" placeholder="orders@yourshop.com"></div>
-        <div class="field"><label>${trh("misc.refine.password","Password")}${s.smtp_pass_set ? (" <span class=\"pill green\" style=\"font-size:9.5px;padding:1px 6px\">" + trh("misc.saved","saved") + "</span>") : ''}</label>
+        <div class="field"><label for="mail-pass">${trh("misc.refine.password","Password")}${s.smtp_pass_set ? (" <span class=\"pill green\" style=\"font-size:9.5px;padding:1px 6px\">" + trh("misc.saved","saved") + "</span>") : ''}</label>
           <input class="input" id="mail-pass" type="password" autocomplete="off" placeholder="${s.smtp_pass_set ? savedSecretHtml() : trh('misc.locale.appPassword','app password')}"></div>
       </div>
 
       <div class="dim" id="mail-hint" style="font-size:11.5px;line-height:1.6;margin-top:2px">${cur && MAIL_PRESETS[cur]?.appPw ? MAIL_PRESETS[cur].appPw : ''}</div>
 
       <div id="mail-manual" class="grid2" style="margin-top:10px;${cur === 'other' ? '' : 'display:none'}">
-        <div class="field"><label>${trh("misc.mailServer","Mail server (SMTP host)")}</label><input class="input" id="mail-host" value="${esc(s.smtp_host || '')}" placeholder="mail.yourhost.com"></div>
-        <div class="field"><label>${trh("misc.port","Port")}</label><input class="input" id="mail-port" type="number" value="${esc(s.smtp_port || '587')}"></div>
+        <div class="field"><label for="mail-host">${trh("misc.mailServer","Mail server (SMTP host)")}</label><input class="input" id="mail-host" value="${esc(s.smtp_host || '')}" placeholder="mail.yourhost.com"></div>
+        <div class="field"><label for="mail-port">${trh("misc.port","Port")}</label><input class="input" id="mail-port" type="number" value="${esc(s.smtp_port || '587')}"></div>
       </div>
 
       <div class="row" style="gap:8px;margin-top:16px;align-items:center">

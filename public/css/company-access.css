@@ -98,3 +98,10 @@
 .ca-role-footer .btn{min-height:44px}
 #ca-role-form input,#ca-role-form select,#ca-role-form summary{scroll-margin-bottom:112px}
 @media(max-width:600px){.ca-role-footer-row{align-items:stretch}.ca-role-save-status{flex:1 0 100%}.ca-role-footer .ca-actions{flex:1 0 100%}.ca-role-footer .ca-actions .btn{flex:1}}
+/* One-click index for the permission editor. It is not a second selection state. */
+.ca-permission-jumps{display:flex;flex-wrap:wrap;gap:6px;min-width:0;margin:0 0 8px}
+.ca-permission-jumps .btn{min-width:0;white-space:normal;text-align:start}
+.ca-permission-jumps [data-jump-count]{font-size:11px;font-variant-numeric:tabular-nums;color:var(--txt-2)}
+.ca-permission-jumps [hidden]{display:none!important}
+.ca-permission-details summary{scroll-margin:18px}
+@media(max-width:600px){.ca-permission-jumps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ca-permission-jumps .btn{min-height:44px;justify-content:space-between}}

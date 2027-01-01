@@ -27,3 +27,21 @@
 .profile-avatar-actions:focus-within label {outline:2px solid var(--accent);outline-offset:3px}
 .profile-avatar-actions [hidden] {display:none}
 .profile-card textarea {resize:vertical;min-height:100px}
+/* Separate editable personal details from administrator-owned work details and independent saves. */
+.profile-page{width:min(1120px,100%);grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}
+.profile-page .profile-card{min-width:0}
+.profile-page #profile-info-form .field{display:grid;gap:6px;min-width:0}
+.profile-page .profile-readonly .field{display:grid;gap:6px;min-width:0}
+.profile-page .profile-card .field>input,.profile-page .profile-card .field>select,.profile-page .profile-card .field>textarea{width:100%;min-width:0}
+.profile-photo{display:flex;align-items:flex-start;gap:15px;margin-bottom:16px;min-width:0}
+.profile-photo>div:last-child{min-width:0;flex:1}
+.profile-photo .profile-avatar-actions{margin-top:0}
+.profile-assignment input[readonly]{border-style:dashed;background:var(--panel-2);color:var(--txt-2)}
+.profile-page .profile-assignment .field{margin-top:14px}
+.profile-page .profile-assignment input::placeholder{color:var(--txt-2)}
+.profile-page .profile-card[aria-labelledby=profile-preferences-title]{grid-column:1;grid-row:2}
+.profile-page .profile-card[aria-labelledby=profile-password-title]{grid-column:2;grid-row:2}
+@media(max-width:850px){.profile-page{grid-template-columns:1fr;max-width:680px}.profile-page .profile-card[aria-labelledby]{grid-column:auto;grid-row:auto}}
+@media(max-width:560px){.profile-page .profile-photo{gap:10px}.profile-page .profile-avatar-actions{align-items:flex-start;flex-direction:row}.profile-page .profile-card .input{min-height:44px}}
+.profile-local-nav{display:none}
+@media(max-width:850px){.profile-local-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.profile-local-nav .btn{min-height:44px;white-space:normal;text-align:start;justify-content:start;padding:8px}.profile-card h2[tabindex]{scroll-margin:20px}}

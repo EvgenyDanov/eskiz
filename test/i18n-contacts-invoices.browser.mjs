@@ -41,7 +41,7 @@ try {
     const translator=createTranslator({language:'ru',messages:dict.ru,english:dict.en})
     if(name==='contacts'){assert.equal(translator.tp('contacts.filter.count',2,'x'),'2 клиента');assert.equal(translator.tp('contacts.filter.count',5,'x'),'5 клиентов');assert(!translator.th('contacts.detail.delete-title','x',{name:'<script>'}).includes('<script>'))}
   }
-  browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true})
+  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
   const check=async (lang,mobile)=>{
     const context=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
     const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]};const isolation=await isolateBrowser(context,server.base,evidence)

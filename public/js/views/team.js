@@ -11,7 +11,7 @@ const roleCard=role=>'<article class="team-role"><strong><span class="team-badge
 const rolesGuide=me=>'<details class="team-guide"><summary>'+H('roleInfo')+'</summary><div class="team-role-list">'+TEAM_ROLES.map(roleCard).join('')+'</div><p class="dim">'+H(me?.custom_access_admin?'legacyRoleLimits':'roleLimits')+'</p></details>'
 function style(){if(!$('#team-style')){const el=document.createElement('link');el.id='team-style';el.rel='stylesheet';el.href='/css/team.css';document.head.append(el)}}
 function rolePicker(me,selected,create=false){
- return '<label class="field">'+H('role')+'<select class="input role-sel" name="role" aria-label="'+H('role')+'">'+roleOptions(me,selected,create)+'</select></label><p class="team-role-caption" data-role-caption>'+E(roleSummary(selected))+'</p><p class="team-warning" data-owner-warning '+(selected==='owner'?'':'hidden')+'>'+H('ownerWarning')+'</p>'
+ return '<label class="field" for="team-role-choice">'+H('role')+'<select id="team-role-choice" class="input role-sel" name="role" aria-describedby="team-role-help">'+roleOptions(me,selected,create)+'</select></label><p class="team-role-caption" id="team-role-help" data-role-caption>'+E(roleSummary(selected))+'</p><p class="team-warning" data-owner-warning '+(selected==='owner'?'':'hidden')+'>'+H('ownerWarning')+'</p>'
 }
 function mountRole(bg){const select=bg.querySelector('[name=role]');if(!select)return
  select.onchange=()=>{bg.querySelector('[data-role-caption]').textContent=roleSummary(select.value);bg.querySelector('[data-owner-warning]').hidden=select.value!=='owner'}
@@ -77,7 +77,9 @@ export async function teamView(){
   return true
  }
  function invite(){
-  modal({title:T('add'),body:'<div class="team-dialog"><p class="dim">'+H('roleHelp')+'</p><label class="field">'+H('name')+'<input class="input" name="name" maxlength="80" autocomplete="off"></label><label class="field">'+H('email')+'<input class="input" name="email" type="email" required autocomplete="off"></label>'+rolePicker(me,'staff',true)+'<label class="field">'+H('password')+'<input class="input" name="password" minlength="8" type="password" autocomplete="new-password" required></label><p class="dim">'+H('passwordHint')+'</p><p class="dim">'+H('inviteHint')+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button type="button" class="btn primary" id="team-invite-save">'+H('create')+'</button>',onMount:bg=>{
+  modal({title:T('add'),body:'<div class="team-dialog"><p class="dim">'+H('roleHelp')+'</p>'+
+   '<section class="team-dialog-group"><h4>'+E(t('team.workflow.identity','Account details'))+'</h4><label class="field" for="team-member-name">'+H('name')+'<input id="team-member-name" class="input" name="name" maxlength="80" autocomplete="off"></label><label class="field" for="team-member-email">'+H('email')+'<input id="team-member-email" class="input" name="email" type="email" required autocomplete="off"></label><label for="team-member-password" class="field">'+H('password')+'<input id="team-member-password" class="input" name="password" minlength="8" type="password" autocomplete="new-password" required aria-describedby="team-password-help"></label><p class="dim" id="team-password-help">'+H('passwordHint')+'</p></section>'+
+   '<section class="team-dialog-group"><h4>'+E(t('team.workflow.access','Access to work areas'))+'</h4>'+rolePicker(me,'staff',true)+'</section><p class="dim">'+H('inviteHint')+'</p><p role="alert" data-team-error hidden></p></div>',footer:'<button class="btn ghost" data-close>'+H('cancel')+'</button><button type="button" class="btn primary" id="team-invite-save">'+H('create')+'</button>',onMount:bg=>{
    mountRole(bg);onceClick($('#team-invite-save',bg),T('create'),async()=>{
     if(!current()||!bg.isConnected)return
     const body=formData(bg),email=bg.querySelector('[name=email]')

@@ -22,7 +22,7 @@ try{
   assert.equal(login.status,200)
   const session=login.headers.getSetCookie().find(c=>c.startsWith('psc_session='))?.split(';')[0].slice('psc_session='.length)
   assert(session);secrets.push(session)
-  browser=await chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true})
+  browser=await chromium.launch(process.env.PSC_CHROMIUM_PATH?{headless:true,executablePath:process.env.PSC_CHROMIUM_PATH,chromiumSandbox:false}:{channel:'chrome',headless:true,chromiumSandbox:true})
   context=await browser.newContext({viewport:{width:1440,height:1000},serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]};isolation=await isolateBrowser(context,server.base,evidence)
   await context.addCookies([{name:'psc_session',value:session,url:server.base,httpOnly:true,sameSite:'Lax'}])
@@ -62,12 +62,12 @@ try{
   await page.locator('#g-area').fill('1200')
   near((await quoteReq).postDataJSON().order.print_area,1200/(2.54**2))
   // Browser hard navigation to settings; nothing has been created or sent.
-  await page.goto(server.base+'/?metric-settings=1#/settings');await page.locator('#fs-dtf_sheet_width').waitFor({state:'attached'});near(await page.locator('#fs-dtf_sheet_width').inputValue(),55.88)
+  await page.goto(server.base+'/?metric-settings=1#/settings');await page.locator('[data-settings-jump=costing]').click();await page.locator('#fs-dtf_sheet_width').waitFor({state:'visible'});near(await page.locator('#fs-dtf_sheet_width').inputValue(),55.88)
   near(await page.locator('#fs-dtf_price_per_inch').inputValue(),.95*100/2.54)
   // Actual settings UI save; only this isolated demo DB is changed.
-  await page.locator('#fs-dtf_sheet_width').evaluate(el=>{el.value='60.96';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))})
+  await page.locator('#fs-dtf_sheet_width').fill('60.96')
   const req=page.waitForResponse(r=>r.url().endsWith('/api/settings')&&r.request().method()==='PUT')
-  await page.locator('#save').evaluate(el=>el.click());assert.equal((await req).status(),200)
+  await page.locator('#save').click();assert.equal((await req).status(),200)
   const saved=(await api('/api/settings')).settings;near(saved.dtf_sheet_width,24);near(saved.dtf_price_per_inch,.95)
   // EN and non-Russian locale: existing inch values, no new canonical changes.
   await api('/api/settings','PUT',{locale:'en-US',dtf_sheet_width:22})

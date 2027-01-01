@@ -329,60 +329,80 @@ function offerNext(saved) {
 }
 
 export function contactForm(c, after) {
+  contactListStyle()
+  const token=routeToken(),account=window.__me
   modal({
-    title: c ? tr("contacts.form.edit-title", "Edit customer") : tr("contacts.form.new-title", "New customer"),
-    body: `<div class="grid2">
-        <div class="field"><label>${htr("contacts.form.name", "Name *")}</label><input class="input" name="name" value="${esc(c?.name || '')}" placeholder="${salesH("sales-extra.contacts.jamie-rivera","Jamie Rivera")}"></div>
-        <div class="field"><label>${htr("contacts.form.company", "Company")}</label><input class="input" name="company" value="${esc(c?.company || '')}" placeholder="${salesH("sales-extra.contacts.lakeside-high-school","Lakeside High School")}"></div>
-      </div>
-      <div class="grid2">
-        <div class="field"><label>${htr("contacts.form.email", "Email")}</label><input class="input" name="email" type="email" value="${esc(c?.email || '')}" placeholder="${salesH("sales-extra.contacts.jamie-example-com","jamie@example.com")}"></div>
-        <div class="field"><label>${htr("contacts.form.phone", "Phone")}</label><input class="input" name="phone" value="${esc(c?.phone || '')}" placeholder="(714) 555-0142"></div>
-      </div>
-      <details id="customer-more"${c ? ' open' : ''} style="margin:4px 0 12px"><summary class="fold-sum fold-plain">${htr("contacts.form.more", "More details")} <span class="dim" style="font-weight:400">${htr("contacts.form.more-summary", "· tags, payment terms, addresses, tax, billing contact")}</span></summary>
-      <div class="field"><label>${htr("contacts.form.tags", "Tags (comma separated)")}</label><input class="input" name="tags" value="${esc((c?.tags || []).join(', '))}" placeholder="school, repeat, net-30"></div>
-      <div class="field"><label for="customer-payment-term">${htr("contacts.form.default-payment", "Default payment terms for new invoices")}</label>
-        <select class="input" id="customer-payment-term" name="payment_term">${[
-          ['due_on_receipt', tr("contacts.form.term-receipt", "Due on receipt")], ['net_15', tr("contacts.form.term-15", "Net 15")], ['net_30', tr("contacts.form.term-30", "Net 30")], ['net_45', tr("contacts.form.term-45", "Net 45")],
-        ].map(([value, label]) => `<option value="${value}" ${value === (c?.payment_term || 'net_15') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
-        <div class="dim" style="font-size:12px;margin-top:4px">${htr("contacts.form.term-help", "Applied when a quote becomes an invoice. Existing invoice due dates stay as saved.")}</div></div>
-      <div class="grid2">
-        <div class="field"><label for="customer-billing-address">${htr("contacts.form.billing", "Billing address")}</label><textarea class="input" id="customer-billing-address" name="billing_address" rows="4" maxlength="600" placeholder="${htr("contacts.form.address-place", "Street address\nCity, state, postal code\nCountry")}">${esc(c?.billing_address || '')}</textarea></div>
-        <div class="field"><label for="customer-shipping-address">${htr("contacts.form.shipping", "Shipping address")}</label><textarea class="input" id="customer-shipping-address" name="shipping_address" rows="4" maxlength="600" placeholder="${htr("contacts.form.shipping-blank", "Leave blank to use the billing address")}">${esc(c?.shipping_address || '')}</textarea></div>
-      </div>
-      <p class="dim" style="font-size:12px">${htr("contacts.form.address-help", "Up to 8 lines per address. These defaults apply to new documents; existing orders keep their saved addresses.")}</p>
-      <div class="field">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-          <input type="checkbox" name="tax_exempt" id="tax-exempt" ${c?.tax_exempt ? 'checked' : ''} style="width:auto;margin:0">
-          <span>${htr("contacts.form.tax-exempt", "Wholesale / tax exempt — don't charge sales tax")}</span>
-        </label>
-        <div class="dim" style="font-size:12px;margin-top:4px">${htr("contacts.form.tax-help", "Every new estimate for this customer is created untaxed.")}</div>
-      </div>
-      <div class="field" id="exempt-id-wrap" style="${c?.tax_exempt ? '' : 'display:none'}">
-        <label>${htr("contacts.form.certificate", "Resale / exemption certificate #")}</label>
-        <input class="input" name="tax_exempt_id" value="${esc(c?.tax_exempt_id || '')}" placeholder="${htr("contacts.form.certificate-place", "Optional — kept on file for your records")}">
-      </div>
-      ${billingFields(c || {})}<p class="dim">${htr("contacts.form.billing-help", "Billing defaults apply to new quotes and invoices. Existing documents keep their saved delivery contacts.")}</p>
-      <div class="field"><label>${htr("contacts.form.notes", "Notes")}</label><textarea class="input" name="notes" placeholder="${htr("contacts.form.note-place", "Sizing preferences, PO requirements, who signs off…")}">${esc(c?.notes || '')}</textarea></div>
-      </details>`,
-    footer: `<button class="btn ghost" data-close>${htr("contacts.cancel", "Cancel")}</button><button class="btn" id="save">${c ? htr("contacts.save", "Save") : htr("contacts.form.create", "Create customer")}</button>`,
+    title: c ? tr("contacts.form.edit-title", "Edit customer") : tr("contacts.form.new-title", "New customer"),wide:true,
+    body: `<form id="contact-edit-form" class="contact-edit-form" novalidate>
+      <p class="contact-edit-error" role="alert" hidden></p>
+      <section class="contact-edit-section"><h4>${htr("contacts.workflow.identity","Customer and contact details")}</h4>
+        <p class="dim">${htr("contacts.workflow.nameHelp","Only the name is required. Add the company and ways to contact the customer if known.")}</p>
+        <div class="grid2">
+          <div class="field"><label for="customer-name">${htr("contacts.form.name", "Name *")}</label><input id="customer-name" class="input" name="name" autocomplete="name" required value="${esc(c?.name || '')}"></div>
+          <div class="field"><label for="customer-company">${htr("contacts.form.company", "Company")}</label><input id="customer-company" class="input" name="company" autocomplete="organization" value="${esc(c?.company || '')}"></div>
+          <div class="field"><label for="customer-phone">${htr("contacts.form.phone", "Phone")}</label><input id="customer-phone" class="input" type="tel" name="phone" autocomplete="tel" value="${esc(c?.phone || '')}"></div>
+          <div class="field"><label for="customer-email">${htr("contacts.form.email", "Email")}</label><input id="customer-email" class="input" name="email" type="email" autocomplete="email" value="${esc(c?.email || '')}"></div>
+        </div>
+      </section>
+      <section class="contact-edit-section"><h4>${htr("contacts.workflow.notes","Notes and categories")}</h4>
+        <div class="field"><label for="customer-tags">${htr("contacts.form.tags", "Tags (comma separated)")}</label><input id="customer-tags" class="input" name="tags" value="${esc((c?.tags || []).join(', '))}" placeholder="${htr("contacts.workflow.tagsExample","Regular customer, wholesale")}" aria-describedby="customer-tag-help"><small class="dim" id="customer-tag-help">${htr("contacts.workflow.tagsHelp","Use tags to find similar customers in the directory.")}</small></div>
+        <div class="field"><label for="customer-notes">${htr("contacts.form.notes", "Notes")}</label><textarea id="customer-notes" class="input" name="notes" rows="3" placeholder="${htr("contacts.form.note-place", "Sizing preferences, PO requirements, who signs off…")}">${esc(c?.notes || '')}</textarea></div>
+      </section>
+      <details class="contact-edit-section contact-edit-details" id="customer-addresses"${c?.billing_address || c?.shipping_address ? ' open' : ''}>
+        <summary>${htr("contacts.workflow.addresses","Billing and delivery addresses")}</summary>
+        <div class="grid2">
+          <div class="field"><label for="customer-billing-address">${htr("contacts.form.billing", "Billing address")}</label><textarea class="input" id="customer-billing-address" name="billing_address" rows="3" maxlength="600" placeholder="${htr("contacts.form.address-place", "Street address\nCity, state, postal code\nCountry")}" aria-describedby="customer-address-help">${esc(c?.billing_address || '')}</textarea></div>
+          <div class="field"><label for="customer-shipping-address">${htr("contacts.form.shipping", "Shipping address")}</label><textarea class="input" id="customer-shipping-address" name="shipping_address" rows="3" maxlength="600" placeholder="${htr("contacts.form.shipping-blank", "Leave blank to use the billing address")}" aria-describedby="customer-address-help">${esc(c?.shipping_address || '')}</textarea></div>
+        </div>
+        <p class="dim" id="customer-address-help">${htr("contacts.form.address-help", "Up to 8 lines per address. These defaults apply to new documents; existing orders keep their saved addresses.")}</p>
+      </details>
+      <details class="contact-edit-section contact-edit-details" id="customer-more">
+        <summary>${htr("contacts.workflow.payment","Payment, tax and invoice recipients")}</summary>
+        <div class="field"><label for="customer-payment-term">${htr("contacts.form.default-payment", "Default payment terms for new invoices")}</label>
+          <select class="input" id="customer-payment-term" name="payment_term" aria-describedby="customer-term-help">${[
+            ['due_on_receipt', tr("contacts.form.term-receipt", "Due on receipt")], ['net_15', tr("contacts.form.term-15", "Net 15")], ['net_30', tr("contacts.form.term-30", "Net 30")], ['net_45', tr("contacts.form.term-45", "Net 45")],
+          ].map(([value,label])=>`<option value="${value}" ${value === (c?.payment_term || 'net_15') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
+          <small class="dim" id="customer-term-help">${htr("contacts.form.term-help", "Applied when a quote becomes an invoice. Existing invoice due dates stay as saved.")}</small></div>
+        <div class="field contact-edit-check">
+          <label for="tax-exempt"><input type="checkbox" name="tax_exempt" id="tax-exempt" ${c?.tax_exempt ? 'checked' : ''} aria-describedby="customer-tax-help"><span>${htr("contacts.workflow.taxExempt", "Do not charge tax on new estimates for this customer")}</span></label>
+          <small class="dim" id="customer-tax-help">${htr("contacts.form.tax-help", "Every new estimate for this customer is created untaxed.")}</small>
+        </div>
+        <div class="field" id="exempt-id-wrap" ${c?.tax_exempt ? '' : 'hidden'}>
+          <label for="customer-tax-id">${htr("contacts.form.certificate", "Resale / exemption certificate #")}</label>
+          <input id="customer-tax-id" class="input" name="tax_exempt_id" value="${esc(c?.tax_exempt_id || '')}" placeholder="${htr("contacts.form.certificate-place", "Optional — kept on file for your records")}">
+        </div>
+        ${billingFields(c || {})}<p class="dim">${htr("contacts.form.billing-help", "Billing defaults apply to new quotes and invoices. Existing documents keep their saved delivery contacts.")}</p>
+      </details></form>`,
+    footer: `<button class="btn ghost" data-close>${htr("contacts.cancel", "Cancel")}</button><button type="submit" form="contact-edit-form" class="btn" id="save">${c ? htr("contacts.save", "Save") : htr("contacts.form.create", "Create customer")}</button>`,
     onMount: (bg) => {
-      // Only ask for the certificate number once the box is ticked.
+      bg.classList.add('contact-editor-modal')
       bindBillingFields(bg)
-      const box = $('#tax-exempt', bg)
-      box.onchange = () => { $('#exempt-id-wrap', bg).style.display = box.checked ? '' : 'none' }
-      onceClick($('#save', bg), c ? tr("contacts.saving", "Saving…") : tr("contacts.creating", "Creating…"), async () => {
-        const d = formData(bg)
-        if (!d.name?.trim()) return toast(tr("contacts.form.name-required", "Name is required"), true)
-        d.tags = d.tags.split(',').map((s) => s.trim()).filter(Boolean)
+      const form=$('#contact-edit-form',bg),box=$('#tax-exempt',bg),save=$('#save',bg),error=form.querySelector('[role=alert]')
+      const current=()=>bg.isConnected&&routeIsCurrent(token)&&window.__me===account
+      box.onchange = () => { $('#exempt-id-wrap', bg).hidden = !box.checked }
+      let pending=false
+      const fail=(field,msg)=>{
+        error.textContent=msg;error.hidden=false
+        if(field){for(let d=field.closest('details');d;d=d.parentElement?.closest('details'))d.open=true;field.setAttribute('aria-invalid','true');const inline=document.createElement('span');inline.className='contact-inline-error';inline.id=field.id+'-error';document.getElementById(inline.id)?.remove();inline.textContent=msg;field.after(inline);field.dataset.contactErrorId=inline.id;field.setAttribute('aria-describedby',[...new Set((field.getAttribute('aria-describedby')||'').split(' ').filter(Boolean).concat(inline.id))].join(' '));field.focus()}
+        else error.scrollIntoView({block:'nearest'})
+      }
+      form.addEventListener('input',e=>{error.hidden=true;const el=e.target;el.removeAttribute('aria-invalid');if(el.dataset.contactErrorId){document.getElementById(el.dataset.contactErrorId)?.remove();const references=(el.getAttribute('aria-describedby')||'').split(' ').filter(x=>x&&x!==el.dataset.contactErrorId);delete el.dataset.contactErrorId;if(references.length)el.setAttribute('aria-describedby',references.join(' '));else el.removeAttribute('aria-describedby')}})
+      form.onsubmit=async e=>{
+        e.preventDefault();if(!current()||pending)return
+        const d=formData(form)
+        if (!d.name?.trim()) return fail(form.elements.name,tr("contacts.form.name-required", "Name is required"))
+        if(!form.elements.email.checkValidity()&&(!c||d.email!==c.email))return fail(form.elements.email,tr("contacts.workflow.emailInvalid","Check the email address."))
+        if(form.elements.billing_mode.value==='custom'&&!form.elements.billing_email.checkValidity()&&(!c||d.billing_email!==c.billing_email||d.billing_mode!==c.billing_mode))return fail(form.elements.billing_email,tr("contacts.workflow.emailInvalid","Check the email address."))
+        d.tags = d.tags.split(',').map(s=>s.trim()).filter(Boolean)
         d.tax_exempt = box.checked ? 1 : 0
-        try {
+        pending=true;save.disabled=true;form.setAttribute('aria-busy','true');error.hidden=true
+        try{
           const saved = c ? await api.put(`/api/contacts/${c.id}`, d) : await api.post('/api/contacts', d)
-          closeModal()
-          toast(c ? tr("contacts.form.saved", "Customer saved") : tr("contacts.form.created", "Customer created"))
-          after?.(saved)
-        } catch (e) { toast(e.message, true) }
-      })
+          if(!current())return
+          closeModal();toast(c ? tr("contacts.form.saved", "Customer saved") : tr("contacts.form.created", "Customer created"));after?.(saved)
+        }catch(e){if(current())fail(null,e.message)}
+        finally{pending=false;if(current()){save.disabled=false;form.setAttribute('aria-busy','false')}}
+      }
     },
   })
 }
@@ -407,9 +427,9 @@ export async function contactDetailView(id) {
       <td class="num"><strong>${money(kind === 'estimate' ? r.total : r.amount_due)}</strong></td>
     </tr>`).join('')}</tbody></table>` : `<div class="card-b dim">${kind==='estimate' ? htr("contacts.detail.no-estimates", "No estimates yet.") : htr("contacts.detail.no-invoices", "No invoices yet.")}</div>`
 
-  $('#view').innerHTML = `<a class="btn ghost contact-back-mobile" id="contact-back" href="#/contacts">← ${htr("contacts.detail.back","Back to customers")}</a><div class="cols">
-    <div class="stack">
-      <div class="card"><div class="card-b">
+  $('#view').innerHTML = `<a class="btn ghost contact-back-mobile" id="contact-back" href="#/contacts">← ${htr("contacts.detail.back","Back to customers")}</a><div class="cols contact-workspace">
+    <div class="stack contact-personal">
+      <div class="card contact-person"><div class="card-b">
         <div class="row" style="gap:14px;margin-bottom:16px">
           <div class="avatar lg">${esc(initials(c.name))}</div>
           <div style="flex:1">
@@ -432,6 +452,8 @@ export async function contactDetailView(id) {
 
       <section class="card" id="contact-channels"></section>
       ${counterpartyCard(imported)}
+    </div>
+    <div class="stack contact-business">
       <div class="kpis" style="margin:0">
         <div class="kpi"><div class="lbl">${htr("contacts.list.lifetime", "Lifetime")}</div><div class="val">${money0(d.stats.lifetime)}</div></div>
         <div class="kpi ${d.stats.balance > 0 ? 'warn' : ''}"><div class="lbl">${htr("contacts.list.balance", "Balance")}</div><div class="val">${money0(d.stats.balance)}</div></div>
@@ -450,11 +472,10 @@ export async function contactDetailView(id) {
       <div class="card"><div class="card-h"><h3>${htr("contacts.detail.estimates", "Estimates")}</h3></div>${docRow(d.estimates, 'estimate')}</div>
       <div class="card"><div class="card-h"><h3>${htr("contacts.detail.invoices", "Invoices")}</h3></div>${docRow(d.invoices, 'invoice')}</div>
     </div>
-
-    <div class="card">
+    <div class="card contact-activity">
       <div class="card-h"><h3>${htr("contacts.detail.activity", "Activity")}</h3></div>
       <div class="card-b">
-        <div class="row" style="margin-bottom:14px">
+        <label class="contact-note-label" for="note">${htr("contacts.detail.note-label", "Add a note to this customer")}</label><div class="row" style="margin-bottom:14px">
           <input class="input" id="note" aria-label="${htr("contacts.detail.note-label", "Add a note to this customer")}" placeholder="${htr("contacts.detail.note-place", "Log a call, a note…")}">
           <button class="btn ghost sm" id="add-note">${htr("contacts.detail.add", "Add")}</button>
         </div>

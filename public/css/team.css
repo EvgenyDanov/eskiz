@@ -72,3 +72,11 @@
 .migration-result .migration-comparison-panels{align-items:start}
 .migration-comparison-card{align-content:start}
 .migration-legacy-groups{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel-2)}
+/* Explicit shrinkable grid tracks: long employee names and access cards must not widen the page. */
+.team-page{width:min(100%,1120px);grid-template-columns:minmax(0,1fr)}
+.team-page>*,.team-page .team-header>*,.team-page #team-custom-accounts,.team-page .team-header .team-actions,.team-page .team-filters :is(input,select){min-width:0;max-width:100%}
+.team-page .team-header h2,.team-page .team-header p,.team-page .team-actions .btn{overflow-wrap:anywhere}
+.team-dialog-group{border:0;border-bottom:1px solid var(--line);margin:0;padding:0 0 12px;min-width:0;display:grid;gap:9px}
+.team-dialog-group h4{margin:0;font-size:15px}
+.team-dialog .team-role-caption{font-size:12px}
+@media(max-width:520px){.team-page .team-header .team-actions{display:grid;grid-template-columns:minmax(0,1fr)}.team-page .team-header .team-actions .btn{width:100%}.team-page .team-filters .input{width:100%;min-height:44px}}

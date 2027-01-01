@@ -52,3 +52,43 @@
  .contact-tool-actions>*{flex:0 1 auto;padding-inline:12px}
  .contact-tool-actions #contact-reset:disabled{display:none}
 }
+/* Contact edit: name/contact, categories/notes, then two independent optional groups. */
+.contact-edit-form{display:grid;gap:14px;min-width:0}
+.contact-edit-section{min-width:0;margin:0;padding:0 0 14px;border:0;border-bottom:1px solid var(--line);display:grid;gap:10px}
+.contact-edit-section h4{font-size:15px;margin:0;color:var(--txt)}
+.contact-edit-section p{margin:0;font-size:12px;line-height:1.55}
+.contact-edit-section .field{margin:0}
+.contact-edit-section .field>label{color:var(--txt);text-transform:none;letter-spacing:0;font-size:13px;font-weight:650;margin-bottom:5px}
+.contact-edit-section small{display:block;color:var(--txt-2);margin-top:5px;font-size:12px;line-height:1.45}
+.contact-edit-details summary{cursor:pointer;font-size:14px;font-weight:650;line-height:1.45;padding:7px 0}
+.contact-edit-details:not([open])>*:not(summary){display:none}
+.contact-edit-details[open]>*:not(summary){margin-top:8px}
+.contact-edit-check>label{display:flex;align-items:flex-start;gap:8px}
+.contact-edit-check input{flex:none;width:auto;margin-top:3px}
+.contact-edit-section fieldset{margin:0;border:1px solid var(--line);border-radius:8px;min-width:0;padding:12px}
+.contact-edit-section fieldset legend{padding:0 5px;color:var(--txt);font-weight:650;font-size:13px}
+.contact-edit-section fieldset .field{margin-bottom:8px}
+.contact-edit-form [aria-invalid=true]{border-color:var(--red)}
+.contact-edit-error:not([hidden]){padding:10px 12px;border:1px solid var(--red);border-radius:8px;color:var(--red);font-size:13px}
+.contact-editor-modal .modal{display:flex;flex-direction:column;max-height:calc(100dvh - 2*clamp(8px,3vh,28px))}
+.contact-editor-modal .modal-h,.contact-editor-modal .modal-f{flex:none}
+.contact-editor-modal .modal-b{min-height:0;overflow:auto;overscroll-behavior:contain}
+.contact-workspace{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);align-items:start}
+.contact-workspace .stack{min-width:0}
+.contact-workspace .contact-note-label{display:block;margin-bottom:6px;color:var(--txt-2);font-size:12px}
+.contact-workspace .contact-business .kpi{min-width:0}
+.contact-workspace .contact-business .kpi .val{overflow-wrap:anywhere}
+@media(max-width:768px){
+ .contact-editor-modal{padding:0!important;align-items:stretch}
+ .contact-editor-modal .modal{width:100%;max-height:100dvh!important;height:100dvh!important;border-radius:0}
+ .contact-editor-modal .modal-f .btn{flex:1;min-height:44px}
+ .contact-edit-section .input{min-height:44px}
+ .contact-workspace{display:flex;flex-direction:column;gap:12px}
+ .contact-personal{display:contents!important}
+ .contact-workspace .contact-person,.contact-workspace .contact-channels,.contact-workspace .contact-personal>*{width:100%}
+ .contact-workspace .contact-business{order:1;width:100%}
+ .contact-workspace .contact-activity{order:2;width:100%}
+}
+@media(min-width:769px){.contact-workspace{grid-template-rows:auto 1fr}.contact-workspace .contact-business{grid-row:1/span 2;grid-column:2}.contact-workspace .contact-personal{grid-row:1;grid-column:1}.contact-workspace .contact-activity{grid-row:2;grid-column:1;align-self:start}}
+@media(max-width:768px){.contact-workspace .contact-personal{display:flex!important;flex-direction:column;gap:12px;width:100%}}
+.contact-inline-error{display:block;color:var(--red);font-size:12px;line-height:1.45;margin:5px 0}

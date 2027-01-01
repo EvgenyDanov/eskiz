@@ -124,8 +124,12 @@ export async function catalogItemView(raw){
 }
 let fieldSeq=0
 function field(k,control,help='',cls=''){
- const ident='cat-field-'+(++fieldSeq);return '<label class="cat-field '+cls+'" for="'+ident+'"><span>'+H(k)+'</span>'+control.replace(/<(input|select|textarea)\b/, '$& id="'+ident+'"')+(help?'<small>'+H(help)+'</small>':'')+'</label>'
+ const ident='cat-field-'+(++fieldSeq),required=/\brequired\b/.test(control.split('>')[0].replace(/"[^"]*"/g,''))
+ const attrs=' id="'+ident+'"'+(help?' aria-describedby="'+ident+'-hint"':'')
+ return '<div class="cat-field '+cls+'"><label for="'+ident+'">'+H(k)+(required?' <span aria-hidden="true">*</span>':'')+'</label>'+control.replace(/<(input|select|textarea)\b/, '$&'+attrs)+(help?'<small id="'+ident+'-hint">'+H(help)+'</small>':'')+'</div>'
 }
+const formGroup=(key,body,cls='',hidden=false)=>'<section class="cat-editor-group '+cls+'" aria-label="'+H(key)+'" '+(hidden?'hidden':'')+'><h4>'+H(key)+'</h4>'+body+'</section>'
+const fieldError=(message,input)=>Object.assign(Error(message),{input})
 const input=(name,value='',attr='')=>'<input class="input" name="'+name+'" value="'+E(value)+'" '+attr+'>'
 const select=(name,opts,attr='')=>'<select class="input" name="'+name+'" '+attr+'>'+opts+'</select>'
 const textarea=(name,value='',attr='')=>'<textarea class="input" name="'+name+'" '+attr+'>'+E(value)+'</textarea>'
@@ -141,26 +145,28 @@ function entries(type,values,addLabel){
 function readEntries(f,type){
  const root=f.querySelector('[data-entry-type="'+type+'"]');if(!root)return type==='barcode'?[]:{}
  if(type==='barcode'){
-  const out=[],seen=new Set();for(const row of root.querySelectorAll('[data-entry]')){const key=row.querySelector('[name="barcode-key"]').value,code=row.querySelector('[name="barcode-value"]').value.trim();const norm=code.normalize('NFKC').toLowerCase();if(!code||seen.has(norm))throw Error(T('invalidBarcode'));seen.add(norm);out.push({type:key,code})}return out
+  const out=[],seen=new Set();for(const row of root.querySelectorAll('[data-entry]')){const key=row.querySelector('[name="barcode-key"]').value,code=row.querySelector('[name="barcode-value"]').value.trim();const norm=code.normalize('NFKC').toLowerCase();if(!code||seen.has(norm))throw fieldError(T('invalidBarcode'),row.querySelector('[name="barcode-value"]'));seen.add(norm);out.push({type:key,code})}return out
  }
- const list=[],seen=new Set();for(const row of root.querySelectorAll('[data-entry]')){const k=row.querySelector('[name="'+type+'-key"]').value.trim(),v=row.querySelector('[name="'+type+'-value"]').value.trim(),norm=k.normalize('NFKC').toLowerCase();if(!k||!v||seen.has(norm)||['__proto__','constructor','prototype'].includes(norm))throw Error(T('invalidFields'));seen.add(norm);list.push([k,v])}return Object.fromEntries(list)
+ const list=[],seen=new Set();for(const row of root.querySelectorAll('[data-entry]')){const k=row.querySelector('[name="'+type+'-key"]').value.trim(),v=row.querySelector('[name="'+type+'-value"]').value.trim(),norm=k.normalize('NFKC').toLowerCase();if(!k||!v||seen.has(norm)||['__proto__','constructor','prototype'].includes(norm))throw fieldError(T('invalidFields'),row.querySelector('[name="'+type+((!k||seen.has(norm)||['__proto__','constructor','prototype'].includes(norm))?'-key':'-value')+'"]'));seen.add(norm);list.push([k,v])}return Object.fromEntries(list)
 }
 function pricesFields(x){
  const prices=x?.prices||{currency:'RUB'},digits=currencyDigits(prices.currency)
- return '<div class="cat-price-fields"><h4>'+H('prices')+'</h4><p class="cat-muted">'+H('priceHint')+'</p><div class="cat-form-grid">'+field('currency',input('currency',prices.currency||'RUB','required pattern="[A-Za-z]{3}" maxlength="3" autocomplete="off"'))+['sale','purchase','minimum'].map(k=>field(k,input(k+'_minor',minorText(prices[k+'_minor'],digits,shopLocale().startsWith('ru')?',':'.')??'','inputmode="decimal" maxlength="24" autocomplete="off"'))).join('')+'</div></div>'
+ return formGroup('prices','<p class="cat-muted">'+H('priceHint')+'</p>'+
+ '<div class="cat-currency-row">'+field('currency',input('currency',prices.currency||'RUB','required pattern="[A-Za-z]{3}" maxlength="3" autocomplete="off" list="cat-currency-choices"'),'currencyHelp')+'<datalist id="cat-currency-choices">'+['RUB','USD','EUR','KZT','BYN','CHF','GBP','CNY','AMD','TRY','JPY'].map(x=>'<option value="'+x+'"></option>').join('')+'</datalist></div>'+
+ '<div class="cat-price-grid">'+['sale','purchase','minimum'].map(k=>field(k,input(k+'_minor',minorText(prices[k+'_minor'],digits,shopLocale().startsWith('ru')?',':'.')??'','inputmode="decimal" maxlength="24" autocomplete="off" placeholder="—"'))).join('')+'</div>','cat-price-fields')
 }
 function getPrices(f){
- const currency=f.elements.currency.value.trim().toUpperCase();if(!/^[A-Z]{3}$/.test(currency))throw Error(T('invalidPrice'));const digits=currencyDigits(currency)
+ const currency=f.elements.currency.value.trim().toUpperCase();if(!/^[A-Z]{3}$/.test(currency))throw fieldError(T('invalidPrice'),f.elements.currency);const digits=currencyDigits(currency)
  const p={currency}
- for(const k of ['sale_minor','purchase_minor','minimum_minor']){const raw=f.elements[k].value.trim(),v=raw?parseMinor(raw,digits):null;if(raw&&v===null)throw Error(T('invalidPrice'));p[k]=v}return p
+ for(const k of ['sale_minor','purchase_minor','minimum_minor']){const raw=f.elements[k].value.trim(),v=raw?parseMinor(raw,digits):null;if(raw&&v===null)throw fieldError(T('invalidPrice'),f.elements[k]);p[k]=v}return p
 }
 const val=(f,k)=>f.elements[k]?.value.trim()||''
 function optionalFields(x,withAttrs){
- return '<details class="cat-form-more"><summary>'+H('more')+'</summary><div class="cat-form-grid">'+field('article',input('catalog_article',x?.catalog_article??'','maxlength="100"'))+field('external',input('external_code',x?.external_code??'','maxlength="160"'))+
- (withAttrs?field('country',input('country',x?.country??'','maxlength="100"'))+field('supplier',input('supplier',x?.supplier??'','maxlength="160"'))+field('vat',input('vat',x?.vat??'','maxlength="80"')):'')+field('description',textarea('description',x?.description??'','maxlength="10000" rows="3"'),'','cat-span')+'</div>'+
- '<h4>'+H('barcodes')+'</h4>'+entries('barcode',x?.barcodes,'addBarcode')+
- (withAttrs?'<h4>'+H('attributes')+'</h4>'+entries('attribute',x?.attributes,'addField'):'')+
- pricesFields(x)+'</details>'
+ return pricesFields(x)+'<details class="cat-form-more"><summary>'+H('moreSections')+'</summary>'+
+ formGroup('referenceData','<div class="cat-form-grid">'+field('external',input('external_code',x?.external_code??'','maxlength="160"'))+
+ (withAttrs?field('country',input('country',x?.country??'','maxlength="100"'))+field('supplier',input('supplier',x?.supplier??'','maxlength="160"'))+field('vat',input('vat',x?.vat??'','maxlength="80"')):'')+field('description',textarea('description',x?.description??'','maxlength="10000" rows="3"'),'','cat-span')+'</div>')+
+ formGroup('barcodes',entries('barcode',x?.barcodes,'addBarcode'))+
+ (withAttrs?formGroup('attributes',entries('attribute',x?.attributes,'addField')):'')+'</details>'
 }
 function readMetadata(f,withAttrs){
  const meta={catalog_article:val(f,'catalog_article'),external_code:val(f,'external_code'),description:val(f,'description'),barcodes:readEntries(f,'barcode'),prices:getPrices(f)}
@@ -177,8 +183,10 @@ function errorText(e){const code=e?.data?.code||''
  return e.status||!e.message?T('failedSave'):e.message
 }
 function formDialog(title,body,current,action,done,mount,saveKey='save'){
- const formId='cat-dialog-form';modal({title:T(title),wide:true,body:'<form class="cat-form" id="'+formId+'">'+body+'<p class="cat-error" role="alert" hidden></p></form>',footer:'<button type="button" class="btn ghost" data-close>'+H('cancel')+'</button><button type="submit" class="btn" form="'+formId+'">'+H(saveKey)+'</button>',onMount:bg=>{
+ const formId='cat-dialog-form';modal({title:T(title),wide:true,body:'<form class="cat-form" id="'+formId+'"><p class="cat-error" role="alert" hidden></p>'+body+'</form>',footer:'<button type="button" class="btn ghost" data-close>'+H('cancel')+'</button><button type="submit" class="btn" form="'+formId+'">'+H(saveKey)+'</button>',onMount:bg=>{
   const f=bg.querySelector('form'),save=bg.querySelector('[type=submit]'),err=f.querySelector('.cat-error')
+  bg.classList.add('cat-editor-modal')
+  f.addEventListener('input',e=>{const el=e.target;el.removeAttribute('aria-invalid');if(el.dataset.catErrorId){const references=(el.getAttribute('aria-describedby')||'').split(' ').filter(x=>x&&x!==el.dataset.catErrorId);document.getElementById(el.dataset.catErrorId)?.remove();delete el.dataset.catErrorId;if(references.length)el.setAttribute('aria-describedby',references.join(' '));else el.removeAttribute('aria-describedby')}err.hidden=true})
   f.addEventListener('click',e=>{const b=e.target.closest('[data-cat-action]');if(!b)return;const root=b.closest('[data-entry-type]');if(!root)return
    if(b.dataset.catAction==='remove-entry')b.closest('[data-entry]')?.remove()
    else if(b.dataset.catAction==='add-entry'){
@@ -192,22 +200,24 @@ function formDialog(title,body,current,action,done,mount,saveKey='save'){
   f.addEventListener('invalid',e=>{const parent=e.target.closest('details');if(parent)parent.open=true},true)
   f.onsubmit=async e=>{e.preventDefault();if(!current()||save.disabled)return;err.hidden=true;save.disabled=true
    try{const r=await action(f);if(f.isConnected&&current()){closeModal();toast(T('saved'));done(r)}}
-   catch(e){if(f.isConnected){err.textContent=errorText(e);err.hidden=false;save.disabled=false}}
+   catch(e){if(f.isConnected){err.textContent=errorText(e);err.hidden=false;save.disabled=false;if(e.input){e.input.closest('details')?.setAttribute('open','');e.input.setAttribute('aria-invalid','true');const inline=document.createElement('span');inline.className='cat-inline-error';inline.id=e.input.id+'-error';const old=document.getElementById(inline.id);old?.remove();inline.textContent=errorText(e);e.input.after(inline);e.input.dataset.catErrorId=inline.id;e.input.setAttribute('aria-describedby',[...new Set((e.input.getAttribute('aria-describedby')||'').split(' ').filter(Boolean).concat(inline.id))].join(' '));e.input.focus()}else err.scrollIntoView({block:'nearest'})}}
   }
   mount?.(f,bg)
  }})
 }
 function itemDialog(x,groups,current,done,defaultGroup=null){
  const editing=!!x,service=x?.product_type==='service',group=x?.group_id??defaultGroup??'none'
- let body='<p class="cat-note">'+H(editing?'immutable':'intro')+'</p><div class="cat-form-grid">'
- body+=field('name',input('name',x?.name,'required maxlength="160"'),'','cat-span')+
- field('code',input('article',x?.article,'required maxlength="100" '+(editing?'readonly':'')))+
- field('type',select('product_type',options(['stock','service'],x?.product_type??'stock'),editing?'disabled':''))+
- field('group',select('group_id',groupOptions(groups,group)))+'</div>'
- body+='<div class="cat-stock-fields cat-form-grid" '+(service?'hidden':'')+'>'+field('kind',select('kind',options(kinds,x?.kind??'product')))+field('supply',select('supply_mode',options(sources,x?.supply_mode??'unspecified',sourceLabel)))+
- field('unit',select('unit',options(units,x?.unit??'piece',unitLabel),editing?'disabled':''))+field('precision',select('precision',options([0,1,2,3],x?.precision??0,v=>String(v)),editing?'disabled':''))+'</div>'+
+ const precisionLabel=v=>v===0?T('precisionWhole'):T('precisionExample',{sample:(1/10**v).toLocaleString(shopLocale(),{maximumFractionDigits:3})})
+ let body=formGroup('identityGroup','<div class="cat-form-grid">'+
+ field('name',input('name',x?.name,'required maxlength="160"'),'','cat-span')+
+ field('type',select('product_type',options(['stock','service'],x?.product_type??'stock'),editing?'disabled':''),'typeHelp')+
+ field('group',select('group_id',groupOptions(groups,group)))+
+ field('code',input('article',x?.article,'required maxlength="100" '+(editing?'readonly':'')),'codeHelp')+
+ field('article',input('catalog_article',x?.catalog_article??'','maxlength="100"'),'articleHelp')+'</div>')
+ body+=formGroup('stockGroup','<div class="cat-form-grid">'+field('kind',select('kind',options(kinds,x?.kind??'product')))+field('supply',select('supply_mode',options(sources,x?.supply_mode??'unspecified',sourceLabel)))+
+ field('unit',select('unit',options(units,x?.unit??'piece',unitLabel),editing?'disabled':''),'unitHelp')+field('precisionStep',select('precision',options([0,1,2,3],x?.precision??0,precisionLabel),editing?'disabled':''),'precisionHelp')+'</div>'+(editing?'<p class="cat-muted">'+H('immutable')+'</p>':''),'cat-stock-fields',service)+
  '<p class="cat-service-hint cat-note" '+(service?'':'hidden')+'>'+H('serviceHelp')+'</p>'+
- (editing?stateSelect(x):'')+optionalFields(x,true)
+ optionalFields(x,true)+(editing?formGroup('recordState',stateSelect(x)):'')
  formDialog(editing?'edit':'createTitle',body,current,async f=>{
   const product_type=editing?x.product_type:f.elements.product_type.value,isService=product_type==='service',meta=readMetadata(f,true)
   const data={name:val(f,'name'),group_id:f.elements.group_id.value==='none'?null:id(f.elements.group_id.value),...meta}
@@ -224,9 +234,11 @@ function itemDialog(x,groups,current,done,defaultGroup=null){
 }
 function variantDialog(v,x,current,done){
  const editing=!!v
- const body='<p class="cat-note">'+H(editing?'variantImmutable':'variantHelp')+'</p>'+field('sku',input('sku',v?.sku,'required maxlength="100" '+(editing?'readonly':'')))+
- '<h4>'+H('parameters')+'</h4>'+(editing?'<div class="cat-tags">'+attrs(v.parameters)+'</div>':entries('parameter',{},'addParameter'))+
- (editing?stateSelect(v):'')+optionalFields(v,false)
+ const body=formGroup('variantIdentity',field('sku',input('sku',v?.sku,'required maxlength="100" '+(editing?'readonly':'')),'skuHelp')+
+ field('article',input('catalog_article',v?.catalog_article??'','maxlength="100"'),'articleHelp')+
+ '<p class="cat-muted">'+H(editing?'variantImmutable':'variantHelp')+'</p>')+
+ formGroup('parameters',editing?'<div class="cat-tags">'+(attrs(v.parameters)||H('noOptional'))+'</div>':entries('parameter',{},'addParameter'))+
+ optionalFields(v,false)+(editing?formGroup('recordState',stateSelect(v)):'')
  formDialog(editing?'editVariant':'addVariant',body,current,async f=>{
   const meta=readMetadata(f,false)
   if(editing)return api.put(P+'/variants/'+id(v.id),{revision:v.revision,metadata_revision:v.metadata_revision,archived:f.elements.archived.value==='true',...meta})
