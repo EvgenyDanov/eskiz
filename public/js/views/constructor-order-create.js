@@ -34,7 +34,7 @@ export async function mountConstructorOrderCreate(root,d,{onCreated,current,uid}
     const selectContact=(list,id)=>{
       contacts.splice(0,contacts.length,...list)
       search.value='';customer.innerHTML='<option value="">'+H('order-select','Choose…')+'</option>'+options(contacts);customer.value=String(id||'')
-      customerCount.textContent='';invalidate();customer.focus()
+      customerCount.textContent='';invalidate();return customer
     }
     const quick=mountInlineContact($('#cqi-new-customer',root),{
       active:current,canStart:()=>!busy,

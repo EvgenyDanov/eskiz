@@ -180,7 +180,7 @@ function oppForm(o) {
       onMount: (bg) => {
         const selector=$('#opp-contact',bg),saveBtn=$('#save',bg)
         let contactBusy=false
-        const update=(rows,selected)=>{contacts.splice(0,contacts.length,...rows);selector.replaceChildren(new Option(salesT('sales-extra.pipeline.choose-a-customer','Choose a customer…'),''));for(const c of contacts)selector.add(new Option([c.name,c.company].filter(Boolean).join(' — '),String(c.id)));selector.value=String(selected||'');selector.focus()}
+        const update=(rows,selected)=>{contacts.splice(0,contacts.length,...rows);selector.replaceChildren(new Option(salesT('sales-extra.pipeline.choose-a-customer','Choose a customer…'),''));for(const c of contacts)selector.add(new Option([c.name,c.company].filter(Boolean).join(' — '),String(c.id)));selector.value=String(selected||'');return selector}
         const quick=mountInlineContact($('#opp-new-contact',bg),{
           active:()=>bg.isConnected&&routeIsCurrent(token),
           canStart:()=>!saving,

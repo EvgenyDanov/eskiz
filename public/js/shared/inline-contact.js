@@ -31,26 +31,37 @@ export function mountInlineContact(root,{active=()=>true,onCreated,onRefresh,onB
  if(!root)return {hasWork:()=>false,isBusy:()=>false,isOpen:()=>false,sync:()=>{}}
  style()
  const inputs=[...root.querySelectorAll('[data-contact-field]')],summary=root.querySelector('summary'),create=root.querySelector('[data-contact-create]'),cancel=root.querySelector('[data-contact-cancel]'),refresh=root.querySelector('[data-contact-refresh]'),status=root.querySelector('[data-contact-status]')
- let busy=false,uncertain=false,blocked=false
+ let busy=false,uncertain=false,blocked=false,releasePendingModal=()=>{}
  const alive=()=>root.isConnected&&active()
  const show=(message='',error=false)=>{status.textContent=message;status.classList.toggle('inline-contact-error',error)}
  const values=()=>Object.fromEntries(inputs.map(i=>[i.dataset.contactField,i.value.trim()]))
  const sync=()=>{inputs.forEach(i=>i.disabled=!root.open||busy||uncertain||blocked);create.disabled=!root.open||busy||uncertain||blocked;cancel.disabled=!root.open||busy||blocked;refresh.disabled=!root.open||busy||blocked;refresh.hidden=!uncertain;summary.setAttribute('aria-disabled',String(busy||blocked))}
  const work=()=>busy||uncertain||inputs.some(i=>i.value.trim())
  const close=()=>{if(busy||blocked)return;root.open=false;if(!uncertain){inputs.forEach(i=>{i.value='';i.removeAttribute('aria-invalid')});show()}summary.focus()}
- const lock=v=>{busy=v;sync();onBusy(v)}
+ // A quick-create inside an existing modal must not let an Escape or backdrop click
+ // discard that whole document while a non-cancellable contact POST is pending.
+ function protectModal(){
+  const bg=root.closest('.modal-bg');if(!bg)return ()=>{}
+  const prevent=e=>{if(!alive()||!busy)return;if(e.type==='keydown'?e.key==='Escape':e.target===bg||e.target.closest?.('[data-close]')){e.preventDefault();e.stopImmediatePropagation()}}
+  bg.addEventListener('mousedown',prevent,true);bg.addEventListener('click',prevent,true);document.addEventListener('keydown',prevent,true)
+  return ()=>{bg.removeEventListener('mousedown',prevent,true);bg.removeEventListener('click',prevent,true);document.removeEventListener('keydown',prevent,true)}
+ }
+ const lock=v=>{busy=v;releasePendingModal();releasePendingModal=v?protectModal():()=>{};sync();onBusy(v)}
+ const unlock=target=>{if(alive()){lock(false);if(target?.isConnected&&typeof target.focus==='function')target.focus()}else releasePendingModal()}
+
  const start=()=>root.open&&!busy&&!blocked&&alive()&&canStart()
  async function submit(){
   if(!start()||uncertain)return
   const body=values();const name=inputs[0],email=inputs.find(i=>i.dataset.contactField==='email')
   if(!body.name){show(T('required','Enter the counterparty name.'),true);name.setAttribute('aria-invalid','true');name.focus();return}
   if(!email.validity.valid){show(T('invalid-email','Enter a valid email address.'),true);email.setAttribute('aria-invalid','true');email.focus();return}
+  let focusTarget=null
   lock(true);show(T('saving','Creating…'))
   try{
    const contact=await api.post('/api/contacts',body)
    if(!alive())return
    if(!Number.isSafeInteger(contact?.id)||contact.id<=0||typeof contact.name!=='string')throw Error('Missing contact identity')
-   onCreated(contact)
+   focusTarget=onCreated(contact)
    inputs.forEach(i=>{i.value='';i.removeAttribute('aria-invalid')})
    root.open=false;show()
   }catch(error){
@@ -60,19 +71,19 @@ export function mountInlineContact(root,{active=()=>true,onCreated,onRefresh,onB
    }else{
     uncertain=true;show(T('uncertain','Creation was not confirmed. Refresh the list and choose the correct record manually. Do not create it again until you have checked.'),true)
    }
-  }finally{if(alive())lock(false)}
+  }finally{unlock(focusTarget)}
  }
  async function refreshList(){
   if(!start()||!uncertain)return
-  lock(true)
+  let focusTarget=null;lock(true)
   try{
    const reply=await api.get('/api/contacts')
    if(!alive())return
    if(!Array.isArray(reply?.contacts))throw Error('Missing contact list')
-   onRefresh?.(reply.contacts)
+   focusTarget=onRefresh?.(reply.contacts)
    show(T('refreshed','List refreshed. Choose the correct saved counterparty manually. The previous creation is still unconfirmed.'))
   }catch(e){if(alive())show(T('refresh-failed','Could not refresh the list.'),true)}
-  finally{if(alive())lock(false)}
+  finally{unlock(focusTarget)}
  }
  summary.addEventListener('click',e=>{if(busy||blocked||!canStart())e.preventDefault()})
  root.addEventListener('toggle',()=>{if(alive()){sync();onToggle(root.open)}})

@@ -139,8 +139,8 @@ export async function directInvoiceView(){
  if(canAddBuyer)quickContact=mountInlineContact($('#di-new-buyer'),{
   active:alive,canStart:()=>!busy&&!submitted,
   onBusy:v=>{contactBusy=v;buyer.disabled=v||!!job;draw()},onToggle:()=>draw(),
-  onCreated:c=>{updateBuyerOptions([...contacts.filter(x=>x.id!==c.id),c],c.id);changed();buyer.focus()},
-  onRefresh:rows=>{updateBuyerOptions(rows,buyer.value);changed();buyer.focus()}
+  onCreated:c=>{updateBuyerOptions([...contacts.filter(x=>x.id!==c.id),c],c.id);changed();return buyer},
+  onRefresh:rows=>{updateBuyerOptions(rows,buyer.value);changed();return buyer}
  })
  const copyButton=$('#di-proposal-copy'),copyStatus=$('#di-proposal-status')
  if(copyButton)copyButton.onclick=()=>{
