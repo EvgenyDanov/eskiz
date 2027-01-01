@@ -115,6 +115,7 @@ import { registerDocumentFormRoutes } from './lib/document-forms.mjs'
 import { registerContactCounterpartyRoutes } from './lib/contact-counterparty-routes.mjs'
 import { registerContactChannelRoutes } from './lib/contact-channels-routes.mjs'
 import { quoteScreenPrint, pricingMatrix, embroideryMatrix, dtfMatrix } from './public/js/shared/pricing.js'
+import { registerPricingProfileRoutes } from './lib/pricing-profile-routes.mjs'
 import { isCurrencyCode, isLocale } from './public/js/shared/format.js'
 import { canonicalTimezone, requestZone } from './lib/shop-time.mjs'
 import { ask } from './lib/assistant.mjs'
@@ -6958,6 +6959,9 @@ app.post('/api/notify/test', requireRole('manager'), async (req, res) => {
 })
 
 /* ================= PRICING MATRIX (profit guard) ================= */
+
+// An explicitly selected, initially empty pricing profile never changes the legacy book.
+registerPricingProfileRoutes(app,{requireRole,authEnabled:AUTH_ENABLED})
 
 /**
  * Generate the shop's live pricing matrix + margin guard from its own costing settings.
