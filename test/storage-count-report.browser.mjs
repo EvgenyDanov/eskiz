@@ -2,6 +2,7 @@
  * PSC_PLAYWRIGHT_MODULE=/absolute/path/index.mjs PSC_CHROMIUM_PATH=/usr/bin/chromium node test/storage-ui.browser.mjs
  */
 import assert from 'node:assert/strict'
+import {assertStyledFields} from './browser/input-appearance.mjs'
 import {mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -37,6 +38,7 @@ try{
  async function context(token,mobile,lang='ru'){
   const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(c,server.base,evidence)
+  await c.addInitScript(mobile=>localStorage.setItem('psc-theme',mobile?'dark':'light'),mobile)
   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
   await p.addInitScript(lang=>localStorage.setItem('eskiz-interface-language',lang),lang)
   await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
@@ -98,6 +100,7 @@ try{
  assert.equal(count(),1);assert.equal(physical(),5000)
  await p.goto(server.base+'/#/inventory');await p.locator('select[name=warehouse] option[value="'+w.id+'"]').waitFor({state:'attached'});await p.locator('select[name=warehouse]').selectOption(String(w.id))
  await p.locator('[data-action=balance-export]').click();await p.locator('#inv-export-form select[name=warehouse_id] option[value="'+w.id+'"]').waitFor({state:'attached'})
+ await assertStyledFields(p.locator('#inv-export-form'),{count:3})
  assert.equal(await p.locator('#inv-export-form select[name=warehouse_id]').inputValue(),String(w.id))
  await p.locator('#inv-export-form input[name=q]').fill('COUNT-')
  const ruStockPromise=p.waitForEvent('download');await p.locator('button[form=inv-export-form]').click();const ruStock=await ruStockPromise
@@ -129,6 +132,7 @@ try{
  const enReportBytes=readFileSync(await enReport.path());assert(enReportBytes.toString().includes('Warehouse code'));assert(enReportBytes.toString().includes('Observed then'));assert(enReportBytes.toString().includes('0.000'))
  await m.locator('.modal-f [data-close]').click();await m.goto(server.base+'/#/inventory')
  await m.locator('[data-action=balance-export]').click();await m.locator('#inv-export-form select[name=warehouse_id] option[value="'+w.id+'"]').waitFor({state:'attached'})
+ await assertStyledFields(m.locator('#inv-export-form'),{count:3})
  await m.locator('#inv-export-form select[name=warehouse_id]').selectOption(String(w.id));await m.locator('#inv-export-form select[name=scope]').selectOption('known')
  const enStockPromise=m.waitForEvent('download');await m.locator('button[form=inv-export-form]').click();const enStock=await enStockPromise
  const enStockBytes=readFileSync(await enStock.path());assert(enStockBytes.toString().includes('Recorded physical'));assert(enStockBytes.toString().includes('COUNT-A-UI'));assert(!enStockBytes.toString().includes('COUNT-U-UI'));assert(enStockBytes.toString().includes('5.000'))

@@ -122,7 +122,7 @@ function newDemand(endpoint,scope,current,done){
  }})
 }
 function cancelDemand(d,current,done){
- modal({title:T('cancel'),body:`<form id="pd-cancel" class="pd-form"><fieldset><p>${H('confirmCancel')}</p><strong>${E(d.number)} · ${E(d.sku)} · ${E(quantity(d.quantity_minor,d.precision,d.unit))}</strong><label for="pd-reason">${H('reason')}</label><textarea id="pd-reason" maxlength="500" rows="3" required></textarea></fieldset><p class="pd-error" role="alert" hidden></p></form>`,footer:`<button class="btn ghost" data-close type="button">${H('close')}</button><button class="btn" form="pd-cancel" type="submit">${H('cancel')}</button>`,onMount:bg=>{
+ modal({title:T('cancel'),body:`<form id="pd-cancel" class="pd-form"><fieldset><p>${H('confirmCancel')}</p><strong>${E(d.number)} · ${E(d.sku)} · ${E(quantity(d.quantity_minor,d.precision,d.unit))}</strong><label for="pd-reason">${H('reason')}</label><textarea class="input" id="pd-reason" maxlength="500" rows="3" required></textarea></fieldset><p class="pd-error" role="alert" hidden></p></form>`,footer:`<button class="btn ghost" data-close type="button">${H('close')}</button><button class="btn" form="pd-cancel" type="submit">${H('cancel')}</button>`,onMount:bg=>{
   const f=bg.querySelector('form'),button=bg.querySelector('[type=submit]')
   submitRequest(f,button,f.querySelector('.pd-error'),current,()=>{const reason=f.querySelector('#pd-reason').value.trim();if(!reason)throw Error(T('validation'));return {revision:d.revision,reason}},'/api/production-demands/'+d.uid+'/cancel',()=>{toast(T('cancelSaved'));done()})
  }})

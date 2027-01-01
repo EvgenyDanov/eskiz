@@ -84,7 +84,7 @@ function dialog(kind,body,mount,disabled=false){
  modal({title:T(kind),body:`<form id="custody-form" class="pd-form"><fieldset>${body}</fieldset><p role="alert" class="pd-error" hidden></p></form>`,footer:`<button class="btn ghost" type="button" data-close>${H('cancel')}</button><button type="submit" class="btn" form="custody-form" ${disabled?'disabled':''}>${H('save')}</button>`,onMount:bg=>{const f=bg.querySelector('form');mount(f,bg.querySelector('[type=submit]'),f.querySelector('.pd-error'))}})
 }
 function locationDialog(unit,current,done){
- dialog('createLocation',`<p>${E(unit.warehouse)}</p><label for="custody-code">${H('code')}</label><input id="custody-code" maxlength="80" required><label for="custody-name">${H('name')}</label><input id="custody-name" maxlength="160" required>`,(f,b,e)=>submitRequest(f,b,e,current,()=>({warehouse_id:unit.warehouse_id,code:f.querySelector('#custody-code').value.trim(),name:f.querySelector('#custody-name').value.trim()}),P+'/locations',done))
+ dialog('createLocation',`<p>${E(unit.warehouse)}</p><label for="custody-code">${H('code')}</label><input class="input" id="custody-code" maxlength="80" required><label for="custody-name">${H('name')}</label><input class="input" id="custody-name" maxlength="160" required>`,(f,b,e)=>submitRequest(f,b,e,current,()=>({warehouse_id:unit.warehouse_id,code:f.querySelector('#custody-code').value.trim(),name:f.querySelector('#custody-name').value.trim()}),P+'/locations',done))
 }
 function dispatchDialog(kind,unit,c,current,done){
  const dispatch=kind==='dispatch',customOwner=dispatch&&window.__me?.is_owner===true&&window.__me?.custom_access_admin===true
@@ -123,7 +123,7 @@ function dispatchDialog(kind,unit,c,current,done){
  },true)
 }
 function transferDialog(kind,x,current,done){
- dialog(kind,`<p>${H(kind==='receive'?'receiveIntro':'returnIntro')}</p><p>${E(x.display_code)} · ${E(q(x.quantity_minor,x.precision,x.unit))}</p><label for="custody-actual">${H('actualQuantity')} · ${E(t('inventory.'+x.unit,x.unit))}</label><input id="custody-actual" inputmode="decimal" maxlength="18" required><label for="custody-confirm-reason">${H('reason')}</label><textarea id="custody-confirm-reason" maxlength="500" rows="3" required></textarea>`,(f,b,e)=>submitRequest(f,b,e,current,()=>{
+ dialog(kind,`<p>${H(kind==='receive'?'receiveIntro':'returnIntro')}</p><p>${E(x.display_code)} · ${E(q(x.quantity_minor,x.precision,x.unit))}</p><label for="custody-actual">${H('actualQuantity')} · ${E(t('inventory.'+x.unit,x.unit))}</label><input class="input" id="custody-actual" inputmode="decimal" maxlength="18" required><label for="custody-confirm-reason">${H('reason')}</label><textarea class="input" id="custody-confirm-reason" maxlength="500" rows="3" required></textarea>`,(f,b,e)=>submitRequest(f,b,e,current,()=>{
   const quantity_minor=parseMinor(f.querySelector('#custody-actual').value,x.precision),reason=f.querySelector('#custody-confirm-reason').value.trim()
   if(!quantity_minor||!reason)throw bad()
   return {kind,dispatch_id:x.id,custody_revision:x.custody_revision,quantity_minor,reason}

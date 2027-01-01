@@ -1,5 +1,6 @@
 /** Synthetic real-browser catalog smoke. No external traffic or actual catalog records. */
 import assert from 'node:assert/strict'
+import {assertStyledFields} from './browser/input-appearance.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -34,6 +35,7 @@ try{
  async function context(token,lang,mobile){
   const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(c,server.base,evidence)
+  await c.addInitScript(mobile=>localStorage.setItem('psc-theme',mobile?'dark':'light'),mobile)
   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
   await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
   await p.addInitScript(lang=>localStorage.setItem('eskiz-interface-language',lang),lang)
@@ -54,9 +56,10 @@ try{
  await post('/storage/commands',{request_id:'plan-placement',kind:'place',variant_id:variant.id,quantity_minor:3,to_uid:cell.uid,to_revision:0})
  for(const mobile of [false,true]){
   const m=await context(manager,'ru',mobile),p=m.p
-  await p.goto(server.base+'/#/inventory');await p.getByRole('button',{name:'Потребности склада'}).click()
+  await p.goto(server.base+'/#/inventory');await p.locator('.inv-tools > summary').click();await p.getByRole('button',{name:'Потребности склада'}).click()
   const modal=p.getByRole('dialog',{name:'Потребности склада'})
   await modal.getByText('PLAN-SKU · Synthetic stock item').waitFor()
+ await assertStyledFields(modal.locator('.inv-replenishment-filter'),{count:2})
   await modal.getByText('Не хватает в ячейках:').waitFor()
   assert.match(await modal.innerText(),/Не хватает в ячейках:\s*5 шт/)
   await modal.locator('select[name=warehouse]').selectOption(String(warehouse.id));await modal.getByRole('button',{name:'Проверить'}).click()
@@ -67,6 +70,6 @@ try{
   await modal.getByRole('button',{name:'Закрыть',exact:true}).last().click()
   await m.end()
  }
- const st=await context(staff,'ru',true);await st.p.goto(server.base+'/#/inventory');await st.p.getByText('Собственные остатки на складах', {exact:false}).waitFor();assert.equal(await st.p.getByRole('button',{name:'Потребности склада'}).count(),0);await st.end()
+ const st=await context(staff,'ru',true);await st.p.goto(server.base+'/#/inventory');await st.p.getByText('Собственные остатки на складах', {exact:false}).waitFor();assert.equal(await st.p.locator('[data-action=replenishment]').count(),0);await st.end()
  console.log('Replenishment browser: RU desktop/mobile scenario and staff guard passed')
 }finally{await browser?.close();db?.close();control?.close();await server.close();rmSync(tmp,{recursive:true,force:true})}

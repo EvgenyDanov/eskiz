@@ -2,6 +2,7 @@
  * PSC_PLAYWRIGHT_MODULE=/absolute/path/index.mjs PSC_CHROMIUM_PATH=/usr/bin/chromium node test/production-demand.browser.mjs
  */
 import assert from 'node:assert/strict'
+import {assertStyledFields} from './browser/input-appearance.mjs'
 import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -38,6 +39,7 @@ try{
  async function context(token,mobile){
   const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(c,server.base,evidence)
+  await c.addInitScript(mobile=>localStorage.setItem('psc-theme',mobile?'dark':'light'),mobile)
   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
   await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
   return {p,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])}}
@@ -66,6 +68,7 @@ try{
  assert.equal(await page.locator('.pd-row a[href^="#/handling-units?demand="]').count(),1)
  assert.equal(await page.locator('.pd-row a[href^="#/production-execution/"]').count(),1)
  await page.locator('.pd-row [data-cancel]').click()
+ await assertStyledFields(page.locator('#pd-cancel'),{count:1})
  await page.locator('#pd-reason').fill('Потребность отменена')
  await page.locator('button[form=pd-cancel]').click()
  await page.locator('.pd-row').getByText('Отменена',{exact:true}).waitFor()

@@ -2,6 +2,7 @@
  * PSC_PLAYWRIGHT_MODULE=/absolute/path/index.mjs PSC_CHROMIUM_PATH=/usr/bin/chromium node test/handling-custody.browser.mjs
  */
 import assert from 'node:assert/strict'
+import {assertStyledFields} from './browser/input-appearance.mjs'
 import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -38,6 +39,7 @@ try{
  async function context(token,mobile){
   const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(c,server.base,evidence)
+  await c.addInitScript(mobile=>localStorage.setItem('psc-theme',mobile?'dark':'light'),mobile)
   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
   await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
   return {p,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])}}
@@ -57,6 +59,7 @@ try{
  const submit=page.locator('button[form=custody-form]')
  for(const [code,name] of [['CUT','Раскрой'],['PRINT','Печать']]){
   await page.locator('[data-custody-kind=createLocation]').click()
+ await assertStyledFields(page.locator('#custody-form'),{count:2})
   await page.locator('#custody-code').fill(code)
   await page.locator('#custody-name').fill(name)
   await submit.click()
@@ -83,13 +86,14 @@ try{
  const staff=await context(staffToken,true)
  await staff.p.addInitScript(()=>localStorage.setItem('eskiz-interface-language','en'))
  await staff.p.goto(server.base+'/#/production')
- await staff.p.locator('a[href="#/handling-transfers/mine"]').click()
+ await staff.p.locator('#view a[href="#/handling-transfers/mine"]').click()
  await staff.p.locator('.pd-row a[href^="#/handling-transfers/"]').waitFor()
  await staff.p.locator('.pd-row a[href^="#/handling-transfers/"]').click()
  await staff.p.locator('[data-custody-kind=receive]').waitFor()
  // The same authorized snapshot opens when a phone opens the printed QR's unit URL.
  await staff.p.goto(detailURL)
  await staff.p.locator('[data-custody-kind=receive]').click()
+ await assertStyledFields(staff.p.locator('#custody-form'),{count:2})
  await staff.p.locator('#custody-actual').fill('1.249')
  await staff.p.locator('#custody-confirm-reason').fill('Counted')
  await staff.p.locator('button[form=custody-form]').click()

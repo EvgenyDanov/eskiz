@@ -5,7 +5,7 @@
 .pd-list{display:grid;gap:.65rem}.pd-row{padding:.75rem;align-items:center;border-bottom:1px solid var(--line)}
 .pd-row:last-child{border-bottom:0}.pd-row p{margin:.35rem 0;overflow-wrap:anywhere;white-space:pre-wrap}.pd-row small{display:block;color:var(--txt-2);margin:.3rem 0}
 .pd-row>div:first-child{min-width:0;flex:1}.pd-result{display:grid;gap:.55rem;text-align:right}.pd-status{font-size:.875rem;color:var(--txt-2)}.pd-row code{overflow-wrap:anywhere;font-size:.8rem}
-.pd-pagination{justify-content:center;align-items:center}.pd-form fieldset{border:0;padding:0;display:grid;gap:.6rem;min-width:0}.pd-form input,.pd-form select,.pd-form textarea{width:100%;min-width:0}
+.pd-pagination{justify-content:center;align-items:center}.pd-form fieldset{border:0;padding:0;display:grid;gap:.6rem;min-width:0}.pd-form input:not([type=checkbox]):not([type=radio]),.pd-form select,.pd-form textarea{width:100%;min-width:0}
 .pd-form label{margin:.35rem 0 0}.pd-form p{margin:.35rem 0}.pd-form .pd-buttons{flex-wrap:nowrap}.pd-form .pd-buttons input{flex:1}.pd-form .pd-pagination{padding:.25rem;border:0}
 .pd-error{color:var(--red,#d44)}@media(max-width:600px){.pd-row{display:block}.pd-result{text-align:left;margin-top:.7rem}.pd-head{display:block}.pd-head .pd-buttons{justify-content:flex-start}.pd-pagination{gap:.4rem;padding:.5rem}.pd-form .pd-pagination .btn{padding:.4rem}}
 
@@ -19,3 +19,16 @@
 /* Select the exact variant before quantity; source and purpose explain the next action. */
 .pd-form-step{display:grid;gap:8px;min-width:0;border-top:1px solid var(--line);padding-top:12px}.pd-form-step h3{margin:0;font-size:16px}.pd-form-step:first-child{border-top:0;padding-top:0}.pd-form-step label{display:block;color:var(--txt-2);font-weight:600;font-size:13px;margin:0 0 4px}.pd-form-step input,.pd-form-step select,.pd-form-step textarea{padding:9px 10px;border:1px solid var(--line);background:var(--panel-2);color:var(--txt);border-radius:8px;min-height:44px;font:inherit}.pd-form-step textarea{min-height:80px;resize:vertical}.pd-form-step small,.pd-form-step p,.pd-form-note{font-size:12px;color:var(--txt-2);line-height:1.55}.pd-form-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}.pd-form-columns>div{min-width:0}.pd-search-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.pd-search-row label{margin:0;display:grid;gap:4px}.pd-search-row button{min-height:44px}.pd-context-link{justify-self:start;font-size:13px}.pd-form-review{display:grid;gap:5px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);padding:10px;overflow-wrap:anywhere}.pd-form-review p{margin:0;color:var(--txt-2)}.pd-form-step [disabled]{opacity:.65}.pd-form-step [hidden]{display:none!important}.pd-form-step :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:600px){.pd-form-columns{grid-template-columns:minmax(0,1fr)}.pd-form-step{gap:7px}.pd-form-step .pd-pagination{justify-content:start}}
+
+/* The reused handling dialogs previously styled only width: their controls still
+   rendered as narrow native widgets in desktop dark mode. Use the same input
+   component as the main workflows; leave native choice/confirmation controls native. */
+#hu-search{display:grid;gap:6px;min-width:0}
+#hu-search .pd-buttons{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+#hu-search label,#hu-form label,#pd-cancel label,#hbr-inputs label{color:var(--txt-2);font-size:var(--fs-sm);font-weight:600;line-height:1.4;margin:0}
+#hu-search .input,#hu-form .input,#pd-cancel .input,#hbr-inputs .input{min-height:var(--tap);font-size:var(--fs-md)}
+#hu-form textarea.input,#pd-cancel textarea.input,#hbr-inputs textarea.input{min-height:80px}
+#hbr-confirm:not([hidden]){display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:var(--r-md)}
+#hbr-confirm[hidden]{display:none}
+#hbr-confirm label{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:var(--fs-md);line-height:1.45}
+#hbr-confirm input[type=checkbox]{width:18px;height:18px;min-width:18px;flex:none;margin-top:2px;accent-color:var(--accent)}

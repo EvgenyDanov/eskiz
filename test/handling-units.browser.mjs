@@ -2,6 +2,7 @@
  * PSC_PLAYWRIGHT_MODULE=/absolute/path/index.mjs PSC_CHROMIUM_PATH=/usr/bin/chromium node test/handling-units.browser.mjs
  */
 import assert from 'node:assert/strict'
+import {assertStyledFields} from './browser/input-appearance.mjs'
 import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -38,6 +39,7 @@ try{
  async function context(token,mobile){
   const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(c,server.base,evidence)
+  await c.addInitScript(mobile=>localStorage.setItem('psc-theme',mobile?'dark':'light'),mobile)
   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
   await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
   return {p,async end(){await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[])}}
@@ -52,11 +54,13 @@ try{
  await page.locator('.pd-row a[href^="#/handling-units?demand="]').click()
  await page.locator('#hu-create').click()
  await page.locator('#hu-warehouse option[value="'+warehouse.id+'"]').waitFor({state:'attached'})
+ await assertStyledFields(page.locator('#hu-form'),{count:2})
  await page.locator('#hu-warehouse').selectOption(String(warehouse.id))
  await page.locator('#hu-reason').fill('Новая тара')
  await page.locator('button[form=hu-form]').click()
  await page.locator('.pd-row a[href^="#/handling-units/"]').click()
  await page.locator('[data-kind=pack]').click()
+ await assertStyledFields(page.locator('#hu-form'),{count:2})
  await page.locator('#hu-quantity').fill('1,250')
  await page.locator('#hu-reason').fill('Укладка')
  await page.locator('button[form=hu-form]').click()
@@ -70,6 +74,7 @@ try{
  await page.locator('button[form=hu-form]').click()
  await page.locator('.pd-row').getByText('Разделение',{exact:true}).waitFor()
  await page.goto(server.base+'/#/handling-units')
+ await page.locator('#hu-code').waitFor();await assertStyledFields(page.locator('#hu-search'),{count:1})
  await page.locator('#hu-code').fill('J-BROWSER-2')
  await page.locator('#hu-search button').click()
  await page.locator('.pd-row').first().getByText('J-BROWSER-2',{exact:true}).waitFor()

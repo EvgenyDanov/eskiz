@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {assertStyledFields} from './browser/input-appearance.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -11,6 +12,7 @@ try{
  async function context(cookie,lang,mobile){
   const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(c,f.server.base,evidence)
+  await c.addInitScript(mobile=>localStorage.setItem('psc-theme',mobile?'dark':'light'),mobile)
   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
   const token=cookie.match(/psc_session=([^;]+)/)[1]
   await c.addCookies([{name:'psc_session',value:token,url:f.server.base,httpOnly:true,sameSite:'Lax'}])
@@ -23,9 +25,11 @@ try{
   const panel=p.locator('#hu-bin-return'),button=panel.locator('#hu-return-bin')
   await button.waitFor();assert.match(await panel.innerText(),lang==='ru'?/Возврат в ячейку/:/Return to storage bin/)
   await button.click();await p.locator('#hbr-cell option[value="'+f.b.uid+'"]').waitFor({state:'attached'})
+ await assertStyledFields(p.locator('#hbr-inputs'),{count:4});assert(await p.locator('#hbr-confirm').isHidden())
   await p.locator('#hbr-cell').selectOption(f.b.uid);await p.locator('#hbr-qty').fill(String(qty));await p.locator('#hbr-reason').fill('Observed return')
   await p.locator('#hbr-preview').click()
   await p.locator('#hbr-confirm').waitFor({state:'visible'})
+ assert(await p.locator('#hbr-confirm input[type=checkbox]').evaluateAll(nodes=>nodes.every(x=>{const r=x.getBoundingClientRect();return !x.classList.contains('input')&&r.width>=16&&r.width<=22&&r.height>=16&&r.height<=22})))
   assert(await p.locator('#hbr-apply').isDisabled())
   await p.locator('#hbr-physical').check();assert(await p.locator('#hbr-apply').isDisabled())
   await p.locator('#hbr-fit').check();assert.equal(await p.locator('#hbr-apply').isDisabled(),false)

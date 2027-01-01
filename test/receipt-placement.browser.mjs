@@ -2,6 +2,7 @@
  * PSC_PLAYWRIGHT_MODULE=/absolute/path/index.mjs PSC_CHROMIUM_PATH=/usr/bin/chromium node test/storage-ui.browser.mjs
  */
 import assert from 'node:assert/strict'
+import {assertStyledFields} from './browser/input-appearance.mjs'
 import {mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -37,6 +38,7 @@ try{
  async function context(token,mobile,lang='ru'){
   const c=await browser.newContext({viewport:{width:mobile?390:1440,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'})
   const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(c,server.base,evidence)
+  await c.addInitScript(mobile=>localStorage.setItem('psc-theme',mobile?'dark':'light'),mobile)
   const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
   await p.addInitScript(lang=>localStorage.setItem('eskiz-interface-language',lang),lang)
   await c.addCookies([{name:'psc_session',value:token,url:server.base,httpOnly:true,sameSite:'Lax'}])
@@ -62,6 +64,7 @@ try{
  await p.locator('.modal [name=reason]').fill('Receipt fixture')
  await p.locator('.modal [type=submit]').click()
  await p.locator('#rp-bin option[value="'+cell.uid+'"]').waitFor({state:'attached'})
+ await assertStyledFields(p.locator('#rp-fields'),{count:4})
  assert.equal(db.prepare("SELECT count(*) n FROM inventory_documents WHERE kind='receipt'").get().n,1)
  assert.equal(db.prepare('SELECT quantity_minor FROM inventory_positions WHERE warehouse_id=? AND variant_id=?').get(w.id,v.id).quantity_minor,7000)
  await p.locator('#rp-bin').selectOption(cell.uid);await p.locator('#rp-quantity').fill('1')
@@ -73,6 +76,9 @@ try{
  await p.locator('.modal-f [data-close]').click();await p.locator('[data-action=receipt-placement]').first().click();await p.locator('#rp-line-stats').waitFor()
  assert((await p.locator('#rp-line-stats').innerText()).includes('1'))
  await p.locator('.modal-f [data-close]').click();await manager.end()
+ const phone=await context(owner,true,'en'),m=phone.p;await m.goto(server.base+'/#/inventory');await m.locator('[data-tab=journal]').click()
+ await m.locator('[data-action=receipt-placement]').first().click();await m.locator('#rp-bin option[value="'+cell.uid+'"]').waitFor({state:'attached'})
+ await assertStyledFields(m.locator('#rp-fields'),{count:4});await m.locator('.modal-f [data-close]').click();await phone.end()
  const staff=await context(staffToken,true,'en'),s=staff.p;await s.goto(server.base+'/#/inventory');await s.locator('[data-tab=journal]').click();await s.locator('.inventory').waitFor()
  assert.equal(await s.locator('[data-action=receipt-placement]').count(),0);await staff.end()
  console.log('Ordinary receipt UI: actual receipt, distinct review, allocation only, history reopen and staff hidden.')
