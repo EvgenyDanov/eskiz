@@ -21,7 +21,10 @@ export async function makeStatsFixture(extraEnv={},previousRuntime=null,extraPre
   symlinkSync(join(old,'public/uploads'),join(dest,'public/uploads'),'dir')
  }
  const dataHome=old||dest
- const env=JSON.parse(readFileSync(join(dataHome,'demo-env.json'),'utf8'));env.PSC_TICK_MS='3600000';Object.assign(env,extraEnv)
+ // The synthetic timeline below is explicitly UTC. Give its child server the same
+ // calendar (unless a test intentionally supplies another timezone), independent of
+ // the host's midnight. Production still uses each organization's saved timezone.
+ const env=JSON.parse(readFileSync(join(dataHome,'demo-env.json'),'utf8'));env.PSC_TICK_MS='3600000';env.PSC_TIMEZONE='UTC';Object.assign(env,extraEnv)
  control=new DatabaseSync(join(dataHome,'data/control.db'));control.exec('PRAGMA busy_timeout=5000')
  db=new DatabaseSync(join(dataHome,'data/tenants',readdirSync(join(dataHome,'data/tenants'))[0],'eskiz.db'));db.exec('PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON')
  const member=control.prepare('SELECT * FROM members LIMIT 1').get()
