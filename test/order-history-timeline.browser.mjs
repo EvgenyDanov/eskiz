@@ -1,3 +1,4 @@
+import {chooseTheme} from './browser/choose-theme.mjs'
 /** Synthetic browser fixture for order history; no production records or external requests. */
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
@@ -31,7 +32,7 @@ try {
       await ctx.addInitScript(({theme,language})=>{localStorage.setItem('eskiz-interface-language',language);localStorage.setItem('psc-theme',theme)}, {theme,language})
       const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e.message||e)))
       await p.goto(url);await p.locator('#ow-panel-documents:not([hidden])').waitFor()
-      if(await p.locator('html').getAttribute('data-theme')!==theme){await p.locator('#theme-toggle').click();await p.locator('html[data-theme="'+theme+'"]').waitFor()}
+      await chooseTheme(p,theme)
       const panel=p.locator('#ow-panel-documents'),tabs=p.locator('.ow-tabs')
       await panel.getByText('Анна',{exact:false}).first().waitFor()
       await tabs.scrollIntoViewIfNeeded()

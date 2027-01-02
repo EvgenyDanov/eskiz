@@ -1,5 +1,5 @@
 // Pure, shared theme arithmetic. Only validated hex values reach generated CSS.
-export const BRAND_THEMES = ['', 'dark', 'light', 'system']
+export const BRAND_THEMES = ['', 'dark', 'light', 'air', 'system']
 export const validBrandColor = (v) => typeof v === 'string' && (v === '' || /^#[0-9a-f]{6}$/i.test(v))
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 const hex = (a) => '#' + a.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')
@@ -25,9 +25,9 @@ export function brandTokens(settings, mode) {
     secondary = validBrandColor(settings.brand_secondary) ? settings.brand_secondary : ''
   if (!primary && !secondary) return {}
   const dark = mode === 'dark',
-    surface = dark ? '#1b2029' : '#eceff4',
+    surface = dark ? '#1b2029' : mode === 'air' ? '#e5edf6' : '#eceff4',
     target = dark ? '#ffffff' : '#000000'
-  const accent = readable(primary || (dark ? '#10d39a' : '#047857'), surface, target)
+  const accent = readable(primary || (dark ? '#10d39a' : mode === 'air' ? '#245bb6' : '#047857'), surface, target)
   const second = readable(secondary || (dark ? '#8b7cff' : '#6f5cf0'), surface, target)
   const ink = contrast(accent, '#000000') >= contrast(accent, '#ffffff') ? '#000000' : '#ffffff'
   return {
@@ -44,7 +44,7 @@ export function brandTokens(settings, mode) {
   }
 }
 export const brandCss = (settings) =>
-  ['dark', 'light']
+  ['dark', 'light', 'air']
     .map(
       (mode) =>
         `:root[data-theme="${mode}"]{${Object.entries(brandTokens(settings, mode))

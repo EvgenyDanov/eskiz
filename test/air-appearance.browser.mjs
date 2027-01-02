@@ -1,0 +1,68 @@
+/** Third theme only: real authenticated browser, synthetic local fixture. */
+import assert from 'node:assert/strict'
+import {mkdirSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {pathToFileURL} from 'node:url'
+import {makeStatsFixture} from './helpers/production-stats-fixture.mjs'
+import {isolateBrowser,redact} from './browser/isolation.mjs'
+import {chooseTheme} from './browser/choose-theme.mjs'
+const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE||join(tmpdir(),'eskiz-browser-tools/node_modules/playwright/index.mjs')).href)
+const f=await makeStatsFixture();let browser
+const out=process.env.PSC_AIR_SCREENSHOTS
+if(out)mkdirSync(out,{recursive:true})
+try {
+ browser=await chromium.launch({headless:true,executablePath:process.env.PSC_CHROMIUM_PATH||undefined,chromiumSandbox:false})
+ for(const width of [1440,390,1920]){
+  const context=await browser.newContext({viewport:{width,height:width===390?844:1000},isMobile:width===390,hasTouch:width===390,colorScheme:'dark',locale:'ru-RU',serviceWorkers:'block'})
+  const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},isolation=await isolateBrowser(context,f.server.base,evidence),p=await context.newPage(),errors=[]
+  p.on('pageerror',e=>errors.push(String(e.message||e)))
+  await context.addCookies([{name:'psc_session',value:f.owner.match(/psc_session=([^;]+)/)[1],url:f.server.base,httpOnly:true,sameSite:'Lax'}])
+  try {
+   await p.goto(f.server.base+'/#/profile');await p.locator('#profile-theme').waitFor()
+   if(width===1440){
+    await p.locator('#profile-theme').selectOption('air');await p.locator('#profile-save-preferences').click();await p.waitForFunction(()=>document.documentElement.dataset.theme==='air')
+   }else assert.equal(await p.locator('html').getAttribute('data-theme'),'air','Fresh context lost account preference')
+   assert.equal(await p.locator('#profile-theme').inputValue(),'air')
+   assert.match(await p.locator('#theme-toggle').getAttribute('aria-label'),/Воздушная/)
+   assert.equal(await p.locator('#theme-toggle .theme-air').isVisible(),true)
+   assert.equal(await p.locator('#theme-toggle .theme-sun').isVisible(),false)
+   assert.equal(await p.locator('#theme-toggle .theme-moon').isVisible(),false)
+   for(const [name,path,selector] of [['home','/','.tdy-pulse'],['orders','/board','.jcard'],['catalog','/catalog','.catalog-page'],['new-order','/do/job','#order-create-form'],['pricing','/pricing/profiles','#view'],['profile','/profile','#profile-theme']]){
+    await p.goto(f.server.base+'/#'+path);await p.locator(selector).first().waitFor({state:'attached'});await isolation.waitForIdle({quietMs:180,timeoutMs:10000})
+    const result=await p.evaluate(()=>({mode:document.documentElement.dataset.theme,scheme:getComputedStyle(document.documentElement).colorScheme,bg:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),meta:document.querySelector('meta[name=theme-color]').content,w:document.documentElement.scrollWidth,inner:innerWidth,header:getComputedStyle(document.querySelector('.business-header')).backgroundColor}))
+    assert.equal(result.mode,'air',name);assert.equal(result.scheme,'light');assert.equal(result.bg,'#eaf0f6');assert.equal(result.meta,result.bg)
+    assert(result.w<=result.inner+1,name+' document overflow '+JSON.stringify(result))
+    if(out)await p.screenshot({path:join(out,name+'-'+width+'.png'),animations:'disabled'})
+   }
+   if(width===1440){
+    // No action triggered: release the mouse outside the pressed button.
+    const save=p.locator('#profile-save-preferences'),rect=await save.boundingBox()
+    await p.mouse.move(rect.x+rect.width*.23,rect.y+rect.height*.6);await p.mouse.down()
+    assert.equal(await save.evaluate(el=>el.classList.contains('air-press')),true)
+    assert.match(await save.evaluate(el=>el.style.getPropertyValue('--air-press-x')),/^2[0-6]\./)
+    await p.mouse.move(2,2);await p.mouse.up()
+    assert.equal(await save.evaluate(el=>el.classList.contains('air-press')),false)
+    // Real navigation animates only an aria-hidden, pointer-transparent capsule.
+    await p.evaluate(()=>{window.__airCapsules=0;new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n instanceof Element && n.matches('.air-nav-ink[aria-hidden=true]'))window.__airCapsules++}).observe(document.querySelector('#nav'),{childList:true})})
+    await p.locator('#nav [data-nav-section=customers]').click()
+    await p.waitForFunction(()=>window.__airCapsules>0)
+    assert.equal(await p.locator('#nav [aria-current=true]').count(),1)
+    await p.locator('#nav [data-nav-section=company]').click()
+    await p.locator('#nav .air-nav-ink').waitFor({state:'detached'})
+    await p.emulateMedia({reducedMotion:'reduce'})
+    const before=await p.evaluate(()=>window.__airCapsules)
+    await p.locator('#nav [data-nav-section=customers]').click()
+    await p.locator('#nav [data-nav-section=customers][aria-current=true]').waitFor()
+    assert.equal(await p.evaluate(()=>window.__airCapsules),before)
+    await p.emulateMedia({reducedMotion:'no-preference'})
+    await p.goto(f.server.base+'/#/profile');await p.locator('#profile-theme').waitFor()
+    await chooseTheme(p,'dark');await chooseTheme(p,'light');await chooseTheme(p,'air')
+    assert.equal(await p.locator('#profile-theme').inputValue(),'air')
+    await p.reload();await p.locator('#profile-theme').waitFor();assert.equal(await p.locator('html').getAttribute('data-theme'),'air')
+   }
+   console.log('PASS',width,'Airy theme, persistence, toolbar, six routes without document overflow')
+  }finally{await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[]);await context.close()}
+ }
+}catch(e){console.error(redact(e.stack||e,f.secrets));process.exitCode=1}
+finally{await browser?.close();await f.close()}

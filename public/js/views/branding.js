@@ -26,7 +26,8 @@ export async function brandingView() {
       ['', settingT("settings-extra.branding.k21b111cbfe6e","Default")],
       ['system', settingT("settings-extra.branding.k3f8636b6b4a7","Follow device")],
       ['light', settingT("settings-extra.branding.kdbcd5e7bb7a0","Light")],
-      ['dark', settingT("settings-extra.branding.k60acc53f13a5","Dark")]
+      ['dark', settingT("settings-extra.branding.k60acc53f13a5","Dark")],
+      ['air', settingT('profile.air','Airy')]
     ]
       .map(([v, label]) => `<option value="${v}" ${s.brand_theme === v ? 'selected' : ''}>${label}</option>`)
       .join(
@@ -43,13 +44,13 @@ export async function brandingView() {
   }
   const preview = () => {
     const v = values()
-    $('#brand-previews').innerHTML = ['light', 'dark']
+    $('#brand-previews').innerHTML = ['light', 'dark', 'air']
       .map(
         (mode) =>
-          `<div class="branding-preview ${mode}" data-preview="${mode}"><div class="brand-preview-head">${s.shop_logo ? `<img src="/uploads/${encodeURIComponent(s.shop_logo)}" alt="${settingH("settings-extra.branding.kf6304aab1206","Shop logo")}">` : ''}<div><strong>${esc(v.brand_name || settingT("settings-extra.branding.k4d0260e6c3e7","Your workspace"))}</strong><p>${esc(v.brand_tagline)}</p></div></div><small>${mode === 'light' ? settingH("settings-extra.branding.lightPreview","Light appearance") : settingH("settings-extra.branding.darkPreview","Dark appearance")}</small><h3>${settingH("settings-extra.branding.k3c15b472334e","Ready for production")}</h3><p class="preview-muted">${settingH("settings-extra.branding.k4574d939a774","The next task, in your shop’s colors.")}</p><div class="brand-actions"><span class="preview-button">${settingH("settings-extra.branding.kad578dbf57ef","Open job")}</span><span class="preview-link">${settingH("settings-extra.branding.kb54b6496a55a","View workflow")}</span></div></div>`
+          `<div class="branding-preview ${mode}" data-preview="${mode}"><div class="brand-preview-head">${s.shop_logo ? `<img src="/uploads/${encodeURIComponent(s.shop_logo)}" alt="${settingH("settings-extra.branding.kf6304aab1206","Shop logo")}">` : ''}<div><strong>${esc(v.brand_name || settingT("settings-extra.branding.k4d0260e6c3e7","Your workspace"))}</strong><p>${esc(v.brand_tagline)}</p></div></div><small>${mode === 'air' ? settingH('profile.air','Airy') : mode === 'light' ? settingH("settings-extra.branding.lightPreview","Light appearance") : settingH("settings-extra.branding.darkPreview","Dark appearance")}</small><h3>${settingH("settings-extra.branding.k3c15b472334e","Ready for production")}</h3><p class="preview-muted">${settingH("settings-extra.branding.k4574d939a774","The next task, in your shop’s colors.")}</p><div class="brand-actions"><span class="preview-button">${settingH("settings-extra.branding.kad578dbf57ef","Open job")}</span><span class="preview-link">${settingH("settings-extra.branding.kb54b6496a55a","View workflow")}</span></div></div>`
       )
       .join('')
-    for (const mode of ['dark', 'light'])
+    for (const mode of ['dark', 'light', 'air'])
       for (const [k, value] of Object.entries(brandTokens(v, mode)))
         $(`[data-preview="${mode}"]`).style.setProperty(k, value)
   }

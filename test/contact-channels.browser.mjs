@@ -1,3 +1,4 @@
+import {chooseTheme} from './browser/choose-theme.mjs'
 /** Synthetic local browser test. No actual social account is opened or looked up. */
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,readdirSync,mkdirSync,rmSync} from 'node:fs'
@@ -41,7 +42,7 @@ try{
  }
  const desk=await context(owner,false,'ru','light'),p=desk.p
  await p.goto(server.base+'/#/contacts/'+contact.id);const panel=p.locator('#contact-channels');await panel.locator('#cc-edit').waitFor()
- if(await p.locator('html').getAttribute('data-theme')!=='light')await p.locator('#theme-toggle').click()
+ await chooseTheme(p,'light')
  await panel.locator('#cc-edit').click()
  const row=i=>panel.locator('[data-cc-row]').nth(i)
  await row(0).locator('[data-cc-field=identifier]').fill('@fixture_account')
@@ -89,7 +90,7 @@ try{
  await desk.end()
  const phone=await context(owner,true,'en','dark'),m=phone.p
  await m.goto(server.base+'/#/contacts/'+contact.id);const mobile=m.locator('#contact-channels');await mobile.locator('#cc-edit').waitFor()
- if(await m.locator('html').getAttribute('data-theme')!=='dark')await m.locator('#theme-toggle').click()
+ await chooseTheme(m,'dark')
  assert.match(await mobile.innerText(),/Social networks and messengers/)
  await mobile.locator('#cc-edit').click();const mr=mobile.locator('[data-cc-row]')
  await mr.nth(0).locator('[data-cc-primary]').check();await mr.nth(3).locator('[data-cc-remove]').click()

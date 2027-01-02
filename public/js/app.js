@@ -16,7 +16,8 @@ import { companyDepartmentsView } from './views/company-departments.js'
 import { companyPickingAccessView } from './views/company-picking-access.js'
 import { companyAccessView } from './views/company-access.js'
 import { companyOrderAccessView, companyContactAccessView } from './views/company-order-access.js'
-import { applyShopBranding,toggleShopTheme } from './shop-branding.js'
+import { applyShopBranding,toggleShopTheme,syncThemeControl } from './shop-branding.js'
+import {captureAirNav,animateAirNav} from './air-effects.js'
 import {suppliersView} from './views/suppliers.js'
 import {costingView,costingSettingsView,jobCostingView} from './views/costing.js'
 import { productionView,productionJobView,workflowsView } from './views/production.js'
@@ -252,6 +253,7 @@ function drawNav() {
   const count=(n)=>Number(badges[n.badge])||0
   const total=g=>g.items.reduce((sum,n)=>sum+count(n),0)
   const groupLink=g=>`<a href="#${g.items[0].href}" data-nav-section="${g.id}" class="section-link${section?.id===g.id?' is-current':''}"${section?.id===g.id?' aria-current="true"':''}>${icon(g.ico,'ico')}<span>${name(g)}</span>${total(g)?`<span class="section-count">${esc(total(g))}</span>`:''}</a>`
+  const previousAirNav=captureAirNav(nav)
   nav.innerHTML=groups.map(groupLink).join('')
   nav.scrollLeft=primaryScroll
   picker.innerHTML=groups.map(g=>`<option value="${g.id}"${g.id===section?.id?' selected':''}>${name(g)}${total(g)?` (${esc(total(g))})`:''}</option>`).join('')
@@ -269,6 +271,7 @@ function drawNav() {
   sub.innerHTML=`<div class="section-visible">${visible.map(pageLink).join('')}</div>${rest.length?`<details class="section-more"${wasMoreOpen?' open':''}><summary data-nav-more>${th('nav.more','More')} <span class="section-more-count">${esc(rest.length)}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"></use></svg></summary><div class="section-more-panel">${rest.map(pageLink).join('')}</div></details>`:''}`
   const scroller=sub.querySelector('.section-visible');scroller.scrollLeft=secondaryScroll
   if(changed){scrollToItem(nav,nav.querySelector('.is-current'));scrollToItem(scroller,scroller.querySelector('.is-current'))}
+  animateAirNav(nav,previousAirNav)
   if(focused){const target=[...nav.querySelectorAll('[data-nav-section]'),...sub.querySelectorAll('[data-nav-page],[data-nav-more]')].find(el=>navFocusKey(el)===focused&&!el.closest('details:not([open]) .section-more-panel'));if(target)target.focus({preventScroll:true})}
   const profileLink=$('#profile-link')
   if(profileLink?.hasAttribute('href')){
@@ -644,7 +647,7 @@ function applyShellLanguage() {
   attrs('new-trigger',[['title','shell.new_title','Make an estimate, a mockup, a follow-up…']])
   attrs('asst-trigger',[['title','shell.ask_title','Ask the assistant (a)']])
   attrs('search-trigger',[['aria-label','shell.search','Search']])
-  attrs('theme-toggle',[['aria-label','shell.theme','Toggle theme'],['title','shell.theme_title','Toggle light / dark']])
+  syncThemeControl()
   attrs('app-language',[['aria-label','language.label','Interface language'],['title','language.label','Interface language']])
   if (lang) { lang.value = getLanguage(); lang.disabled = false }
   attrs('logout-btn',[['title','shell.sign_out','Sign out'],['aria-label','shell.sign_out','Sign out']])

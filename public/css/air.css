@@ -1,0 +1,162 @@
+/* Воздушная / Airy — independent appearance. Data, layout semantics and permissions
+   stay shared. Inspired by Zephyr's quiet hierarchy, MySklad's readable lists,
+   millkivey's glass edge and touch light, and Apple Design's immediate feedback.
+   Opaque data surfaces are deliberate: do not refract text, prices or documents. */
+:root[data-theme="air"] {
+  color-scheme: light;
+  --bg: #eaf0f6;
+  --bg-2: #e5edf6;
+  --panel: #ffffff;
+  --panel-2: #f3f7fb;
+  --line: #e0e8f0;
+  --line-2: #b7c8da;
+  --txt: #172b44;
+  --txt-2: #485e77;
+  --txt-3: #526981;
+  --field: #f9fbfd;
+  --field-disabled: #e7eef5;
+  --accent: #245bb6;
+  --accent-2: #1d4e9e;
+  --accent-dim: #245bb6;
+  --accent-text: #245bb6;
+  --accent-ink: #ffffff;
+  --accent-glow: rgb(36 91 182 / .09);
+  --violet: #6254a8;
+  --violet-solid: #514495;
+  --violet-text: #514495;
+  --amber: #805000;
+  --red: #9f2631;
+  --blue: #185b9c;
+  --ok: #116346;
+  --grad: linear-gradient(135deg,#245bb6,#6254a8);
+  --grad-soft: linear-gradient(135deg,rgb(36 91 182 / .09),rgb(98 84 168 / .09));
+  --glass: rgb(250 253 255 / .94);
+  --shadow: 0 16px 42px rgb(52 78 111 / .15), 0 2px 6px rgb(52 78 111 / .05);
+  --shadow-sm: 0 3px 12px rgb(52 78 111 / .07);
+  --overlay: rgb(32 54 80 / .38);
+  --overlay-soft: rgb(32 54 80 / .24);
+  --panel-edge-shadow: -10px 0 32px rgb(52 78 111 / .12);
+  --r-sm: 6px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --motion-inset: inset 0 1px 4px rgb(25 53 89 / .14);
+  --side: var(--panel); --side-2: var(--panel-2); --side-line: var(--line);
+  --ink-k: var(--txt);
+  --side-txt: var(--txt-2); --side-dim: var(--txt-3); --side-strong: var(--txt);
+  --side-current-bg: var(--accent-glow); --side-current-ink: var(--accent-text);
+  --side-current-count: var(--panel-2); --side-focus: var(--accent-text);
+  --side-avatar: var(--panel-2); --side-avatar-ink: var(--txt);
+}
+/* All three icon states must be exclusive, even before the initial script runs. */
+.theme-toggle .theme-air { display:none }
+:root[data-theme="air"] .theme-toggle :is(.theme-sun,.theme-moon) { display:none }
+:root[data-theme="air"] .theme-toggle .theme-air { display:block }
+/* The light arrow/surface variants are inherited explicitly, not the dark fallback. */
+:root[data-theme="air"] select.input { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23485e77' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") }
+:root[data-theme="air"] .asst-ai { color:var(--violet-text) }
+:root[data-theme="air"] body {
+  background-image: linear-gradient(128deg,#eaf0f6 8%,#edf4fb 54%,#e9f1f3 100%);
+}
+:root[data-theme="air"] .app::before { display:none }
+:root[data-theme="air"] .business-header {
+  padding-top:0;
+  background: #f9fcff;
+  border-bottom-color: #d3e0eb;
+  box-shadow: 0 2px 10px rgb(52 78 111 / .06),inset 0 1px 0 #fff;
+}
+:root[data-theme="air"] .section-bar { min-height:58px; gap:clamp(7px,.8vw,15px) }
+:root[data-theme="air"] .section-nav { gap:3px; align-items:center; padding:4px 1px }
+:root[data-theme="air"] .section-link {
+  min-height:44px; min-width:56px; padding:5px 7px; gap:3px;
+  border-radius:12px; font-size:clamp(11px,.88vw,13px);
+  font-weight:550; color:var(--txt-2);
+}
+:root[data-theme="air"] .section-link>.ico { width:20px;height:20px }
+:root[data-theme="air"] :is(.section-link,.section-page).is-current {
+  color:var(--accent-text); background:color-mix(in srgb,var(--accent) 10%,#fff);
+  font-weight:650; box-shadow:inset 0 1px 0 #fff;
+}
+:root[data-theme="air"] :is(.section-link,.section-visible>.section-page).is-current::after { display:none }
+:root[data-theme="air"] .section-toolbar { background:#f0f5fa; border-color:#e0e8f0 }
+:root[data-theme="air"] .section-subnav { background:transparent; min-height:44px; align-items:center }
+:root[data-theme="air"] .section-visible { align-items:center; gap:4px; padding-block:4px }
+:root[data-theme="air"] .section-page { border-radius:9px;min-height:36px;padding:7px 12px }
+:root[data-theme="air"] .main .topbar { background:transparent; border-bottom-color:transparent; padding-block:12px 8px }
+:root[data-theme="air"] .topbar h2 { font-size:clamp(18px,1.4vw,23px);font-weight:650;letter-spacing:-.025em }
+:root[data-theme="air"] .view { padding-top:18px }
+:root[data-theme="air"] :is(.card,.kpi,.jcard,.st-sec) {
+  border-color:#dfe8f1; box-shadow:0 2px 10px rgb(52 78 111 / .045);
+}
+:root[data-theme="air"] .card-h { border-bottom-color:#e9eff5 }
+:root[data-theme="air"] .card-h h3 { font-size:14px; font-weight:650 }
+:root[data-theme="air"] .kpi { background:var(--panel);border-radius:var(--r-lg) }
+:root[data-theme="air"] .kpi::after { inset:12px auto auto 12px;width:7px;height:7px;border-radius:50%;background:var(--tone);opacity:.85 }
+:root[data-theme="air"] .kpi .lbl { padding-left:13px;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none }
+:root[data-theme="air"] .kpi .val { font-weight:660;letter-spacing:-.035em }
+:root[data-theme="air"] table.tbl th { background:var(--panel-2);color:var(--txt-2);font-size:12px;letter-spacing:0;text-transform:none;font-weight:600 }
+:root[data-theme="air"] table.tbl td { border-bottom-color:#e9eff5 }
+:root[data-theme="air"] .btn.primary { box-shadow:inset 0 1px 0 rgb(255 255 255 / .2),0 2px 5px rgb(32 70 122 / .13) }
+:root[data-theme="air"] .btn.ghost:not(.danger) { background:var(--panel);border-color:#dce6f0;color:var(--txt-2) }
+:root[data-theme="air"] .btn.secondary:not(.danger) { color:var(--accent-text);background:var(--panel-2);border-color:#cddced }
+:root[data-theme="air"] :is(.theme-toggle,.icon-btn,.topbar-preferences .language-select,.section-toolbar .searchtrigger) {
+  border-color:#ccdbea;background:var(--panel);box-shadow:inset 0 1px 0 #fff;
+}
+:root[data-theme="air"] .input:not(:disabled):not([readonly]):not([aria-invalid=true]) { border-color:#b7c8da }
+:root[data-theme="air"] .input:focus { border-color:var(--accent) }
+:root[data-theme="air"] .modal { border-radius:20px;box-shadow:var(--shadow);border-color:#d5e0ec }
+:root[data-theme="air"] .modal-f { background:#f4f8fc; border-radius:0 0 20px 20px }
+:root[data-theme="air"] :is(.section-more-panel,.more-menu-list,.cmd,.settings-savebar) {
+  box-shadow:var(--shadow);border-color:#d0ddea;
+}
+.branding-preview.air { --preview-bg:#f3f7fb;--preview-text:#172b44;--preview-muted:#485e77;--accent:#245bb6;--accent-ink:#fff;border-radius:18px;box-shadow:var(--shadow-sm) }
+/* Layer material, not a filter on text. Only two bounded chrome surfaces use
+   backdrop sampling; the read/write surfaces remain solid. Fallback above is opaque. */
+@supports (backdrop-filter:blur(8px)) {
+  :root[data-theme="air"] .business-header {
+    background:rgb(249 252 255 / .94);backdrop-filter:blur(12px) saturate(1.16);
+  }
+  :root[data-theme="air"] .section-toolbar { background:rgb(237 244 251 / .87) }
+  :root[data-theme="air"] .section-more-panel {
+    background:rgb(250 253 255 / .96);backdrop-filter:blur(10px) saturate(1.08);
+    box-shadow:inset 0 1px 0 rgb(255 255 255 / .96),var(--shadow);
+  }
+}
+/* Actual press-origin specular light, like Apple Buttons, behind the existing
+   text; no scale or tilt of financial/production controls. */
+:root[data-theme="air"]:not(.steady-work-motion) .btn.primary.air-press:not(:disabled):not([aria-disabled=true]) {
+  background-image:radial-gradient(ellipse at var(--air-press-x,50%) var(--air-press-y,50%),rgb(255 255 255 / .13),transparent 68%);
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .28),inset 0 0 0 1px rgb(255 255 255 / .14),0 2px 5px rgb(32 70 122 / .15);
+}
+@media(min-width:1600px) {
+  :root[data-theme="air"] .section-link { flex-direction:row;gap:7px;padding-inline:9px;font-size:13px }
+  :root[data-theme="air"] .section-link>.ico { width:18px;height:18px }
+}
+@media(max-width:760px) {
+  :root[data-theme="air"] .section-bar { gap:6px 10px;min-height:56px }
+  :root[data-theme="air"] :is(.section-page,.section-more-panel .section-page) { min-height:44px;padding-inline:8px }
+  :root[data-theme="air"] .section-visible { padding-block:0 }
+  :root[data-theme="air"] .view { padding-top:12px }
+  :root[data-theme="air"] .main .topbar h2 { font-size:18px }
+}
+@media(prefers-reduced-transparency:reduce),(forced-colors:active) {
+  :root[data-theme="air"] .business-header,
+  :root[data-theme="air"] .section-more-panel { backdrop-filter:none;background:var(--panel) }
+  :root[data-theme="air"] .section-toolbar { background:var(--bg-2) }
+}
+@media print {
+  :root[data-theme="air"] body { background:#fff }
+  :root[data-theme="air"] :is(.card,.kpi,.jcard,.st-sec) { box-shadow:none }
+}
+/* A single bounded selection capsule, not a row of animated buttons. */
+:root[data-theme="air"] .section-nav { position:relative;isolation:isolate }
+:root[data-theme="air"] .section-nav .section-link { z-index:1 }
+:root[data-theme="air"] .section-nav .air-nav-ink {
+  position:absolute;z-index:0;pointer-events:none;border-radius:12px;
+  background:color-mix(in srgb,var(--accent) 10%,#fff);
+  box-shadow:inset 0 1px 0 #fff;transform-origin:top left;
+}
+:root[data-theme="air"] .section-nav.air-nav-moving .section-link.is-current {background:transparent;box-shadow:none}
+@media(prefers-reduced-motion:reduce) {
+  :root[data-theme="air"] .section-nav .air-nav-ink {display:none}
+  :root[data-theme="air"] .section-nav.air-nav-moving .section-link.is-current {background:color-mix(in srgb,var(--accent) 10%,#fff);box-shadow:inset 0 1px 0 #fff}
+}

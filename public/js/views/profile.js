@@ -66,7 +66,7 @@ export async function profileView() {
       <h2 id="profile-preferences-title">${th('profile.preferences','Interface preferences')}</h2>
       <p class="dim">${th('profile.preferences_hint','Your choices apply to your account, not to the organization.')}</p>
       <form id="profile-preferences-form">
-        <div class="profile-readonly"><label class="field" for="profile-language">${th('profile.language','Language')}<select id="profile-language" class="input"><option value="ru">Русский</option><option value="en">English</option></select></label><label class="field" for="profile-theme">${th('profile.theme','Theme')}<select id="profile-theme" class="input"><option value="light">${th('profile.light','Light')}</option><option value="dark">${th('profile.dark','Dark')}</option><option value="system">${th('profile.system','Follow device')}</option></select></label></div>
+        <div class="profile-readonly"><label class="field" for="profile-language">${th('profile.language','Language')}<select id="profile-language" class="input"><option value="ru">Русский</option><option value="en">English</option></select></label><label class="field" for="profile-theme">${th('profile.theme','Theme')}<select id="profile-theme" class="input"><option value="light">${th('profile.light','Light')}</option><option value="dark">${th('profile.dark','Dark')}</option><option value="air">${th('profile.air','Airy')}</option><option value="system">${th('profile.system','Follow device')}</option></select></label></div>
         <div class="profile-actions"><button class="btn primary" id="profile-save-preferences" type="submit">${th('profile.save','Save changes')}</button><span id="profile-preferences-status" role="status" aria-live="polite"></span></div>
       </form>
     </section>
@@ -148,8 +148,6 @@ export async function profileView() {
   const lang=$('#profile-language'),theme=$('#profile-theme'),prefsForm=$('#profile-preferences-form'),prefBtn=$('#profile-save-preferences'),prefStatus=$('#profile-preferences-status')
   lang.value=profile.language||getLanguage()
   theme.value=profile.theme||document.documentElement.dataset.theme||'light'
-  const refreshTheme=()=>{if(current07())theme.value=window.__me.profile_preferences?.theme||document.documentElement.dataset.theme||'light'}
-  window.addEventListener('psc:preferences',refreshTheme,{once:true})
   prefsForm.onsubmit=async e=>{
     e.preventDefault();if(!current07()||prefBtn.disabled)return
     prefBtn.disabled=true;show(prefStatus,t('profile.saving','Saving:'))

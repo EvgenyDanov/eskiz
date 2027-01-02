@@ -213,3 +213,6 @@ svg.icon-sprite { display:none!important }
 .desk-primary:not(:disabled):not([aria-disabled=true]):active{background:color-mix(in srgb,var(--accent) 89%,var(--btn-txt))}
 :is(.desk-nav button,.desk-button,.desk-primary):is(:disabled,[aria-disabled=true],:focus-visible){transition:none}
 @media(prefers-reduced-motion:reduce){.desk-nav button,.desk-button,.desk-primary{transition:none!important}}
+
+:root[data-theme=air]{color-scheme:light;--bg:#eaf0f6;--panel:#fff;--line:#cbd9e7;--txt:#172b44;--muted:#485e77;--accent:#245bb6;--accent-bg:#e1ecfa;--btn-txt:#fff;--danger:#9f2631}
+:root[data-theme=air] .desk-card{border-radius:16px;box-shadow:0 3px 14px rgb(52 78 111 / .07)}

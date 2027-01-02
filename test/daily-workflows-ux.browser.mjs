@@ -1,3 +1,4 @@
+import {chooseTheme} from './browser/choose-theme.mjs'
 /** Real owner/manager mobile/desktop board and stock UX, synthetic local server only. */
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
@@ -27,7 +28,7 @@ try{
   await context.addCookies([{name:'psc_session',value:cookie.match(/psc_session=([^;]+)/)[1],url:f.server.base,httpOnly:true,sameSite:'Lax'}])
   await context.addInitScript(({language,theme})=>{localStorage.setItem('eskiz-interface-language',language);localStorage.setItem('psc-theme',theme)},{language,theme})
   await page.goto(f.server.base+'/#/board');await page.locator('#board-search').waitFor()
-  if(await page.locator('html').getAttribute('data-theme')!==theme){await page.locator('#theme-toggle').click();await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme)}
+  await chooseTheme(page,theme)
   const search=page.locator('#board-search');await search.fill('футболка алёна');await page.locator('.jcard').filter({hasText:'Тестовая Футболка Алена'}).waitFor();assert.equal(await page.locator('.jcard').count(),1)
   await page.locator('[data-mode=list]').click();await page.locator('.board-row-link').waitFor();assert.equal(await page.locator('.board-row-link').count(),1);assert.equal(await page.locator('.board-row-link').getAttribute('href'),'#/work-order/job/'+a.id)
   assert.equal(await page.locator('[data-mode=list]').getAttribute('aria-pressed'),'true')

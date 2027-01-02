@@ -1,3 +1,4 @@
+import {chooseTheme} from './browser/choose-theme.mjs'
 /** Synthetic full-page order entry, actual managed API with isolated fixtures.
  * Run: PSC_PLAYWRIGHT_MODULE=... PSC_CHROMIUM_PATH=... node test/order-create-page.browser.mjs
  */
@@ -46,7 +47,7 @@ try{
    assert.equal(new URL(p.url()).hash,'#/do/job')
    assert.equal(await p.getByRole('dialog').count(),0)
    assert.equal(await p.locator('html').getAttribute('lang'),lang)
-   if(await p.locator('html').getAttribute('data-theme')!==theme)await p.locator('#theme-toggle').click()
+   await chooseTheme(p,theme)
    assert.equal(await p.locator('html').getAttribute('data-theme'),theme)
    const prior=db.prepare('SELECT count(*) n FROM jobs').get().n
    // The top save button can report multiple errors without moving through all fields.
