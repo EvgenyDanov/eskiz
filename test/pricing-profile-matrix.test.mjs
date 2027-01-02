@@ -1,0 +1,48 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {newProfileDraft,serializeProfile} from '../public/js/shared/pricing-profile-form.js'
+import {normalizeBand,matrixModel,bandKey,setMatrixRate} from '../public/js/shared/pricing-profile-matrix.js'
+const format=(id,width)=>({id,name:id,width_mm:String(width),height_mm:'400',setup_minor:'0'})
+const draft=kind=>({...newProfileDraft({id:'matrix-test',kind,name:'Synthetic matrix',currency:'RUB'}),formats:[format('a',100),format('b',200)]})
+const band=(min,max)=>({qty_min:String(min),qty_max:max===null?'':String(max),open:max===null})
+test('DTF columns are exact existing formats; identical ranges union, distinct ranges stay distinct',()=>{
+ const d=draft('dtf')
+ assert.equal(matrixModel(d).bands.length,0)
+ assert.equal(setMatrixRate(d,'a','',band(1,9),'12,50'),true)
+ assert.equal(setMatrixRate(d,'b','',band(1,10),'18'),true)
+ assert.equal(setMatrixRate(d,'a','',band(10,null),'11'),true)
+ const before=JSON.stringify(d),m=matrixModel(d,{extraBands:[band(20,30)]})
+ assert.deepEqual(m.columns.map(c=>c.key),['a','b'])
+ assert.equal(m.bands.length,4)
+ assert.equal(m.cells.size,3)
+ assert.equal(JSON.stringify(d),before,'view derives from the draft, never creates rates')
+ assert.deepEqual(serializeProfile(d).config.tariffs.map(r=>[r.format_id,r.qty_min,r.qty_max,r.unit_minor]),[['a',1,9,1250],['b',1,10,1800],['a',10,null,1100]])
+})
+test('Screen form columns and rates are scoped to one format, with blank display columns never persisted',()=>{
+ const d=draft('screenprint')
+ setMatrixRate(d,'a','1',band(1,null),'12')
+ setMatrixRate(d,'a','2',band(1,null),'0')
+ setMatrixRate(d,'b','1',band(5,20),'31')
+ let m=matrixModel(d,{formatId:'a',extraForms:['1','2','3','4']})
+ assert.deepEqual(m.columns.map(c=>c.forms),['1','2','3','4']);assert.equal(m.bands.length,1);assert.equal(m.cells.size,2)
+ assert.equal(setMatrixRate(d,'a','2',band(1,null),''),true)
+ assert.equal(d.tariffs.length,2)
+ assert.deepEqual(serializeProfile(d).config.tariffs.map(r=>[r.format_id,r.forms,r.unit_minor]),[['a',1,1200],['b',1,3100]])
+ assert.equal(setMatrixRate(d,'a','0',band(1,null),'99'),false)
+ assert.equal(setMatrixRate(d,'missing','1',band(1,null),'99'),false)
+ m=matrixModel(d,{formatId:'b'});assert.equal(m.bands[0].qty_min,'5');assert.equal(m.cells.size,1)
+})
+test('Blank deletes only the exact rate; explicit zero stays; nearest points are canonical',()=>{
+ const d=draft('custom');d.quantity_mode='nearest'
+ setMatrixRate(d,'a','',band('010',null),'0')
+ setMatrixRate(d,'a','',band(10,20),'11')
+ setMatrixRate(d,'b','',band(10,20),'0')
+ assert.equal(d.tariffs.length,2)
+ assert.equal(d.tariffs[0].qty_min,'10')
+ assert.equal(bandKey(band('0010',null),'nearest'),bandKey(band(10,99),'nearest'))
+ setMatrixRate(d,'a','',band(10,null),'')
+ assert.equal(d.tariffs.length,1)
+ assert.equal(serializeProfile(d).config.tariffs[0].unit_minor,0)
+ assert.equal(normalizeBand(band(5,4),'bands'),null)
+ assert.equal(normalizeBand(band(0,10),'bands'),null)
+})

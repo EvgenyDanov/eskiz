@@ -180,6 +180,13 @@ function renderBook(b, fees) {
   const app = $('#view')
   const target=new URLSearchParams(location.hash.split('?')[1]||'').get('service')
   const selected=b.services.find(s=>!s.custom&&s.name===target)
+  if(selected){
+    const embroidery=selected.name==='Embroidery'
+    setPage(embroidery?t('pricing.embroidery-settings','Embroidery settings'):serviceName(selected))
+    app.innerHTML=`<div class="stack"><div class="row" style="gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap"><div><h2>${esc(serviceName(selected))}</h2><p class="dim">${th(embroidery?'pricing.embroidery-current':'pricing.book-guide',embroidery?'Rates for the existing embroidery price book. Other services and saved documents are unchanged.':'These are existing service and quote rates.')}</p></div><a class="btn ghost" href="#/pricing/profiles">${th('pricing.settings-back','Decoration settings')}</a></div>
+    ${serviceCard(selected)}<div class="card" id="pm-matrix-card"><div class="card-b dim">${th('pricing.load-matrix','Loading your price matrix…')}</div></div></div>`
+    wireBook(b);loadMatrix(selected.name);return
+  }
   app.innerHTML = `<div class="stack">
     ${chartTabs()}
     <div class="card"><div class="card-h"><h3>${th("pricing.book","Your prices")}</h3><div class="spacer"></div>
@@ -189,11 +196,10 @@ function renderBook(b, fees) {
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-top:10px">${settingH("settings-extra.pricing.k2563358a18f6","Sell something this calculator has never modelled — mug printing, laser engraving, banners by the square foot? Build a")} <a href="#/matrices">${settingH("settings-extra.pricing.ke3be5b721bc0","price matrix of your own")}</a>${settingH("settings-extra.pricing.k209d504cae66",": any name, your row and column headings, your prices.")}</p>
       </div></div>
 
-    ${selected?serviceCard(selected):''}
     ${feePresetsCard(fees)}
     <div class="card" id="pm-matrix-card"><div class="card-b dim" style="font-size:12.5px">${th("pricing.load-matrix","Loading your price matrix…")}</div></div>
 
-    ${b.services.filter(s=>s!==selected).map(serviceCard).join('')}
+    ${b.services.map(serviceCard).join('')}
     <div class="card"><div class="card-h"><h3>${th("pricing.add-service","Add a service")}</h3></div>
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;margin-bottom:12px">${settingH("settings-extra.pricing.k8719652d20de","Puff embroidery, sublimation, foil, rhinestones — anything you sell.")}</p>
@@ -289,6 +295,8 @@ function wireBook(b) {
       // The note element is REPLACED with the card, so writing into a live region is not enough
       // on its own — the region a screen reader was watching no longer exists. Say it out loud.
       announce(t("pricing.service-saved","{name} saved — your quotes use this now.",{name}))
+      if(name===mxState.service&&!mxDirty&&$('#pm-matrix-card'))loadMatrix(name)
+
     } catch (err) {
       note.innerHTML = `<span style="color:var(--red)">${esc(err.message)}</span>`
       announce(t("pricing.service-not-saved","{name} was not saved. {error}",{name,error:err.message}), true)
@@ -404,6 +412,7 @@ async function loadMatrix(service, colors) {
 
 function renderMatrix(card, r) {
   const m = r.matrix
+  const focused=new URLSearchParams(location.hash.split('?')[1]||'').get('service')===m.service
   const isColors = m.axis === 'colors'
   // Every one of these cells is a real sell price the app quotes from — "your number beats the
   // calculator" — and up to 8 quantity bands × 14 colour counts is 112 of them. Unlabelled, a
@@ -424,10 +433,10 @@ function renderMatrix(card, r) {
   card.innerHTML = `<div class="card-h"><h3>${th("pricing.matrix","Your price matrix")}</h3><div class="spacer"></div>
       <span class="dim" style="font-size:11px">${th("pricing.override","your number beats the calculator")}</span></div>
     <div class="card-b">
-      <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${settingH("settings-extra.pricing.ke246e3090e29","Type your real price into any cell and that exact number is what quotes use for that quantity and color count, even if it doesn't match the calculator. Leave a cell blank to let the calculator fill it. Or upload your existing price sheet.")}</p>
+      <p class="dim" style="font-size:12.5px;line-height:1.6;margin-bottom:12px">${m.axis==='stitches'?th('pricing.embroidery-matrix-help','Quantity by stitch count. Enter your own price to override the existing price-book calculation; a blank cell uses the calculated rate.'):settingH("settings-extra.pricing.ke246e3090e29","Type your real price into any cell and that exact number is what quotes use for that quantity and color count, even if it doesn't match the calculator. Leave a cell blank to let the calculator fill it. Or upload your existing price sheet.")}</p>
       <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
-        <div class="field" style="margin:0"><label for="mx-svc" style="font-size:11px">${th("pricing.service","Service")}</label>
-          <select class="input" id="mx-svc">${r.services.map((sv) => `<option value="${esc(sv)}" ${sv === m.service ? 'selected' : ''}>${esc(serviceName(bookData?.services?.find(x=>x.name===sv)||{name:sv,custom:true}))}</option>`).join('')}</select></div>
+        ${!focused?`<div class="field" style="margin:0"><label for="mx-svc" style="font-size:11px">${th("pricing.service","Service")}</label>
+          <select class="input" id="mx-svc">${r.services.map((sv) => `<option value="${esc(sv)}" ${sv === m.service ? 'selected' : ''}>${esc(serviceName(bookData?.services?.find(x=>x.name===sv)||{name:sv,custom:true}))}</option>`).join('')}</select></div>`:''}
         ${isColors ? `<div class="field" style="margin:0"><label for="mx-colors" style="font-size:11px">${th("pricing.press-colors","Colors on your press")}</label>
           <input class="input" id="mx-colors" type="number" min="1" max="14" value="${m.cols.length}" style="width:90px"></div>` : ''}
         <div class="spacer"></div>

@@ -59,7 +59,7 @@ try{
  assert.match(await p.locator('.pr-method-card').nth(1).locator('h3').innerText(),/ДТФ/)
  await p.locator('.pr-method-card a[href="#/pricing?chart=book&service=Embroidery"]').click()
  await p.locator('.pb-svc[data-svc="Embroidery"]').first().waitFor()
- assert.equal(await p.locator('.pb-svc').first().getAttribute('data-svc'),'Embroidery')
+ assert.equal(await p.locator('.pb-svc').first().getAttribute('data-svc'),'Embroidery');assert.equal(await p.locator('.pb-svc').count(),1);await p.locator('.pm-editable').waitFor();assert.equal(await p.locator('#mx-svc').count(),0)
  assert.deepEqual(await get('/api/pricebook'),oldBook,'opening rates cannot alter prices')
  const embroidery=p.locator('.pb-svc[data-svc="Embroidery"]')
  await embroidery.locator('[data-f=perUnit]').fill('17.25')
@@ -74,7 +74,7 @@ try{
  await p.locator('#section-links a[href="#/pricing/profiles"]').click()
  await p.locator('.pr-method-card').first().waitFor()
  for(const [kind,chart] of [['screenprint','screen'],['dtf','dtf']]){
-  await p.locator('.pr-method-card a[href="#/pricing?chart='+chart+'"]').click()
+  await p.goto(server.base+'/#/pricing?chart='+chart)
   await p.locator('.pm-setup-guide a').waitFor()
   await p.locator('.pm-setup-guide a').click()
   await p.locator('.pr-method-preferred').waitFor()
@@ -82,14 +82,13 @@ try{
  }
   const act=(action,page=p)=>page.locator('[data-pr-action="'+action+'"]').first()
  const field=(path,page=p)=>page.locator('[data-pr-path="'+path+'"]')
- const stage=(n,page=p)=>page.locator('.pr-guide-step[data-stage="'+n+'"]').click()
  const fill=(path,v,page=p)=>field(path,page).fill(v)
  const save=(page=p)=>page.locator('#pr-save').click()
  const calc=async(page=p)=>{
   const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/quote'))
   await page.locator('#pr-calculate').click();const res=await response;assert.equal(res.status(),200,await res.text());return res.json()
  }
- const newProfile=async(name,kind,page=p)=>{await page.locator('[data-pr-action=new-technique][data-pr-target='+kind+']').click();assert.equal(await page.locator('#pr-new-kind').inputValue(),kind);await page.locator('#pr-new-name').fill(name);await page.locator('button[form=pr-new]').click();await page.locator('#pr-editor').waitFor()}
+ const newProfile=async(name,kind,page=p)=>{await page.locator('[data-pr-action=new-technique][data-pr-target='+kind+']').click();await page.locator('#pr-editor').waitFor();assert.equal(await page.locator('.pr-guidebar,#pr-new').count(),0);await field('name',page).fill(name)}
  const savebar=async(page=p)=>{
   await page.evaluate(()=>window.scrollTo(0,0));await page.waitForTimeout(100)
   const state=()=>page.locator('.pr-savebar').evaluate(el=>{const r=el.getBoundingClientRect(),save=el.querySelector('#pr-save').getBoundingClientRect();return {position:getComputedStyle(el).position,top:r.top,bottom:r.bottom,viewport:innerHeight,saveWidth:save.width}})
@@ -105,12 +104,12 @@ try{
   await page.evaluate(()=>window.scrollTo(0,0));
  }
  const edit=async(page=p)=>{await act('edit',page).click();await page.locator('#pr-editor').waitFor()}
- await newProfile('ДТФ контроль','dtf');assert.equal(await p.locator('#pr-step-1').isVisible(),true);assert.equal(await p.locator('#pr-step-2').isVisible(),false);await p.locator('.pr-savebar [data-pr-action=stage]').click();assert.equal(await p.locator('#pr-step-2').isVisible(),true);await stage(1);await act('toggle-guided').click();assert.equal(await p.locator('#pr-step-4').isVisible(),true);await act('toggle-guided').click();await savebar()
+ await newProfile('ДТФ контроль','dtf');assert.equal(await field('limits.max_width_mm').isVisible(),true);assert.equal(await field('setup_minor').isVisible(),true);await savebar()
  assert.equal(await field('limits.max_width_mm').inputValue(),'')
  assert.equal(await field('limits.max_height_mm').inputValue(),'')
  assert.equal(await field('setup_minor').inputValue(),'')
  assert.equal(await field('minimum_total_minor').count(),0);assert.equal(await field('material_factor_bps').inputValue(),'')
- assert.equal(await p.locator('[data-pr-action=add-tariff]').isDisabled(),true)
+ assert.equal(await p.locator('[data-pr-action=add-band]').isDisabled(),true)
  await shot(p,'pricing-profile-empty-ru')
  await save();await p.locator('#pr-save-status').filter({hasText:'Редакция 1 сохранена'}).waitFor()
  let stored=(await list()).profiles[0]
@@ -121,8 +120,8 @@ try{
  await p.locator('.pr-unconfigured').waitFor();assert.doesNotMatch(await p.locator('#pr-preview-result').innerText(),/0[,.]00/)
  await act('edit').click();await p.locator('#pr-editor').waitFor()
  await act('add-format').click();await fill('formats.0.name','Формат A4');await fill('formats.0.width_mm','210');await fill('formats.0.height_mm','297')
- await act('add-tariff').click();await fill('tariffs.0.qty_min','50');await field('tariffs.0.open').check();await fill('tariffs.0.unit_minor','12,34')
- await fill('limits.max_width_mm','380');await fill('limits.max_height_mm','480');await p.locator('.pr-format-special summary').click();await fill('formats.0.setup_minor','0')
+ await act('add-band').click();await p.locator('#pr-band-from').fill('50');await p.locator('#pr-band-open').check();await p.locator('#pr-band-save').click();await p.locator('.pr-matrix-rate').first().fill('12,34')
+ await act('add-format').click();await fill('formats.1.name','Формат XXL');await fill('formats.1.width_mm','380');await fill('formats.1.height_mm','480');assert.equal(await p.locator('.pr-matrix-rate').count(),2);assert.equal(await p.locator('.pr-matrix-rate').nth(1).inputValue(),'');await p.locator('.pr-matrix-rate').nth(1).fill('99');await p.locator('.pr-matrix-rate').nth(1).fill('');await fill('limits.max_width_mm','380');await fill('limits.max_height_mm','480');await p.locator('.pr-format-special summary').first().click();await fill('formats.0.setup_minor','0');await p.locator('.pr-format-special summary').nth(1).click();await fill('formats.1.setup_minor','0')
  await field('grouping').selectOption('same_plane')
  assert.equal(await p.locator('[data-pr-details=effects]').evaluate(el=>el.open),false);await p.locator('[data-pr-details=effects] summary').click();await act('add-effect').click();await fill('effects.0.name','Тестовый эффект');await fill('effects.0.unit_minor','2');await fill('effects.0.percent_bps','0')
  await savebar();await shot(p,'pricing-profile-config-ru')
@@ -140,7 +139,7 @@ try{
  await save();await p.locator('#pr-save-status').filter({hasText:'Редакция 2 сохранена'}).waitFor()
  await p.unroute(server.base+'/api/pricing/profiles')
  assert.deepEqual(attempted[0],attempted[1])
- stored=(await list()).profiles[0];assert.equal(stored.revision,2);assert.equal(stored.config.tariffs[0].unit_minor,1234)
+ stored=(await list()).profiles[0];assert.equal(stored.revision,2);assert.equal(stored.config.tariffs[0].unit_minor,1234);assert.equal(stored.config.tariffs.length,1);assert.equal(stored.config.formats.length,2)
  await act('preview-saved').click();await p.locator('#pr-preview').waitFor()
  await fill('quantity','50');await fill('placements.0.width_mm','100');await fill('placements.0.height_mm','100');await p.locator('[data-pr-effect]').first().check()
  const priced=await calc();assert.equal(priced.status,'priced');assert.equal(priced.total_minor,71700);assert.equal(priced.lines[0].run_minor,71700)
@@ -165,10 +164,10 @@ try{
  await newProfile('Шелкография контроль','screenprint',mp);await savebar(mp)
  assert.equal(await field('limits.max_forms',mp).inputValue(),'')
  assert.equal(await field('setup_minor',mp).inputValue(),'')
- await stage(2,mp);await act('add-format',mp).click();await fill('formats.0.name','F1',mp);await fill('formats.0.width_mm','200',mp);await fill('formats.0.height_mm','200',mp)
- await stage(3,mp);await act('bulk-tariff',mp).click();await mp.locator('#pr-bulk-input').fill('10\t*\t1\t3,25\n11\t*\t1\t4,10');await mp.locator('#pr-bulk-add').click();await mp.locator('#pr-bulk-error').waitFor();assert.equal(await mp.locator('.pr-tariff').count(),0)
- await mp.locator('#pr-bulk-input').fill('10\t*\t1\t3,25\n10\t*\t2\t4,10');await mp.locator('#pr-bulk-add').click();await mp.locator('.pr-tariff').first().waitFor();assert.equal(await mp.locator('.pr-tariff').count(),2)
- await stage(1,mp);await fill('limits.max_width_mm','380',mp);await fill('limits.max_height_mm','480',mp);await fill('limits.max_forms','6',mp);await stage(4,mp);await fill('setup_minor','10',mp);await mp.locator('[data-pr-details=floor] summary').click();await fill('material_factor_bps','1,2',mp);await field('minimum_scope',mp).selectOption('application');await fill('minimum_quantity_threshold','20',mp);await fill('minimum_total_minor','60',mp)
+ await act('add-format',mp).click();await fill('formats.0.name','F1',mp);await fill('formats.0.width_mm','200',mp);await fill('formats.0.height_mm','200',mp)
+ await act('bulk-tariff',mp).click();await mp.locator('#pr-bulk-input').fill('10\t*\t1\t3,25\n11\t*\t1\t4,10');await mp.locator('#pr-bulk-add').click();await mp.locator('#pr-bulk-error').waitFor();assert.equal(await mp.locator('.pr-matrix-rate').count(),0)
+ await mp.locator('#pr-bulk-input').fill('10\t*\t1\t3,25\n10\t*\t2\t4,10');await mp.locator('#pr-bulk-add').click();await mp.locator('.pr-matrix-rate').first().waitFor();assert.equal(await mp.locator('.pr-matrix-rate').count(),2);await mp.locator('#pr-matrix-forms').fill('4');await act('matrix-forms',mp).click();assert.equal(await mp.locator('.pr-matrix-rate').count(),4);await mp.locator('.pr-matrix-rate').nth(2).fill('0');await mp.locator('.pr-matrix-rate').nth(2).fill('');
+ await fill('limits.max_width_mm','380',mp);await fill('limits.max_height_mm','480',mp);await fill('limits.max_forms','6',mp);await fill('setup_minor','10',mp);await mp.locator('[data-pr-details=floor] summary').click();await fill('material_factor_bps','1,2',mp);await field('minimum_scope',mp).selectOption('application');await fill('minimum_quantity_threshold','20',mp);await fill('minimum_total_minor','60',mp)
  assert(await mp.locator('.pricing-profiles').evaluate(el=>el.scrollWidth<=el.clientWidth+2))
  await savebar(mp);await shot(mp,'pricing-profile-config-mobile')
  await save(mp);await mp.locator('#pr-save-status').filter({hasText:'Редакция 1 сохранена'}).waitFor()
@@ -181,19 +180,24 @@ try{
  await mob.end()
  const en=await context(manager,'en',false,'dark'),ep=en.p
  await ep.goto(server.base+'/#/pricing/profiles');await ep.locator('.pr-profile-card').first().waitFor()
- await newProfile('Cancelled profile','custom',ep);await fill('name','Never saved',ep);await stage(2,ep);await act('add-format',ep).click();await stage(4,ep);await save(ep);await ep.locator('#pr-step-2:not([hidden])').waitFor();assert.equal(await field('formats.0.name',ep).getAttribute('aria-invalid'),'true')
+ await newProfile('Cancelled profile','custom',ep);await fill('name','Never saved',ep);await act('add-format',ep).click();await save(ep);await field('formats.0.name',ep).waitFor();assert.equal(await field('formats.0.name',ep).getAttribute('aria-invalid'),'true')
  await ep.locator('.pr-head [data-pr-action=back]').click();await ep.getByRole('button',{name:'Discard changes'}).click();await ep.locator('.pr-profile-card').first().waitFor()
  assert.equal((await list()).profiles.length,2)
  await newProfile('Custom transfer control','custom',ep)
  await fill('limits.max_width_mm','1000',ep);await fill('limits.max_height_mm','1000',ep)
- await stage(2,ep);await act('add-format',ep).click();await fill('formats.0.name','F custom',ep);await fill('formats.0.width_mm','100',ep);await fill('formats.0.height_mm','100',ep)
- await stage(3,ep);await field('quantity_mode',ep).selectOption('nearest')
- await act('bulk-tariff',ep).click();await ep.locator('#pr-bulk-input').fill('10\t3.00\n20\t2.00');await ep.locator('#pr-bulk-add').click();await ep.locator('.pr-tariff').first().waitFor()
- await stage(4,ep);await fill('setup_minor','0',ep);await save(ep);await ep.locator('#pr-save-status').filter({hasText:'Version 1 saved'}).waitFor()
+ await act('add-format',ep).click();await fill('formats.0.name','F custom',ep);await fill('formats.0.width_mm','100',ep);await fill('formats.0.height_mm','100',ep)
+ await field('quantity_mode',ep).selectOption('nearest')
+ await act('bulk-tariff',ep).click();await ep.locator('#pr-bulk-input').fill('10\t3.00\n20\t2.00');await ep.locator('#pr-bulk-add').click();await ep.locator('.pr-matrix-rate').first().waitFor()
+ await fill('setup_minor','0',ep);await save(ep);await ep.locator('#pr-save-status').filter({hasText:'Version 1 saved'}).waitFor()
  await act('preview-saved',ep).click();await ep.locator('#pr-preview').waitFor()
  await fill('quantity','15',ep);await fill('placements.0.width_mm','90',ep);await fill('placements.0.height_mm','90',ep)
  const custom=await calc(ep);assert.equal(custom.status,'priced');assert.equal(custom.total_minor,4500)
  await act('back',ep).click();await ep.locator('.pr-profile-card').first().waitFor();assert.equal((await list()).profiles.length,3)
+ await newProfile('Second machine','custom',ep);await save(ep);await ep.locator('#pr-save-status').filter({hasText:'Version 1 saved'}).waitFor();await act('back',ep).click();await ep.locator('#pr-profile-choice-custom').waitFor()
+ const firstCustom=(await list()).profiles.find(p=>p.name==='Custom transfer control')
+ await ep.locator('#pr-profile-choice-custom').selectOption(firstCustom.id);await ep.locator('.pr-method-card:has(#pr-profile-choice-custom) [data-pr-action=edit-choice]').click();assert.equal(await field('name',ep).inputValue(),'Custom transfer control')
+ await act('back',ep).click();await ep.locator('.pr-profile-card').first().waitFor();assert.equal((await list()).profiles.length,4)
+
  assert.deepEqual(await get('/api/pricebook'),oldBook,'creating profiles must not change the existing pricebook')
  assert.deepEqual(await get('/api/pricebook/matrix?service=Screen+Print&colors=8'),oldMatrix,'creating profiles must not change the existing matrix')
  await act('archive',ep).click();await ep.locator('#yes').click();await ep.locator('.pr-archived').waitFor()
@@ -206,6 +210,6 @@ try{
  assert.equal(staffCalls,0);assert.equal(await act('new',sp).count(),0)
  await sp.goto(server.base+'/#/pricing');await sp.locator('#pm-tabs').waitFor();assert.equal(await sp.locator('#pm-tabs [data-c=profiles]').count(),0)
  await staffctx.end()
- console.log('Pricing profiles browser: manager RU/EN light/dark, cancel/archive, draft empty/no default, real save/retry, exact preview and unknown gaps, coordinates/grouping, screen underbase, staff deny and legacy entry.')
+ console.log('Pricing profiles browser: direct settings, matrix cells and blank-vs-zero, manager RU/EN light/dark, cancel/archive, draft empty/no default, real save/retry, exact preview, gaps, grouping, screen underbase, staff deny, legacy entry.')
 }catch(e){console.error(redact(e.stack||e,secrets));process.exitCode=1}
 finally{await browser?.close();control?.close();await server.close();rmSync(tmp,{recursive:true,force:true,maxRetries:10,retryDelay:200})}

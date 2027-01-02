@@ -205,7 +205,7 @@ export async function directInvoiceView(){
    const newRows=exact.rows.map(row=>({...row,tariff_source:key}))
    paint([...rows,...newRows]);pricingNotice=PT('appended','Added {count} service rows from the reviewed profile “{name}”, revision {revision}. They are editable draft prices; no invoice was issued. Review tax and the final total.',{count:newRows.length,name:choice.profile.name,revision:exact.revision});changed(true)
    lines.lastElementChild?.querySelector('[data-desc]')?.focus()
-  }catch(e){if(alive()&&quoteChoice===choice){quoteChoice=null;pricingNotice=PT('failed','The current calculation could not be verified. No draft price was changed. Recalculate or enter prices manually.')}}
+  }catch(e){if(alive()&&quoteChoice===choice){quoteChoice=null;pricingNotice=PT('failed','The current calculation could not be verified. No draft price was changed. Refresh pricing rules, review the inputs and calculate again, or enter prices manually.')}}
   finally{pricingBusy=false;if(alive())draw()}
  }
 

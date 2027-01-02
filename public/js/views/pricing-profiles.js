@@ -1,5 +1,6 @@
 import {api,$,esc,setPage,routeToken,routeIsCurrent,modal,closeModal,confirmModal,guardLeave,go,shopLocale} from '../core.js'
 import {t} from '../i18n.js'
+import {normalizeBand,bandKey,matrixModel,setMatrixRate} from '../shared/pricing-profile-matrix.js'
 import {PROFILE_BOUNDS,makeProfileId,currencyPrecision,newProfileDraft,profileDraft,serializeProfile,newPlacement,serializePreview,configIncomplete} from '../shared/pricing-profile-form.js'
 
 const P='/api/pricing/profiles',PAGE='/pricing/profiles'
@@ -32,7 +33,7 @@ const fallback={
  error:'Check the highlighted values.',serverError:'The server could not save the profile. Check the rules and try again.',stale:'The saved profile has changed. Return to the profiles list and reload it before saving a new version.',uncertain:'The result of saving is not confirmed. Retry the same request, without editing the submitted values, or return to the list and check the saved version.',
  invalidProfile:'The profile configuration is invalid (for example, overlapping quantity ranges or duplicate rows). Check formats and tariffs.',accessError:'You no longer have permission for this action.',limitError:'The allowed profile or version limit has been reached.',
  discardTitle:'Discard unsaved configuration?',discardText:'The values entered in this profile will be lost. Saved versions remain unchanged.',discard:'Discard changes',discardUncertain:'The save result is uncertain. Return to the list and check the saved version before trying again.',
- modeTitle:'Change the quantity price rule?',modeText:'The upper bounds are not used in nearest mode. When returning to ranges, define the upper bounds again. Existing amounts and formats are retained.',modeChange:'Change rule',
+ modeTitle:'Change the quantity price rule?',modeText:'Nearest quantity does not use upper range bounds. When switching to ranges, each existing point becomes a single-quantity range; expand it in the matrix. Amounts are retained.',modeChange:'Change rule',
  preview:'Check a saved profile',previewIntro:'Enter the actual order quantity and the dimensions of each placement. This does not save a document, quote or amount. Only the selected profile version is used.',
  previewParameters:'Calculation parameters',qty:'Order quantity, pcs',placements:'Placements',placement:'Placement {n}',addPlacement:'Add placement',colors:'Visible ink colors (without underbase)',underbase:'White underbase',undecided:'Not specified',yes:'Yes',no:'No',plane:'Surface name',positionX:'X, mm',positionY:'Y, mm',planeHelp:'Optional. Matching surface names mean the same physical surface. Enter both measured coordinates if you specify a surface. Leave all three blank to calculate this placement separately.',effectChoose:'Special effects',
  calculate:'Calculate preview',calculating:'Calculating…',previewWait:'Enter the actual data to check a saved version.',previewChanged:'Input changed. Calculate again to obtain an up-to-date result.',previewError:'Could not calculate. Check the data and retry.',quoteInvalid:'The order data is invalid. Review placement dimensions, quantities and selected effects.',
@@ -59,6 +60,13 @@ const fallback={
  guide_formatOverride:"Format-specific setup",
  guide_openProfile:"Edit your calculation",
  guide_visible:"A profile calculates the placement only, not the product or tax. To use it in a document, check the calculation and add the line explicitly.",
+ refreshProfiles:"Refresh pricing rules",
+ refreshedProfiles:"Current rules loaded. Review the inputs and calculate again. The document draft is unchanged.",
+ refreshedEmpty:"No active pricing rules are currently configured. Document fields are unchanged.",
+ refreshedUnavailable:"The previously selected profile is no longer available. Choose another profile. The document draft is unchanged.",
+ refreshedKind:"The selected calculation method changed. Re-enter the calculation parameters. The document draft is unchanged.",
+ refreshedEffects:"The rules changed and some selected effects are no longer available. Review the effects and calculate again. The document draft is unchanged.",
+ refreshProfilesError:"Could not load current pricing rules. Retry; the document draft and entered calculation parameters are unchanged.",
  bulk:"Paste tariff rows",
  bulkIntro:"Copy rows from a spreadsheet without headers. Column order is shown below. Only new rows for the selected format are added; old values are not replaced.",
  bulkBands:"Quantity from → quantity to (* for no upper limit) → price per piece",
@@ -73,17 +81,38 @@ const fallback={
  guide_optionSet:"Configured",
  guide_customTitle:"Other techniques",
  guide_existingBook:"Existing price book",
- guide_steps:"Setup stages",
- guide_showAll:"Show all fields",
- guide_bySteps:"Set up step by step",
- guide_nextStage:"Next",
- guide_draftHelp:"You can save unfinished settings and return later. A price calculation requires all necessary values.",
  guide_screenLimit:"Include any underbase and other physical screens.",
  guide_formatExample:"e.g. A4",
  guide_sizeUnits:"Enter dimensions in millimetres, e.g. 30 × 40 cm = 300 × 400 mm.",
  bulkRowLocation:"Pasted row {n}.",
  bulkExistingLocation:"Existing tariff row {n}.",
- bulkStepLocation:"Section: {step}."
+ bulkStepLocation:"Section: {step}.",
+ matrixRowPage:"Rows: {page} of {total}",
+ matrixColPage:"Columns: {page} of {total}",
+ matrixFormColumn:"Chargeable forms: {n}",
+ matrixCell:"Quantity {band}, {column}, price per piece ({currency})",
+ matrixEditBand:"Edit quantity {band}",
+ matrixRemoveBand:"Remove quantity {band}",
+ matrixEdit:"Edit",
+ matrixPasteFormat:"Format for pasted rates",
+ matrixScreenNote:"Rows are quantities; columns are chargeable forms. Select a different print format for another size.",
+ matrixFormatNote:"Rows are quantities; columns are print formats.",
+ matrixFormsTo:"Form columns from 1 to",
+ matrixShowForms:"Show form columns",
+ matrixFormsHelp:"Shows blank columns without setting prices or changing existing rates.",
+ matrixAddBand:"Add quantity",
+ matrixEmpty:"Add a quantity to fill the price matrix.",
+ matrixNeedForms:"Enter the chargeable form count for the columns.",
+ matrixQuantity:"Quantity, pcs",
+ matrixCellsHelp:"Price per placement in {currency}, excluding product and tax. Empty means not configured; 0 means no charge.",
+ matrixEditHelp:"The quantity for every rate in this row will change; amounts are retained.",
+ matrixBandHelp:"Add your quantity or range. Enter prices in the matrix; blank cells are not saved as tariffs.",
+ matrixModeConflict:"Cannot switch to nearest quantity: several rates have the same starting point for one format and form count. Edit the ranges or create another profile.",
+ matrixRemoveTitle:"Remove rates for this quantity?",
+ matrixRemoveText:"Only rates in this draft row will be removed. Earlier saved versions and documents are unchanged.",
+ screenUnderbaseNote:"The white underbase counts as one physical screen when explicitly selected in the calculation. Chargeable forms can differ due to special effects; configure them below.",
+ settingsScope:"These settings calculate decoration, not the product or tax. The existing price book is not automatically replaced.",
+ matrixProfileChoice:"Calculation variant"
 }
 const T=(k,p)=>t('pricing.profile_'+k,fallback[k]??k,p),H=(k,p)=>esc(T(k,p))
 const method=k=>T(k),a=(k,path='',extra='')=>`<button type="button" class="btn ghost" data-pr-action="${esc(k)}" ${path!==''?'data-pr-target="'+esc(path)+'"':''} ${extra}>${H(k)}</button>`
@@ -93,12 +122,9 @@ const fld=(path,label,html,help='')=>`<div class="pr-field"><label for="pr-${esc
 const input=(path,k,value,attrs='',help='',params)=>fld(path,H(k,params),`<input class="input" type="text" id="pr-${esc(path)}" data-pr-path="${esc(path)}" value="${esc(value)}" ${attrs} ${help?'aria-describedby="pr-help-'+esc(path)+'"':''}>`,help)
 const select=(path,k,value,choices,help='')=>fld(path,H(k),`<select class="input" id="pr-${esc(path)}" data-pr-path="${esc(path)}" ${help?'aria-describedby="pr-help-'+esc(path)+'"':''}>${choices.map(([v,label])=>opt(v,label,value)).join('')}</select>`,help)
 const check=(path,k,value)=>`<label class="pr-check"><input type="checkbox" data-pr-path="${esc(path)}" ${value?'checked':''}><span>${H(k)}</span></label>`
-const section=(k,help,body)=>`<section class="card pr-section"><header><h2>${H(k)}</h2>${help?'<p>'+H(help)+'</p>':''}</header>${body}</section>`
-const step=(s,n,k,help,body)=>`<section class="card pr-section pr-step" id="pr-step-${n}" ${s.guided&&s.stage!==n?'hidden':''}><header><h2><span class="pr-step-number">${n}</span> ${H(k)}</h2>${help?'<p>'+H(help)+'</p>':''}</header>${body}</section>`
-const advanced=(s,id,k,help,body,initial=false)=>`<details class="card pr-advanced" data-pr-details="${esc(id)}" ${s.guided&&s.stage!==4?'hidden':''} ${(s.expanded[id]??initial)?'open':''}><summary>${H(k)}${initial?'<span class="pill green pr-option-status">'+H('guide_optionSet')+'</span>':''}</summary><div class="pr-section">${help?text(help):''}${body}</div></details>`
-const stages=['limits','structure','tariffs','charges']
-const pathStage=p=>!p?null:/^(limits\.|allow_format_rotation$|grouping$)/.test(p)?1:p.startsWith('formats.')?2:/^(tariffs\.|quantity_mode$)/.test(p)?3:/^(setup_minor|effects\.|material_factor_bps|minimum_)/.test(p)?4:null
-const stageNav=s=>`<div class="pr-guidebar"><div class="pr-guide-steps" aria-label="${H('guide_steps')}">${stages.map((k,i)=>`<button type="button" class="btn ghost pr-guide-step" data-pr-action="stage" data-stage="${i+1}" ${s.guided&&s.stage===i+1?'aria-current="step"':''}><span>${i+1}</span> ${H(k)}</button>`).join('')}</div>${button(s.guided?'guide_showAll':'guide_bySteps','toggle-guided')}</div>`
+const section=(k,help,body)=>`<section class="card pr-section" data-pr-section="${esc(k)}"><header><h2>${H(k)}</h2>${help?'<p>'+H(help)+'</p>':''}</header>${body}</section>`
+const advanced=(s,id,k,help,body,initial=false)=>`<details class="card pr-advanced" data-pr-details="${esc(id)}" ${(s.expanded[id]??initial)?'open':''}><summary>${H(k)}${initial?'<span class="pill green pr-option-status">'+H('guide_optionSet')+'</span>':''}</summary><div class="pr-section">${help?text(help):''}${body}</div></details>`
+const sectionKey=p=>!p?null:/^(limits\.|allow_format_rotation$|grouping$)/.test(p)?'limits':p.startsWith('formats.')?'structure':/^(tariffs\.|quantity_mode$)/.test(p)?'tariffs':p.startsWith('effects.')?'effects':/^minimum_|material_factor_bps/.test(p)?'floorRules':p==='setup_minor'?'charges':null
 const grid=body=>`<div class="pr-grid">${body}</div>`,num='inputmode="numeric" autocomplete="off"',decimal='inputmode="decimal" autocomplete="off"'
 const pager=(page,pages)=>pages<=1?'':`<div class="pr-pager">${button('previous','page','data-page="'+(page-1)+'" '+(page===1?'disabled':''))}<span>${H('page',{page,total:pages})}</span>${button('next','page','data-page="'+(page+1)+'" '+(page===pages?'disabled':''))}</div>`
 const text=(k,p)=>`<p class="pr-muted">${H(k,p)}</p>`
@@ -127,9 +153,9 @@ function displayAmount(value,currency,digits){
 const profileStatus=p=>configIncomplete(p.config)?'incomplete':'configured'
 const uniq=a=>[...new Set(a)]
 const fieldPath=(root,path)=>[...root.querySelectorAll('[data-pr-path]')].find(el=>el.dataset.prPath===path)
-function showError(root,message,path){
+function showError(root,message,path,explicitField=null){
  const el=root.querySelector('.pr-error');el.hidden=false;el.textContent=message
- if(path){const field=fieldPath(root,path);if(field){for(let p=field.parentElement;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;field.setAttribute('aria-invalid','true');field.scrollIntoView({block:'center'});field.focus({preventScroll:true});return}}
+ if(path||explicitField){const field=explicitField||fieldPath(root,path);if(field){for(let p=field.parentElement;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;field.setAttribute('aria-invalid','true');field.scrollIntoView({block:'center'});field.focus({preventScroll:true});return}}
  el.scrollIntoView({block:'nearest'});el.focus({preventScroll:true})
 }
 function clearError(root){const el=root.querySelector('.pr-error');if(el){el.hidden=true;el.textContent=''}root.querySelectorAll('[aria-invalid=true]').forEach(n=>n.removeAttribute('aria-invalid'))}
@@ -138,28 +164,20 @@ function listMarkup(data,preferred=''){
  const kindKeys=['screenprint','dtf','embroidery','custom']
  const guide=kindKeys.map(k=>{
   const profiles=data.profiles.filter(p=>!p.archived&&p.config.kind===k),count=profiles.length
-  const actions=k==='embroidery'?'<a class="btn" href="#/pricing?chart=book&service=Embroidery">'+H('guide_editEmbroidery')+'</a>':(count===1?button('guide_openProfile','edit','data-pr-target="'+esc(profiles[0].id)+'"',true):count>1?'<a class="btn" href="#pr-saved-profiles" data-pr-action="show-saved">'+H('guide_openProfile')+'</a>':'')+button(count?'guide_addProfile':'guide_start','new-technique','data-pr-target="'+k+'" '+(validCurrency(data.current_currency)?'':'disabled'),!count)
-  const links=k==='custom'?'<a class="pr-secondary-link" href="#/matrices">'+H('guide_customMatrix')+'</a><a class="pr-secondary-link" href="#/pricing?chart=book">'+H('guide_book')+'</a>':'<a class="pr-secondary-link" href="#/pricing?chart='+(k==='screenprint'?'screen':k)+'">'+H('guide_legacyPreview')+'</a>'
+  const actions=k==='embroidery'?'<a class="btn" href="#/pricing?chart=book&service=Embroidery">'+H('guide_editEmbroidery')+'</a>':(count===1?button('guide_openProfile','edit','data-pr-target="'+esc(profiles[0].id)+'"',true):count>1?`<div class="pr-field"><label for="pr-profile-choice-${esc(k)}">${H('matrixProfileChoice')}</label><select class="input" id="pr-profile-choice-${esc(k)}" data-pr-profile-choice>${profiles.map(p=>opt(p.id,p.name,'')).join('')}</select></div>${button('guide_openProfile','edit-choice','',true)}`:'')+button(count?'guide_addProfile':'guide_start','new-technique','data-pr-target="'+k+'" '+(validCurrency(data.current_currency)?'':'disabled'),!count)
+  const links=k==='custom'?'<a class="pr-secondary-link" href="#/matrices">'+H('guide_customMatrix')+'</a><a class="pr-secondary-link" href="#/pricing?chart=book">'+H('guide_book')+'</a>':''
   return `<article class="card pr-method-card ${k===preferred?'pr-method-preferred':''}"><div class="pr-method-description"><h3>${H(k==='custom'?'guide_customTitle':k)}</h3><p class="pr-muted">${H('guide_'+k)}</p></div><div class="pr-method-actions">${actions}</div><div class="pr-method-links">${k==='embroidery'?text('guide_existingBook'):count?text('guide_profileCount',{count}):text('guide_noProfile')}${links}</div></article>`
 
  }).join('')
 
  const active=data.profiles.filter(p=>!p.archived),archived=data.profiles.filter(p=>p.archived)
  const row=(p,arch=false)=>`<article class="card pr-profile-card"><div class="pr-profile-title"><h3>${esc(p.name)}</h3><span class="pill ${arch?'gray':configIncomplete(p.config)?'amber':'green'}">${H(arch?'archiveStatus':profileStatus(p))}</span></div><p class="pr-muted">${esc(method(p.config.kind))} · ${esc(p.config.currency)} · ${H('savedVersion',{n:p.revision})}</p>${arch?'':`<div class="pr-actions">${button('configure','edit','data-pr-target="'+esc(p.id)+'"',true)}${button('check','preview','data-pr-target="'+esc(p.id)+'"')}${button('archive','archive','data-pr-target="'+esc(p.id)+'"')}</div>`}</article>`
- return `<div class="pr-head"><div><h2>${H('title')}</h2>${text('intro')}</div></div>
- ${text('warning')}${text('guide_visible')}${!validCurrency(data.current_currency)?`<p class="pr-error" role="alert" tabindex="-1">${H('noCurrency')}</p>`:'<p class="pr-error" role="alert" hidden tabindex="-1"></p>'}
+ return `${text('warning')}${!validCurrency(data.current_currency)?`<p class="pr-error" role="alert" tabindex="-1">${H('noCurrency')}</p>`:'<p class="pr-error" role="alert" hidden tabindex="-1"></p>'}
  <section class="pr-onboarding"><div class="pr-head"><div><h2>${H('guide_choose')}</h2>${text('guide_intro')}</div></div><div class="pr-methods">${guide}</div></section>
  ${active.length?`<h2 class="pr-saved-heading" id="pr-saved-profiles" tabindex="-1">${H('guide_saved')}</h2><div class="pr-list">${active.map(p=>row(p)).join('')}</div>`:`<div class="card pr-empty"><h3>${H('empty')}</h3>${text('emptyHelp')}</div>`}
  ${archived.length?`<details class="pr-archived"><summary>${H('archived')} · ${archived.length}</summary>${text('archivedNote')}<div class="pr-list">${archived.map(p=>row(p,true)).join('')}</div></details>`:''}`
 }
 const tabnav=()=>`<nav class="tabs pr-tabs" aria-label="${H('title')}"><span class="pr-tab-current" aria-current="page">${H('title')}</span><a class="btn ghost" href="#/pricing?chart=book">${H('legacy')}</a></nav>`
-function startDialog(data,done,preset=''){
- let currency=data.current_currency
- if(!validCurrency(currency))return
- modal({title:T('newTitle'),body:`<form id="pr-new"><div class="field"><label for="pr-new-name">${H('name')}</label><input class="input" id="pr-new-name" required maxlength="120" value="${preset?H(preset):''}"></div><div class="field"><label for="pr-new-kind">${H('method')}</label><select class="input" id="pr-new-kind" required>${opt('',T('undecided'),preset)}${['dtf','screenprint','custom'].map(k=>opt(k,method(k),preset)).join('')}</select></div><div class="field"><label for="pr-new-currency">${H('currency')}</label><input class="input" id="pr-new-currency" readonly value="${esc(currency)}"><small class="pr-muted">${H('currencyHelp')}</small></div></form>`,footer:`<button type="button" data-close class="btn ghost">${H('cancel')}</button><button type="submit" form="pr-new" class="btn">${H('continue')}</button>`,onMount:bg=>{
- const f=$('#pr-new',bg);f.onsubmit=e=>{e.preventDefault();const name=$('#pr-new-name',bg).value.trim(),kind=$('#pr-new-kind',bg).value;if(!name||!['dtf','screenprint','custom'].includes(kind))return;closeModal();done(newProfileDraft({id:makeProfileId(),name,kind,currency}))}
- }})
-}
 function bulkDialog(editor,done){
  const d=editor.draft,format=editor.tariffFormat,screen=d.kind==='screenprint',bands=d.quantity_mode==='bands'
  if(!d.formats.some(f=>f.id===format))return
@@ -180,12 +198,71 @@ function bulkDialog(editor,done){
    try{serializeProfile({...d,tariffs:[...d.tariffs,...rows]})}
    catch(err){
     const path=err.path||'',index=Number(path.split('.')[1])
-    const location=path.startsWith('tariffs.')&&Number.isInteger(index)?index>=d.tariffs.length?T('bulkRowLocation',{n:raw[index-d.tariffs.length]?.n??index-d.tariffs.length+1}):T('bulkExistingLocation',{n:index+1}):pathStage(path)?T('bulkStepLocation',{step:T(stages[pathStage(path)-1])}):''
+    const location=path.startsWith('tariffs.')&&Number.isInteger(index)?index>=d.tariffs.length?T('bulkRowLocation',{n:raw[index-d.tariffs.length]?.n??index-d.tariffs.length+1}):T('bulkExistingLocation',{n:index+1}):sectionKey(path)?T('bulkStepLocation',{step:T(sectionKey(path))}):''
     return fail([T('bulkConflict'),location,localError(err)].filter(Boolean).join(' '))
    }
    closeModal();done(rows)
   }
   box.focus()
+ }})
+}
+const rowPageSize=24,colPageSize=8
+const scope=s=>s.draft.kind==='screenprint'?s.tariffFormat:'all'
+const model=s=>{
+ const n=Number(s.draft.limits.max_forms)
+ const forms=s.draft.kind==='screenprint'&&Number.isSafeInteger(n)&&n>=1&&n<=PROFILE_BOUNDS.forms?Array.from({length:n},(_,i)=>String(i+1)):[]
+ return matrixModel(s.draft,{formatId:s.tariffFormat,extraBands:s.matrixBands.get(scope(s))||[],extraForms:[...forms,...(s.matrixForms.get(s.tariffFormat)||[])]})
+}
+const cellToken=(format,forms,b)=>JSON.stringify([format,forms,b.qty_min,b.open?'*':b.qty_max])
+const bandLabel=(b,mode)=>mode==='nearest'?b.qty_min:b.open?b.qty_min+'+':b.qty_min===b.qty_max?b.qty_min:b.qty_min+'–'+b.qty_max
+function tablePager(page,pages,type){
+ return pages<=1?'':`<div class="pr-pager">${button('previous','matrix-page','data-axis="'+type+'" data-page="'+(page-1)+'" '+(page===1?'disabled':''))}<span>${H(type==='rows'?'matrixRowPage':'matrixColPage',{page,total:pages})}</span>${button('next','matrix-page','data-axis="'+type+'" data-page="'+(page+1)+'" '+(page===pages?'disabled':''))}</div>`
+}
+function matrixMarkup(s){
+ const d=s.draft,m=model(s),rows=Math.max(1,Math.ceil(m.bands.length/rowPageSize)),cols=Math.max(1,Math.ceil(m.columns.length/colPageSize))
+ s.tariffPage=Math.min(s.tariffPage,rows);s.columnPage=Math.min(s.columnPage,cols)
+ const visibleBands=m.bands.slice((s.tariffPage-1)*rowPageSize,s.tariffPage*rowPageSize),visibleCols=m.columns.slice((s.columnPage-1)*colPageSize,s.columnPage*colPageSize)
+ const selected=d.formats.find(f=>f.id===s.tariffFormat)
+ const colName=c=>m.screen?T('matrixFormColumn',{n:c.forms}):c.format.name.trim()||T('notConfigured')
+ const heading=visibleCols.map(c=>`<th scope="col" ${m.screen?'':'data-pr-format-header="'+esc(c.key)+'"'}>${esc(m.screen?c.forms:colName(c))}</th>`).join('')
+ const body=visibleBands.map(b=>{
+  const cells=visibleCols.map(c=>{
+   const format=m.screen?s.tariffFormat:c.key,forms=m.screen?c.forms:'',r=m.cells.get(JSON.stringify([b.key,c.key]))
+   const path=r?'data-pr-path="tariffs.'+d.tariffs.indexOf(r)+'.unit_minor"':''
+   return `<td><input class="input pr-matrix-rate" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" ${path} data-pr-matrix-cell="${esc(cellToken(format,forms,b))}" aria-label="${H('matrixCell',{band:bandLabel(b,d.quantity_mode),column:colName(c),currency:d.currency})}" value="${esc(r?.unit_minor??'')}" placeholder="—"></td>`
+  }).join('')
+  return `<tr><th scope="row"><div class="pr-matrix-quantity"><strong>${esc(bandLabel(b,d.quantity_mode))}</strong><button class="btn ghost sm" type="button" data-pr-action="edit-band" data-pr-target="${esc(b.key)}" aria-label="${H('matrixEditBand',{band:bandLabel(b,d.quantity_mode)})}">${H('matrixEdit')}</button><button class="btn ghost sm" type="button" data-pr-action="remove-band" data-pr-target="${esc(b.key)}" aria-label="${H('matrixRemoveBand',{band:bandLabel(b,d.quantity_mode)})}">×</button></div></th>${cells}</tr>`
+ }).join('')
+ const disabled=!d.formats.length||d.tariffs.length>=PROFILE_BOUNDS.tariffs
+ return `${grid(select('quantity_mode','quantityMode',d.quantity_mode,[['bands',T('bands')],['nearest',T('nearest')]],H(d.quantity_mode==='bands'?'bandsHelp':'nearestHelp'))+
+ `<div class="pr-field"><label for="pr-tariff-filter">${H(m.screen?'tariffFormat':'matrixPasteFormat')}</label><select class="input" id="pr-tariff-filter" ${!d.formats.length?'disabled':''}>${opt('',T('chooseFormat'),s.tariffFormat)}${d.formats.map(f=>opt(f.id,f.name.trim()||T('notConfigured'),s.tariffFormat)).join('')}</select></div>`)}
+ ${m.screen?text('matrixScreenNote'):text('matrixFormatNote')}
+ ${m.screen&&selected?`<div class="pr-matrix-controls"><div class="pr-field"><label for="pr-matrix-forms">${H('matrixFormsTo')}</label><input class="input" id="pr-matrix-forms" type="text" inputmode="numeric" autocomplete="off"></div>${button('matrixShowForms','matrix-forms')}${text('matrixFormsHelp')}</div>`:''}
+ <div class="pr-actions">${button('matrixAddBand','add-band',disabled||m.screen&&!selected?'disabled':'',true)}${button('bulk','bulk-tariff',!selected||disabled?'disabled':'')}</div>
+ ${!d.formats.length?text('needFormat'):!visibleBands.length?text('matrixEmpty'):!visibleCols.length?text('matrixNeedForms'):`<div class="pr-matrix-scroll" tabindex="0" role="region" aria-label="${H('tariffs')}"><table class="pr-matrix" style="--pr-cols:${visibleCols.length}"><thead><tr><th scope="col">${H('matrixQuantity')}</th>${heading}</tr></thead><tbody>${body}</tbody></table></div>`}
+ ${tablePager(s.tariffPage,rows,'rows')}${tablePager(s.columnPage,cols,'columns')}${text('matrixCellsHelp',{currency:d.currency})}`
+}
+function bandDialog(s,current,done){
+ const d=s.draft,bands=d.quantity_mode==='bands'
+ modal({title:T(current?'matrixEdit':'matrixAddBand'),body:`<p class="dim">${H(current?'matrixEditHelp':'matrixBandHelp')}</p><div class="field"><label for="pr-band-from">${H(bands?'fromQty':'pointQty')}</label><input class="input" id="pr-band-from" inputmode="numeric" value="${esc(current?.qty_min??'')}"></div>${bands?`<div class="field"><label for="pr-band-to">${H('toQty')}</label><input class="input" id="pr-band-to" inputmode="numeric" value="${esc(current?.qty_max??'')}" ${current?.open?'disabled':''}><label class="pr-check"><input id="pr-band-open" type="checkbox" ${current?.open?'checked':''}>${H('unlimited')}</label></div>`:''}<p id="pr-band-error" role="alert" hidden style="color:var(--red)"></p>`,footer:`<button type="button" class="btn ghost" data-close>${H('cancel')}</button><button type="button" id="pr-band-save" class="btn">${H(current?'matrixEdit':'matrixAddBand')}</button>`,onMount:bg=>{
+  const from=$('#pr-band-from',bg),to=$('#pr-band-to',bg),open=$('#pr-band-open',bg),error=$('#pr-band-error',bg)
+  if(open)open.onchange=()=>{to.disabled=open.checked}
+  const fail=msg=>{error.hidden=false;error.textContent=msg}
+  $('#pr-band-save',bg).onclick=()=>{
+   const band=normalizeBand({qty_min:from.value,qty_max:to?.value,open:!!open?.checked},d.quantity_mode)
+   if(!band)return fail(T('quantity'))
+   const key=bandKey(band,d.quantity_mode),old=current?.key
+   if(model(s).bands.some(b=>b.key===key&&b.key!==old))return fail(T('duplicateTariff'))
+   if(model(s).bands.length>=PROFILE_BOUNDS.tariffs&&!current)return fail(T('rowLimit'))
+   if(current){
+    const same=r=>(d.kind!=='screenprint'||r.format_id===s.tariffFormat)&&bandKey(r,d.quantity_mode)===old
+    const tariffs=d.tariffs.map(r=>same(r)?{...r,...band}:r)
+    // Do not move an existing rate into an overlapping range silently.
+    try{serializeProfile({...d,tariffs})}catch(err){return fail(localError(err))}
+    d.tariffs=tariffs
+   }
+   closeModal();done(band,old)
+  };from.focus()
  }})
 }
 function editorMarkup(s){
@@ -194,35 +271,25 @@ function editorMarkup(s){
   const p='formats.'+i+'.',count=d.tariffs.filter(r=>r.format_id===f.id).length
   return `<div class="pr-row pr-format">${input(p+'name','formatName',f.name,'maxlength="120" placeholder="'+H('guide_formatExample')+'"')}${input(p+'width_mm','width',f.width_mm,num)}${input(p+'height_mm','height',f.height_mm,num)}<details class="pr-format-special" data-pr-details="format-${esc(f.id)}" ${(s.expanded['format-'+f.id]??!!f.setup_minor)?'open':''}><summary>${H('guide_formatOverride')}</summary>${input(p+'setup_minor',screen?'formatSetupScreen':'formatSetup',f.setup_minor,decimal,H('formatSetupHelp'),moneyParams)}</details><div class="pr-row-tail">${count?'<small class="pr-muted">'+H('formatCount',{count})+'</small>':''}${button('remove','remove-format','data-index="'+i+'"')}</div></div>`
  }).join('')
- const selected=d.formats.find(f=>f.id===s.tariffFormat),indexed=d.tariffs.map((r,i)=>({r,i})).filter(({r})=>r.format_id===selected?.id),size=30,pages=Math.max(1,Math.ceil(indexed.length/size));s.tariffPage=Math.min(s.tariffPage,pages)
- const rows=indexed.slice((s.tariffPage-1)*size,s.tariffPage*size).map(({r,i})=>{
-  const p='tariffs.'+i+'.',bands=d.quantity_mode==='bands'
-  return `<div class="pr-row pr-tariff ${screen?'pr-screen':''} ${bands?'pr-bands':''}">${input(p+'qty_min',bands?'fromQty':'pointQty',r.qty_min,num)}
-  ${bands?`<div class="pr-range">${input(p+'qty_max','toQty',r.qty_max,num+' '+(r.open?'disabled':''))}${check(p+'open','unlimited',r.open)}</div>`:''}
-  ${screen?input(p+'forms','forms',r.forms,num):''}${input(p+'unit_minor','unit',r.unit_minor,decimal,'',moneyParams)}${button('remove','remove-tariff','data-index="'+i+'"')}</div>`
- }).join('')
  const es=d.effects.map((e,i)=>{
   const p='effects.'+i+'.'
   return `<div class="pr-effect"><div class="pr-top">${input(p+'name','effectName',e.name,'maxlength="120"')}${button('remove','remove-effect','data-index="'+i+'"')}</div>${grid(input(p+'unit_minor','effectMoney',e.unit_minor,decimal,'',moneyParams)+input(p+'percent_bps','effectPercent',e.percent_bps,decimal)+(screen?input(p+'extra_forms','physicalForms',e.extra_forms,num)+input(p+'tariff_forms','billingForms',e.tariff_forms,num):''))}</div>`
  }).join('')
  const form=`<form id="pr-editor" novalidate>
  <p class="pr-error" tabindex="-1" role="alert" hidden></p>
- ${section('identity','',grid(input('name','name',d.name,'maxlength="120"')+`<div class="pr-info"><span>${H('method')}</span><strong>${esc(method(d.kind))}</strong></div><div class="pr-info"><span>${H('currency')}</span><strong>${esc(d.currency)}</strong></div>`))}
- ${stageNav(s)}
- ${step(s,1,'limits','limitsHelp',grid(input('limits.max_width_mm','maxWidth',d.limits.max_width_mm,num)+input('limits.max_height_mm','maxHeight',d.limits.max_height_mm,num)+(screen?input('limits.max_forms','maxForms',d.limits.max_forms,num,H('guide_screenLimit')):''))+check('allow_format_rotation','rotation',d.allow_format_rotation)+(d.kind==='dtf'?select('grouping','grouping',d.grouping,[['none',T('noneGroup')],['same_plane',T('sameGroup')]],H('groupHelp')):''))}
- ${step(s,2,'structure','structureHelp',text('guide_sizeUnits')+(formats||text('formatEmpty'))+`<div class="pr-actions">${button('addFormat','add-format',d.formats.length>=PROFILE_BOUNDS.formats?'disabled':'')}</div>`)}
- ${step(s,3,'tariffs','tariffHelp',
- grid(select('quantity_mode','quantityMode',d.quantity_mode,[['bands',T('bands')],['nearest',T('nearest')]],H(d.quantity_mode==='bands'?'bandsHelp':'nearestHelp'))+
- `<div class="pr-field"><label for="pr-tariff-filter">${H('tariffFormat')}</label><select class="input" id="pr-tariff-filter" ${!d.formats.length?'disabled':''}>${opt('',T('chooseFormat'),s.tariffFormat)}${d.formats.map(f=>opt(f.id,f.name.trim()||T('notConfigured'),s.tariffFormat)).join('')}</select></div>`)+
- (selected?rows||text('tariffEmpty'):text('needFormat'))+pager(s.tariffPage,pages)+`<div class="pr-actions">${button('addTariff','add-tariff',!selected||d.tariffs.length>=PROFILE_BOUNDS.tariffs?'disabled':'')}${button('bulk','bulk-tariff',!selected||d.tariffs.length>=PROFILE_BOUNDS.tariffs?'disabled':'')}</div>`)}
-
- ${step(s,4,'charges','',grid(input('setup_minor',screen?'setupScreen':'setup',d.setup_minor,decimal,H('setupHelp'),moneyParams)))}
+ <div class="pr-config-top">
+ ${section('identity','',input('name','name',d.name,'maxlength="120"'))}
+ ${section('charges','',input('setup_minor',screen?'setupScreen':'setup',d.setup_minor,decimal,H('setupHelp'),moneyParams))}
+ </div>
+ ${section('limits','limitsHelp',grid(input('limits.max_width_mm','maxWidth',d.limits.max_width_mm,num)+input('limits.max_height_mm','maxHeight',d.limits.max_height_mm,num)+(screen?input('limits.max_forms','maxForms',d.limits.max_forms,num,H('guide_screenLimit')):''))+check('allow_format_rotation','rotation',d.allow_format_rotation)+(d.kind==='dtf'?select('grouping','grouping',d.grouping,[['none',T('noneGroup')],['same_plane',T('sameGroup')]],H('groupHelp')):'')+(screen?text('screenUnderbaseNote'):''))}
+ ${section('structure','structureHelp',text('guide_sizeUnits')+(formats||text('formatEmpty'))+`<div class="pr-actions">${button('addFormat','add-format',d.formats.length>=PROFILE_BOUNDS.formats?'disabled':'')}</div>`)}
+ ${section('tariffs','tariffHelp',matrixMarkup(s))}
  ${advanced(s,'floor','floorRules','',grid(input('material_factor_bps','materialFactor',d.material_factor_bps,decimal,H('materialHelp'))+select('minimum_scope','minimumScope',d.minimum_scope,[['none',T('minimumNone')],['application',T('minimumApplication')],['quote',T('minimumQuote')]]))+
  (d.minimum_scope==='none'?'':grid(input('minimum_quantity_threshold','minimumThreshold',d.minimum_quantity_threshold,num+' '+(d.minimum_all?'disabled':''),H('minimumThresholdHelp'))+input('minimum_total_minor','minTotal',d.minimum_total_minor,decimal,H('minHelp'),moneyParams)+(d.minimum_scope==='application'?input('minimum_rate_multiplier_bps','minimumMultiplier',d.minimum_rate_multiplier_bps,decimal,H('minimumMultiplierHelp')):''))+check('minimum_all','minimumAll',d.minimum_all)),!!d.material_factor_bps||d.minimum_scope!=='none')}
  ${advanced(s,'effects','effects','effectsHelp',(screen?text('formsHelp'):'')+(es||text('emptyEffects'))+`<div class="pr-actions">${button('addEffect','add-effect',d.effects.length>=PROFILE_BOUNDS.effects?'disabled':'')}</div>`,!!d.effects.length)}
- <div class="pr-savebar"><p role="status" id="pr-save-status">${esc(s.message||'')}</p><div class="pr-actions">${s.guided&&s.stage<4?button('guide_nextStage','stage','data-stage="'+(s.stage+1)+'"',true):''}${!s.guided?button('cancel','back'):''}${d.revision&&!s.dirty?button('check','preview-saved'):''}<button type="submit" class="btn ${s.guided&&s.stage<4?'ghost':''}" id="pr-save">${H('save')}</button></div></div>
+ <div class="pr-savebar"><p role="status" id="pr-save-status">${esc(s.message||'')}</p><div class="pr-actions">${button('cancel','back')}${d.revision&&!s.dirty?button('check','preview-saved'):''}<button type="submit" class="btn" id="pr-save">${H('save')}</button></div></div>
  </form>`
- return `<div class="pr-head"><div><h2>${esc(d.name||T('newTitle'))}</h2><p class="pr-muted">${esc(method(d.kind))} · ${esc(d.currency)}${d.revision?' · '+H('savedVersion',{n:d.revision}):''}</p></div><div class="pr-actions">${button('back','back')}${button('check','preview-saved',!d.revision||s.dirty?'disabled':'')}</div></div>${text('warning')}${text('guide_visible')}${s.guided?text('guide_draftHelp'):''}${d.currency!==s.currentCurrency?text('currencyMismatch',{currency:d.currency,current:s.currentCurrency}):''}${form}`
+ return `<div class="pr-head"><div><h2>${esc(d.name||T('newTitle'))}</h2><p class="pr-muted">${esc(method(d.kind))} · ${esc(d.currency)}${d.revision?' · '+H('savedVersion',{n:d.revision}):''}</p></div><div class="pr-actions">${button('back','back')}${button('check','preview-saved',!d.revision||s.dirty?'disabled':'')}</div></div>${text('warning')}${text('settingsScope')}${d.currency!==s.currentCurrency?text('currencyMismatch',{currency:d.currency,current:s.currentCurrency}):''}${form}`
 }
 function placementsMarkup(s){
  const c=s.profile.config,screen=c.kind==='screenprint',group=c.kind==='dtf'&&c.grouping==='same_plane'
@@ -322,22 +389,65 @@ export async function mountPricingCalculator(root,{current=()=>root.isConnected,
  const clear=()=>emit(null)
  root.classList.add('pricing-profiles','pr-embedded');styles();clear()
  if(window.__me?.can_manage!==true){root.innerHTML=text('noAccess');return}
- root.innerHTML=`<p role="status">${H('loading')}</p>`
- let data
- try{data=await api.get(P)}catch(e){if(live())root.innerHTML=`<p role="alert" class="pr-error">${H(e.status===403?'noAccess':'loadError')}</p>`;return}
- if(!live())return
- const active=(data.profiles||[]).filter(p=>!p.archived)
- if(!active.length){root.innerHTML=`<p class="pr-muted">${H('empty')}</p>${text('emptyHelp')}`;return}
- root.innerHTML=`<div class="pr-field"><label for="pr-embedded-profile">${H('name')}</label><select class="input" id="pr-embedded-profile">${opt('',T('undecided'),'')}${active.map(p=>opt(p.id,p.name+' · '+method(p.config.kind)+' · '+p.config.currency,T('undecided'))).join('')}</select></div><div class="pr-embedded-body"></div>`
- const selector=$('#pr-embedded-profile',root),body=root.querySelector('.pr-embedded-body')
- let cleanup
- selector.onchange=()=>{
-  cleanup?.();clear();body.replaceChildren()
-  const profile=active.find(p=>p.id===selector.value);if(!profile)return
-  const host=document.createElement('div');body.append(host)
-  cleanup=bindPreview(host,makePreview(profile,initialQuantity),{current:live,onResult:emit,embedded:true})
+ let active=[],cleanup,previewState=null,selected='',busy=false,disposed=false
+ const available=()=>live()&&!disposed
+ const unmount=()=>{cleanup?.();cleanup=null;clear()}
+ const renderLoading=()=>{root.innerHTML=`<p role="status">${H('loading')}</p>`}
+ function render(note=''){
+  if(!available())return
+  root.innerHTML=`<div class="pr-embedded-toolbar"><div class="pr-field"><label for="pr-embedded-profile">${H('name')}</label><select class="input" id="pr-embedded-profile" ${!active.length?'disabled':''}>${opt('',T('undecided'),selected)}${active.map(p=>opt(p.id,p.name+' · '+method(p.config.kind)+' · '+p.config.currency+' · '+T('savedVersion',{n:p.revision}),selected)).join('')}</select></div><button type="button" class="btn ghost" data-pr-refresh>${H('refreshProfiles')}</button></div><p class="pr-refresh-message pr-muted" role="status" ${note?'':'hidden'}>${esc(note)}</p>${!active.length&&!note?text('empty')+text('emptyHelp'):''}<div class="pr-embedded-body"></div>`
+  const selector=$('#pr-embedded-profile',root),body=root.querySelector('.pr-embedded-body')
+  const mount=()=>{body.replaceChildren();if(!previewState)return
+   const host=document.createElement('div');body.append(host);cleanup=bindPreview(host,previewState,{current:available,onResult:emit,embedded:true})
+  }
+  selector.onchange=()=>{
+   unmount();selected=selector.value
+   const profile=active.find(p=>p.id===selected);previewState=profile?makePreview(profile,initialQuantity):null
+   const message=root.querySelector('.pr-refresh-message');if(message){message.hidden=true;message.textContent=''}
+   mount()
+  }
+  root.querySelector('[data-pr-refresh]').onclick=()=>load(true)
+  mount()
  }
- return ()=>{cleanup?.();clear();selector.onchange=null}
+ async function load(refresh=false){
+  if(busy||!available())return
+  busy=true
+  // Before any asynchronous fetch, revoke the previously verified result. An
+  // in-flight append or calculation will detect the changed/null choice.
+  unmount();if(previewState){previewState.result=null;previewState.changed=true}
+  renderLoading()
+  try{
+   const data=await api.get(P);if(!available())return
+   if(!Array.isArray(data?.profiles))throw Error('Missing profile list')
+   active=data.profiles.filter(p=>!p.archived)
+   let note=refresh?T(active.length?'refreshedProfiles':'refreshedEmpty'):''
+   if(selected){
+    const profile=active.find(p=>p.id===selected)
+    if(!profile){selected='';previewState=null;note=T('refreshedUnavailable')}
+    else if(previewState?.profile.config.kind!==profile.config.kind){previewState=makePreview(profile,initialQuantity);note=T('refreshedKind')}
+    else if(previewState){
+     // Preserve measured dimensions and quantity. Removed effects cannot be
+     // reused on the new revision; disclose their removal, then require a fresh
+     // explicit calculation. Neither document rows nor tax fields are touched.
+     const allowed=new Set(profile.config.effects.map(e=>e.id));let removed=false
+     const placements=previewState.placements.map(r=>{const effects=r.effects.filter(id=>allowed.has(id));if(effects.length!==r.effects.length)removed=true;return {...r,effects}})
+     previewState={...previewState,profile,placements,result:null,changed:true}
+     if(removed)note=T('refreshedEffects')
+    }else previewState=makePreview(profile,initialQuantity)
+   }
+   render(note)
+  }catch(e){
+   if(available()){
+    // The failed fetch is not evidence that the cached profile is current.
+    // Keep inputs in memory for retry, but don't offer a stale calculation.
+    active=[];const previous=previewState;previewState=null
+    render(T(e.status===403?'noAccess':'refreshProfilesError'))
+    previewState=previous
+   }
+  }finally{busy=false}
+ }
+ await load()
+ return ()=>{disposed=true;unmount()}
 }
 
 export async function pricingProfilesView(){
@@ -379,7 +489,7 @@ export async function pricingProfilesView(){
   if(focusPath)focus(focusPath)
  }
  function openEditor(draft,isNew=false){
-  previewCleanup?.();previewCleanup=null;editor={draft,dirty:isNew,tariffFormat:draft.formats[0]?.id||'',tariffPage:1,currentCurrency:data.current_currency,message:'',pending:null,expanded:{},guided:isNew,stage:1};renderEditor(isNew?'name':'')
+  previewCleanup?.();previewCleanup=null;editor={draft,dirty:isNew,tariffFormat:draft.formats[0]?.id||'',tariffPage:1,currentCurrency:data.current_currency,message:'',pending:null,expanded:{},columnPage:1,matrixBands:new Map(),matrixForms:new Map()};renderEditor(isNew?'name':'')
  }
  function openPreview(profile){
   previewCleanup?.();editor=null;mode='preview'
@@ -402,11 +512,20 @@ export async function pricingProfilesView(){
   previewCleanup?.();return true
  })
  function markDirty(){if(!editor)return;editor.dirty=true;editor.message='';root.querySelectorAll('[data-pr-action=preview-saved]').forEach(b=>b.disabled=true);const m=$('#pr-save-status',root);if(m)m.textContent='';const save=$('#pr-save',root);if(save)save.disabled=false}
+ function focusRate(r,error=''){
+  if(editor.draft.kind==='screenprint')editor.tariffFormat=r.format_id
+  const m=model(editor),key=bandKey(r,editor.draft.quantity_mode),row=m.bands.findIndex(b=>b.key===key),col=m.columns.findIndex(c=>c.key===(m.screen?String(Number(r.forms)):r.format_id))
+  if(row>=0)editor.tariffPage=Math.floor(row/rowPageSize)+1
+  if(col>=0)editor.columnPage=Math.floor(col/colPageSize)+1
+  renderEditor()
+  const b=normalizeBand(r,editor.draft.quantity_mode),cell=b&&[...root.querySelectorAll('[data-pr-matrix-cell]')].find(el=>el.dataset.prMatrixCell===cellToken(r.format_id,m.screen?String(Number(r.forms)):'',b))
+  if(error)showError(root,error,'',cell)
+  else cell?.focus()
+ }
  function validateFocus(err){
-  const target=pathStage(err.path);if(editor.guided&&target&&editor.stage!==target){editor.stage=target;renderEditor()}
   if(err.path?.startsWith('tariffs.')){
-   const i=Number(err.path.split('.')[1]),r=editor.draft.tariffs[i]
-   if(r){editor.tariffFormat=r.format_id;const group=editor.draft.tariffs.filter(x=>x.format_id===r.format_id);editor.tariffPage=Math.floor(group.indexOf(r)/30)+1;renderEditor()}
+   const r=editor.draft.tariffs[Number(err.path.split('.')[1])]
+   if(r)return focusRate(r,localError(err))
   }
   showError(root,localError(err),err.path)
  }
@@ -425,8 +544,8 @@ export async function pricingProfilesView(){
    if(!live())return
    if(!r?.profile||r.profile.id!==payload.id||r.profile.revision!==payload.expected_revision+1||!r.profile.config)throw Error('save outcome unconfirmed')
    data.profiles=[...data.profiles.filter(p=>p.id!==r.profile.id),r.profile]
-   const oldFormat=editor.tariffFormat,page=editor.tariffPage,expanded=editor.expanded,guided=editor.guided,stage=editor.stage
-   editor={draft:profileDraft(r.profile),dirty:false,pending:null,tariffFormat:oldFormat,tariffPage:page,currentCurrency:data.current_currency,message:T('saved',{n:r.profile.revision}),expanded,guided,stage}
+   const oldFormat=editor.tariffFormat,page=editor.tariffPage,expanded=editor.expanded,columnPage=editor.columnPage
+   editor={draft:profileDraft(r.profile),dirty:false,pending:null,tariffFormat:oldFormat,tariffPage:page,currentCurrency:data.current_currency,message:T('saved',{n:r.profile.revision}),expanded,columnPage,matrixBands:new Map(),matrixForms:new Map()}
    busy=false;renderEditor()
    $('#pr-save-status',root)?.scrollIntoView({block:'nearest'})
   }catch(e){
@@ -458,11 +577,21 @@ export async function pricingProfilesView(){
  })
  root.addEventListener('input',e=>{
   if(mode!=='editor'||!editor||busy||editor.pending)return
-  const el=e.target,path=el.dataset.prPath;if(!path||(path==='quantity_mode'||path==='minimum_scope')||!el.closest('#pr-editor'))return
+  const el=e.target,path=el.dataset.prPath
+  if(el.dataset.prMatrixCell&&el.closest('#pr-editor')){
+   const [format,forms,qty_min,last]=JSON.parse(el.dataset.prMatrixCell),d=editor.draft,b=normalizeBand({qty_min,qty_max:last,open:last==='*'},d.quantity_mode)
+   if(!b)return
+   const extras=editor.matrixBands.get(scope(editor))||[],key=bandKey(b,d.quantity_mode)
+   if(!extras.some(x=>bandKey(x,d.quantity_mode)===key))editor.matrixBands.set(scope(editor),[...extras,b])
+   if(d.kind==='screenprint')editor.matrixForms.set(format,uniq([...(editor.matrixForms.get(format)||[]),forms]))
+   if(!setMatrixRate(d,format,forms,b,el.value)){el.value='';el.setAttribute('aria-invalid','true');showError(root,T('rowLimit'),'',el);return}
+   el.removeAttribute('aria-invalid');markDirty();return
+  }
+  if(!path||(path==='quantity_mode'||path==='minimum_scope')||!el.closest('#pr-editor'))return
   set(editor.draft,path,el.type==='checkbox'?el.checked:el.value);el.removeAttribute('aria-invalid');markDirty()
   if(path==='name'){const header=root.querySelector('.pr-head h2');if(header)header.textContent=el.value.trim()||T('newTitle')}
   if(/formats\.\d+\.name/.test(path)){
-   const index=Number(path.split('.')[1]),id=editor.draft.formats[index]?.id,option=[...($('#pr-tariff-filter',root)?.options||[])].find(o=>o.value===id);if(option)option.textContent=el.value.trim()||T('notConfigured')
+   const index=Number(path.split('.')[1]),id=editor.draft.formats[index]?.id,option=[...($('#pr-tariff-filter',root)?.options||[])].find(o=>o.value===id);if(option)option.textContent=el.value.trim()||T('notConfigured');const head=[...root.querySelectorAll('[data-pr-format-header]')].find(h=>h.dataset.prFormatHeader===id);if(head)head.textContent=el.value.trim()||T('notConfigured')
   }
   if(path==='minimum_all'){const field=fieldPath(root,'minimum_quantity_threshold');if(field)field.disabled=el.checked}
   if(path.endsWith('.open')){const field=fieldPath(root,path.slice(0,-5)+'.qty_max');if(field)field.disabled=el.checked}
@@ -470,12 +599,19 @@ export async function pricingProfilesView(){
  root.addEventListener('change',e=>{
   if(mode!=='editor'||!editor||busy||editor.pending)return
   const el=e.target,path=el.dataset.prPath
-  if(el.id==='pr-tariff-filter'){editor.tariffFormat=el.value;editor.tariffPage=1;renderEditor();$('#pr-tariff-filter',root)?.focus();return}
+  if(el.dataset.prMatrixCell)return
+  if(el.id==='pr-tariff-filter'){editor.tariffFormat=el.value;editor.tariffPage=1;editor.columnPage=1;renderEditor();$('#pr-tariff-filter',root)?.focus();return}
   if(path==='quantity_mode'){
    const old=editor.draft.quantity_mode,value=el.value
    if(value===old)return
    el.value=old
-   const change=()=>{editor.draft.quantity_mode=value;if(value==='bands')editor.draft.tariffs.forEach(r=>{r.qty_max='';r.open=false});markDirty();renderEditor('quantity_mode')}
+   const change=()=>{
+    const d=editor.draft,keys=new Set()
+    if(value==='nearest'&&d.tariffs.some(r=>{const key=JSON.stringify([r.format_id,Number(r.forms),Number(r.qty_min)]);if(keys.has(key))return true;keys.add(key);return false})){showError(root,T('matrixModeConflict'),'quantity_mode');return}
+    d.quantity_mode=value
+    if(value==='bands')d.tariffs.forEach(r=>{r.qty_max=r.qty_min;r.open=false})
+    editor.matrixBands.clear();editor.tariffPage=1;markDirty();renderEditor('quantity_mode')
+   }
    if(editor.draft.tariffs.length)confirmModal(T('modeTitle'),T('modeText'),change,T('modeChange'));else change()
   }else if(path==='minimum_scope'){
    const d=editor.draft,old=d.minimum_scope,value=el.value
@@ -486,15 +622,15 @@ export async function pricingProfilesView(){
    if(loses)confirmModal(T('minimumScopeTitle'),T('minimumScopeText'),change,T('modeChange'));else change()
   }else if(path&&getPath(editor.draft,path)!==(el.type==='checkbox'?el.checked:el.value)){set(editor.draft,path,el.type==='checkbox'?el.checked:el.value);markDirty()}
  })
+ root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.prMatrixCell){e.preventDefault();const inputs=[...root.querySelectorAll('[data-pr-matrix-cell]')];inputs[inputs.indexOf(e.target)+1]?.focus()}})
  root.addEventListener('submit',e=>{if(e.target.id==='pr-editor'){e.preventDefault();save()}})
  root.addEventListener('click',e=>{
   const b=e.target.closest('[data-pr-action]');if(!b||busy||!live())return
   const action=b.dataset.prAction,target=b.dataset.prTarget,index=Number(b.dataset.index)
   if(b.disabled)return
   if(action==='retry')return readList()
-  if(action==='show-saved'){e.preventDefault();const title=$('#pr-saved-profiles',root);title?.focus();title?.scrollIntoView({block:'start'});return}
-  if(action==='new')return startDialog(data,d=>openEditor(d,true))
-  if(action==='new-technique'&&['dtf','screenprint','custom'].includes(target))return startDialog(data,d=>openEditor(d,true),target)
+  if(action==='edit-choice'){const id=b.closest('.pr-method-card')?.querySelector('[data-pr-profile-choice]')?.value,p=profileById(id);if(p)openEditor(profileDraft(p));return}
+  if(action==='new-technique'&&['dtf','screenprint','custom'].includes(target)&&validCurrency(data.current_currency))return openEditor(newProfileDraft({id:makeProfileId(),name:method(target),kind:target,currency:data.current_currency}),true)
   if(action==='back')return mode==='editor'?discard(readList):readList()
   if(action==='edit'){const p=profileById(target);if(p)openEditor(profileDraft(p));return}
   if(action==='preview'){const p=profileById(target);if(p)openPreview(p);return}
@@ -502,20 +638,38 @@ export async function pricingProfilesView(){
   if(action==='preview-saved'&&mode==='editor'&&editor&&!editor.dirty&&!editor.pending){const p=profileById(editor.draft.id);if(p)openPreview(p);return}
   if(mode!=='editor'||!editor||editor.pending)return
   const d=editor.draft
-  if(action==='stage'){const n=Number(b.dataset.stage);if(!Number.isInteger(n)||n<1||n>4)return;editor.stage=n;renderEditor();const next=root.querySelector('.pr-guide-step[data-stage="'+n+'"]');next?.focus({preventScroll:true});root.querySelector('#pr-step-'+n)?.scrollIntoView({block:'start'});return}
-  if(action==='toggle-guided'){editor.guided=!editor.guided;renderEditor();root.querySelector('[data-pr-action=toggle-guided]')?.focus({preventScroll:true});return}
-  if(action==='bulk-tariff'){bulkDialog(editor,rows=>{if(!live()||mode!=='editor'||editor.pending)return;d.tariffs.push(...rows);editor.tariffPage=Math.ceil(d.tariffs.filter(r=>r.format_id===editor.tariffFormat).length/30);markDirty();renderEditor('tariffs.'+(d.tariffs.length-1)+'.qty_min')});return}
-  if(action==='page'){editor.tariffPage=Math.max(1,Number(b.dataset.page)||1);renderEditor();return}
+  if(action==='matrix-page'){const n=Math.max(1,Number(b.dataset.page)||1);if(b.dataset.axis==='rows')editor.tariffPage=n;else editor.columnPage=n;renderEditor();return}
+  if(action==='matrix-forms'&&d.kind==='screenprint'&&d.formats.some(f=>f.id===editor.tariffFormat)){
+   const raw=$('#pr-matrix-forms',root)?.value.trim(),n=Number(raw)
+   if(!/^\d+$/.test(raw)||!Number.isSafeInteger(n)||n<1||n>PROFILE_BOUNDS.forms){showError(root,T('formsError'),'', $('#pr-matrix-forms',root));return}
+   editor.matrixForms.set(editor.tariffFormat,uniq([...(editor.matrixForms.get(editor.tariffFormat)||[]),...Array.from({length:n},(_,i)=>String(i+1))]));editor.columnPage=1;renderEditor();return
+  }
+  if(action==='add-band'||action==='edit-band'){
+   const current=action==='edit-band'?model(editor).bands.find(r=>r.key===target):null
+   if(action==='edit-band'&&!current)return
+   bandDialog(editor,current,(band,old)=>{
+    if(!live()||mode!=='editor'||editor.pending)return
+    const extras=editor.matrixBands.get(scope(editor))||[],key=bandKey(band,d.quantity_mode)
+    editor.matrixBands.set(scope(editor),[...extras.filter(x=>bandKey(x,d.quantity_mode)!==old&&bandKey(x,d.quantity_mode)!==key),band])
+    const row=model(editor).bands.findIndex(r=>r.key===key);editor.tariffPage=Math.floor(Math.max(0,row)/rowPageSize)+1
+    if(old)markDirty()
+    renderEditor()
+   });return
+  }
+  if(action==='remove-band'){
+   const same=r=>(d.kind!=='screenprint'||r.format_id===editor.tariffFormat)&&bandKey(r,d.quantity_mode)===target
+   const remove=()=>{const extras=editor.matrixBands.get(scope(editor))||[];editor.matrixBands.set(scope(editor),extras.filter(x=>bandKey(x,d.quantity_mode)!==target));if(d.tariffs.some(same)){d.tariffs=d.tariffs.filter(r=>!same(r));markDirty()}renderEditor()}
+   if(d.tariffs.some(same))confirmModal(T('matrixRemoveTitle'),T('matrixRemoveText'),remove,T('remove'));else remove()
+   return
+  }
+  if(action==='bulk-tariff'){bulkDialog(editor,rows=>{if(!live()||mode!=='editor'||editor.pending)return;d.tariffs.push(...rows);markDirty();focusRate(rows.at(-1))});return}
   if(action==='add-format'&&d.formats.length<PROFILE_BOUNDS.formats){
    const id=makeProfileId();d.formats.push({id,name:'',width_mm:'',height_mm:'',setup_minor:''});editor.tariffFormat=id;editor.tariffPage=1;markDirty();renderEditor('formats.'+(d.formats.length-1)+'.name')
   }else if(action==='remove-format'&&Number.isInteger(index)&&d.formats[index]){
    const id=d.formats[index].id
    if(d.tariffs.some(r=>r.format_id===id)){showError(root,T('formatReferenced'),'formats.'+index+'.name');return}
    d.formats.splice(index,1);if(editor.tariffFormat===id){editor.tariffFormat=d.formats[0]?.id||'';editor.tariffPage=1}markDirty();renderEditor()
-  }else if(action==='add-tariff'&&d.formats.some(f=>f.id===editor.tariffFormat)&&d.tariffs.length<PROFILE_BOUNDS.tariffs){
-   d.tariffs.push({format_id:editor.tariffFormat,qty_min:'',qty_max:'',open:false,forms:'',unit_minor:''})
-   editor.tariffPage=Math.ceil(d.tariffs.filter(r=>r.format_id===editor.tariffFormat).length/30);markDirty();renderEditor('tariffs.'+(d.tariffs.length-1)+'.qty_min')
-  }else if(action==='remove-tariff'&&Number.isInteger(index)&&d.tariffs[index]){d.tariffs.splice(index,1);markDirty();renderEditor()}
+  }
   else if(action==='add-effect'&&d.effects.length<PROFILE_BOUNDS.effects){d.effects.push({id:makeProfileId(),name:'',unit_minor:'',percent_bps:'',extra_forms:'',tariff_forms:''});markDirty();renderEditor('effects.'+(d.effects.length-1)+'.name')}
   else if(action==='remove-effect'&&Number.isInteger(index)&&d.effects[index]){d.effects.splice(index,1);markDirty();renderEditor()}
  })
