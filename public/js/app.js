@@ -262,7 +262,7 @@ function drawNav() {
     picker.value=section?.id||'' // A leave guard may cancel the transition.
     if(group&&group.id!==section?.id)location.hash='#'+group.items[0].href
   }
-  const pageLink=n=>`<a data-nav-page href="#${n.href}" class="section-page${active?.href===n.href?' is-current':''}"${active?.href===n.href?' aria-current="page"':''}>${icon(n.ico,'ico')}<span>${th(n.navLabelKey||n.labelKey,n.name)}</span>${count(n)?`<span class="section-count">${esc(count(n))}</span>`:''}</a>`
+  const pageLink=n=>`<a data-nav-page href="#${n.href==='/pricing'&&me.can_manage===true?'/pricing/profiles':n.href}" class="section-page${active?.href===n.href?' is-current':''}"${active?.href===n.href?' aria-current="page"':''}>${icon(n.ico,'ico')}<span>${th(n.navLabelKey||n.labelKey,n.name)}</span>${count(n)?`<span class="section-count">${esc(count(n))}</span>`:''}</a>`
   const items=section?.items||[],limit=narrowSectionNav.matches?2:compactSectionNav.matches?5:8
   let visible=items.slice(0,limit)
   // Long lists don't conceal the active item in More after a deep link.

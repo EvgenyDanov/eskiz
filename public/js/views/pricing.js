@@ -20,7 +20,8 @@ let chart = 'screen'
 
 export async function pricingView() {
   setPage(t("pricing.title","Pricing"))
-  await loadChart(chart)
+  const requested=new URLSearchParams(location.hash.split('?')[1]||'').get('chart')
+  await loadChart(['screen','embroidery','dtf','book'].includes(requested)?requested:chart)
 }
 
 async function loadChart(which) {
@@ -44,7 +45,10 @@ async function loadChart(which) {
 const chartTabs = () => `<div class="tabs" id="pm-tabs" style="margin-bottom:14px" role="tablist" aria-label="${th("pricing.tabs","Price book views")}">
   ${[...(window.__me?.can_manage===true?[['profiles','Calculation rules']]:[]),['screen', 'Screen Print'], ['embroidery', 'Embroidery'], ['dtf', 'DTF'], ['book', 'Your prices'], ['matrices', 'Your matrices']]
     .map(([k, l]) => `<button type="button" role="tab" data-c="${k}" class="${chart === k ? 'on' : ''}" aria-selected="${chart === k}" tabindex="${chart === k ? 0 : -1}">${th("pricing.tab-"+k,l)}</button>`).join('')}
-</div>${window.__me?.can_manage===true?`<p class="dim" style="margin:0 0 14px">${th("pricing.legacy-model-note","Existing pricing models retain their original settings. Use Calculation rules for new, configurable production tariffs.")}</p>`:''}`
+</div>${window.__me?.can_manage===true&&chart!=='book'?`<div class="card pm-setup-guide" style="margin-bottom:14px"><div class="card-b row" style="gap:12px;flex-wrap:wrap;align-items:center">
+ <div style="flex:1;min-width:min(100%,240px)"><strong>${th("pricing.settings-title","Set up prices for your production")}</strong><p class="dim" style="margin:5px 0 0">${th(chart==='embroidery'?"pricing.embroidery-guide":"pricing.chart-guide",chart==='embroidery'?"This is a practice calculation. Edit the existing embroidery rates per 1,000 stitches and setup charge in your price book.":"This is a practice calculation; values are not saved here. Configure formats, quantity prices and equipment in calculation rules.")}</p></div>
+ <a class="btn" href="${chart==='embroidery'?'#/pricing?chart=book&service=Embroidery':'#/pricing/profiles?method='+(chart==='screen'?'screenprint':'dtf')}">${th(chart==='embroidery'?"pricing.edit-embroidery":"pricing.configure-method",chart==='embroidery'?"Set embroidery prices":"Set up this technique")}</a></div></div>`:''}`
+
 
 /* ── The price book editor ────────────────────────────────────────────────────
    Every shop starts on a stock book so it can quote in its first minute. This screen exists so no
@@ -174,19 +178,22 @@ function serviceCard(s) {
 function renderBook(b, fees) {
   feeData = fees
   const app = $('#view')
+  const target=new URLSearchParams(location.hash.split('?')[1]||'').get('service')
+  const selected=b.services.find(s=>!s.custom&&s.name===target)
   app.innerHTML = `<div class="stack">
     ${chartTabs()}
     <div class="card"><div class="card-h"><h3>${th("pricing.book","Your prices")}</h3><div class="spacer"></div>
       <span class="dim" style="font-size:11px">${th("pricing.services","{count} services",{count:b.services.length})}</span></div>
       <div class="card-b">
-        <p class="dim" style="font-size:12.5px;line-height:1.6">${settingH("settings-extra.pricing.kba8357eee3f7","Every shop starts on our stock rates so you can quote today. They are a starting point, not a rule. Change any number, rename any setup fee, or add work we've never heard of. Whatever you set here is what your quotes use, everywhere: Autopilot, Slack, and the estimate screen.")}</p>
+        <p class="dim" style="font-size:12.5px;line-height:1.6">${th("pricing.book-guide","These are existing service and quote rates. Edit only the values you want to use; existing saved documents and calculation profiles are unchanged.")}</p>
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-top:10px">${settingH("settings-extra.pricing.k2563358a18f6","Sell something this calculator has never modelled — mug printing, laser engraving, banners by the square foot? Build a")} <a href="#/matrices">${settingH("settings-extra.pricing.ke3be5b721bc0","price matrix of your own")}</a>${settingH("settings-extra.pricing.k209d504cae66",": any name, your row and column headings, your prices.")}</p>
       </div></div>
 
+    ${selected?serviceCard(selected):''}
     ${feePresetsCard(fees)}
     <div class="card" id="pm-matrix-card"><div class="card-b dim" style="font-size:12.5px">${th("pricing.load-matrix","Loading your price matrix…")}</div></div>
 
-    ${b.services.map(serviceCard).join('')}
+    ${b.services.filter(s=>s!==selected).map(serviceCard).join('')}
     <div class="card"><div class="card-h"><h3>${th("pricing.add-service","Add a service")}</h3></div>
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;margin-bottom:12px">${settingH("settings-extra.pricing.k8719652d20de","Puff embroidery, sublimation, foil, rhinestones — anything you sell.")}</p>

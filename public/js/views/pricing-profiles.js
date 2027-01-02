@@ -4,7 +4,7 @@ import {PROFILE_BOUNDS,makeProfileId,currencyPrecision,newProfileDraft,profileDr
 
 const P='/api/pricing/profiles',PAGE='/pricing/profiles'
 const fallback={
- title:'Calculation rules',legacy:'Existing prices and matrices',intro:'Configure calculation profiles for your production. Each profile is one calculation method, with its own formats, quantity prices, limits and optional effects.',
+ title:'Price setup',legacy:'Existing prices and matrices',intro:'Configure calculation profiles for your production. Each profile is one calculation method, with its own formats, quantity prices, limits and optional effects.',
  warning:'Preview only. Saving a profile or checking a price does not change existing orders, invoices, estimates, price books or matrices.',
  noAccess:'Calculation rules are available to managers only.',loading:'Loading profiles…',loadError:'Could not load calculation profiles.',retry:'Retry',
  new:'New profile',empty:'No calculation profiles configured',emptyHelp:'Start with the method you need. No prices or equipment limits are filled automatically.',
@@ -39,7 +39,51 @@ const fallback={
  unconfigured:'Price cannot be calculated',unconfiguredHelp:'The total is unknown; missing or incompatible values are not interpreted as zero or guessed.',
  calculated:'Calculated preview',total:'Estimated total',line:'Calculation line {n}',format:'Format',physical:'Physical forms',chargeable:'Chargeable forms',perPiece:'Per piece including effects',baseUnit:'Base tariff per piece',dimensions:'Application size',millimetres:'mm',tariffQuantity:'Configured tariff quantity',setupRate:'Setup rate',run:'Run',setupShort:'Setup',lineTotal:'Line total',materialRunAdjustment:'Material surcharge on run',materialSetupAdjustment:'Material surcharge on setup',materialAdjustment:'Material surcharge',minimumFloor:'Application floor',applicationMinimum:'Application minimum adjustment',minimumAdjustment:'Overall minimum adjustment',minimumAppliedTotal:'Application minimum adjustments, total',materialAppliedTotal:'Material surcharges, total',versionUsed:'Profile version {n}',grouped:'Placements calculated together',
  issue_config_minimum_missing:'The selected minimum policy has no configured amount or multiplier.',issue_config_limits_missing:'Equipment limits are not configured.',issue_config_setup_missing:'Setup charge is not configured. Enter an explicit value.',issue_config_formats_missing:'No print formats configured.',issue_config_tariffs_missing:'No tariffs configured.',issue_currency_mismatch:'The profile and current organization use different currencies.',issue_underbase_required:'Specify the underbase.',issue_physical_form_limit:'The number of physical forms exceeds equipment limits.',issue_physical_size_limit:'The dimensions exceed the physical print limits.',issue_effect_missing:'A selected effect is no longer configured.',issue_format_missing:'No configured format fits this placement.',issue_tariff_missing:'There is no tariff for this format, quantity and chargeable forms.',issue_incompatible_overlap:'Incompatible placements overlap on the same surface.',issue_group_limit:'This placement grouping exceeds supported limits.',issue_amount_limit:'The resulting amount exceeds supported limits.',integrityError:'The saved profile failed integrity verification; reload the profile before trying again.',tariffOnly:'The amount covers the configured placement tariffs. Product cost and taxes are not calculated here.',groupingEvidence:'Grouping uses your declared axis-aligned coordinates. It does not confirm actual pattern geometry.',unpositioned:'{count} placements without coordinates calculated separately.',issueUnknown:'The calculation could not be completed for these inputs.',
- noResult:'No confirmed price yet.'
+ noResult:'No confirmed price yet.',
+ embroidery:"Embroidery",
+ guide_screenprint:"Price per placement by quantity, format and screen count. Separate setup per screen.",
+ guide_dtf:"Price per placement by format and quantity. Compatible placements can be grouped.",
+ guide_embroidery:"Price by stitch count, minimum charge and digitizing. Edit the existing price book.",
+ guide_custom:"UV-DTF, heat transfer, sublimation and other techniques. Choose prices by format and quantity or use your own matrix.",
+ guide_editEmbroidery:"Set rates",
+ guide_addProfile:"Add a calculation profile",
+ guide_start:"Set up calculation",
+ guide_profileCount:"Saved profiles: {count}",
+ guide_noProfile:"No profiles yet",
+ guide_legacyPreview:"Open existing calculator",
+ guide_customMatrix:"Custom price matrix",
+ guide_book:"Service rates",
+ guide_choose:"What do you need to set up?",
+ guide_intro:"Choose a technique. You can create separate profiles for different equipment and materials; use your own price list.",
+ guide_saved:"Your calculation profiles",
+ guide_formatOverride:"Format-specific setup",
+ guide_openProfile:"Edit your calculation",
+ guide_visible:"A profile calculates the placement only, not the product or tax. To use it in a document, check the calculation and add the line explicitly.",
+ bulk:"Paste tariff rows",
+ bulkIntro:"Copy rows from a spreadsheet without headers. Column order is shown below. Only new rows for the selected format are added; old values are not replaced.",
+ bulkBands:"Quantity from → quantity to (* for no upper limit) → price per piece",
+ bulkBandsScreen:"Quantity from → quantity to (* for no upper limit) → chargeable forms → price per piece",
+ bulkNearest:"Quantity → price per piece",
+ bulkNearestScreen:"Quantity → chargeable forms → price per piece",
+ bulkBadRow:"Row {n}: check the number of columns. Use tab-separated columns.",
+ bulkLabel:"Tariff rows (tab-separated columns)",
+ bulkAdd:"Add to draft",
+ bulkEmpty:"Paste at least one row.",
+ bulkConflict:"Rows were not added. Check existing fields, overlapping ranges and input values.",
+ guide_optionSet:"Configured",
+ guide_customTitle:"Other techniques",
+ guide_existingBook:"Existing price book",
+ guide_steps:"Setup stages",
+ guide_showAll:"Show all fields",
+ guide_bySteps:"Set up step by step",
+ guide_nextStage:"Next",
+ guide_draftHelp:"You can save unfinished settings and return later. A price calculation requires all necessary values.",
+ guide_screenLimit:"Include any underbase and other physical screens.",
+ guide_formatExample:"e.g. A4",
+ guide_sizeUnits:"Enter dimensions in millimetres, e.g. 30 × 40 cm = 300 × 400 mm.",
+ bulkRowLocation:"Pasted row {n}.",
+ bulkExistingLocation:"Existing tariff row {n}.",
+ bulkStepLocation:"Section: {step}."
 }
 const T=(k,p)=>t('pricing.profile_'+k,fallback[k]??k,p),H=(k,p)=>esc(T(k,p))
 const method=k=>T(k),a=(k,path='',extra='')=>`<button type="button" class="btn ghost" data-pr-action="${esc(k)}" ${path!==''?'data-pr-target="'+esc(path)+'"':''} ${extra}>${H(k)}</button>`
@@ -50,6 +94,11 @@ const input=(path,k,value,attrs='',help='',params)=>fld(path,H(k,params),`<input
 const select=(path,k,value,choices,help='')=>fld(path,H(k),`<select class="input" id="pr-${esc(path)}" data-pr-path="${esc(path)}" ${help?'aria-describedby="pr-help-'+esc(path)+'"':''}>${choices.map(([v,label])=>opt(v,label,value)).join('')}</select>`,help)
 const check=(path,k,value)=>`<label class="pr-check"><input type="checkbox" data-pr-path="${esc(path)}" ${value?'checked':''}><span>${H(k)}</span></label>`
 const section=(k,help,body)=>`<section class="card pr-section"><header><h2>${H(k)}</h2>${help?'<p>'+H(help)+'</p>':''}</header>${body}</section>`
+const step=(s,n,k,help,body)=>`<section class="card pr-section pr-step" id="pr-step-${n}" ${s.guided&&s.stage!==n?'hidden':''}><header><h2><span class="pr-step-number">${n}</span> ${H(k)}</h2>${help?'<p>'+H(help)+'</p>':''}</header>${body}</section>`
+const advanced=(s,id,k,help,body,initial=false)=>`<details class="card pr-advanced" data-pr-details="${esc(id)}" ${s.guided&&s.stage!==4?'hidden':''} ${(s.expanded[id]??initial)?'open':''}><summary>${H(k)}${initial?'<span class="pill green pr-option-status">'+H('guide_optionSet')+'</span>':''}</summary><div class="pr-section">${help?text(help):''}${body}</div></details>`
+const stages=['limits','structure','tariffs','charges']
+const pathStage=p=>!p?null:/^(limits\.|allow_format_rotation$|grouping$)/.test(p)?1:p.startsWith('formats.')?2:/^(tariffs\.|quantity_mode$)/.test(p)?3:/^(setup_minor|effects\.|material_factor_bps|minimum_)/.test(p)?4:null
+const stageNav=s=>`<div class="pr-guidebar"><div class="pr-guide-steps" aria-label="${H('guide_steps')}">${stages.map((k,i)=>`<button type="button" class="btn ghost pr-guide-step" data-pr-action="stage" data-stage="${i+1}" ${s.guided&&s.stage===i+1?'aria-current="step"':''}><span>${i+1}</span> ${H(k)}</button>`).join('')}</div>${button(s.guided?'guide_showAll':'guide_bySteps','toggle-guided')}</div>`
 const grid=body=>`<div class="pr-grid">${body}</div>`,num='inputmode="numeric" autocomplete="off"',decimal='inputmode="decimal" autocomplete="off"'
 const pager=(page,pages)=>pages<=1?'':`<div class="pr-pager">${button('previous','page','data-page="'+(page-1)+'" '+(page===1?'disabled':''))}<span>${H('page',{page,total:pages})}</span>${button('next','page','data-page="'+(page+1)+'" '+(page===pages?'disabled':''))}</div>`
 const text=(k,p)=>`<p class="pr-muted">${H(k,p)}</p>`
@@ -80,32 +129,70 @@ const uniq=a=>[...new Set(a)]
 const fieldPath=(root,path)=>[...root.querySelectorAll('[data-pr-path]')].find(el=>el.dataset.prPath===path)
 function showError(root,message,path){
  const el=root.querySelector('.pr-error');el.hidden=false;el.textContent=message
- if(path){const field=fieldPath(root,path);if(field){field.setAttribute('aria-invalid','true');field.scrollIntoView({block:'center'});field.focus({preventScroll:true});return}}
+ if(path){const field=fieldPath(root,path);if(field){for(let p=field.parentElement;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;field.setAttribute('aria-invalid','true');field.scrollIntoView({block:'center'});field.focus({preventScroll:true});return}}
  el.scrollIntoView({block:'nearest'});el.focus({preventScroll:true})
 }
 function clearError(root){const el=root.querySelector('.pr-error');if(el){el.hidden=true;el.textContent=''}root.querySelectorAll('[aria-invalid=true]').forEach(n=>n.removeAttribute('aria-invalid'))}
 function styles(){if(!$('#pricing-profiles-css')){const el=document.createElement('link');el.id='pricing-profiles-css';el.rel='stylesheet';el.href='/css/pricing-profiles.css';document.head.append(el)}}
-function listMarkup(data){
+function listMarkup(data,preferred=''){
+ const kindKeys=['screenprint','dtf','embroidery','custom']
+ const guide=kindKeys.map(k=>{
+  const profiles=data.profiles.filter(p=>!p.archived&&p.config.kind===k),count=profiles.length
+  const actions=k==='embroidery'?'<a class="btn" href="#/pricing?chart=book&service=Embroidery">'+H('guide_editEmbroidery')+'</a>':(count===1?button('guide_openProfile','edit','data-pr-target="'+esc(profiles[0].id)+'"',true):count>1?'<a class="btn" href="#pr-saved-profiles" data-pr-action="show-saved">'+H('guide_openProfile')+'</a>':'')+button(count?'guide_addProfile':'guide_start','new-technique','data-pr-target="'+k+'" '+(validCurrency(data.current_currency)?'':'disabled'),!count)
+  const links=k==='custom'?'<a class="pr-secondary-link" href="#/matrices">'+H('guide_customMatrix')+'</a><a class="pr-secondary-link" href="#/pricing?chart=book">'+H('guide_book')+'</a>':'<a class="pr-secondary-link" href="#/pricing?chart='+(k==='screenprint'?'screen':k)+'">'+H('guide_legacyPreview')+'</a>'
+  return `<article class="card pr-method-card ${k===preferred?'pr-method-preferred':''}"><div class="pr-method-description"><h3>${H(k==='custom'?'guide_customTitle':k)}</h3><p class="pr-muted">${H('guide_'+k)}</p></div><div class="pr-method-actions">${actions}</div><div class="pr-method-links">${k==='embroidery'?text('guide_existingBook'):count?text('guide_profileCount',{count}):text('guide_noProfile')}${links}</div></article>`
+
+ }).join('')
+
  const active=data.profiles.filter(p=>!p.archived),archived=data.profiles.filter(p=>p.archived)
  const row=(p,arch=false)=>`<article class="card pr-profile-card"><div class="pr-profile-title"><h3>${esc(p.name)}</h3><span class="pill ${arch?'gray':configIncomplete(p.config)?'amber':'green'}">${H(arch?'archiveStatus':profileStatus(p))}</span></div><p class="pr-muted">${esc(method(p.config.kind))} · ${esc(p.config.currency)} · ${H('savedVersion',{n:p.revision})}</p>${arch?'':`<div class="pr-actions">${button('configure','edit','data-pr-target="'+esc(p.id)+'"',true)}${button('check','preview','data-pr-target="'+esc(p.id)+'"')}${button('archive','archive','data-pr-target="'+esc(p.id)+'"')}</div>`}</article>`
- return `<div class="pr-head"><div><h2>${H('title')}</h2>${text('intro')}</div><div class="pr-actions">${button('new','new',validCurrency(data.current_currency)?'':'disabled',true)}</div></div>
- ${text('warning')}${!validCurrency(data.current_currency)?`<p class="pr-error" role="alert" tabindex="-1">${H('noCurrency')}</p>`:'<p class="pr-error" role="alert" hidden tabindex="-1"></p>'}
- ${active.length?`<div class="pr-list">${active.map(p=>row(p)).join('')}</div>`:`<div class="card pr-empty"><h3>${H('empty')}</h3>${text('emptyHelp')}${button('new','new',validCurrency(data.current_currency)?'':'disabled',true)}</div>`}
+ return `<div class="pr-head"><div><h2>${H('title')}</h2>${text('intro')}</div></div>
+ ${text('warning')}${text('guide_visible')}${!validCurrency(data.current_currency)?`<p class="pr-error" role="alert" tabindex="-1">${H('noCurrency')}</p>`:'<p class="pr-error" role="alert" hidden tabindex="-1"></p>'}
+ <section class="pr-onboarding"><div class="pr-head"><div><h2>${H('guide_choose')}</h2>${text('guide_intro')}</div></div><div class="pr-methods">${guide}</div></section>
+ ${active.length?`<h2 class="pr-saved-heading" id="pr-saved-profiles" tabindex="-1">${H('guide_saved')}</h2><div class="pr-list">${active.map(p=>row(p)).join('')}</div>`:`<div class="card pr-empty"><h3>${H('empty')}</h3>${text('emptyHelp')}</div>`}
  ${archived.length?`<details class="pr-archived"><summary>${H('archived')} · ${archived.length}</summary>${text('archivedNote')}<div class="pr-list">${archived.map(p=>row(p,true)).join('')}</div></details>`:''}`
 }
-const tabnav=()=>`<nav class="tabs pr-tabs" aria-label="${H('title')}"><span class="pr-tab-current" aria-current="page">${H('title')}</span><a class="btn ghost" href="#/pricing">${H('legacy')}</a></nav>`
-function startDialog(data,done){
+const tabnav=()=>`<nav class="tabs pr-tabs" aria-label="${H('title')}"><span class="pr-tab-current" aria-current="page">${H('title')}</span><a class="btn ghost" href="#/pricing?chart=book">${H('legacy')}</a></nav>`
+function startDialog(data,done,preset=''){
  let currency=data.current_currency
  if(!validCurrency(currency))return
- modal({title:T('newTitle'),body:`<form id="pr-new"><div class="field"><label for="pr-new-name">${H('name')}</label><input class="input" id="pr-new-name" required maxlength="120"></div><div class="field"><label for="pr-new-kind">${H('method')}</label><select class="input" id="pr-new-kind" required>${opt('',T('undecided'),'')}${['dtf','screenprint','custom'].map(k=>opt(k,method(k),'')).join('')}</select></div><div class="field"><label for="pr-new-currency">${H('currency')}</label><input class="input" id="pr-new-currency" readonly value="${esc(currency)}"><small class="pr-muted">${H('currencyHelp')}</small></div></form>`,footer:`<button type="button" data-close class="btn ghost">${H('cancel')}</button><button type="submit" form="pr-new" class="btn">${H('continue')}</button>`,onMount:bg=>{
+ modal({title:T('newTitle'),body:`<form id="pr-new"><div class="field"><label for="pr-new-name">${H('name')}</label><input class="input" id="pr-new-name" required maxlength="120" value="${preset?H(preset):''}"></div><div class="field"><label for="pr-new-kind">${H('method')}</label><select class="input" id="pr-new-kind" required>${opt('',T('undecided'),preset)}${['dtf','screenprint','custom'].map(k=>opt(k,method(k),preset)).join('')}</select></div><div class="field"><label for="pr-new-currency">${H('currency')}</label><input class="input" id="pr-new-currency" readonly value="${esc(currency)}"><small class="pr-muted">${H('currencyHelp')}</small></div></form>`,footer:`<button type="button" data-close class="btn ghost">${H('cancel')}</button><button type="submit" form="pr-new" class="btn">${H('continue')}</button>`,onMount:bg=>{
  const f=$('#pr-new',bg);f.onsubmit=e=>{e.preventDefault();const name=$('#pr-new-name',bg).value.trim(),kind=$('#pr-new-kind',bg).value;if(!name||!['dtf','screenprint','custom'].includes(kind))return;closeModal();done(newProfileDraft({id:makeProfileId(),name,kind,currency}))}
+ }})
+}
+function bulkDialog(editor,done){
+ const d=editor.draft,format=editor.tariffFormat,screen=d.kind==='screenprint',bands=d.quantity_mode==='bands'
+ if(!d.formats.some(f=>f.id===format))return
+ const columns=(bands?'bulkBands':'bulkNearest')+(screen?'Screen':'')
+ modal({title:T('bulk'),body:`<div class="field"><p class="dim">${H('bulkIntro')}</p><p><strong>${H(columns)}</strong></p><label for="pr-bulk-input">${H('bulkLabel')}</label><textarea class="input" rows="8" maxlength="400000" id="pr-bulk-input"></textarea><p id="pr-bulk-error" role="alert" hidden style="color:var(--red)"></p></div>`,footer:`<button type="button" class="btn ghost" data-close>${H('cancel')}</button><button type="button" id="pr-bulk-add" class="btn">${H('bulkAdd')}</button>`,onMount:bg=>{
+  const error=$('#pr-bulk-error',bg),box=$('#pr-bulk-input',bg),fail=message=>{error.hidden=false;error.textContent=message}
+  $('#pr-bulk-add',bg).onclick=()=>{
+   let raw=box.value.replace(/\r/g,'').split('\n').map((line,i)=>({line:line.trim(),n:i+1})).filter(x=>x.line)
+   if(!raw.length)return fail(T('bulkEmpty'))
+   if(raw.length+d.tariffs.length>PROFILE_BOUNDS.tariffs)return fail(T('rowLimit'))
+   const rows=[]
+   for(const {line,n} of raw){
+    const c=line.split('\t').map(s=>s.trim())
+    if(c.length!==(bands?3:2)+Number(screen)||c.some(x=>!x))return fail(T('bulkBadRow',{n}))
+    const [qty_min]=c,qty_max=bands?c[1]:'',open=bands&&qty_max==='*',forms=screen?c.at(-2):''
+    rows.push({format_id:format,qty_min,qty_max:open?'':qty_max,open,forms,unit_minor:c.at(-1)})
+   }
+   try{serializeProfile({...d,tariffs:[...d.tariffs,...rows]})}
+   catch(err){
+    const path=err.path||'',index=Number(path.split('.')[1])
+    const location=path.startsWith('tariffs.')&&Number.isInteger(index)?index>=d.tariffs.length?T('bulkRowLocation',{n:raw[index-d.tariffs.length]?.n??index-d.tariffs.length+1}):T('bulkExistingLocation',{n:index+1}):pathStage(path)?T('bulkStepLocation',{step:T(stages[pathStage(path)-1])}):''
+    return fail([T('bulkConflict'),location,localError(err)].filter(Boolean).join(' '))
+   }
+   closeModal();done(rows)
+  }
+  box.focus()
  }})
 }
 function editorMarkup(s){
  const d=s.draft,screen=d.kind==='screenprint',moneyParams={currency:d.currency}
  const formats=d.formats.map((f,i)=>{
   const p='formats.'+i+'.',count=d.tariffs.filter(r=>r.format_id===f.id).length
-  return `<div class="pr-row pr-format">${input(p+'name','formatName',f.name,'maxlength="120"')}${input(p+'width_mm','width',f.width_mm,num)}${input(p+'height_mm','height',f.height_mm,num)}${input(p+'setup_minor',screen?'formatSetupScreen':'formatSetup',f.setup_minor,decimal,H('formatSetupHelp'),moneyParams)}<div class="pr-row-tail">${count?'<small class="pr-muted">'+H('formatCount',{count})+'</small>':''}${button('remove','remove-format','data-index="'+i+'"')}</div></div>`
+  return `<div class="pr-row pr-format">${input(p+'name','formatName',f.name,'maxlength="120" placeholder="'+H('guide_formatExample')+'"')}${input(p+'width_mm','width',f.width_mm,num)}${input(p+'height_mm','height',f.height_mm,num)}<details class="pr-format-special" data-pr-details="format-${esc(f.id)}" ${(s.expanded['format-'+f.id]??!!f.setup_minor)?'open':''}><summary>${H('guide_formatOverride')}</summary>${input(p+'setup_minor',screen?'formatSetupScreen':'formatSetup',f.setup_minor,decimal,H('formatSetupHelp'),moneyParams)}</details><div class="pr-row-tail">${count?'<small class="pr-muted">'+H('formatCount',{count})+'</small>':''}${button('remove','remove-format','data-index="'+i+'"')}</div></div>`
  }).join('')
  const selected=d.formats.find(f=>f.id===s.tariffFormat),indexed=d.tariffs.map((r,i)=>({r,i})).filter(({r})=>r.format_id===selected?.id),size=30,pages=Math.max(1,Math.ceil(indexed.length/size));s.tariffPage=Math.min(s.tariffPage,pages)
  const rows=indexed.slice((s.tariffPage-1)*size,s.tariffPage*size).map(({r,i})=>{
@@ -121,19 +208,21 @@ function editorMarkup(s){
  const form=`<form id="pr-editor" novalidate>
  <p class="pr-error" tabindex="-1" role="alert" hidden></p>
  ${section('identity','',grid(input('name','name',d.name,'maxlength="120"')+`<div class="pr-info"><span>${H('method')}</span><strong>${esc(method(d.kind))}</strong></div><div class="pr-info"><span>${H('currency')}</span><strong>${esc(d.currency)}</strong></div>`))}
- ${section('structure','structureHelp',(formats||text('formatEmpty'))+`<div class="pr-actions">${button('addFormat','add-format',d.formats.length>=PROFILE_BOUNDS.formats?'disabled':'')}</div>`)}
- ${section('tariffs','tariffHelp',
+ ${stageNav(s)}
+ ${step(s,1,'limits','limitsHelp',grid(input('limits.max_width_mm','maxWidth',d.limits.max_width_mm,num)+input('limits.max_height_mm','maxHeight',d.limits.max_height_mm,num)+(screen?input('limits.max_forms','maxForms',d.limits.max_forms,num,H('guide_screenLimit')):''))+check('allow_format_rotation','rotation',d.allow_format_rotation)+(d.kind==='dtf'?select('grouping','grouping',d.grouping,[['none',T('noneGroup')],['same_plane',T('sameGroup')]],H('groupHelp')):''))}
+ ${step(s,2,'structure','structureHelp',text('guide_sizeUnits')+(formats||text('formatEmpty'))+`<div class="pr-actions">${button('addFormat','add-format',d.formats.length>=PROFILE_BOUNDS.formats?'disabled':'')}</div>`)}
+ ${step(s,3,'tariffs','tariffHelp',
  grid(select('quantity_mode','quantityMode',d.quantity_mode,[['bands',T('bands')],['nearest',T('nearest')]],H(d.quantity_mode==='bands'?'bandsHelp':'nearestHelp'))+
  `<div class="pr-field"><label for="pr-tariff-filter">${H('tariffFormat')}</label><select class="input" id="pr-tariff-filter" ${!d.formats.length?'disabled':''}>${opt('',T('chooseFormat'),s.tariffFormat)}${d.formats.map(f=>opt(f.id,f.name.trim()||T('notConfigured'),s.tariffFormat)).join('')}</select></div>`)+
- (selected?rows||text('tariffEmpty'):text('needFormat'))+pager(s.tariffPage,pages)+`<div class="pr-actions">${button('addTariff','add-tariff',!selected||d.tariffs.length>=PROFILE_BOUNDS.tariffs?'disabled':'')}</div>`)}
- ${section('limits','limitsHelp',grid(input('limits.max_width_mm','maxWidth',d.limits.max_width_mm,num)+input('limits.max_height_mm','maxHeight',d.limits.max_height_mm,num)+(screen?input('limits.max_forms','maxForms',d.limits.max_forms,num):''))+check('allow_format_rotation','rotation',d.allow_format_rotation)+(d.kind==='dtf'?select('grouping','grouping',d.grouping,[['none',T('noneGroup')],['same_plane',T('sameGroup')]],H('groupHelp')):''))}
- ${section('charges','',grid(input('setup_minor',screen?'setupScreen':'setup',d.setup_minor,decimal,H('setupHelp'),moneyParams)))}
- ${section('floorRules','',grid(input('material_factor_bps','materialFactor',d.material_factor_bps,decimal,H('materialHelp'))+select('minimum_scope','minimumScope',d.minimum_scope,[['none',T('minimumNone')],['application',T('minimumApplication')],['quote',T('minimumQuote')]]))+
- (d.minimum_scope==='none'?'':grid(input('minimum_quantity_threshold','minimumThreshold',d.minimum_quantity_threshold,num+' '+(d.minimum_all?'disabled':''),H('minimumThresholdHelp'))+input('minimum_total_minor','minTotal',d.minimum_total_minor,decimal,H('minHelp'),moneyParams)+(d.minimum_scope==='application'?input('minimum_rate_multiplier_bps','minimumMultiplier',d.minimum_rate_multiplier_bps,decimal,H('minimumMultiplierHelp')):''))+check('minimum_all','minimumAll',d.minimum_all)))}
- ${section('effects','effectsHelp',(screen?text('formsHelp'):'')+(es||text('emptyEffects'))+`<div class="pr-actions">${button('addEffect','add-effect',d.effects.length>=PROFILE_BOUNDS.effects?'disabled':'')}</div>`)}
- <div class="pr-savebar"><p role="status" id="pr-save-status">${esc(s.message||'')}</p><div class="pr-actions">${button('cancel','back')}<button type="submit" class="btn" id="pr-save">${H('save')}</button></div></div>
+ (selected?rows||text('tariffEmpty'):text('needFormat'))+pager(s.tariffPage,pages)+`<div class="pr-actions">${button('addTariff','add-tariff',!selected||d.tariffs.length>=PROFILE_BOUNDS.tariffs?'disabled':'')}${button('bulk','bulk-tariff',!selected||d.tariffs.length>=PROFILE_BOUNDS.tariffs?'disabled':'')}</div>`)}
+
+ ${step(s,4,'charges','',grid(input('setup_minor',screen?'setupScreen':'setup',d.setup_minor,decimal,H('setupHelp'),moneyParams)))}
+ ${advanced(s,'floor','floorRules','',grid(input('material_factor_bps','materialFactor',d.material_factor_bps,decimal,H('materialHelp'))+select('minimum_scope','minimumScope',d.minimum_scope,[['none',T('minimumNone')],['application',T('minimumApplication')],['quote',T('minimumQuote')]]))+
+ (d.minimum_scope==='none'?'':grid(input('minimum_quantity_threshold','minimumThreshold',d.minimum_quantity_threshold,num+' '+(d.minimum_all?'disabled':''),H('minimumThresholdHelp'))+input('minimum_total_minor','minTotal',d.minimum_total_minor,decimal,H('minHelp'),moneyParams)+(d.minimum_scope==='application'?input('minimum_rate_multiplier_bps','minimumMultiplier',d.minimum_rate_multiplier_bps,decimal,H('minimumMultiplierHelp')):''))+check('minimum_all','minimumAll',d.minimum_all)),!!d.material_factor_bps||d.minimum_scope!=='none')}
+ ${advanced(s,'effects','effects','effectsHelp',(screen?text('formsHelp'):'')+(es||text('emptyEffects'))+`<div class="pr-actions">${button('addEffect','add-effect',d.effects.length>=PROFILE_BOUNDS.effects?'disabled':'')}</div>`,!!d.effects.length)}
+ <div class="pr-savebar"><p role="status" id="pr-save-status">${esc(s.message||'')}</p><div class="pr-actions">${s.guided&&s.stage<4?button('guide_nextStage','stage','data-stage="'+(s.stage+1)+'"',true):''}${!s.guided?button('cancel','back'):''}${d.revision&&!s.dirty?button('check','preview-saved'):''}<button type="submit" class="btn ${s.guided&&s.stage<4?'ghost':''}" id="pr-save">${H('save')}</button></div></div>
  </form>`
- return `<div class="pr-head"><div><h2>${esc(d.name||T('newTitle'))}</h2><p class="pr-muted">${esc(method(d.kind))} · ${esc(d.currency)}${d.revision?' · '+H('savedVersion',{n:d.revision}):''}</p></div><div class="pr-actions">${button('back','back')}${button('check','preview-saved',!d.revision||s.dirty?'disabled':'')}</div></div>${text('warning')}${d.currency!==s.currentCurrency?text('currencyMismatch',{currency:d.currency,current:s.currentCurrency}):''}${form}`
+ return `<div class="pr-head"><div><h2>${esc(d.name||T('newTitle'))}</h2><p class="pr-muted">${esc(method(d.kind))} · ${esc(d.currency)}${d.revision?' · '+H('savedVersion',{n:d.revision}):''}</p></div><div class="pr-actions">${button('back','back')}${button('check','preview-saved',!d.revision||s.dirty?'disabled':'')}</div></div>${text('warning')}${text('guide_visible')}${s.guided?text('guide_draftHelp'):''}${d.currency!==s.currentCurrency?text('currencyMismatch',{currency:d.currency,current:s.currentCurrency}):''}${form}`
 }
 function placementsMarkup(s){
  const c=s.profile.config,screen=c.kind==='screenprint',group=c.kind==='dtf'&&c.grouping==='same_plane'
@@ -268,8 +357,8 @@ export async function pricingProfilesView(){
   try{const response=await api.get(P);if(!live())return;data=response;renderList()}
   catch(e){if(live())root.innerHTML=prefix()+`<p role="alert" class="pr-error">${H(e.status===403?'noAccess':'loadError')}</p>${button('retry','retry')}</div>`}
  }
- function renderList(){if(!live())return;mode='list';editor=null;root.innerHTML=prefix()+listMarkup(data)+'</div>'}
- function focus(path){const el=fieldPath(root,path);el?.focus();el?.scrollIntoView({block:'nearest'})}
+ function renderList(){if(!live())return;mode='list';editor=null;root.innerHTML=prefix()+listMarkup(data,new URLSearchParams(location.hash.split('?')[1]||'').get('method'))+'</div>'}
+ function focus(path){const el=fieldPath(root,path);if(el){for(let p=el.parentElement;p&&p!==root;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;el.focus();el.scrollIntoView({block:'nearest'})}}
  function pendingControls(){
   if(!editor)return
   const form=$('#pr-editor',root);if(!form)return
@@ -284,12 +373,13 @@ export async function pricingProfilesView(){
  }
  function renderEditor(focusPath=''){
   if(!live()||!editor)return
+  if(mode==='editor'){root.querySelectorAll('details[data-pr-details]').forEach(el=>{editor.expanded[el.dataset.prDetails]=el.open})}
   mode='editor';root.innerHTML=prefix()+editorMarkup(editor)+'</div>';pendingControls()
   if(editor.pending&&!busy)showError(root,T('uncertain'))
   if(focusPath)focus(focusPath)
  }
  function openEditor(draft,isNew=false){
-  previewCleanup?.();previewCleanup=null;editor={draft,dirty:isNew,tariffFormat:draft.formats[0]?.id||'',tariffPage:1,currentCurrency:data.current_currency,message:'',pending:null};renderEditor(isNew?'name':'')
+  previewCleanup?.();previewCleanup=null;editor={draft,dirty:isNew,tariffFormat:draft.formats[0]?.id||'',tariffPage:1,currentCurrency:data.current_currency,message:'',pending:null,expanded:{},guided:isNew,stage:1};renderEditor(isNew?'name':'')
  }
  function openPreview(profile){
   previewCleanup?.();editor=null;mode='preview'
@@ -311,8 +401,9 @@ export async function pricingProfilesView(){
   }
   previewCleanup?.();return true
  })
- function markDirty(){if(!editor)return;editor.dirty=true;editor.message='';const b=root.querySelector('[data-pr-action=preview-saved]');if(b)b.disabled=true;const m=$('#pr-save-status',root);if(m)m.textContent='';const save=$('#pr-save',root);if(save)save.disabled=false}
+ function markDirty(){if(!editor)return;editor.dirty=true;editor.message='';root.querySelectorAll('[data-pr-action=preview-saved]').forEach(b=>b.disabled=true);const m=$('#pr-save-status',root);if(m)m.textContent='';const save=$('#pr-save',root);if(save)save.disabled=false}
  function validateFocus(err){
+  const target=pathStage(err.path);if(editor.guided&&target&&editor.stage!==target){editor.stage=target;renderEditor()}
   if(err.path?.startsWith('tariffs.')){
    const i=Number(err.path.split('.')[1]),r=editor.draft.tariffs[i]
    if(r){editor.tariffFormat=r.format_id;const group=editor.draft.tariffs.filter(x=>x.format_id===r.format_id);editor.tariffPage=Math.floor(group.indexOf(r)/30)+1;renderEditor()}
@@ -334,8 +425,8 @@ export async function pricingProfilesView(){
    if(!live())return
    if(!r?.profile||r.profile.id!==payload.id||r.profile.revision!==payload.expected_revision+1||!r.profile.config)throw Error('save outcome unconfirmed')
    data.profiles=[...data.profiles.filter(p=>p.id!==r.profile.id),r.profile]
-   const oldFormat=editor.tariffFormat,page=editor.tariffPage
-   editor={draft:profileDraft(r.profile),dirty:false,pending:null,tariffFormat:oldFormat,tariffPage:page,currentCurrency:data.current_currency,message:T('saved',{n:r.profile.revision})}
+   const oldFormat=editor.tariffFormat,page=editor.tariffPage,expanded=editor.expanded,guided=editor.guided,stage=editor.stage
+   editor={draft:profileDraft(r.profile),dirty:false,pending:null,tariffFormat:oldFormat,tariffPage:page,currentCurrency:data.current_currency,message:T('saved',{n:r.profile.revision}),expanded,guided,stage}
    busy=false;renderEditor()
    $('#pr-save-status',root)?.scrollIntoView({block:'nearest'})
   }catch(e){
@@ -401,7 +492,9 @@ export async function pricingProfilesView(){
   const action=b.dataset.prAction,target=b.dataset.prTarget,index=Number(b.dataset.index)
   if(b.disabled)return
   if(action==='retry')return readList()
+  if(action==='show-saved'){e.preventDefault();const title=$('#pr-saved-profiles',root);title?.focus();title?.scrollIntoView({block:'start'});return}
   if(action==='new')return startDialog(data,d=>openEditor(d,true))
+  if(action==='new-technique'&&['dtf','screenprint','custom'].includes(target))return startDialog(data,d=>openEditor(d,true),target)
   if(action==='back')return mode==='editor'?discard(readList):readList()
   if(action==='edit'){const p=profileById(target);if(p)openEditor(profileDraft(p));return}
   if(action==='preview'){const p=profileById(target);if(p)openPreview(p);return}
@@ -409,6 +502,9 @@ export async function pricingProfilesView(){
   if(action==='preview-saved'&&mode==='editor'&&editor&&!editor.dirty&&!editor.pending){const p=profileById(editor.draft.id);if(p)openPreview(p);return}
   if(mode!=='editor'||!editor||editor.pending)return
   const d=editor.draft
+  if(action==='stage'){const n=Number(b.dataset.stage);if(!Number.isInteger(n)||n<1||n>4)return;editor.stage=n;renderEditor();const next=root.querySelector('.pr-guide-step[data-stage="'+n+'"]');next?.focus({preventScroll:true});root.querySelector('#pr-step-'+n)?.scrollIntoView({block:'start'});return}
+  if(action==='toggle-guided'){editor.guided=!editor.guided;renderEditor();root.querySelector('[data-pr-action=toggle-guided]')?.focus({preventScroll:true});return}
+  if(action==='bulk-tariff'){bulkDialog(editor,rows=>{if(!live()||mode!=='editor'||editor.pending)return;d.tariffs.push(...rows);editor.tariffPage=Math.ceil(d.tariffs.filter(r=>r.format_id===editor.tariffFormat).length/30);markDirty();renderEditor('tariffs.'+(d.tariffs.length-1)+'.qty_min')});return}
   if(action==='page'){editor.tariffPage=Math.max(1,Number(b.dataset.page)||1);renderEditor();return}
   if(action==='add-format'&&d.formats.length<PROFILE_BOUNDS.formats){
    const id=makeProfileId();d.formats.push({id,name:'',width_mm:'',height_mm:'',setup_minor:''});editor.tariffFormat=id;editor.tariffPage=1;markDirty();renderEditor('formats.'+(d.formats.length-1)+'.name')
