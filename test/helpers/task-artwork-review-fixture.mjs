@@ -4,8 +4,8 @@ import {makeStatsFixture} from './production-stats-fixture.mjs'
 
 const source=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="navy"/></svg>')
 const eps=n=>Buffer.from('%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 144 144\n% synthetic '+n+'\nshowpage\n%%EOF\n')
-export async function makeArtworkFixture(previousRuntime=null,{productionSize=0,oversize=false}={}){
- const f=await makeStatsFixture({ESKIZ_CUSTOM_ACCESS_PILOT:'1'},previousRuntime)
+export async function makeArtworkFixture(previousRuntime=null,{productionSize=0,oversize=false,dependencyMode=null,extraEnv={},extraPreloads=[]}={}){
+ const f=await makeStatsFixture({ESKIZ_CUSTOM_ACCESS_PILOT:'1',...extraEnv},previousRuntime,extraPreloads)
  try{
  const request=async(status,method,path,body,cookie=f.owner)=>{
   const response=await fetch(f.server.base+'/api'+path,{method,headers:{Cookie:cookie,...(body instanceof FormData?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:body instanceof FormData?body:JSON.stringify(body)}),redirect:'manual',signal:AbortSignal.timeout(10000)})
@@ -54,7 +54,8 @@ export async function makeArtworkFixture(previousRuntime=null,{productionSize=0,
  const v=await approve()
  assert.equal(v.snapshot.schema_version,2)
  const d=(await post(201,'/production-demands/job/'+job.id,{request_id:randomUUID(),variant_id:variant.id,quantity_minor:5,source:'manufactured',purpose:'Synthetic'})).demand
- const executionPath='/production-demands/'+d.uid+'/execution',inputs={ruleset_revision:1,facts:{},spec_revision_id:v.id,position_index:0}
+ if(dependencyMode)await f.expect(201,'/production/route-rules',{expected_revision:1,request_id:randomUUID(),reason:'Synthetic artwork workflow dependency',operations:[f.op('cut'),{...f.op('sew'),requires:[{operation_id:'cut',mode:dependencyMode}]}]})
+ const executionPath='/production-demands/'+d.uid+'/execution',inputs={ruleset_revision:dependencyMode?2:1,facts:{},spec_revision_id:v.id,position_index:0}
  const preview=await post(200,executionPath+'/preview',inputs)
  const e=(await post(201,executionPath,{...inputs,review_sha256:preview.review_sha256,verified_release:true,release_note:'Synthetic reviewed',request_id:randomUUID()})).execution
  const assign=async(t,m)=>{const live=(await get(executionPath)).tasks[t];return post(201,executionPath+'/tasks/'+live.task_id,{action:'assign',assigned_id:m?.id??null,revision:live.revision,request_id:randomUUID()})}

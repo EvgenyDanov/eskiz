@@ -45,10 +45,10 @@ const words={
 }
 Object.assign(words.ru,{'my-tasks':'Мои задачи',workIntro:'Здесь только задания, назначенные вам. Вы можете начать работу, поставить паузу и записать фактический выпуск.',candidate:'Можно начать',blocked:'Ожидает предыдущую операцию',running:'В работе',held:'Приостановлено руководителем',complete:'Выполнено',unavailable:'Требуется проверка руководителя',remaining:'Осталось',planned:'Плановый интервал',start:'Начать',pause:'Пауза',finish:'Записать выпуск',quantity:'Количество годных единиц',reportHelp:'Укажите фактически выполненное количество. Частичный выпуск не завершает всё задание.',badQuantity:'Введите положительное количество в пределах доступного выпуска.',actionUnknown:'Результат действия не подтверждён. Проверьте обновлённое состояние перед повтором.',savedWork:'Состояние задания сохранено.',noTasks:'Нет назначенных заданий на этой странице.',heldHelp:'Уточните состояние задания у руководителя.'})
 Object.assign(words.en,{'my-tasks':'My tasks',workIntro:'Only tasks assigned to you. Start work, pause and report actual output.',candidate:'Ready to start',blocked:'Waiting for prior operation',running:'In progress',held:'Held by manager',complete:'Complete',unavailable:'Manager review required',remaining:'Remaining',planned:'Planned window',start:'Start',pause:'Pause',finish:'Report output',quantity:'Good units',reportHelp:'Enter actual completed quantity. Partial output does not complete the entire task.',badQuantity:'Enter a positive quantity within the available output.',actionUnknown:'The result is not confirmed. Check the refreshed state before trying again.',savedWork:'Task state saved.',noTasks:'No assigned tasks on this page.',heldHelp:'Ask your manager to review the task.'})
-Object.assign(words.ru,{workCurrent:'Текущая работа',workHistory:'Завершённые задания',workHistoryEmpty:'Незавершённых заданий на этой странице нет.'})
-Object.assign(words.en,{workCurrent:'Current work',workHistory:'Completed tasks',workHistoryEmpty:'No unfinished tasks on this page.'})
-Object.assign(words.ru,{workIntro:'Назначенные вам операции и их готовность.',workQueueEmpty:'Назначенные задания появятся здесь. Если вы ожидаете работу, уточните у руководителя.',workAvailable:'Можно выполнить сейчас',workAll:'Всё доступное',workReportTitle:'Завершить сеанс',reportHelp:'Запишите фактическое количество. Остаток можно выполнить в следующий сеанс.',workPauseHelp:'Пауза без записи количества.',workSaving:'Сохраняем действие…',workReadyLabel:'Годные единицы'})
-Object.assign(words.en,{workIntro:'Your assigned operations and their readiness.',workQueueEmpty:'Assigned tasks will appear here. If you expect work, ask your supervisor.',workAvailable:'Available now',workAll:'All available',workReportTitle:'Finish work session',reportHelp:'Record actual quantity. The remaining work can be done in a later session.',workPauseHelp:'Pause without recording quantity.',workSaving:'Saving action…',workReadyLabel:'Good units'})
+Object.assign(words.ru,{workCurrent:'Текущая работа',workHistory:'Завершённые задания',workHistoryEmpty:'Незавершённых заданий на этой странице нет.',workSyncFailed:'Не удалось обновить задания. Повторим автоматически. Перед отчётом проверьте состояние.',workDraftChanged:'Состояние задания изменилось. Этот черновик не был отправлен:',workManualRefresh:'Автообновление приостановлено. Нажмите «Обновить», чтобы проверить задания и файлы.',workReadyScope:'Доступное количество рассчитано по предыдущим операциям, а не по наличию материалов. Перед работой проверьте фактическое количество.'})
+Object.assign(words.en,{workCurrent:'Current work',workHistory:'Completed tasks',workHistoryEmpty:'No unfinished tasks on this page.',workSyncFailed:'Could not refresh tasks. Retrying automatically. Check the state before reporting.',workDraftChanged:'The task state changed. This draft was not submitted:',workManualRefresh:'Automatic refresh paused. Select Refresh to verify tasks and files.',workReadyScope:'Available quantity is based on preceding operations, not material stock. Verify physical quantities before starting.'})
+Object.assign(words.ru,{workIntro:'Назначенные вам операции и их готовность.',workQueueEmpty:'Назначенные задания появятся здесь. Если вы ожидаете работу, уточните у руководителя.',workAvailable:'Доступно по маршруту',workAll:'Всё доступное',workReportTitle:'Завершить сеанс',reportHelp:'Запишите фактическое количество. Остаток можно выполнить в следующий сеанс.',workPauseHelp:'Пауза без записи количества.',workSaving:'Сохраняем действие…',workReadyLabel:'Годные единицы'})
+Object.assign(words.en,{workIntro:'Your assigned operations and their readiness.',workQueueEmpty:'Assigned tasks will appear here. If you expect work, ask your supervisor.',workAvailable:'Available by route',workAll:'All available',workReportTitle:'Finish work session',reportHelp:'Record actual quantity. The remaining work can be done in a later session.',workPauseHelp:'Pause without recording quantity.',workSaving:'Saving action…',workReadyLabel:'Good units'})
 Object.assign(words.ru,{hiddenAreas:'Рабочие разделы скрыты настройками интерфейса роли. Личный профиль всегда доступен.',orders:'Заказы',orderDetails:'Карточка заказа',orderTitle:'Заказ',orderStatus:'Статус',orderStage:'Этап',dueDate:'Срок',positions:'Позиции',position:'Позиция',size:'Размер',pieces:'шт.',orderSearch:'Номер заказа',search:'Найти',clear:'Сбросить',limitedPositions:'Показана только доступная часть позиций.',orderNoData:'Не указано',orderUnknown:'Неизвестный статус',orderActive:'В работе',orderCancelled:'Отменён',orderComplete:'Завершён',orderNew:'Новый',orderArt:'Согласование макета',orderPrepress:'Подготовка',orderProduction:'Производство',orderQC:'Контроль качества',orderShipping:'Выдача / доставка',orderDraft:'Черновик',orderArchived:'В архиве'})
 Object.assign(words.en,{hiddenAreas:'Work sections are hidden by the role’s workspace settings. Your profile remains available.',orders:'Orders',orderDetails:'Order details',orderTitle:'Order',orderStatus:'Status',orderStage:'Stage',dueDate:'Due date',positions:'Items',position:'Item',size:'Size',pieces:'pcs',orderSearch:'Order number',search:'Search',clear:'Clear',limitedPositions:'Only the available portion of items is shown.',orderNoData:'Not recorded',orderUnknown:'Unknown status',orderActive:'Active',orderCancelled:'Cancelled',orderComplete:'Complete',orderNew:'New',orderArt:'Art approval',orderPrepress:'Prepress',orderProduction:'Production',orderQC:'Quality control',orderShipping:'Pickup / shipping',orderDraft:'Draft',orderArchived:'Archived'})
 Object.assign(words.ru,{"invoiceIssueTitle": "Выставить счёт", "invoiceIssueIntro": "Обычный счёт на оплату по назначенному заказу. Это не счёт-фактура и не первичный документ. Счёт не отправляется автоматически при оформлении; настроенные владельцем напоминания могут действовать позднее.", "invoiceIssueUnavailable": "Этот заказ пока нельзя использовать для выставления счёта. Обратитесь к руководителю.", "invoiceIssueBuyer": "Покупатель", "invoiceIssuePrice": "Цена за единицу", "invoiceIssueDue": "Оплатить до", "invoiceIssueTax": "Налог", "invoiceIssueNoTax": "Без налога", "invoiceIssueExclusive": "Налог начисляется сверху", "invoiceIssueIncluded": "Налог включён в цену", "invoiceIssueRate": "Ставка налога, %", "invoiceIssueTaxExempt": "В карточке покупателя отмечено освобождение от налога.", "invoiceIssueBasis": "Основание / комментарий для счёта", "invoiceIssuePreview": "Проверить сумму", "invoiceIssueReview": "Проверка перед выставлением", "invoiceIssueSubtotal": "Без налога", "invoiceIssueTaxSum": "Налог", "invoiceIssueTotal": "Итого к оплате", "invoiceIssueAccept": "Подтверждаю покупателя, позиции, цены, налог и срок оплаты. Выставить счёт.", "invoiceIssueSubmit": "Выставить счёт", "invoiceIssueBack": "Вернуться к редактированию", "invoiceIssueInvalid": "Проверьте цены, налог и срок. Сумма должна быть положительной.", "invoiceIssueStale": "Заказ, покупатель, срок или права изменились. Обновите данные и проверьте счёт заново.", "invoiceIssueUncertain": "Результат выставления не подтверждён. Не создавайте другой счёт; уточните результат.", "invoiceIssueRetry": "Проверить результат / повторить тот же запрос", "invoiceIssueDone": "Счёт выставлен", "invoiceIssueDoneHelp": "Сохранён обычный счёт. Сумма на момент выставления, не текущий остаток. Отправка и оплата не выполнялись данным действием.", "invoiceIssuePrintHelp": "Печатную форму пока может подготовить сотрудник с соответствующим обычным доступом к счетам.", "invoiceIssueDiscard": "Отменить ввод? Если результат выставления неизвестен, повторно откройте заказ и проверьте сохранённый счёт."})
@@ -178,13 +178,26 @@ export function parseOutput(value,precision,max){
  return Number.isSafeInteger(n)&&n>0&&n<=max?n:null
 }
 const allowedPage=n=>Number.isSafeInteger(n)&&n>=1?n:1
-async function request(path,{method='GET',body}={}){
- const r=await fetch(path,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),credentials:'same-origin',cache:'no-store',redirect:'error'})
+async function request(path,{method='GET',body,signal,workView=false,background=false}={}){
+ const r=await fetch(path,{method,headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(workView&&method==='GET'&&background?{'X-Eskiz-Work-Poll':'1'}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),credentials:'same-origin',cache:'no-store',redirect:'error',signal})
  let data;try{data=await r.json()}catch{data={}}
  if(!r.ok)throw Object.assign(Error('Request failed'),{status:r.status,code:data?.code})
+ if(workView&&method==='GET'&&data&&typeof data==='object')
+  Object.defineProperty(data,'workAutoRefresh',{value:r.headers.get('X-Eskiz-Work-Auto-Refresh')==='1'})
  return data
 }
 export function mountDesk(root){
+ // Read-only, scoped refresh of the current personal production view.
+ // Keep at most one background request; never grant a broad live feed.
+ const WORK_REFRESH_MS=5000
+ let workPolling=null
+ function stopWorkPolling(){const p=workPolling;workPolling=null;if(p){clearTimeout(p.timer);p.controller?.abort()}}
+ document.addEventListener('visibilitychange',()=>{
+  const p=workPolling;if(!p)return
+  if(document.hidden){clearTimeout(p.timer);p.timer=null;p.controller?.abort()}
+  else p.schedule()
+ })
+ window.addEventListener('pagehide',stopWorkPolling)
  let invoiceSelection=null,invoiceQuery=''
  let procurementUid=null,procurementOrderUid=null,procurementQuery='',receiptPage=1,procurementDraft=null,procurementPending=null,procurementNotice='',procurementUncertain=false,procurementConfirmDraft=null,procurementConfirmPending=null,procurementConfirmUncertain=false,procurementReceiveDraft=null,procurementReceivePending=null,procurementReceiveUncertain=false,procurementCancelDraft=null,procurementCancelPending=null,procurementCancelUncertain=false
  let ownReportPending=null,ownReportDirty=false,ownReportNotice='',replacePending=null,replaceDraft=null,replaceDirty=false,replaceNotice='',defectPending=null,defectUid=null,defectFilter='reported',defectNotice='',defectDirty=false,handoffPending=null,handoffId=null,handoffUnit=null,handoffFilter='in_transit',handoffNotice='',handoffDirty=false,pickPending=null,pickLine=null,pickDirty=false,pickNotice='',pickingUid=null,pickingFilter='open',draftHeaderDirty=false,priceProposalDirty=false,invoiceIssueDirty=false,channelDirty=false,me=null,profile=null,lang='ru',theme='system',page=1,selected='profile',cell=null,workUid=null,workNotice='',orderUid=null,orderQuery='',orderNotice='',contactUid=null,contactQuery='',contactNotice='',contactDraft=null,contactPending=null,contactCreated=null,contactError='',contactRestored=false,contactReturn=false,createDraft=null,pendingCreate=null,createdOrder=null,createError='',createRestored=false,addressDraft=null,addressPending=null,addressReceipt=null,addressError='',addressRestored=false,assignment=null,assignmentNotice='',seq=0,busy=false
@@ -192,7 +205,7 @@ export function mountDesk(root){
  const system=matchMedia('(prefers-color-scheme: dark)'),applyTheme=()=>{document.documentElement.dataset.theme=theme==='system'?(system.matches?'dark':'light'):theme;document.documentElement.lang=lang}
  system.addEventListener?.('change',()=>{if(theme==='system')applyTheme()})
  function quantity(n,p,u){if(!Number.isSafeInteger(n)||!Number.isInteger(p)||p<0||p>3)return '—';const value=new Intl.NumberFormat(lang==='ru'?'ru-RU':'en-GB',{maximumFractionDigits:p}).format(n/10**p);return E(value+' '+(unitNames[lang][u]||String(u||'')))}
- function unavailable(){clearProcCancelStorage();procurementCancelPending=null;procurementCancelDraft=null;procurementCancelUncertain=false;clearProcReceiveStorage();procurementReceivePending=null;procurementReceiveDraft=null;procurementReceiveUncertain=false;clearProcConfirmStorage();procurementConfirmPending=null;procurementConfirmDraft=null;procurementConfirmUncertain=false;clearProcurementStorage();procurementPending=null;procurementDraft=null;procurementNotice='';procurementUncertain=false;clearOwnReportStorage();ownReportPending=null;ownReportDirty=false;clearReplaceStorage();replacePending=null;replaceDraft=null;replaceDirty=false;clearDefectStorage();defectPending=null;defectDirty=false;clearHandoffStorage();handoffPending=null;handoffDirty=false;clearPickStorage();pickPending=null;pickLine=null;pickDirty=false;draftHeaderDirty=false;priceProposalDirty=false;invoiceIssueDirty=false;channelDirty=false;seq++;clearCreateStorage();clearAddressStorage();clearContactStorage();pendingCreate=null;createDraft=null;addressPending=null;addressDraft=null;contactPending=null;contactDraft=null;contactCreated=null;contactReturn=false;me=null;root.innerHTML=`<section class="desk-signin"><h1>${H('changed')}</h1><a class="desk-primary" href="/login">${H('signIn')}</a></section>`}
+ function unavailable(){stopWorkPolling();clearProcCancelStorage();procurementCancelPending=null;procurementCancelDraft=null;procurementCancelUncertain=false;clearProcReceiveStorage();procurementReceivePending=null;procurementReceiveDraft=null;procurementReceiveUncertain=false;clearProcConfirmStorage();procurementConfirmPending=null;procurementConfirmDraft=null;procurementConfirmUncertain=false;clearProcurementStorage();procurementPending=null;procurementDraft=null;procurementNotice='';procurementUncertain=false;clearOwnReportStorage();ownReportPending=null;ownReportDirty=false;clearReplaceStorage();replacePending=null;replaceDraft=null;replaceDirty=false;clearDefectStorage();defectPending=null;defectDirty=false;clearHandoffStorage();handoffPending=null;handoffDirty=false;clearPickStorage();pickPending=null;pickLine=null;pickDirty=false;draftHeaderDirty=false;priceProposalDirty=false;invoiceIssueDirty=false;channelDirty=false;seq++;clearCreateStorage();clearAddressStorage();clearContactStorage();pendingCreate=null;createDraft=null;addressPending=null;addressDraft=null;contactPending=null;contactDraft=null;contactCreated=null;contactReturn=false;me=null;root.innerHTML=`<section class="desk-signin"><h1>${H('changed')}</h1><a class="desk-primary" href="/login">${H('signIn')}</a></section>`}
  function sections(){return deskSections(me?.capabilities,me?.workspace_layout)}
  const canProcurementCreate=()=>Array.isArray(me?.capabilities)&&['procurement.requests.read','procurement.requests.create'].every(id=>me.capabilities.some(g=>g.id===id&&g.scope==='all'))
  const procurementKey='eskiz-custom-procurement-draft-pending-v1'
@@ -309,11 +322,11 @@ export function mountDesk(root){
  function pagination(data){const p=allowedPage(data.page),pages=allowedPage(data.pages),total=Number.isSafeInteger(data.total)?data.total:0;return `<div class="desk-pager"><button type="button" class="desk-button" data-page="${p-1}" ${p<=1?'disabled':''}>${H('previous')}</button><span>${H('page')} ${p} / ${pages} · ${H('total')}: ${total}</span><button type="button" class="desk-button" data-page="${p+1}" ${p>=pages?'disabled':''}>${H('next')}</button></div>`}
  function wirePages(panel){panel.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=allowedPage(Number(b.dataset.page));render()})}
  const intro=(key,scope)=>`<div class="desk-heading"><div><h1>${H(key)}</h1><p>${E(scopeLabel(scope,lang))}</p></div><span class="desk-readonly">${H('readonly')}</span></div>`
- async function render(){
-  const n=++seq,panel=loading(),tab=selected,section=sections().find(s=>s.key===tab)
+ async function render(workRestore=null){
+  stopWorkPolling();const n=++seq,panel=loading(),tab=selected,section=sections().find(s=>s.key===tab)
   const current=()=>n===seq&&panel.isConnected&&selected===tab
   if(tab==='profile'){return renderProfile(panel,n)}
-  if(tab==='my-tasks'&&section)return renderWork(panel,n,current)
+  if(tab==='my-tasks'&&section)return renderWork(panel,n,current,null,workRestore?.drafts||[],workRestore?.focus||null)
   if(tab==='defects'&&canDefectRead())return renderDefects(panel,n,current)
   if(tab==='my-handoffs'&&canHandoffRead())return renderHandoffs(panel,n,current)
   if((tab==='picking'||tab==='my-picking')&&(section||tab==='my-picking'&&pickPending&&canPick()))return renderPicking(panel,n,current,section||{key:'my-picking',scope:'own'})
@@ -1384,17 +1397,98 @@ export function mountDesk(root){
   const label=Object.hasOwn(words[lang],t.state)?H(t.state):H('unavailable'),fmt=n=>valid?quantity(n,q.precision,q.unit):'—'
   return `<article class="desk-work-task" data-work-task="${E(t.task_id)}" data-work-state="${E(t.state)}"><div class="desk-heading"><div><b>${E(t.title)}</b><p>${E(t.department_name||t.department_id||'')}</p></div><span class="desk-readonly desk-work-state">${label}</span></div>${valid?`<progress aria-label="${H('done')}" value="${E(t.completed_minor)}" max="${E(q.quantity_minor)}"></progress><div class="desk-work-count"><span>${H('done')}: <b>${fmt(t.completed_minor)} / ${fmt(q.quantity_minor)}</b></span><span>${H('remaining')}: <b>${fmt(t.remaining_minor)}</b></span></div>${['candidate','running'].includes(t.state)&&Number.isSafeInteger(t.available_minor)&&t.available_minor>=0?`<p class="desk-work-available">${H('workAvailable')}: <b>${fmt(t.available_minor)}</b></p>`:''}`:''}${t.planned_window?`<p>${H('planned')}: ${E(t.planned_window.local_start)} – ${E(t.planned_window.local_end)} (${E(t.planned_window.timezone)})</p>`:''}${detail&&valid&&canReadTaskSpec()&&Number.isSafeInteger(t.task_id)&&t.task_id>0?(t.completed_minor>=q.quantity_minor?`<p class="desk-note" data-work-spec-complete>${H('taskSpecComplete')}</p>`:held?`<p class="desk-note" data-work-spec-held>${H('taskSpecUnavailable')}</p>`:`<div class="desk-work-spec"><button type="button" class="desk-button" data-work-spec-open aria-expanded="false" aria-controls="work-spec-${t.task_id}">${H('taskSpec')}</button><div id="work-spec-${t.task_id}" data-work-spec-content hidden aria-live="polite"></div></div>`):''}${detail&&valid&&canReadTaskArtwork()&&!held&&t.completed_minor<q.quantity_minor&&Number.isSafeInteger(t.task_id)&&t.task_id>0?`<div class="desk-work-spec"><button type="button" class="desk-button" data-work-artwork-open aria-expanded="false" aria-controls="work-artwork-${t.task_id}">${H('taskArtwork')}</button><div id="work-artwork-${t.task_id}" data-work-artwork-content hidden aria-live="polite"></div></div>`:''} ${actionable?`${!held&&t.state==='candidate'?`<div class="desk-work-actions"><button class="desk-primary" data-work-action="start">${H('start')}</button></div>`:''}${!held&&t.running===true&&t.state==='running'&&Number.isSafeInteger(t.available_minor)&&t.available_minor>0?`<form class="desk-form desk-report" data-work-report novalidate><h3>${H('workReportTitle')}</h3><div class="desk-work-amount"><label>${H('workReadyLabel')}<input name="amount" inputmode="${q.precision===0?'numeric':'decimal'}" type="text" autocomplete="off" maxlength="24" required aria-describedby="work-report-help-${t.task_id} work-report-error-${t.task_id}"></label><button class="desk-button" type="button" data-work-full>${H('workAll')}</button></div><p id="work-report-help-${t.task_id}">${H('reportHelp')}</p><p id="work-report-error-${t.task_id}" class="desk-error" role="alert" hidden></p><button class="desk-primary" type="submit">${H('finish')}</button></form>`:''}${t.running===true?`<div class="desk-work-actions desk-work-pause"><button class="desk-button" data-work-action="pause" aria-label="${H('pause')}">${H('pause')}</button><span>${H('workPauseHelp')}</span></div>`:''}<p class="desk-work-action-status" data-work-action-status role="status" hidden></p>`:''}</article>`
  }
- async function renderWork(panel,n,current){
+ // Capture local output drafts immediately before applying an updated server projection,
+ // not before fetching it: the employee may have typed while that request was in flight.
+ function captureWorkDrafts(panel){
+  return Array.from(panel.querySelectorAll('[data-work-report] [name=amount]')).map(input=>({
+   id:input.closest('[data-work-task]').dataset.workTask,value:input.value,
+   focused:document.activeElement===input,start:input.selectionStart,end:input.selectionEnd
+  }))
+ }
+ function captureWorkFocus(panel){
+  const active=document.activeElement;if(!panel.contains(active)||active?.tagName!=='BUTTON')return null
+  const attr=['data-work-open','data-work-refresh','data-work-back','data-work-action','data-work-full','data-work-spec-open','data-work-artwork-open','data-page'].find(a=>active.hasAttribute(a))
+  return {task:active.closest('[data-work-task]')?.dataset.workTask,attr:attr||'type',value:attr?active.getAttribute(attr):active.getAttribute('type')}
+ }
+ function restoreWorkFocus(panel,focus){
+  if(!focus)return
+  const box=focus.task?Array.from(panel.querySelectorAll('[data-work-task]')).find(el=>el.dataset.workTask===focus.task):panel
+  const button=Array.from(box?.querySelectorAll('button')||[]).find(e=>e.hasAttribute(focus.attr)&&e.getAttribute(focus.attr)===focus.value)
+  if(button&&!button.disabled)button.focus({preventScroll:true})
+ }
+ function restoreWorkDrafts(panel,drafts){
+  const missing=[]
+  for(const d of drafts){
+   const box=Array.from(panel.querySelectorAll('[data-work-task]')).find(el=>el.dataset.workTask===d.id)
+   const input=box?.querySelector('[data-work-report] [name=amount]')
+   if(input){
+    input.value=d.value
+    if(d.focused){input.focus({preventScroll:true});if(d.start!==null)input.setSelectionRange(d.start,d.end)}
+   }else if(box&&d.value.trim())missing.push(d.value)
+  }
+  if(missing.length){const status=panel.querySelector('[data-work-sync]');if(status){status.hidden=false;status.textContent=T('workDraftChanged')+' '+missing.join('; ')}}
+ }
+ function workManualNotice(panel){
+  const status=panel.querySelector('[data-work-manual]')
+  if(status){status.hidden=false;status.textContent=T('workManualRefresh')}
+ }
+ function watchWork(panel,n,current,path,baseData){
+  stopWorkPolling()
+  // Older backends and unsupported file systems do not silently poll costly full reads.
+  if(baseData.workAutoRefresh!==true){workManualNotice(panel);return}
+  const snapshot=JSON.stringify(baseData)
+  const p={timer:null,controller:null,schedule:null,last:Date.now()}
+  workPolling=p
+  const alive=()=>workPolling===p&&current()&&selected==='my-tasks'
+  p.schedule=()=>{
+   if(!alive()||document.hidden||p.timer!==null||p.controller)return
+   p.timer=setTimeout(tick,Math.max(0,WORK_REFRESH_MS-(Date.now()-p.last)))
+  }
+  async function tick(){
+   p.timer=null
+   if(!alive()||document.hidden)return
+   p.last=Date.now()
+   if(busy){p.schedule();return}
+   const controller=new AbortController();p.controller=controller
+   let timedOut=false;const timeout=setTimeout(()=>{timedOut=true;controller.abort()},10000)
+   try{
+    const d=await request(path,{signal:controller.signal,workView:true,background:true})
+    if(!alive()||document.hidden||busy||controller.signal.aborted)return
+    if((workUid&&(d?.uid!==workUid||!Array.isArray(d.tasks)))||(!workUid&&!Array.isArray(d?.rows)))throw Error('Invalid task refresh')
+    if(JSON.stringify(d)!==snapshot){
+     // No second GET: apply the response we already hold and restore surviving text.
+     const drafts=captureWorkDrafts(panel),focus=captureWorkFocus(panel)
+     await renderWork(panel,n,current,d,drafts,focus)
+    }else{
+     const status=panel.querySelector('[data-work-sync]')
+     if(d.workAutoRefresh!==true){stopWorkPolling();workManualNotice(panel);return}
+     if(status?.dataset.failed==='1'){status.hidden=true;delete status.dataset.failed;status.textContent=''}
+    }
+   }catch(e){
+    if(!alive()||controller.signal.aborted&&!timedOut)return
+    if(e.status===401||e.status===403){unavailable();return}
+    if(e.code==='custom_work_poll_manual'){stopWorkPolling();workManualNotice(panel);return}
+    if(e.status===404&&workUid){workUid=null;workNotice=T('noAccess');render();return}
+    const status=panel.querySelector('[data-work-sync]')
+    if(status&&status.dataset.failed!=='1'){status.hidden=false;status.dataset.failed='1';status.textContent=T('workSyncFailed')}
+   }finally{
+    clearTimeout(timeout);if(p.controller===controller)p.controller=null
+    p.last=Date.now();p.schedule()
+   }
+  }
+  p.schedule()
+ }
+ async function renderWork(panel,n,current,fresh=null,drafts=[],focus=null){
   const base='/api/custom-workspace/my-tasks'
   const heading=`<div class="desk-heading"><div><h1>${H('my-tasks')}</h1><p>${H('workIntro')}</p></div><button class="desk-button" data-work-refresh>${H('retry')}</button></div>`
-  const notice=()=>workNotice?`<p class="desk-note" role="status">${E(workNotice)}</p>`:''
+  const notice=()=>`<p class="desk-note" role="status" data-work-sync hidden></p><p class="desk-note" role="status" data-work-manual hidden></p>`+(workNotice?`<p class="desk-note" role="status">${E(workNotice)}</p>`:'')
   try{
    if(workUid){
-    const d=await request(base+'/'+encodeURIComponent(workUid));if(!current())return
+    const path=base+'/'+encodeURIComponent(workUid),d=fresh??await request(path,{workView:true});if(!current())return
     if(d.uid!==workUid||!Array.isArray(d.tasks))throw Error('Task mismatch')
-    panel.innerHTML=`<div class="desk-work-toolbar"><button class="desk-button desk-work-back" data-work-back>← ${H('back')}</button><button class="desk-button" data-work-refresh>${H('retry')}</button></div>${notice()}<section class="desk-card desk-work-detail">${workHeading(d,true)}${d.held?`<p class="desk-note">${H('heldHelp')}</p>`:''}${d.tasks.map(t=>workRow(t,true,d.held)).join('')}</section>`
+    panel.innerHTML=`<div class="desk-work-toolbar"><button class="desk-button desk-work-back" data-work-back>← ${H('back')}</button><button class="desk-button" data-work-refresh>${H('retry')}</button></div>${notice()}<section class="desk-card desk-work-detail">${workHeading(d,true)}${d.held?`<p class="desk-note">${H('heldHelp')}</p>`:d.tasks.some(t=>t.remaining_minor>0)?`<p class="desk-note">${H('workReadyScope')}</p>`:''}${d.tasks.map(t=>workRow(t,true,d.held)).join('')}</section>`
     panel.querySelector('[data-work-back]').onclick=()=>{if(!busy){workUid=null;workNotice='';render()}}
-    panel.querySelector('[data-work-refresh]').onclick=()=>{if(!busy){workNotice='';render()}}
+    panel.querySelector('[data-work-refresh]').onclick=()=>{if(!busy){workNotice='';render({drafts:captureWorkDrafts(panel),focus:captureWorkFocus(panel)})}}
     async function action(t,type,amount){
      if(busy||!current())return
      const bytes=crypto.getRandomValues(new Uint8Array(16)),request_id=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''),body={action:type,revision:t.revision,request_id,...(type==='finish'?{quantity_minor:amount}:{})}
@@ -1480,9 +1574,9 @@ export function mountDesk(root){
       form.onsubmit=e=>{e.preventDefault();const n=parseOutput(amount.value,t.quantity.precision,t.available_minor);if(n===null){err.hidden=false;err.textContent=T('badQuantity');amount.setAttribute('aria-invalid','true');amount.focus();return}clearError();action(t,'finish',n)}
      }
     }
-    return
+    restoreWorkDrafts(panel,drafts);restoreWorkFocus(panel,focus);watchWork(panel,n,current,path,d);return
    }
-   const d=await request(base+'?page='+page);if(!current())return
+   const path=base+'?page='+page,d=fresh??await request(path,{workView:true});if(!current())return
    if(!Array.isArray(d.rows))throw Error('Invalid tasks')
    page=allowedPage(d.page)
    const complete=r=>!r.unavailable&&A(r.tasks).length>0&&A(r.tasks).every(t=>t.state==='complete')
@@ -1492,6 +1586,7 @@ export function mountDesk(root){
    panel.innerHTML=heading+notice()+(d.rows.length?(currentRows.length?group(currentRows,'current'):`<p class="desk-note">${H('workHistoryEmpty')}</p>`)+(historyRows.length?group(historyRows,'history'):''):`<section class="desk-card"><h2>${H('noTasks')}</h2><p>${H('workQueueEmpty')}</p></section>`)+`<div class="desk-pager"><button class="desk-button" data-page="${page-1}" ${page<=1?'disabled':''}>${H('previous')}</button><span>${H('page')} ${page}</span><button class="desk-button" data-page="${page+1}" ${d.truncated!==true?'disabled':''}>${H('next')}</button></div>`
    panel.querySelector('[data-work-refresh]').onclick=()=>{workNotice='';render()};wirePages(panel)
    panel.querySelectorAll('[data-work-open]').forEach(b=>b.onclick=()=>{if(uid(b.dataset.workOpen)){workUid=b.dataset.workOpen;workNotice='';render()}})
+   restoreWorkFocus(panel,focus);watchWork(panel,n,current,path,d)
   }catch(e){if(current()){if(e.status===404&&workUid){workUid=null;workNotice=T('noAccess');render()}else failed(panel,e)}}
  }
  function profileForm(panel,p,minimum){
@@ -1509,7 +1604,7 @@ export function mountDesk(root){
   catch(e){if(n===seq&&panel.isConnected)failed(panel,e)}
  }
  async function boot(){
-  const n=++seq;root.innerHTML=`<div class="desk-signin" role="status">${H('loading')}</div>`
+  stopWorkPolling();const n=++seq;root.innerHTML=`<div class="desk-signin" role="status">${H('loading')}</div>`
   try{const session=await request('/api/auth/me');if(n!==seq)return;if(!session.authed||session.role!=='custom'||session.workspace!=='/custom-workspace'||!session.member?.email){unavailable();return}const priorScope=me?.draft_scope;if(priorScope&&priorScope!==session.draft_scope){clearProcCancelStorage();procurementCancelPending=null;procurementCancelDraft=null;procurementCancelUncertain=false;clearProcReceiveStorage();procurementReceivePending=null;procurementReceiveDraft=null;procurementReceiveUncertain=false;clearProcConfirmStorage();procurementConfirmPending=null;procurementConfirmDraft=null;procurementConfirmUncertain=false;clearProcurementStorage();procurementPending=null;procurementDraft=null;procurementNotice='';procurementUncertain=false;clearOwnReportStorage();ownReportPending=null;clearReplaceStorage();replacePending=null;replaceDraft=null;clearDefectStorage();defectPending=null;clearHandoffStorage();handoffPending=null;clearPickStorage();pickPending=null;clearCreateStorage();clearAddressStorage();clearContactStorage();pendingCreate=null;createDraft=null;createdOrder=null;addressPending=null;addressDraft=null;addressReceipt=null;contactPending=null;contactDraft=null;contactCreated=null;contactReturn=false}me=session
    if(!Array.isArray(me.capabilities)||!me.capabilities.some(g=>g.id==='sales.orders.create')||!scopeValid(me.draft_scope)){clearCreateStorage();pendingCreate=null;createDraft=null}else if(!pendingCreate)restorePending()
    if(!canProcurementCancel()||!scopeValid(me.draft_scope)){clearProcCancelStorage();procurementCancelPending=null;procurementCancelDraft=null;procurementCancelUncertain=false}else if(!procurementCancelPending)restoreProcCancel()
