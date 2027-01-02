@@ -38,6 +38,7 @@ try {
     if(theme==='glass'&&name==='catalog'){const material=await p.locator('.business-header').evaluate(e=>({blur:getComputedStyle(e).backdropFilter,bg:getComputedStyle(e).backgroundColor}));assert.match(material.blur,/blur/);assert.match(material.bg,/rgba/)}
     if(theme==='glass'&&name==='catalog'&&width===1440){
      await p.emulateMedia({forcedColors:'active',reducedMotion:'reduce'})
+     await p.waitForFunction(()=>matchMedia('(forced-colors: active)').matches&&getComputedStyle(document.querySelector('.business-header')).backdropFilter==='none',null,{timeout:5000})
      assert.equal(await p.locator('.business-header').evaluate(e=>getComputedStyle(e).backdropFilter),'none')
      await p.emulateMedia({forcedColors:'none',reducedMotion:'no-preference'})
     }
