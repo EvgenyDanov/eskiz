@@ -205,3 +205,7 @@
 @media(max-width:600px){.docf-selector,.docf-grid,.docf-checks{grid-template-columns:minmax(0,1fr)}.docf-tabs button{flex:1;padding-inline:9px}.docf-workspace .input{font-size:16px;min-height:44px}.docf-check{min-height:44px}.docf-save .btn{width:100%}}
 .docf-form .field>input[inputmode=numeric]{max-width:26ch}
 .docf-form #dform-seller-inn,.docf-form #dform-seller-kpp,.docf-form #dform-seller-bik{max-width:16ch}
+
+/* Refresh the customer book without leaving the current order draft. */
+.order-create .oc-contact-refresh{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.order-create .oc-contact-refresh .btn{min-height:32px}

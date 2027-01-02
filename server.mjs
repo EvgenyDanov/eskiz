@@ -83,7 +83,7 @@ import { db, tenantStore, getDb } from './lib/db.mjs'
 import { roundMoney, currencyDigits } from './lib/db.mjs'
 import { lineUpcharges, upchargeFor } from './public/js/shared/pricing.js'
 import {
-  createTenant, authMember, createSession, getSession, getSessionTenant, deleteSession,
+  createTenant, authMember, createSession, getSession, getSessionTenant, deleteSession, orderInlineContactSessionIdentity,
   openTenantDb, withTenant, getTenantByEmbedKey, getTenantBySlug, tenantOrderCodeLocator, tenantByOrderCodeLocator, tenantOpen, saveOnboarding, tenantPublic,
   billingState as legacyBillingState, setSubscription, getTenantById, getTenantByStripeCustomer,
   getPlatformConfig, setPlatformConfig, isAdminEmail,
@@ -3065,6 +3065,15 @@ const contactAddressError = (b) => (
 
 app.post('/api/contacts', wrap((req, res) => {
   const b = req.body || {}
+  const keyed = Object.hasOwn(b, 'request_id')
+  if (keyed && (!b || typeof b!=='object' || Array.isArray(b) ||
+      Object.keys(b).some(k=>!['request_id','name','company','email','phone'].includes(k)) ||
+      typeof b.request_id!=='string' || !/^[A-Za-z0-9._:-]{16,120}$/.test(b.request_id) ||
+      Object.entries({name:160,company:240,email:254,phone:80}).some(([k,max])=>b[k]!==undefined&&(typeof b[k]!=='string'||b[k].length>max))))
+    return res.status(400).json({error:'Review the quick customer fields.',code:'contact_request_invalid'})
+  const actor=keyed&&AUTH_ENABLED&&!req.headers.authorization&&!req.agentKey?orderInlineContactSessionIdentity(parseCookies(req).psc_session):null
+  if (keyed && AUTH_ENABLED && (!actor||actor.member_id!==req.member?.id||actor.tenant_id!==req.tenant?.id))
+    return res.status(403).json({error:'Sign in to your own member account before using quick customer creation.',code:'contact_request_forbidden'})
   const payment_term = paymentTerm(Object.hasOwn(b, 'payment_term') ? b.payment_term : 'net_15')
   const postal = postalPatch(b)
   const billing = billingDefaults(b)
@@ -3073,13 +3082,38 @@ app.post('/api/contacts', wrap((req, res) => {
   const bad = contactAddressError(b)
   if (bad) return res.status(400).json({ error: bad, code: 'bad_recipient' })
   const tags = Array.isArray(b.tags) ? b.tags.join(',') : str(b.tags)
-  const r = run('INSERT INTO contacts (name, email, phone, company, notes, tags, tax_exempt, tax_exempt_id, billing_address, shipping_address, billing_mode,billing_name,billing_email,payment_term,created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    name, str(b.email), str(b.phone), str(b.company), str(b.notes), tags,
-    b.tax_exempt ? 1 : 0, str(b.tax_exempt_id), postal.billing_address, postal.shipping_address,billing.billing_mode,billing.billing_name,billing.billing_email,payment_term,now(), now())
-  const id = Number(r.lastInsertRowid)
-  logActivity('contact', `Contact created — ${name}`, { contact_id: id })
-  fireAuto('contact.created', { contact: get('SELECT * FROM contacts WHERE id = ?', id) })
-  res.json(get('SELECT * FROM contacts WHERE id = ?', id))
+  const create = () => {
+    const r = run('INSERT INTO contacts (name, email, phone, company, notes, tags, tax_exempt, tax_exempt_id, billing_address, shipping_address, billing_mode,billing_name,billing_email,payment_term,created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      name, str(b.email), str(b.phone), str(b.company), str(b.notes), tags,
+      b.tax_exempt ? 1 : 0, str(b.tax_exempt_id), postal.billing_address, postal.shipping_address,billing.billing_mode,billing.billing_name,billing.billing_email,payment_term,now(), now())
+    const id = Number(r.lastInsertRowid)
+    logActivity('contact', `Contact created — ${name}`, { contact_id: id })
+    return id
+  }
+  if (!keyed) {
+    const id=create()
+    fireAuto('contact.created', {contact:get('SELECT * FROM contacts WHERE id = ?',id)})
+    return res.json(get('SELECT * FROM contacts WHERE id = ?',id))
+  }
+  // Principal is the immutable monotonically allocated member id, scoped by the tenant database.
+  // Optional telemetry cannot change it after a personal re-login.
+  const principal=AUTH_ENABLED?`member:${actor.member_id}`:'local'
+  const digest=v=>crypto.createHash('sha256').update(v).digest('hex')
+  const keyHash=digest(b.request_id),requestHash=digest(JSON.stringify(Object.fromEntries(Object.keys(b).sort().map(k=>[k,b[k]]))))
+  const result=tx(()=>{
+    const prior=get('SELECT * FROM order_inline_contact_receipts WHERE principal=? AND key_sha256=?',principal,keyHash)
+    if(prior)return prior.request_sha256!==requestHash?{conflict:true}:{id:prior.contact_id,identity:prior.contact_uid,replayed:true}
+    const id=create(),identity=get('SELECT contact_uid FROM sales_contact_identities WHERE contact_id=?',id)?.contact_uid
+    if(!identity)throw Error('Missing customer identity')
+    run('INSERT INTO order_inline_contact_receipts(principal,key_sha256,request_sha256,contact_id,contact_uid,created_at) VALUES (?,?,?,?,?,?)',
+      principal,keyHash,requestHash,id,identity,now())
+    return {id,identity,replayed:false}
+  })
+  if(result.conflict)return res.status(409).json({error:'This customer request was already used with different fields.',code:'idempotency_conflict'})
+  const contact=get('SELECT c.* FROM contacts c JOIN sales_contact_identities i ON i.contact_id=c.id WHERE c.id=? AND i.contact_uid=?',result.id,result.identity)
+  if(!contact)return res.status(409).json({error:'The customer created by this request is no longer available.',code:'contact_replay_missing'})
+  if(!result.replayed)try{fireAuto('contact.created',{contact})}catch(e){console.error('Contact post-commit hook failed:',e.message)}
+  res.set('Cache-Control','private, no-store');res.json(contact)
 }))
 
 /**

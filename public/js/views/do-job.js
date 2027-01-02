@@ -48,10 +48,10 @@ export async function doJobView(){
     <section class="oc-card oc-customer" aria-labelledby="oc-customer-title"><h2 id="oc-customer-title"><span class="oc-index">1</span> ${h('customer','Customer')}</h2><div class="oc-customer-picker">
       <label class="oc-field oc-customer-query" for="job-customer-search"><span>${h('findCustomer','Find customer')}</span><span class="oc-search-input">${icon('search')}<input class="input" type="search" id="job-customer-search" autocomplete="off" aria-describedby="oc-contact-hint"></span><small class="dim" id="oc-contact-hint">${h('searchCustomer','Find by name, company, phone or email')}</small></label>
       <label class="oc-field oc-customer-choice" for="job-customer"><span>${h('chosenCustomer','Selected customer *')}</span><select class="input" id="job-customer" name="contact_id" required></select></label>
-      <div class="oc-customer-search-state" hidden><small class="dim" id="oc-contact-count" role="status"></small><button type="button" class="btn ghost sm" id="oc-contact-clear" hidden>${h('clearSearch','Clear search')}</button></div><p class="dim oc-contact-meta" id="oc-customer-details"></p></div>
+      <div class="oc-customer-search-state" hidden><small class="dim" id="oc-contact-count" role="status"></small><button type="button" class="btn ghost sm" id="oc-contact-clear" hidden>${h('clearSearch','Clear search')}</button></div><div class="oc-contact-refresh"><button type="button" class="btn ghost sm" id="oc-contact-refresh">${h('refreshCustomers','Refresh customers')}</button><small class="dim" id="oc-contact-refresh-status" role="status"></small></div><p class="dim oc-contact-meta" id="oc-customer-details"></p></div>
       <details id="job-new-customer" class="oc-disclosure oc-new-customer" ${contacts.length?'':'open'}><summary>${icon('new-contact')} ${H('board.addNewCustomer','Add new customer')}</summary><p class="dim">${H('board.customerInlineHint','Add a customer without losing order details.')}</p>
       <div class="oc-inline-fields">
-       ${['name','company','email','phone'].map(k=>`<label class="oc-field" for="job-customer-${k}"><span>${H('contacts.form.'+k,k==='name'?'Name *':k)}</span><input class="input" id="job-customer-${k}" autocomplete="off" type="${k==='email'?'email':k==='phone'?'tel':'text'}"></label>`).join('')}
+       ${['name','company','email','phone'].map(k=>`<label class="oc-field" for="job-customer-${k}"><span>${H('contacts.form.'+k,k==='name'?'Name *':k)}</span><input class="input" id="job-customer-${k}" autocomplete="off" maxlength="${{name:160,company:240,email:254,phone:80}[k]}" type="${k==='email'?'email':k==='phone'?'tel':'text'}"></label>`).join('')}
       </div><div class="oc-actions"><button type="button" class="btn" id="add-contact">${H('board.saveNewCustomer','Save and choose customer')}</button><button type="button" class="btn ghost" id="cancel-new-customer">${H('board.cancel','Cancel')}</button></div><p id="job-customer-message" role="status" aria-live="polite"></p></details>
     </section>
     <section class="oc-card oc-order-terms" aria-labelledby="oc-terms-title"><h2 id="oc-terms-title"><span class="oc-index">2</span> ${h('orderDetails','Order details')}</h2>
@@ -79,19 +79,23 @@ export async function doJobView(){
  </form></section>`
  const page=$('#order-create'),form=$('#order-create-form'),fieldset=$('#oc-fields'),select=$('#job-customer'),search=$('#job-customer-search'),ship=$('#job-shipping-address'),error=$('#oc-error'),details=$('#job-new-customer'),contactFields=['name','company','email','phone'].map(k=>$('#job-customer-'+k)),contactMsg=$('#job-customer-message')
  const rows=[blank()]
- let dirty=false,busy=false,contactBusy=false,pending=null,uncertainLegacy=false,saved=false,lastAddress='',validationActive=false
+ let dirty=false,busy=false,contactBusy=false,contactPending=null,contactConflict=false,refreshingContacts=false,pending=null,uncertainLegacy=false,saved=false,lastAddress='',validationActive=false
  const feedback=mountOrderFeedback(page,error),status=$('#oc-validation-status')
  function showIssues(issues,focus=false){feedback.show(issues,{focus,...(issues.length&&!issues.some(i=>i.field)?{headingText:F('saveProblem','Saving was not completed')}: {})});status.hidden=!issues.length;status.textContent=issues.length?n('errorsCount','Check the highlighted details above ({count})',{count:shopNumber(issues.length)}):''}
  // During a refused hash change, the hash may briefly point elsewhere although this page
  // is still mounted and owns the in-flight response. Trust the actual page lifetime.
  const alive=()=>page.isConnected
- const hasWork=()=>dirty||busy||contactBusy||pending!==null||uncertainLegacy
+ const hasWork=()=>dirty||busy||contactBusy||contactPending!==null||pending!==null||uncertainLegacy
  activePage={alive,hasWork}
  function message(text='',field=null){validationActive=false;showIssues(text?[{message:text,field}]:[],!!text)}
  function updateControls(){
   fieldset.disabled=busy||pending!==null||uncertainLegacy||contactBusy
   const label=pending?n('retry','Retry the same save'):!manager||rows.some(meaningful)?T('board.createJob','Create order'):n('saveDraft','Create without exact items')
-  page.querySelectorAll('[data-oc-submit]').forEach(b=>{b.disabled=busy||contactBusy||uncertainLegacy;b.textContent=busy?T('board.createBusy','Creating…'):label})
+  page.querySelectorAll('[data-oc-submit]').forEach(b=>{b.disabled=busy||contactBusy||contactPending!==null||uncertainLegacy;b.textContent=busy?T('board.createBusy','Creating…'):label})
+  contactFields.forEach(f=>f.disabled=contactPending!==null)
+  const add=$('#add-contact')
+  add.disabled=contactConflict||refreshingContacts;add.textContent=contactPending?n('retryContact','Retry the same customer save'):T('board.saveNewCustomer','Save and choose customer')
+  $('#oc-contact-refresh').disabled=refreshingContacts||contactBusy
  }
  function mark(){dirty=true;if(validationActive)showIssues(validateDraft().issues);else message();paintTotals();updateControls()}
  // Keep the native accessible calendar. Chromium's native calendar display can follow
@@ -113,6 +117,21 @@ export async function doJobView(){
  search.addEventListener('input',()=>contactOptions(search.value))
  search.addEventListener('keydown',evt=>{if(evt.key==='Enter'){evt.preventDefault();const needle=search.value.trim().toLocaleLowerCase(),matches=contacts.filter(c=>matchesOrderCustomer(c,needle));if(needle&&matches.length===1){select.value=String(matches[0].id);select.dispatchEvent(new Event('change',{bubbles:true}));select.focus()}}})
  $('#oc-contact-clear').onclick=()=>{search.value='';contactOptions();search.focus()}
+ $('#oc-contact-refresh').onclick=async()=>{
+  if(refreshingContacts||busy||contactBusy||pending||uncertainLegacy)return
+  refreshingContacts=true;updateControls();const status=$('#oc-contact-refresh-status')
+  status.textContent=n('refreshCustomersPending','Refreshing…')
+  try{
+   const fresh=await api.get('/api/contacts');if(!alive())return
+   if(!Array.isArray(fresh?.contacts))throw Error('Missing customer list')
+   contacts.splice(0,contacts.length,...fresh.contacts);contactOptions(search.value)
+   const c=contacts.find(c=>String(c.id)===select.value)
+   $('#oc-customer-details').textContent=c?[c.phone,c.email].filter(Boolean).join(' · '):''
+   status.textContent=n('refreshCustomersDone','Customer list refreshed.')
+  }catch{if(alive())status.textContent=n('refreshCustomersFailed','Could not refresh the customer list. Try again.')}
+  finally{refreshingContacts=false;if(alive())updateControls()}
+ }
+
  select.addEventListener('change',()=>{
   const c=contacts.find(c=>String(c.id)===select.value),address=c?.shipping_address||c?.billing_address||''
   if(!ship.value||ship.value===lastAddress)ship.value=address
@@ -120,21 +139,43 @@ export async function doJobView(){
   $('#oc-customer-details').textContent=c?[c.phone,c.email].filter(Boolean).join(' · '):''
   contactOptions(search.value)
  })
- $('#cancel-new-customer').onclick=()=>{contactFields.forEach(f=>f.value='');contactMsg.textContent='';details.open=false;select.focus();if(validationActive)showIssues(validateDraft().issues)}
+ details.querySelector('summary').addEventListener('click',e=>{if(contactPending&&details.open)e.preventDefault()})
+ const cancelContact=()=>{
+  contactPending=null;contactConflict=false;contactFields.forEach(f=>f.value='');contactMsg.textContent='';details.open=false;updateControls();select.focus();if(validationActive)showIssues(validateDraft().issues)
+ }
+ $('#cancel-new-customer').onclick=()=>{
+  if(contactBusy)return
+  if(contactPending){confirmModal(n('pendingContactTitle','Review the uncertain customer save'),n('pendingContactCancel','The previous creation may already have completed. Before creating another customer, refresh the list and choose the existing record if it is there. Cancel this attempt?'),cancelContact,n('cancelContactAttempt','Cancel this attempt'));return}
+  cancelContact()
+ }
  $('#add-contact').onclick=async()=>{
-  if(contactBusy||busy||pending||uncertainLegacy)return
-  const payload=Object.fromEntries(contactFields.map(f=>[f.id.slice('job-customer-'.length),f.value.trim()]))
-  if(!payload.name){contactMsg.textContent=T('contacts.form.name-required','Name is required');contactFields[0].focus();return}
-  const email=$('#job-customer-email');if(email.value&&!email.validity.valid){contactMsg.textContent=F('email','Enter an email address like name@example.com.');email.focus();return}
-  contactBusy=true;updateControls();contactMsg.textContent=''
+  if(contactBusy||busy||pending||uncertainLegacy||contactConflict||refreshingContacts)return
+  let payload=contactPending
+  if(!payload){
+   payload=Object.fromEntries(contactFields.map(f=>[f.id.slice('job-customer-'.length),f.value.trim()]))
+   if(!payload.name){contactMsg.textContent=T('contacts.form.name-required','Name is required');contactFields[0].focus();return}
+   const email=$('#job-customer-email');if(email.value&&!email.validity.valid){contactMsg.textContent=F('email','Enter an email address like name@example.com.');email.focus();return}
+   payload={...payload,request_id:makeRequestId()};contactPending=payload
+  }
+  contactBusy=true;dirty=true;updateControls();contactMsg.textContent=''
   try{
    const customer=await api.post('/api/contacts',payload)
    if(!alive())return
-   if(!customer?.id)throw Error(n('contactUnknown','Customer creation was not confirmed. Review the customer book before repeating.'))
-   contacts.push(customer);search.value='';contactOptions();select.value=String(customer.id);select.dispatchEvent(new Event('change',{bubbles:true}));contactFields.forEach(f=>f.value='');details.open=false;toast(T('contacts.form.created','Customer created'))
-  }catch(err){if(alive())contactMsg.textContent=localizeErrorMessage(err.message)}
-  finally{contactBusy=false;if(alive()){updateControls();if(!details.open){select.focus();if(validationActive)showIssues(validateDraft().issues)}}}
+   if(!Number.isSafeInteger(customer?.id)||customer.id<=0)throw Error(n('contactUnknown','Customer creation was not confirmed. Review the customer book before repeating.'))
+   const ix=contacts.findIndex(c=>c.id===customer.id);if(ix>=0)contacts[ix]=customer;else contacts.push(customer)
+   contactPending=null;contactConflict=false;search.value='';contactOptions();select.value=String(customer.id);select.dispatchEvent(new Event('change',{bubbles:true}));contactFields.forEach(f=>f.value='');details.open=false;toast(T('contacts.form.created','Customer created'))
+  }catch(err){
+   if(!alive())return
+   if(['idempotency_conflict','contact_replay_missing'].includes(err.data?.code)){
+    contactConflict=true;contactMsg.textContent=n('contactConflict','Could not confirm the same customer record. Refresh customers and select the correct saved record before creating another.')
+   }else if([400,403,404,422].includes(err.status)){
+    contactPending=null;contactMsg.textContent=err.data?.code==='contact_request_forbidden'?n('contactPersonalSignIn','Quick customer creation requires signing in to your own member account. If necessary, sign in again before creating a customer.'):localizeErrorMessage(err.message)
+   }else{
+    contactMsg.textContent=n('contactUncertain','Customer creation was not confirmed. Retrying sends the same request, without creating another customer.')
+   }
+  }finally{contactBusy=false;if(alive()){updateControls();if(!details.open){select.focus();if(validationActive)showIssues(validateDraft().issues)}}}
  }
+
  const list=$('#oc-lines',page)
  function lineField(i,k,caption,v,attrs=''){
   return `<label class="oc-field" for="oc-${i}-${k}"><span>${caption}</span><input class="input" id="oc-${i}-${k}" data-oc-field="${k}" value="${e(v)}" ${attrs}></label>`
@@ -218,7 +259,7 @@ export async function doJobView(){
   if(String(to).split('?')[0]==='#/do/job')return false
   if(saved||!hasWork())return true
   if(busy||contactBusy){toast(n('wait','Wait for the current save to finish.'),true);return false}
-  confirmModal(n('leave','Leave without saving?'),pending||uncertainLegacy?n('pendingLeave','The save was not confirmed. Before creating another order, check whether this one already exists.'):n('discard','The draft has not been saved. Leaving will discard your changes.'),()=>{dirty=false;pending=null;uncertainLegacy=false;activePage=null;go(to)},n('discardButton','Leave page'))
+  confirmModal(n('leave','Leave without saving?'),contactPending?n('pendingContactLeave','Customer creation was not confirmed. Check the customer list before creating the customer again.'):pending||uncertainLegacy?n('pendingLeave','The save was not confirmed. Before creating another order, check whether this one already exists.'):n('discard','The draft has not been saved. Leaving will discard your changes.'),()=>{dirty=false;pending=null;contactPending=null;uncertainLegacy=false;activePage=null;go(to)},n('discardButton','Leave page'))
   return false
  })
  function readLines(){
@@ -251,7 +292,7 @@ export async function doJobView(){
  }
  form.onsubmit=async evt=>{
   evt.preventDefault()
-  if(busy||contactBusy||uncertainLegacy||!alive())return
+  if(busy||contactBusy||contactPending||uncertainLegacy||!alive())return
   message()
   let payload,url
   if(pending){({payload,url}=pending)}
