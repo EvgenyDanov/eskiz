@@ -204,7 +204,7 @@ function renderBook(b, fees) {
   app.innerHTML = `<div class="stack">
     ${chartTabs()}
     <div class="card"><div class="card-h"><h3>${th("pricing.book","Your prices")}</h3><div class="spacer"></div>
-      <span class="dim" style="font-size:11px">${th("pricing.services","{count} services",{count:b.services.length})}</span></div>
+      <span class="dim" data-pb-service-count style="font-size:11px">${th("pricing.services","{count} services",{count:b.services.length})}</span></div>
       <div class="card-b">
         <p class="dim" style="font-size:12.5px;line-height:1.6">${th("pricing.book-guide","These are existing service and quote rates. Edit only the values you want to use; existing saved documents and calculation profiles are unchanged.")}</p>
         <p class="dim" style="font-size:12.5px;line-height:1.6;margin-top:10px">${settingH("settings-extra.pricing.k2563358a18f6","Sell something this calculator has never modelled — mug printing, laser engraving, banners by the square foot? Build a")} <a href="#/matrices">${settingH("settings-extra.pricing.ke3be5b721bc0","price matrix of your own")}</a>${settingH("settings-extra.pricing.k209d504cae66",": any name, your row and column headings, your prices.")}</p>
@@ -346,13 +346,46 @@ function wireBook(b) {
         ? t("pricing.service-delete-detail","“{name}” and its prices will be deleted. Existing estimates and invoices keep their prices. This cannot be undone.",{name})
         : t("pricing.reset-service-detail","Every rate you changed on {name} returns to stock. Custom services are unaffected. This cannot be undone.",{name}),
       async () => {
+        if(!card.isConnected||!routeIsCurrent(token))return
+        const unlock=lockControls(card),note=card.querySelector('.pb-note')
         try {
-          // ?name=, not the path: a service the shop called "Front/Back" encodes to %2F, which the
-          // path-canonicalisation guard refuses — so in the path this button 404'd on exactly the
-          // names a shop is most likely to invent, and left the service unremovable.
           await api.del(`/api/pricebook?name=${encodeURIComponent(name)}&expected_revision=${encodeURIComponent(revision)}`)
-          toast(custom ? t("pricing.service-deleted","{name} deleted",{name}) : t("pricing.service-reset","{name} reset",{name})); if(card.isConnected&&routeIsCurrent(token))loadBook()
-        } catch (err) { toast(priceConflict(err)?conflictText():err.message, true);if(priceConflict(err)&&card.isConnected)card.querySelector('[data-pb-refresh]').hidden=false }
+          toast(custom?t("pricing.service-deleted","{name} deleted",{name}):t("pricing.service-reset","{name} reset",{name}))
+          if(!card.isConnected||!routeIsCurrent(token))return
+          // Reset changes the whole selected service and its matrix. Its prior
+          // displayed tokens cannot be used until an explicit fresh read.
+          card.dataset.rateRevision='';card.dataset.matrixRevision=''
+          if(name===focusedBookService)targetedRateDirty=false
+          const matrixSelected=name===mxState.service
+          if(matrixSelected){
+            ++mxLoad;mxState.revision='';mxState.bandsRevision=''
+            if(mxDirty&&$('#mx-note'))$('#mx-note').textContent=t('pricing.matrix-reset-draft','Saved rates for this matrix were reset. Your unsaved cell values remain on screen; refresh before saving.')
+          }
+          try{
+            const fresh=(await api.get('/api/pricebook')).services.find(s=>s.name===name)
+            if(!card.isConnected||!routeIsCurrent(token))return
+            // Do not call loadBook: the other service cards can contain unsaved
+            // edits, even when this particular reset was explicitly confirmed.
+            if(fresh){rememberService(fresh);card.outerHTML = serviceCard(fresh)}
+            else{
+              bookData.services=bookData.services.filter(s=>s.name!==name);card.remove()
+              const selector=$('#mx-svc');if(selector)[...selector.options].find(o=>o.value===name)?.remove()
+              const count=$('[data-pb-service-count]');if(count)count.textContent=t("pricing.services","{count} services",{count:document.querySelectorAll('.pb-svc').length})
+            }
+            if(matrixSelected&&name===mxState.service&&!mxDirty&&!mxBusy)await loadMatrix(name)
+          }catch{
+            if(card.isConnected&&routeIsCurrent(token)){
+              note.textContent=t('pricing.reset-reload-failed','The reset succeeded, but current rates could not be loaded. Compare the saved rates before editing again.')
+              card.querySelector('[data-pb-refresh]').hidden=false
+              // The matrix read may still succeed independently. Otherwise loadMatrix
+              // displays only its refresh action, never an old writable grid.
+              if(matrixSelected&&name===mxState.service&&!mxDirty&&!mxBusy)await loadMatrix(name)
+            }
+          }
+        } catch(err){
+          toast(priceConflict(err)?conflictText():err.message,true)
+          if(priceConflict(err)&&card.isConnected)card.querySelector('[data-pb-refresh]').hidden=false
+        }finally{unlock()}
       },
       custom ? t('pricing.delete-action','Delete') : t('pricing.reset-action','Reset'))
   })
