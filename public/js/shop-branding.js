@@ -2,17 +2,33 @@ import { store, api, toast } from './core.js'
 import { t } from './i18n.js'
 import { brandCss } from './shared/branding.js'
 let brandTheme = null
-const appearances = ['dark', 'light', 'air', 'storm']
-const nextAppearance = mode => appearances[(appearances.indexOf(mode)+1)%appearances.length]
-let themePending = false
+const appearances = ['dark', 'light', 'air', 'storm', 'glass']
+const choices = [...appearances,'system']
+let themePending = null
+const selectedTheme = () => {
+  const preferred=window.__me?.profile_preferences?.theme || store.get(preferenceKey())
+  return choices.includes(preferred)?preferred:brandTheme==='system'?'system':document.documentElement.dataset.theme
+}
 export function syncThemeControl() {
-  const button = document.getElementById('theme-toggle')
-  if (!button) return
-  const label = mode => mode==='storm' ? t('profile.storm','Downpour') : mode==='air' ? t('profile.air','Airy') : mode==='light' ? t('profile.light','Light') : t('profile.dark','Dark')
-  const current = document.documentElement.dataset.theme
-  const description = t('shell.theme_cycle','Appearance: {current}. Next: {next}.',{current:label(current),next:label(nextAppearance(current))})
-  button.setAttribute('aria-label',description)
-  button.title=description
+  const select = document.getElementById('theme-toggle')
+  if (!select?.options) return
+  const label = mode => ({
+    dark:t('profile.dark','Dark'),light:t('profile.light','Light'),
+    air:t('profile.air','Airy'),storm:t('profile.storm','Downpour'),
+    glass:t('profile.glass','Glass'),system:t('shell.theme_system','System')
+  })[mode]
+  for(const option of select.options)option.textContent=label(option.value)||option.value
+  select.value=themePending||selectedTheme()||'dark'
+  select.disabled=themePending!==null
+  const description=t('shell.appearance','Appearance')
+  select.setAttribute('aria-label',description)
+  select.title=description
+}
+export function openThemePicker() {
+  const select=document.getElementById('theme-toggle')
+  if(!select||select.disabled)return
+  select.focus()
+  try{select.showPicker?.()}catch{/* native picker unavailable; keyboard focus still works */}
 }
 
 const preferenceKey = () => `psc-theme:${window.__me?.slug || 'local'}`
@@ -66,6 +82,7 @@ export function applyShopBranding(settings, { resetTheme = false } = {}) {
     if (window.__me?.profile_preferences?.theme) rememberPersonalTheme(window.__me.profile_preferences.theme)
   } else syncThemeColor()   // the brand CSS above may have changed --bg without a theme flip
   brandTheme = settings.brand_theme
+  syncThemeControl()
   const logo = document.getElementById('brand-logo')
   if (logo) {
     const valid = /^[a-zA-Z0-9._-]+$/.test(settings.shop_logo || '')
@@ -87,16 +104,16 @@ function rememberPersonalTheme(theme) {
   }
 }
 export function applyPersonalTheme(theme) {
-  if([...appearances,'system'].includes(theme)){
+  if(choices.includes(theme)){
     setTheme(theme==='system'?systemTheme():theme)
     rememberPersonalTheme(theme)
   }
 }
-export async function toggleShopTheme() {
-  if(themePending)return
-  const next = nextAppearance(document.documentElement.dataset.theme)
+export async function changeShopTheme(next) {
+  if(themePending!==null || !choices.includes(next)) {syncThemeControl();return}
   if(window.__me?.can_edit_profile===true){
-    themePending=true
+    themePending=next
+    syncThemeControl()
     try{
       const data=await api.patch('/api/auth/profile',{theme:next})
       window.__me.profile_preferences={...window.__me.profile_preferences,theme:data.profile.theme}
@@ -104,14 +121,15 @@ export async function toggleShopTheme() {
       const select = document.getElementById('profile-theme')
       if(select)select.value=data.profile.theme
       window.dispatchEvent(new Event('psc:preferences'))
-    }catch{toast(t('profile.failed','Could not save your changes. Try again.'),true)}finally{themePending=false}
+    }catch{toast(t('profile.failed','Could not save your changes. Try again.'),true)}
+    finally{themePending=null;syncThemeControl()}
     return
   }
-  setTheme(next)
-  store.set(preferenceKey(), next)
-  store.set('psc-theme', next)
+  store.set(preferenceKey(),next)
+  applyPersonalTheme(next)
+  syncThemeControl()
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
-  if (window.__me?.profile_preferences?.theme==='system' || (!window.__me?.profile_preferences?.theme && brandTheme === 'system' && !store.get(preferenceKey())))
+  if (window.__me?.profile_preferences?.theme==='system' || (!window.__me?.profile_preferences?.theme && (store.get(preferenceKey())==='system' || (brandTheme === 'system' && !store.get(preferenceKey())))))
     setTheme(systemTheme())
 })

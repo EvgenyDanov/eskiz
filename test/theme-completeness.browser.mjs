@@ -35,7 +35,7 @@ async function check(p,selector,mode,name,{surface=false}={}){
  assert(colors.length,`${name} missing ${selector}`)
  for(const c of colors){
   const bg=luminance(c.background)
-  if(surface)assert(['light','air'].includes(mode)?bg>.65:bg<.20,`${name} ${selector} ${c.id||c.kind} surface ${bg.toFixed(2)} in ${mode}`)
+  if(surface)assert(['light','air','glass'].includes(mode)?bg>.65:bg<.20,`${name} ${selector} ${c.id||c.kind} surface ${bg.toFixed(2)} in ${mode}`)
   // Semantic controls and text must meet normal AA; leave intentional image/diagram content out.
   const contrast=ratio(c.foreground,c.background)
   assert(contrast>=4.5-0.03,`${name} ${selector} ${c.id||c.kind} contrast ${contrast.toFixed(2)} in ${mode} ${JSON.stringify(c)}`)
@@ -44,14 +44,12 @@ async function check(p,selector,mode,name,{surface=false}={}){
 }
 async function toggle(p,target){
  await p.evaluate(()=>{window.__themeAuditMarker='same-document'})
- for(let attempts=0;attempts<4 && await p.locator('html').getAttribute('data-theme')!==target;attempts++){
-  const previous=await p.locator('html').getAttribute('data-theme');await p.locator('#theme-toggle').click();await p.waitForFunction(mode=>document.documentElement.dataset.theme!==mode,previous)
- }
+ await p.locator('#theme-toggle').selectOption(target)
  await p.waitForFunction(mode=>document.documentElement.dataset.theme===mode,target)
  assert.equal(await p.evaluate(()=>window.__themeAuditMarker),'same-document','Theme toggle reloaded the page')
  const info=await p.evaluate(()=>({mode:document.documentElement.dataset.theme,scheme:getComputedStyle(document.documentElement).colorScheme,bg:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),meta:document.querySelector('meta[name=theme-color]').content,hint:localStorage.getItem('psc-theme')}))
- assert.equal(await p.locator('#theme-toggle .ico:visible').count(),1,'One current theme icon');
- assert.equal(info.mode,target);assert.equal(info.scheme,target==='air'?'light':target==='storm'?'dark':target);assert.equal(info.meta,info.bg);assert.equal(info.hint,target)
+ assert.equal(await p.locator('#theme-toggle').inputValue(),target,'Direct appearance selection');assert.equal(await p.locator('#theme-toggle option').count(),6,'Five themes plus system');assert.notEqual(await p.locator('#theme-toggle').evaluate(el=>getComputedStyle(el).backgroundImage),'none');assert.notEqual(await p.locator('#app-language').evaluate(el=>getComputedStyle(el).backgroundImage),'none')
+ assert.equal(info.mode,target);assert.equal(info.scheme,['air','glass'].includes(target)?'light':target==='storm'?'dark':target);assert.equal(info.meta,info.bg);assert.equal(info.hint,target)
  await check(p,'body',target,'first theme frame',{surface:true});await check(p,'.topbar',target,'first theme frame',{surface:true})
  // The actual authenticated profile is the source of truth across devices/reloads.
  const profile=await p.evaluate(()=>fetch('/api/auth/profile').then(r=>r.json()))
@@ -75,13 +73,13 @@ try{
   await context.addInitScript(()=>localStorage.setItem('eskiz-interface-language','ru'))
   try{
    await page.goto(f.server.base+'/#/');await page.locator('.tdy-pulse').waitFor();await page.waitForFunction(()=>window.__me?.can_edit_profile===true)
-   if(mobile)assert.equal(await page.locator('html').getAttribute('data-theme'),'storm','Saved profile appearance lost in a fresh browser context')
+   if(mobile)assert.equal(await page.locator('html').getAttribute('data-theme'),'glass','Saved profile appearance lost in a fresh browser context')
    if(await page.locator('html').getAttribute('data-theme')!=='dark')await toggle(page,'dark')
    else {
     // Ensure the profile itself now records a preference, even if it originally follows OS.
     await toggle(page,'light');await toggle(page,'dark')
    }
-   for(const mode of ['dark','light','air','storm']){
+   for(const mode of ['dark','light','air','storm','glass']){
     if(mode!=='dark')await toggle(page,mode)
     const selected=mobile?routes.filter(([n])=>['orders','inventory','storage','production','profile','automations'].includes(n)):routes
     for(const [name,path,selector] of selected){
@@ -112,25 +110,25 @@ try{
      if(await page.locator('#nav [data-nav-section]').first().isVisible().catch(()=>false))await check(page,'#nav [data-nav-section]',mode,'section navigation')
      await check(page,'#section-links',mode,'section secondary bar',{surface:true})
      await check(page,'#section-links a[aria-current=page]',mode,'active section destination')
-     if(mobile){const select=await check(page,'#section-select',mode,'mobile section select',{surface:true});assert.equal(select[0].scheme,mode==='air'?'light':mode==='storm'?'dark':mode)}
+     if(mobile){const select=await check(page,'#section-select',mode,'mobile section select',{surface:true});assert.equal(select[0].scheme,['air','glass'].includes(mode)?'light':mode==='storm'?'dark':mode)}
     } else {
      await check(page,'#sidebar .nav a',mode,'navigation links')
      if(await page.locator('#sidebar .nav-workspace select').isVisible().catch(()=>false)){
-      const select=await check(page,'#sidebar .nav-workspace select',mode,'workspace select',{surface:true});assert.equal(select[0].scheme,mode==='air'?'light':mode==='storm'?'dark':mode)
+      const select=await check(page,'#sidebar .nav-workspace select',mode,'workspace select',{surface:true});assert.equal(select[0].scheme,['air','glass'].includes(mode)?'light':mode==='storm'?'dark':mode)
      }
     }
     await snapshot(page,`navigation-${mode}-${mobile?'mobile':'desktop'}`)
     if(mobile&&await page.locator('#drawer-backdrop').isVisible().catch(()=>false))await page.locator('#drawer-backdrop').click({position:{x:375,y:30}})
    }
-   await page.reload();await page.locator('.jcard').first().waitFor();await isolation.waitForIdle({quietMs:200,timeoutMs:10000});assert.equal(await page.locator('html').getAttribute('data-theme'),'storm','Saved profile appearance lost on reload')
+   await page.reload();await page.locator('.jcard').first().waitFor();await isolation.waitForIdle({quietMs:200,timeoutMs:10000});assert.equal(await page.locator('html').getAttribute('data-theme'),'glass','Saved profile appearance lost on reload')
    const aliases=await page.evaluate(()=>['--border','--muted','--txt-1','--green','--warn','--surface-2','--card'].map(k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim()))
    assert(aliases.every(Boolean),'ERP surface aliases missing')
    if(!mobile){
     await page.goto(f.server.base+'/#/tv?department='+encodeURIComponent('route:sewing'));await page.locator('.tv-card').first().waitFor();assert.equal(await page.locator('html').getAttribute('data-theme'),'dark','Production TV should use its intentional dark palette')
-    await page.goto(f.server.base+'/#/board');await page.locator('.jcard').first().waitFor();await page.waitForFunction(()=>document.documentElement.dataset.theme==='storm');assert.equal(await page.evaluate(()=>localStorage.getItem('psc-theme')),'storm','TV altered the saved personal theme')
+    await page.goto(f.server.base+'/#/board');await page.locator('.jcard').first().waitFor();await page.waitForFunction(()=>document.documentElement.dataset.theme==='glass');assert.equal(await page.evaluate(()=>localStorage.getItem('psc-theme')),'glass','TV altered the saved personal theme')
    } else {
-    await page.goto(f.server.base+'/#/profile');await page.locator('#profile-theme').waitFor();await page.locator('#profile-theme').selectOption('system');await page.locator('#profile-save-preferences').click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');assert.equal(await page.evaluate(()=>localStorage.getItem('psc-theme')),null,'System preference froze to old local hint')
-    await page.emulateMedia({colorScheme:'light'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');assert.equal(await page.evaluate(()=>localStorage.getItem('psc-theme')),null)
+    await page.goto(f.server.base+'/#/profile');await page.locator('#profile-theme').waitFor();await page.locator('#theme-toggle').selectOption('system');await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');assert.equal(await page.locator('#profile-theme').inputValue(),'system');assert.equal(await page.evaluate(()=>localStorage.getItem('psc-theme')),null,'System preference froze to old local hint')
+    await page.emulateMedia({colorScheme:'light'});await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');assert.equal(await page.evaluate(()=>localStorage.getItem('psc-theme')),null);assert.equal(await page.locator('#theme-toggle').inputValue(),'system')
     // A genuinely unauthenticated page: do not invalidate the active SPA session mid-navigation.
     const loginContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'light',locale:'ru-RU',serviceWorkers:'block'})
     const loginEvidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},loginIsolation=await isolateBrowser(loginContext,f.server.base,loginEvidence),loginPage=await loginContext.newPage(),loginErrors=[]
@@ -138,7 +136,7 @@ try{
     try{
      await loginPage.goto(f.server.base+'/login');await loginPage.locator('#f-email').waitFor();assert.equal(await loginPage.locator('html').evaluate(n=>getComputedStyle(n).colorScheme),'light');await check(loginPage,'#f-email','light','sign-in input',{surface:true})
      await snapshot(loginPage,'login-light-mobile')
-     await loginPage.evaluate(()=>localStorage.setItem('psc-theme','air'));await loginPage.reload();await loginPage.locator('#f-email').waitFor();assert.equal(await loginPage.locator('html').getAttribute('data-theme'),'air');await check(loginPage,'#f-email','air','sign-in input',{surface:true});await snapshot(loginPage,'login-air-mobile');await loginPage.evaluate(()=>localStorage.setItem('psc-theme','storm'));await loginPage.reload();await loginPage.locator('#f-email').waitFor();assert.equal(await loginPage.locator('html').getAttribute('data-theme'),'storm');await check(loginPage,'#f-email','storm','sign-in input',{surface:true});await snapshot(loginPage,'login-storm-mobile');await loginPage.evaluate(()=>localStorage.removeItem('psc-theme'));await loginPage.reload()
+     await loginPage.evaluate(()=>localStorage.setItem('psc-theme','air'));await loginPage.reload();await loginPage.locator('#f-email').waitFor();assert.equal(await loginPage.locator('html').getAttribute('data-theme'),'air');await check(loginPage,'#f-email','air','sign-in input',{surface:true});await snapshot(loginPage,'login-air-mobile');await loginPage.evaluate(()=>localStorage.setItem('psc-theme','storm'));await loginPage.reload();await loginPage.locator('#f-email').waitFor();assert.equal(await loginPage.locator('html').getAttribute('data-theme'),'storm');await check(loginPage,'#f-email','storm','sign-in input',{surface:true});await snapshot(loginPage,'login-storm-mobile');await loginPage.evaluate(()=>localStorage.setItem('psc-theme','glass'));await loginPage.reload();await loginPage.locator('#f-email').waitFor();assert.equal(await loginPage.locator('html').getAttribute('data-theme'),'glass');await check(loginPage,'#f-email','glass','sign-in input',{surface:true});await snapshot(loginPage,'login-glass-mobile');await loginPage.evaluate(()=>localStorage.removeItem('psc-theme'));await loginPage.reload()
      await loginPage.emulateMedia({colorScheme:'dark'});await loginPage.waitForFunction(()=>getComputedStyle(document.documentElement).colorScheme==='dark');await check(loginPage,'#f-email','dark','sign-in input',{surface:true})
     }finally{await loginIsolation.waitForIdle();await loginIsolation.close();assert.deepEqual(loginErrors,[]);assert.deepEqual(loginEvidence.networkErrors,[]);assert.deepEqual(loginEvidence.blockedRequests,[]);await loginContext.close()}
    }

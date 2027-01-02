@@ -1,7 +1,7 @@
 /* Press-position illumination, inspired by millkivey/apple-buttons.
    No third-party runtime, pointer capture, layout mutation, animation loop or
    click interception. Existing primary buttons keep their hit target. */
-const isAirFamily=()=>['air','storm'].includes(document.documentElement.dataset.theme)
+const isAirFamily=()=>['air','storm','glass'].includes(document.documentElement.dataset.theme)
 let active = null
 function clear() {
   if (!active) return

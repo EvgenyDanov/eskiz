@@ -155,7 +155,7 @@ test('theme-dependent colours come from tokens, and the light palettes agree', (
   assert.match(auth, new RegExp(`:root, :root\\[data-theme="light"\\] \\{[^}]*--accent:${lightAccent};`, 'i'), 'auth.html light accent matches the app')
   assert.match(auth, /__SOURCE_LINK__/, 'the AGPL source offer placeholder stays')
   const brand = read('public/js/shop-branding.js')
-  assert.match(brand, /meta\[name="theme-color"\]/); assert.match(brand, /setTheme\(next\)/)
+  assert.match(brand, /meta\[name="theme-color"\]/); assert.match(brand, /applyPersonalTheme\(next\)/)
 })
 
 test('desktop section navigation and mobile section picker are semantic and accessible', () => {

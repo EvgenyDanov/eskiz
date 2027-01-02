@@ -9,8 +9,8 @@ import {isolateBrowser,redact} from './browser/isolation.mjs'
 import {chooseTheme} from './browser/choose-theme.mjs'
 const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE||join(tmpdir(),'eskiz-browser-tools/node_modules/playwright/index.mjs')).href)
 const f=await makeStatsFixture();let browser
-const theme=process.env.PSC_AIR_THEME==='storm'?'storm':'air'
-const expected=theme==='storm'?{scheme:'dark',bg:'#303b35',label:/Ливень/}:{scheme:'light',bg:'#eaf0f6',label:/Воздушная/}
+const theme=['storm','glass'].includes(process.env.PSC_AIR_THEME)?process.env.PSC_AIR_THEME:'air'
+const expected=theme==='storm'?{scheme:'dark',bg:'#32383f',label:/Ливень/}:theme==='glass'?{scheme:'light',bg:'#e3eaf4',label:/Стекло/}:{scheme:'light',bg:'#eaf0f6',label:/Воздушная/}
 const out=process.env.PSC_AIR_SCREENSHOTS
 if(out)mkdirSync(out,{recursive:true})
 try {
@@ -26,17 +26,17 @@ try {
     await p.locator('#profile-theme').selectOption(theme);await p.locator('#profile-save-preferences').click();await p.waitForFunction(value=>document.documentElement.dataset.theme===value,theme)
    }else assert.equal(await p.locator('html').getAttribute('data-theme'),theme,'Fresh context lost account preference')
    assert.equal(await p.locator('#profile-theme').inputValue(),theme)
-   assert.match(await p.locator('#theme-toggle').getAttribute('aria-label'),expected.label)
-   assert.equal(await p.locator('#theme-toggle .theme-'+theme).isVisible(),true)
-   assert.equal(await p.locator('#theme-toggle .theme-sun').isVisible(),false)
-   assert.equal(await p.locator('#theme-toggle .theme-moon').isVisible(),false)
-   assert.equal(await p.locator('#theme-toggle .theme-'+(theme==='air'?'storm':'air')).isVisible(),false)
+   assert.equal(await p.locator('#theme-toggle').getAttribute('aria-label'),'Тема оформления')
+   assert.equal(await p.locator('#theme-toggle').inputValue(),theme)
+   assert.match(await p.locator('#theme-toggle option:checked').textContent(),expected.label)
+   assert.deepEqual(await p.locator('#theme-toggle option').evaluateAll(nodes=>nodes.map(n=>n.value)),['dark','light','air','storm','glass','system'])
    for(const [name,path,selector] of [['home','/','.tdy-pulse'],['orders','/board','.jcard'],['catalog','/catalog','.catalog-page'],['new-order','/do/job','#order-create-form'],['pricing','/pricing/profiles','#view'],['profile','/profile','#profile-theme']]){
     await p.goto(f.server.base+'/#'+path);await p.locator(selector).first().waitFor({state:'attached'});await isolation.waitForIdle({quietMs:180,timeoutMs:10000})
     const result=await p.evaluate(()=>({mode:document.documentElement.dataset.theme,scheme:getComputedStyle(document.documentElement).colorScheme,bg:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),meta:document.querySelector('meta[name=theme-color]').content,w:document.documentElement.scrollWidth,inner:innerWidth,header:getComputedStyle(document.querySelector('.business-header')).backgroundColor}))
     assert.equal(result.mode,theme,name);assert.equal(result.scheme,expected.scheme);assert.equal(result.bg,expected.bg);assert.equal(result.meta,result.bg)
     assert(result.w<=result.inner+1,name+' document overflow '+JSON.stringify(result))
-    if(theme==='storm'&&name==='new-order')assert.equal(await p.locator('#job-title').evaluate(el=>getComputedStyle(el,'::placeholder').color),'rgb(176, 190, 177)')
+    if(theme==='glass'&&name==='catalog'){const material=await p.locator('.business-header').evaluate(e=>({blur:getComputedStyle(e).backdropFilter,bg:getComputedStyle(e).backgroundColor}));assert.match(material.blur,/blur/);assert.match(material.bg,/rgba/)}
+    if(theme==='storm'&&name==='new-order')assert.equal(await p.locator('#job-title').evaluate(el=>getComputedStyle(el,'::placeholder').color),'rgb(183, 196, 206)')
     if(out)await p.screenshot({path:join(out,name+'-'+width+'.png'),animations:'disabled'})
    }
    if(width===1440){
@@ -61,8 +61,15 @@ try {
     assert.equal(await p.evaluate(()=>window.__airCapsules),before)
     await p.emulateMedia({reducedMotion:'no-preference'})
     await p.goto(f.server.base+'/#/profile');await p.locator('#profile-theme').waitFor()
-    await chooseTheme(p,'dark');await chooseTheme(p,'light');await chooseTheme(p,'air');await chooseTheme(p,'storm');await chooseTheme(p,theme)
+    await chooseTheme(p,'dark');await chooseTheme(p,'light');await chooseTheme(p,'air');await chooseTheme(p,'storm');await chooseTheme(p,'glass');await chooseTheme(p,theme)
     assert.equal(await p.locator('#profile-theme').inputValue(),theme)
+    const endpoint=f.server.base+'/api/auth/profile'
+    await p.route(endpoint,route=>route.request().method()==='PATCH'?route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:'Synthetic rejected preference'})}):route.fallback())
+    const failedResponse=p.waitForResponse(r=>r.url()===endpoint&&r.request().method()==='PATCH')
+    await p.locator('#theme-toggle').selectOption(theme==='glass'?'storm':'glass')
+    assert.equal((await failedResponse).status(),409)
+    await p.waitForFunction(value=>document.documentElement.dataset.theme===value&&document.querySelector('#theme-toggle').value===value&&!document.querySelector('#theme-toggle').disabled,theme)
+    await p.unroute(endpoint)
     await p.reload();await p.locator('#profile-theme').waitFor();assert.equal(await p.locator('html').getAttribute('data-theme'),theme)
    }
    console.log('PASS',width,theme,'theme, persistence, toolbar, six routes without document overflow')

@@ -53,10 +53,10 @@ try{
  await p.goto(f.server.base+'/#/work-order/job/'+job.id);await p.waitForFunction(()=>document.querySelector('#section-links [aria-current=page]')?.getAttribute('href')==='#/board')
  assert.equal(await p.locator('#nav [aria-current=true]').getAttribute('data-nav-section'),'orders')
  for(const selector of ['#theme-toggle','#app-language','#new-trigger','#search-trigger','#profile-link'])assert.equal(await p.locator(selector).isVisible(),true,`${selector} missing`)
- const theme=await p.locator('html').getAttribute('data-theme');await p.locator('#theme-toggle').click();await p.waitForFunction(previous=>document.documentElement.dataset.theme!==previous,theme)
+ const theme=await p.locator('html').getAttribute('data-theme');await p.locator('#theme-toggle').selectOption(theme==='dark'?'glass':'dark');await p.waitForFunction(previous=>document.documentElement.dataset.theme!==previous,theme)
  assert.equal(await p.locator('#nav [aria-current=true]').getAttribute('data-nav-section'),'orders')
  const nextTheme=await p.locator('html').getAttribute('data-theme');await p.reload();await p.waitForFunction(expected=>document.documentElement.dataset.theme===expected&&!!document.querySelector('#section-links [aria-current=page]'),nextTheme)
- await p.locator('#theme-toggle').click();await p.waitForFunction(previous=>document.documentElement.dataset.theme!==previous,nextTheme)
+ await p.locator('#theme-toggle').selectOption(theme);await p.waitForFunction(previous=>document.documentElement.dataset.theme!==previous,nextTheme)
  if(process.env.PSC_NAV_AUDIT_DIR){mkdirSync(process.env.PSC_NAV_AUDIT_DIR,{recursive:true});await p.screenshot({path:join(process.env.PSC_NAV_AUDIT_DIR,'owner-order-wide.png'),animations:'disabled'})}
  await owner.end()
  const mobile=await open(f.manager.cookie,'en',390),m=mobile.page

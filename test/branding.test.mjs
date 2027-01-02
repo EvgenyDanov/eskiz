@@ -21,9 +21,9 @@ test('custom shop colors preserve readable text in both appearances and reject C
     '#00ff00',
     '#123456'
   ])
-    for (const mode of ['light', 'dark', 'air', 'storm']) {
+    for (const mode of ['light', 'dark', 'air', 'storm', 'glass']) {
       const t = brandTokens({ brand_primary: primary, brand_secondary: primary }, mode),
-        surface = mode === 'storm' ? '#526058' : mode === 'dark' ? '#1b2029' : mode === 'air' ? '#e5edf6' : '#eceff4'
+        surface = mode === 'storm' ? '#56616b' : mode === 'dark' ? '#1b2029' : mode === 'air' ? '#e5edf6' : mode === 'glass' ? '#e0e7f2' : '#eceff4'
       assert(contrast(t['--accent'], surface) >= 4.5)
       assert(contrast(t['--accent'], t['--accent-ink']) >= 4.5)
       assert(contrast(t['--accent-dim'], '#eafff8') >= 4.5)

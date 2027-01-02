@@ -1,5 +1,6 @@
 import { $, $$, el, esc, go, on, trapTab, focusKeeper } from './core.js'
 import { openSearch } from './views/search.js'
+import { openThemePicker } from './shop-branding.js'
 import { th } from './i18n.js'
 import { createActionsFor } from './shared/create-actions.js'
 
@@ -60,7 +61,7 @@ const SHORTCUTS = [
   { keys: ['⌘K', '/'], desc: 'Search & run commands' },
   { keys: ['g then …'], desc: 'Go to a page (see below)' },
   { keys: ['n'], desc: 'Create (order / invoice / other document, depending on page and access)' },
-  { keys: ['t'], desc: 'Toggle light / dark' },
+  { keys: ['t'], desc: 'Open appearance selector' },
   { keys: ['?'], desc: 'This help' },
   { keys: ['Esc'], desc: 'Close anything' },
 ]
@@ -115,7 +116,7 @@ export function wireKeys() {
         break
       }
       case 'a': e.preventDefault(); window.dispatchEvent(new Event('psc:assistant')); break
-      case 't': e.preventDefault(); $('#theme-toggle')?.click(); break
+      case 't': e.preventDefault(); openThemePicker(); break
       default: break
     }
   })

@@ -9916,7 +9916,7 @@ app.put('/api/settings', requireRole('manager'), wrap(async (req, res) => {
   // and pins the address at every connect; this is so the shop hears it while saving).
   if ('smtp_host' in patch) { const why = await smtpHostProblem(patch.smtp_host); if (why) return res.status(400).json({ error: why, code: 'smtp_host_blocked' }) }
   for(const key of ['brand_primary','brand_secondary'])if(key in patch){if(!validBrandColor(patch[key]))return res.status(400).json({error:'Choose a six-digit hex color, such as #2563eb, or leave it blank for the default.'});patch[key]=patch[key].toLowerCase()}
-  if('brand_theme' in patch && !BRAND_THEMES.includes(patch.brand_theme))return res.status(400).json({error:'Choose a light, dark, airy, downpour or system appearance.'})
+  if('brand_theme' in patch && !BRAND_THEMES.includes(patch.brand_theme))return res.status(400).json({error:'Choose an available appearance.'})
   if ('payment_provider' in patch && !['stripe','authorize_net','off'].includes(patch.payment_provider)) return res.status(400).json({error:'Choose Stripe, Authorize.net or off.'})
   if ('anet_environment' in patch && !['sandbox','live'].includes(patch.anet_environment)) return res.status(400).json({error:'Choose sandbox or live.'})
   if ('anet_currency' in patch && !/^[A-Z]{3}$/.test(String(patch.anet_currency))) return res.status(400).json({error:'Use a three-letter merchant currency.'})

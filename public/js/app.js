@@ -16,7 +16,7 @@ import { companyDepartmentsView } from './views/company-departments.js'
 import { companyPickingAccessView } from './views/company-picking-access.js'
 import { companyAccessView } from './views/company-access.js'
 import { companyOrderAccessView, companyContactAccessView } from './views/company-order-access.js'
-import { applyShopBranding,toggleShopTheme,syncThemeControl } from './shop-branding.js'
+import { applyShopBranding,changeShopTheme,syncThemeControl } from './shop-branding.js'
 import {captureAirNav,animateAirNav} from './air-effects.js'
 import {suppliersView} from './views/suppliers.js'
 import {costingView,costingSettingsView,jobCostingView} from './views/costing.js'
@@ -502,7 +502,7 @@ wireSearchHotkey()
 wireKeys()
 
 // Переключатель темы сохраняет выбор; плавный переход всего интерфейса обеспечен transition у body.
-$('#theme-toggle').onclick = toggleShopTheme
+$('#theme-toggle').onchange = e=>changeShopTheme(e.currentTarget.value)
 
 // Постоянный элемент шапки: не пересоздаётся при смене маршрута или обновлении счётчиков.
 const lang = $('#app-language')

@@ -710,7 +710,7 @@ export function wireTouchPress() {
   }
   releaseTouchPress = () => clear()
   const options = {capture:true, passive:true}
-  const controls = 'button.btn,a.btn[href],button.icon-btn,button.theme-toggle,.modal-h button.x,.section-link[href],.section-page[href],.section-more summary,.profile-link[href],a.create-action[href],.tabs button,.module-expander>summary'
+  const controls = 'button.btn,a.btn[href],button.icon-btn,.modal-h button.x,.section-link[href],.section-page[href],.section-more summary,.profile-link[href],a.create-action[href],.tabs button,.module-expander>summary'
   document.addEventListener('pointerdown', event => {
     if (event.pointerType !== 'touch') return
     if (!event.isPrimary) { clear(); return } // multi-touch is a gesture, not a held button

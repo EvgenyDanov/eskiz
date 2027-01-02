@@ -1,10 +1,7 @@
-// Theme cycling supports four modes. Wait for persisted preference after each click.
-export async function chooseTheme(page, target) {
- for(let i=0;i<4;i++){
-  const mode=await page.locator('html').getAttribute('data-theme')
-  if(mode===target)return
-  await page.locator('#theme-toggle').click()
-  await page.waitForFunction(previous=>document.documentElement.dataset.theme!==previous,mode)
- }
- if(await page.locator('html').getAttribute('data-theme')!==target)throw Error('Theme not selected: '+target)
+// Theme picker is a native select. Wait for persisted preference after selection.
+export async function chooseTheme(page,target) {
+ const select=page.locator('#theme-toggle')
+ await select.waitFor()
+ if(await select.inputValue()!==target)await select.selectOption(target)
+ await page.waitForFunction(mode=>document.documentElement.dataset.theme===mode&&document.querySelector('#theme-toggle').value===mode&&!document.querySelector('#theme-toggle').disabled,target)
 }

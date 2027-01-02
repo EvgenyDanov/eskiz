@@ -261,29 +261,21 @@ a.host-badge:hover { color: var(--accent); }
 
 .card { transition: border-color .15s ease, box-shadow .2s ease, transform .2s ease; }
 
-.theme-toggle {
-  width: 34px; height: 34px; flex: none; border-radius: var(--r-md); border: 1px solid var(--line-2);
-  background: var(--panel-2); cursor: pointer; position: relative; transition: .18s; overflow: hidden;
-}
-@media (hover:hover) and (pointer:fine) { .theme-toggle:not(:disabled):hover { border-color: var(--accent); } }
-.theme-toggle { display:grid; place-items:center; }
-.theme-toggle .ico { width:20px; height:20px; }
-.theme-toggle .theme-moon, :root[data-theme="light"] .theme-toggle .theme-sun { display:none; }
-:root[data-theme="light"] .theme-toggle .theme-moon { display:block; }
 
 /* A compact native language selector beside theme: browser keyboard and touch menu semantics. */
 .topbar-preferences { display: flex; align-items: center; flex: none; gap: 6px; }
-.topbar-preferences .theme-toggle { color: var(--txt-2); }
-.topbar-preferences select.language-select {
+.topbar-preferences select:is(.language-select,.theme-select) {
   width: 62px; height: 34px; min-width: 0; flex: none; padding: 0 23px 0 9px;
   background-color: var(--panel-2); background-position: right 9px center; background-size: 9px;
   color: var(--txt); font-size: var(--fs-xs); font-weight: 650; cursor: pointer;
 }
-@media (hover:hover) and (pointer:fine) { .topbar-preferences select.language-select:hover:not(:disabled) { border-color: var(--accent); } }
-.topbar-preferences select.language-select:disabled { opacity: .6; cursor: not-allowed; }
-.topbar-preferences select.language-select option { background: var(--panel); color: var(--txt); }
+@media (hover:hover) and (pointer:fine) { .topbar-preferences select:is(.language-select,.theme-select):hover:not(:disabled) { border-color: var(--accent); } }
+.topbar-preferences select:is(.language-select,.theme-select):disabled { opacity: .6; cursor: not-allowed; }
+.topbar-preferences select:is(.language-select,.theme-select) option { background: var(--panel); color: var(--txt); }
+.topbar-preferences select.theme-select {width:124px}
 @media (max-width: 900px) {
   .topbar-preferences select.language-select { height: var(--tap); width: 64px; }
+  .topbar-preferences select.theme-select { height:var(--tap); width:124px; }
 }
 
 
@@ -1820,7 +1812,6 @@ select:focus-visible, textarea:focus-visible, .chip:focus-visible, [tabindex]:fo
 @media (max-width: 900px) {
   .nav a       { min-height: var(--tap); }
   .logout-btn  { width: var(--tap); height: var(--tap); }
-  .theme-toggle{ width: var(--tap); height: var(--tap); }
   .menu-btn    { width: var(--tap); height: var(--tap); }
   /* WCAG 2.5.5: interactive controls reach a 44px touch target on phones/tablets. A production
      floor is a mobile context; a 24px destructive button is the worst offender this fixes. */
@@ -2091,7 +2082,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
   .topbar .spacer { display: none; }
   .topbar h2 { flex: 1 1 80px; min-width: 0; }
   .topbar-preferences { margin-left: auto; }
-  .topbar-preferences .theme-toggle { width: var(--tap); height: var(--tap); }
   .searchtrigger { display: flex; align-items: center; justify-content: center; flex: none; min-width: 0; width: var(--tap); height: var(--tap); padding: 0; gap: 0; font-size: 0; color: var(--txt-2); background: var(--panel-2); border-color: var(--line-2); }
   .searchtrigger kbd { display: none; }
   .searchtrigger svg.ico { width: 17px; height: 17px; }

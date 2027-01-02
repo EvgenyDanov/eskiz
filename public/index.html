@@ -47,14 +47,15 @@
       // else on the page. An unreadable preference must cost the theme, never the app.
       var saved = null;
       try { saved = localStorage.getItem('psc-theme'); } catch (e) { saved = null; }
-      var t = forced || (['light','dark','air','storm'].includes(saved) ? saved : null);
+      var t = forced || (['light','dark','air','storm','glass'].includes(saved) ? saved : null);
       if (!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', t);
       // The browser chrome follows the theme too; shop-branding.js keeps it in sync after a toggle.
       var tc = document.querySelector('meta[name="theme-color"]');
       if (tc && t === 'light') tc.setAttribute('content', '#f5f7fa');
       if (tc && t === 'air') tc.setAttribute('content', '#eaf0f6');
-      if (tc && t === 'storm') tc.setAttribute('content', '#303b35');
+      if (tc && t === 'storm') tc.setAttribute('content', '#32383f');
+      if (tc && t === 'glass') tc.setAttribute('content', '#e3eaf4');
     })();
   </script>
   <link rel="stylesheet" href="/css/order-create.css?v=__ASSET_V__">
@@ -594,7 +595,14 @@
         <button class="btn secondary new-trigger" id="new-trigger" type="button" title="Create an order, document or record" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg> <span class="lbl">New</span></button>
         <button class="asst-trigger" id="asst-trigger" title="Ask the assistant (a)"><svg class="spark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-conversations"></use></svg> <span class="lbl">Ask</span></button>
         <div class="topbar-preferences">
-          <button class="theme-toggle" id="theme-toggle" type="button" title="Switch appearance" aria-label="Switch appearance"><svg class="ico theme-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-sun"></use></svg><svg class="ico theme-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-moon"></use></svg><svg class="ico theme-air" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 8h13a2.5 2.5 0 1 0-2.5-2.5M3 12h17M3 16h10a2.5 2.5 0 1 1-2.5 2.5"/></svg><svg class="ico theme-storm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 16a5 5 0 1 1 1-9.9 6 6 0 0 1 11 3.1A3.5 3.5 0 0 1 18 16h-3M12 12l-3 5h4l-3 5"/></svg></button>
+          <select class="input theme-toggle theme-select" id="theme-toggle" aria-label="Appearance" title="Appearance" disabled>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+            <option value="air">Airy</option>
+            <option value="storm">Downpour</option>
+            <option value="glass">Glass</option>
+            <option value="system">System</option>
+          </select>
           <select class="input language-select" id="app-language" aria-label="Interface language" title="Interface language" disabled>
             <option value="ru" lang="ru" aria-label="Русский" title="Русский">RU</option>
             <option value="en" lang="en" aria-label="English" title="English">EN</option>

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <script>try{var t=localStorage.getItem('psc-theme');if(t==='light'||t==='dark'||t==='air'||t==='storm')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+  <script>try{var t=localStorage.getItem('psc-theme');if(t==='light'||t==='dark'||t==='air'||t==='storm'||t==='glass')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
@@ -16,7 +16,7 @@
       --field:#ffffff; --accent:#2a3bd6; --accent-ink:#ffffff; --red:#b31f2a; color-scheme:light;
     }
     @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]):not([data-theme="air"]) {
+      :root:not([data-theme="light"]):not([data-theme="air"]):not([data-theme="glass"]) {
         --bg:#0a0c0f; --panel:#151920; --line:#242a34; --txt:#eef1f6; --dim:#9aa5b6;
         --field:#0f141b; --accent:#93a4ff; --accent-ink:#0a0d22; --red:#ff5f6d; color-scheme:dark;
       }
@@ -31,12 +31,19 @@
     }
     :root[data-theme="air"] .card { border-radius:20px; box-shadow:0 12px 40px rgb(52 78 111 / .12),inset 0 1px 0 #fff; }
     :root[data-theme="storm"] {
-      --bg:#303b35; --panel:#39463f; --line:#536157; --txt:#edf4ed; --dim:#cbd8cd;
-      --field:#303b35; --accent:#d1dfb5; --accent-ink:#253226; --red:#ffc0bf; color-scheme:dark;
+      --bg:#32383f; --panel:#3e454d; --line:#56616b; --txt:#edf2f5; --dim:#ced7de;
+      --field:#32383f; --accent:#c5d9ec; --accent-ink:#23303c; --red:#ffc0c5; color-scheme:dark;
     }
-    :root[data-theme="storm"] body { background:linear-gradient(140deg,#303b35,#414f43 56%,#343e36); }
-    :root[data-theme="storm"] .card { border-radius:20px; box-shadow:0 12px 40px rgb(19 27 21 / .26),inset 0 1px 0 rgb(211 230 193 / .12); }
-    :root[data-theme="storm"] input::placeholder {color:#b0beb1;opacity:1}
+    :root[data-theme="storm"] body { background:linear-gradient(140deg,#32383f,#414b54 56%,#343b42); }
+    :root[data-theme="storm"] .card { border-radius:20px; box-shadow:0 12px 40px rgb(20 26 33 / .26),inset 0 1px 0 rgb(207 224 238 / .12); }
+    :root[data-theme="storm"] input::placeholder {color:#b7c4ce;opacity:1}
+    :root[data-theme="glass"] {
+      --bg:#e3eaf4; --panel:rgb(252 253 255 / .82); --line:#c9d6e5; --txt:#203248; --dim:#475b73;
+      --field:#f9fbfe; --accent:#345a8a; --accent-ink:#fff; --red:#9f2631; color-scheme:light;
+    }
+    :root[data-theme="glass"] body { background:radial-gradient(ellipse at 6% 4%,#e0e9fa,transparent 58%),radial-gradient(ellipse at 95% 95%,#e9ddeb,transparent 55%),#e3eaf4; }
+    :root[data-theme="glass"] .card { border-radius:20px; box-shadow:inset 0 1px 0 #fff,0 12px 40px rgb(52 78 111 / .12);backdrop-filter:blur(16px) saturate(1.15); }
+    @media(prefers-reduced-transparency:reduce),(forced-colors:active){:root[data-theme="glass"] .card{background:#fff;backdrop-filter:none}}
     * { box-sizing: border-box; }
     body { margin:0; min-height:100vh; font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
       background:var(--bg); color:var(--txt);
@@ -46,7 +53,7 @@
     .brand .dot { width:11px; height:11px; border-radius:50%; background:var(--accent); display:block; }
     .brand h1 { font-size:18px; margin:0; font-weight:700; letter-spacing:-.2px; }
     .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:26px; box-shadow:0 8px 30px rgba(20,30,50,.08); }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="air"]) .card { box-shadow:0 20px 60px rgba(0,0,0,.4); } }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="air"]):not([data-theme="glass"]) .card { box-shadow:0 20px 60px rgba(0,0,0,.4); } }
     :root[data-theme="dark"] .card { box-shadow:0 20px 60px rgba(0,0,0,.4); }
     .tabs { display:flex; gap:6px; background:var(--field); border:1px solid var(--line); border-radius:10px; padding:4px; margin-bottom:20px; }
     .tabs button { flex:1; padding:9px 6px; border:0; background:transparent; color:var(--dim); font:inherit; font-weight:600; border-radius:7px; cursor:pointer; white-space:nowrap; }
