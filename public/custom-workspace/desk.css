@@ -186,6 +186,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .desk-report button[type=submit]{justify-self:stretch}
 .desk-work-pause{align-items:center;gap:8px}
 .desk-work-pause span,.desk-work-action-status{color:var(--muted);font-size:13px}
+.desk-work-group{display:grid;gap:12px;min-width:0}.desk-work-group>h2{font-size:16px;margin:6px 0 0;color:var(--txt)}.desk-work-list-card>h3{margin:0 0 7px;font-size:19px;overflow-wrap:anywhere}
 .desk-work-list-card>button{margin-top:4px}
 @media(max-width:680px){
  .desk-work-toolbar .desk-button,.desk-work-task button,.desk-work-list-card>button,.desk-work-amount input{min-height:48px}
