@@ -224,6 +224,7 @@ route(/^\/admin\/updates$/, updatesView)
 
 let badges = {}
 let lastNavPath = null, lastSectionId = null
+const tinySectionNav = matchMedia('(max-width: 340px)')
 const narrowSectionNav = matchMedia('(max-width: 760px)')
 const compactSectionNav = matchMedia('(max-width: 1100px)')
 const icon = (name, cls) => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`
@@ -263,7 +264,7 @@ function drawNav() {
     if(group&&group.id!==section?.id)location.hash='#'+group.items[0].href
   }
   const pageLink=n=>`<a data-nav-page href="#${n.href==='/pricing'&&me.can_manage===true?'/pricing/profiles':n.href}" class="section-page${active?.href===n.href?' is-current':''}"${active?.href===n.href?' aria-current="page"':''}>${icon(n.ico,'ico')}<span>${th(n.navLabelKey||n.labelKey,n.name)}</span>${count(n)?`<span class="section-count">${esc(count(n))}</span>`:''}</a>`
-  const items=section?.items||[],limit=narrowSectionNav.matches?2:compactSectionNav.matches?5:8
+  const items=section?.items||[],limit=tinySectionNav.matches?1:narrowSectionNav.matches?2:compactSectionNav.matches?5:8
   let visible=items.slice(0,limit)
   // Long lists don't conceal the active item in More after a deep link.
   if(active&&!visible.includes(active)&&items.some(n=>n.href===active.href))visible=[...visible.slice(0,limit-1),active]
@@ -282,6 +283,7 @@ function drawNav() {
   const label=$('#new-trigger .lbl'),button=$('#new-trigger')
   if(label&&button){label.textContent=t('shell.new','New');button.title=t('shell.new_title','Create an order, document or record')}
 }
+tinySectionNav.addEventListener('change',drawNav)
 narrowSectionNav.addEventListener('change',drawNav)
 compactSectionNav.addEventListener('change',drawNav)
 document.addEventListener('click',e=>{if(!e.target.closest?.('.section-more'))closeNavMore()})

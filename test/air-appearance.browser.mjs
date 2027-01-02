@@ -36,6 +36,20 @@ try {
     assert.equal(result.mode,theme,name);assert.equal(result.scheme,expected.scheme);assert.equal(result.bg,expected.bg);assert.equal(result.meta,result.bg)
     assert(result.w<=result.inner+1,name+' document overflow '+JSON.stringify(result))
     if(theme==='glass'&&name==='catalog'){const material=await p.locator('.business-header').evaluate(e=>({blur:getComputedStyle(e).backdropFilter,bg:getComputedStyle(e).backgroundColor}));assert.match(material.blur,/blur/);assert.match(material.bg,/rgba/)}
+    if(theme==='glass'&&name==='catalog'&&width===1440){
+     await p.emulateMedia({forcedColors:'active',reducedMotion:'reduce'})
+     assert.equal(await p.locator('.business-header').evaluate(e=>getComputedStyle(e).backdropFilter),'none')
+     await p.emulateMedia({forcedColors:'none',reducedMotion:'no-preference'})
+    }
+    if(name==='catalog'&&width===390){
+     await p.setViewportSize({width:320,height:844})
+     await p.waitForFunction(()=>document.querySelectorAll('#section-links .section-visible .section-page').length===1)
+     assert.equal(await p.locator('#section-links [aria-current=page]').count(),1)
+     assert(await p.locator('#section-links .section-more').isVisible())
+     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+     await p.setViewportSize({width:390,height:844})
+    }
+
     if(theme==='storm'&&name==='new-order')assert.equal(await p.locator('#job-title').evaluate(el=>getComputedStyle(el,'::placeholder').color),'rgb(183, 196, 206)')
     if(out)await p.screenshot({path:join(out,name+'-'+width+'.png'),animations:'disabled'})
    }

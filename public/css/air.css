@@ -283,7 +283,8 @@
 }
 @media(prefers-reduced-transparency:reduce),(forced-colors:active) {
   :root[data-theme="glass"] body {background:var(--bg)}
-  :root[data-theme="glass"] :is(.card,.kpi,.jcard,.st-sec,.modal,.cmd,.settings-savebar) {background:var(--panel);backdrop-filter:none}
+  :root[data-theme="glass"] :is(.business-header,.section-more-panel,.view>.card,.view>.cols>.card,.card,.kpi,.jcard,.st-sec,.modal,.cmd,.settings-savebar) {background:var(--panel);backdrop-filter:none}
+  :root[data-theme="glass"] .section-toolbar {background:var(--bg-2)}
 }
 @media print {
   :root[data-theme="glass"] :is(.card,.kpi,.jcard,.st-sec,.modal,.cmd,.settings-savebar) {background:#fff;backdrop-filter:none;box-shadow:none}
