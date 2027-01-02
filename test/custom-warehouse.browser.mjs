@@ -32,11 +32,11 @@ try{
  const position=(l)=>f.db.prepare('SELECT quantity_minor,revision FROM storage_current WHERE location_uid=? AND variant_id=?').get(l.uid,v.id)||{quantity_minor:0,revision:0}
  const login=async(email,theme='dark',mobile=true)=>{const p=await make(null,mobile,'ru',theme);await p.context().route(f.server.base+'/',async route=>{assert(appRequestAllowed(route.request().url(),f.server.base));const response=await route.fetch({maxRedirects:0});assert.equal(response.status(),302);assert.equal(response.headers().location,'/custom-workspace');await route.fulfill({response})});await p.goto(f.server.base+'/login');await p.locator('#f-email').fill(email);await p.locator('#f-password').fill(password);await p.locator('button[type=submit]').click();await p.locator('#custom-desk .desk-nav').waitFor();return p}
  const custom=await login(email);assert.deepEqual(await custom.locator('[data-tab]').evaluateAll(x=>x.map(e=>e.dataset.tab)),['address','profile'])
- const form=custom.locator('#desk-address-form');await form.waitFor()
+ const form=custom.locator('#desk-address-form');await form.waitFor();await form.getByText('Сначала выберите позицию номенклатуры.',{exact:true}).waitFor()
  const chooseVariant=async(q='UI-WH-BLUE')=>{await form.locator('[name=variant_q]').fill(q);await form.locator('[data-address-search]').click();await form.locator('[data-address-variant="'+v.id+'"]').click()}
  const chooseRef=async(key,ref)=>{const slot=form.locator('[data-address-slot="'+key+'"]');await slot.locator('[name=cell_ref]').fill(ref);await slot.locator('[data-find-cell]').click();await slot.locator('[data-clear-slot]').waitFor()}
  const fill=async(amount,reason)=>{await form.locator('[name=amount]').fill(amount);await form.locator('[name=reason]').fill(reason)}
- await chooseVariant('0000000012348')
+ await chooseVariant('0000000012348');await form.getByText('Проверьте выбранные ячейки, чтобы увидеть доступное количество.',{exact:true}).waitFor();await form.getByRole('button',{name:'Проверить ячейку',exact:true}).waitFor()
  // Paste a QR link without following it. It only selects an existing active cell.
  await chooseRef('to','https://synthetic.example/#/storage/'+a.uid+'?shop=shop')
  assert.equal(position(a).quantity_minor,0);assert.match(await form.innerText(),/20 кг/)
@@ -56,7 +56,7 @@ try{
  await form.locator('[type=submit]').click();await custom.locator('[data-address-new]').waitFor();assert.equal(position(a).quantity_minor,6000);assert.equal(position(b).quantity_minor,4000)
  await custom.locator('[data-address-new]').click();await form.locator('[name=kind]').selectOption('remove');await chooseVariant();await chooseRef('from',b.uid)
  await f.expect(201,'/storage/commands',{kind:'remove',request_id:randomUUID(),variant_id:v.id,quantity_minor:1000,from_uid:b.uid,from_revision:1,reason:'Synthetic concurrent change'})
- await fill('4','Фактическое снятие');await form.locator('[name=confirmed]').check();await form.locator('[type=submit]').click();await form.locator('[data-address-error]:visible').waitFor();assert.match(await form.locator('[data-address-error]').innerText(),/Остатки изменились/);assert.equal(position(b).quantity_minor,3000);assert.equal(await form.locator('[name=confirmed]').isChecked(),false)
+ await fill('4','Фактическое снятие');await form.locator('[name=confirmed]').check();await form.locator('[type=submit]').click();await form.locator('[data-address-error]:visible').waitFor();assert.match(await form.locator('[data-address-error]').innerText(),/Остатки изменились.*Проверить ячейку/);await form.getByText('Проверьте выбранные ячейки, чтобы увидеть доступное количество.',{exact:true}).waitFor();assert.equal(position(b).quantity_minor,3000);assert.equal(await form.locator('[name=confirmed]').isChecked(),false)
  await chooseRef('from',b.uid);await fill('3','Фактически снято с адреса');await form.locator('[name=confirmed]').check();await form.locator('[type=submit]').click();await custom.locator('[data-address-new]').waitFor();assert.equal(position(b).quantity_minor,0);assert.deepEqual(snapshot(),before)
  const commandCount=f.db.prepare('SELECT count(*) n FROM storage_commands').get().n
  await custom.goto(f.server.base+'/custom-workspace#/storage/'+a.uid+'?shop=shop')
