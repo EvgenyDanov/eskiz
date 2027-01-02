@@ -4699,6 +4699,25 @@ app.post('/api/invoices/:id/payments', wrap((req, res) => {
   // Clamp to the balance so the accepted-within-tolerance cent can't push amount_paid past
   // amount_due into a negative balance (matches what recordStripePayment already does).
   const recorded = Math.min(amount, bal)
+  // Optional explicit declaration for a new direct invoice. Existing API calls and historical
+  // payments remain untagged; current shop currency alone is not evidence of a receipt's currency.
+  const denomination = req.body?.currency_confirmation
+  if (denomination !== undefined) {
+    if (!hasRole(req, 'manager') || !genuineProfile(req) || !Number.isSafeInteger(req.member?.id) || req.member.id <= 0)
+      return res.status(403).json({error:'A signed-in manager must confirm the payment currency.',code:'manual_payment_currency_forbidden'})
+    const source = parse(inv.direct_commercial, null), currency = denomination?.currency
+    const exactMinor = Math.round(Number(rawAmount)*100)
+    if (!denomination || typeof denomination !== 'object' || Array.isArray(denomination) ||
+        Object.keys(denomination).sort().join(',') !== 'amount_minor,confirmed,currency,invoice_id,invoice_number' ||
+        denomination.confirmed !== true || denomination.invoice_id !== id || denomination.invoice_number !== inv.invoice_number ||
+        inv.estimate_id !== null || !source || ![1,2].includes(source.version) ||
+        (source.version===2 ? source.tax_mode!=='included' : !['none','exclusive'].includes(source.tax_mode)) ||
+        typeof currency !== 'string' || !isCurrencyCode(currency) || source.currency !== currency || getSettings().currency !== currency ||
+        new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits !== 2 ||
+        !Number.isSafeInteger(exactMinor) || exactMinor <= 0 || Math.abs(Number(rawAmount)*100-exactMinor)>0.000001 ||
+        denomination.amount_minor !== exactMinor || recorded !== exactMinor/100)
+      return res.status(409).json({error:'Review the exact invoice, payment amount and currency before recording.',code:'manual_payment_currency_invalid'})
+  }
   const method = req.body?.method || 'other'
   const note = req.body?.note || ''
   /**
@@ -4731,9 +4750,14 @@ app.post('/api/invoices/:id/payments', wrap((req, res) => {
       })
     }
   }
-  run('INSERT INTO payments (invoice_id, amount, method, note, created_at) VALUES (?,?,?,?,?)',
-    id, recorded, method, note, now())
-  const updated = syncInvoiceStatus(id)
+  const updated = tx(() => {
+    const at = now()
+    const payment = run('INSERT INTO payments (invoice_id, amount, method, note, created_at) VALUES (?,?,?,?,?)',
+      id, recorded, method, note, at)
+    if (denomination) run('INSERT INTO manual_payment_denominations(payment_id,invoice_id,invoice_number,currency,amount_minor,declared_by,declared_at) VALUES (?,?,?,?,?,?,?)',
+      Number(payment.lastInsertRowid), id, inv.invoice_number, denomination.currency, denomination.amount_minor, req.member.id, at)
+    return syncInvoiceStatus(id)
+  })
   logActivity('payment', `Payment ${money(recorded)} on ${inv.invoice_number} (${method})`, { contact_id: inv.contact_id })
   // Money in — walk the order card forward (never backward) and announce a payoff once.
   announceInvoicePaid(id)

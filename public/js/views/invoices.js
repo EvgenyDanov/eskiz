@@ -3,6 +3,7 @@ import {coreOnlyUI} from '../shared/core-mode.js'
 import {invoiceUnitLabel,financeWorkflowStyles} from './direct-invoice.js'
 import { t as tr, th as htr, tp as ptr, tph as phtr } from '../i18n.js'
 import {icon,  api, $, $$, esc, money, fmtDate, pill, setPage, empty, toast, go, on, onOnce, modal, closeModal, confirmModal, formData, daysOut, copyText, onceClick, moreMenu, shopSymbol, routeToken, routeIsCurrent } from '../core.js'
+import { isCurrencyCode, moneyFormatter } from '../shared/format.js'
 import { plainPrintSpec } from '../shared/plain-words.js'
 import { lineQty, lineAmount, lineUpcharge, sizeTotal, sizeSummary } from '../shared/pricing.js'
 import { recipientsPanel, bindRecipientEditor } from '../shared/billing-recipients.js'
@@ -242,15 +243,21 @@ export async function invoiceDetailView(id) {
       if(collectionHost.isConnected && location.hash===`#/invoices/${id}` && !document.querySelector('.modal-bg')) invoiceDetailView(id)
     }})
   }
+  // Only authenticated manager sessions can declare currency for the exact new direct invoice.
+  const explicitDenomination = window.__me?.can_edit_profile===true&&manager&&direct&&isCurrencyCode(direct.currency)&&
+    new Intl.NumberFormat('en',{style:'currency',currency:direct.currency}).resolvedOptions().maximumFractionDigits===2
+  const currencyChanged = explicitDenomination&&direct.currency!==cfg.settings.currency
+  const invoiceFormat = explicitDenomination?moneyFormatter({currency:direct.currency,locale:cfg.settings.locale}):null
   const openPay = () => modal({
     title: tr("invoices.pay.record", "Record payment"),
-    body: `<div class="field"><label for="pay-amount">${htr("invoices.pay.amount", "Amount ({symbol})", {symbol:shopSymbol()})}</label><input class="input" id="pay-amount" name="amount" type="number" inputmode="decimal" step="0.01" value="${bal.toFixed(2)}"></div>
+    body: `<div class="field"><label for="pay-amount">${htr("invoices.pay.amount", "Amount ({symbol})", {symbol:invoiceFormat?.symbol||shopSymbol()})}</label><input class="input" id="pay-amount" name="amount" type="number" inputmode="decimal" step="0.01" value="${bal.toFixed(2)}"></div>
       <div class="field"><label for="pay-method">${htr("invoices.pay.method", "Method")}</label><select class="input" id="pay-method" name="method">
         ${[['card', tr("invoices.pay.card", "Card")], ['check', tr("invoices.pay.check", "Check")], ['cash', tr("invoices.pay.cash", "Cash")], ['ach', tr("invoices.pay.ach", "Bank transfer (ACH)")], ['other', tr("invoices.pay.other", "Other")]].map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></div>
       <div class="field"><label for="pay-note">${htr("invoices.pay.note", "Note")}</label><input class="input" id="pay-note" name="note" placeholder="${htr("invoices.pay.note-place", "Check #1042, deposit, etc.")}"></div>
       <p class="muted" style="font-size:12.5px">${htr("invoices.pay.balance-help", "Balance due is {balance}. A smaller amount is fine; the invoice then shows as partly paid.", {balance:money(bal)})}</p>
+      ${currencyChanged?`<p class="dim" role="alert">${htr("invoices.pay.currency-changed","Invoice currency {invoiceCurrency} does not match the current organization currency {shopCurrency}. Review the currency settings before recording a payment.",{invoiceCurrency:direct.currency,shopCurrency:cfg.settings.currency})}</p>`:explicitDenomination?`<div class="field"><p class="dim" id="pay-currency-preview" aria-live="polite"></p><label><input id="pay-currency-confirm" type="checkbox" aria-describedby="pay-currency-preview"> ${htr("invoices.pay.currency-confirm","I checked the receipt or source record and confirm the payment amount and currency.")}</label><p class="dim">${htr("invoices.pay.currency-manual","This records my declaration, not a confirmation from the bank.")}</p></div>`:''}
       <p id="pay-dup" role="alert" hidden style="font-size:12px;color:var(--amber);margin-top:8px"></p>`,
-    footer: `<button class="btn ghost" data-close>${htr("invoices.cancel", "Cancel")}</button><button class="btn" id="go">${htr("invoices.pay.record", "Record payment")}</button>`,
+    footer: `<button class="btn ghost" data-close>${htr("invoices.cancel", "Cancel")}</button><button class="btn" id="go" ${explicitDenomination?'disabled':''}>${htr("invoices.pay.record", "Record payment")}</button>`,
     onMount: (bg) => {
       // In-flight guard, the same one the Terms dialog below has always had. Without it the button
       // stayed live and the dialog stayed open for the whole round trip, so on shop wifi a second
@@ -263,16 +270,41 @@ export async function invoiceDetailView(id) {
       // a response that never arrived, walk straight past it. That refusal is a question, so the
       // dialog has to be able to answer it — otherwise a shop taking two genuine $50 cash payments
       // in a row hits a wall it cannot get through from any screen.
-      let confirmDuplicate = false
-      $('#go', bg).onclick = async () => {
-        const btn = $('#go', bg); btn.disabled = true; btn.textContent = tr("invoices.pay.recording", "Recording…")
+      let confirmDuplicate = false, recording=false
+      const btn=$('#go',bg),check=$('#pay-currency-confirm',bg),amountInput=$('#pay-amount',bg)
+      const validAmount=()=>{const v=Number(amountInput.value),minor=Math.round(v*100);return amountInput.value!==''&&Number.isSafeInteger(minor)&&minor>0&&Math.abs(v*100-minor)<0.000001&&minor<=Math.round(bal*100)}
+      const updateConfirmation=()=>{
+        if(!check)return
+        const preview=$('#pay-currency-preview',bg)
+        preview.textContent=validAmount()?tr("invoices.pay.currency-summary","Invoice {invoice} · Payment {amount} · Currency {currency}",{invoice:i.invoice_number,amount:invoiceFormat.money(Number(amountInput.value)),currency:direct.currency}):tr("invoices.pay.currency-exact","Enter a positive amount at the invoice's precision, not exceeding the outstanding balance.")
+        check.disabled=!validAmount()
+        btn.disabled=recording||!validAmount()||!check.checked
+      }
+      const clearDuplicate=()=>{
+        confirmDuplicate=false
+        $('#pay-dup',bg).hidden=true
+        btn.textContent=tr("invoices.pay.record","Record payment")
+      }
+      for(const field of [amountInput,$('#pay-method',bg),$('#pay-note',bg)])field.addEventListener('input',()=>{
+        clearDuplicate()
+        if(check){check.checked=false;updateConfirmation()}
+      })
+      check?.addEventListener('change',()=>{clearDuplicate();updateConfirmation()})
+      updateConfirmation()
+      btn.onclick = async () => {
+        if(recording||currencyChanged||(check&&(!check.checked||!validAmount())))return
+        recording=true;btn.disabled = true; btn.textContent = tr("invoices.pay.recording", "Recording…")
+        const payload={...formData(bg), ...(confirmDuplicate?{confirm:true}:{}),
+          ...(check?{currency_confirmation:{confirmed:true,invoice_id:i.id,invoice_number:i.invoice_number,currency:direct.currency,amount_minor:Math.round(Number(amountInput.value)*100)}}:{})}
+        const fields=[amountInput,$('#pay-method',bg),$('#pay-note',bg),check].filter(Boolean)
+        fields.forEach(f=>f.disabled=true)
         try {
-          await api.post(`/api/invoices/${id}/payments`, { ...formData(bg), ...(confirmDuplicate ? { confirm: true } : {}) })
+          await api.post(`/api/invoices/${id}/payments`,payload)
           closeModal()
           toast(tr("invoices.pay.recorded", "Payment recorded"))
           invoiceDetailView(id)
         } catch (e) {
-          btn.disabled = false
+          recording=false;fields.forEach(f=>f.disabled=false);btn.disabled=false;updateConfirmation()
           if (e.data?.code === 'duplicate_payment' && !confirmDuplicate) {
             confirmDuplicate = true
             const amount = Number.isFinite(e.data.recorded_amount) ? money(e.data.recorded_amount) : money(Number($('#pay-amount', bg).value))
@@ -281,7 +313,9 @@ export async function invoiceDetailView(id) {
             btn.textContent = tr("invoices.pay.anyway", "Record it anyway")
             return
           }
-          toast(e.message, true); btn.textContent = tr("invoices.pay.record", "Record payment")
+          toast(e.data?.code==='manual_payment_currency_invalid'?tr("invoices.pay.currency-invalid","Review the exact invoice, amount and currency. Refresh the invoice before trying again."):e.data?.code==='manual_payment_currency_forbidden'?tr("invoices.pay.currency-forbidden","A signed-in manager must confirm the currency."):e.message, true)
+          btn.textContent = tr("invoices.pay.record", "Record payment")
+          updateConfirmation()
         }
       }
     },
