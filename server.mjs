@@ -47,7 +47,7 @@ import { orderTracking, changeOrderTracking, publicOrderStatus, compactPublicOrd
 import {allocateOrderCode,orderCode,validOrderCode,orderCodeLocator,lookupOrderCode,normalizeOrderSuffix,lookupOrderSuffix} from './lib/order-code.mjs'
 import { configuredOrderTrackingOrigin, issueNewOrderStatus, orderIdentity } from './lib/order-identity.mjs'
 import {readPickup,verifyPickup,changePickup} from './lib/pickup-proof.mjs'
-import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent } from './lib/spec-revisions.mjs'
+import { listSpecRevisions, getSpecRevision, createSpecRevision, recordSpecRevisionEvent, listJobSpecFollowups } from './lib/spec-revisions.mjs'
 import { registerProductionRoutes } from './lib/production-routes.mjs'
 import { tvSnapshot } from './lib/tv.mjs'
 import {tvDepartments,tvDepartmentSnapshot} from './lib/tv-department.mjs'
@@ -6095,7 +6095,8 @@ function decideArt(a, approved, notes, by) {
  * The money list. A print shop's biggest leak isn't production, it's quotes that went
  * quiet and invoices nobody chased. This is what a bolted-on CRM is supposed to earn.
  */
-app.get('/api/followups', wrap((_req, res) => {
+app.get('/api/followups', wrap((req, res) => {
+  res.set('Cache-Control','private, no-store')
   const today = todayIso()
   const days = ageInDays
 
@@ -6133,8 +6134,26 @@ app.get('/api/followups', wrap((_req, res) => {
     GROUP BY c.id HAVING jobs >= 1 AND last_job < ? ORDER BY lifetime DESC LIMIT 8`, isoDaysFrom(-25))
     .map((c) => ({ ...c, age: days(c.last_job) }))
 
+  // No new disclosure to staff or restricted accounts. The added reminders are read-only
+  // projections of manager-visible exact specification histories and due dates.
+  let extra={}
+  if(hasRole(req,'manager')){
+    const spec=listJobSpecFollowups({manager:true})
+    const upcoming=all(`SELECT i.id,i.invoice_number,i.due_date,i.amount_due,i.amount_paid,CASE WHEN length(CAST(i.direct_commercial AS BLOB))<=1000000 THEN i.direct_commercial END direct_commercial,
+      CASE WHEN coalesce(i.payment_review,'')='' THEN 0 ELSE 1 END review_required,c.name contact_name
+      FROM invoices i LEFT JOIN contacts c ON c.id=i.contact_id
+      WHERE i.status NOT IN ('paid','void') AND i.due_date>=? AND i.due_date<=? AND i.amount_due-i.amount_paid>0.005
+      ORDER BY i.due_date,(i.amount_due-i.amount_paid) DESC,i.id LIMIT 51`,today,isoDaysFrom(7))
+    const projectDue=({direct_commercial,amount_due,amount_paid,...i})=>{
+      const s=parse(direct_commercial,null),currency=s&&[1,2].includes(s.version)&&isCurrencyCode(s.currency)?s.currency:null
+      return {...i,balance:round2(amount_due-amount_paid),currency,due_today:i.due_date===today}
+    }
+    extra={spec_waiting:spec.waiting.map(r=>({...r,age:days(r.submitted_at)})),spec_review:spec.review,more_spec_candidates:spec.has_more,
+      due_soon:upcoming.slice(0,50).filter(i=>realCalendarDate(i.due_date)).map(projectDue),more_due_soon:upcoming.length>50}
+  }
+
   res.json({
-    stale:stale.map(e=>({...e,recipient:documentRecipient(e,'estimate')})), overdue:overdue.map(i=>({...i,recipient:documentRecipient(i)})), proofs, reorder,
+    stale:stale.map(e=>({...e,recipient:documentRecipient(e,'estimate')})), overdue:overdue.map(i=>({...i,recipient:documentRecipient(i)})), proofs, reorder,...extra,
     totals: {
       // dealValue, not SUM(total): total is subtotal + sales tax, and the tax is the state's money,
       // not revenue the shop is chasing. The dashboard KPI and the pipeline were corrected for

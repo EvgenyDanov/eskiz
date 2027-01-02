@@ -2370,3 +2370,11 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
 #mx-table .mx-in[aria-invalid="true"]:focus{outline-color:var(--red)}
 @media(max-width:640px){#mx-table .mx-in{font-size:var(--fs-lg)}}
 .pb-svc [data-pb-refresh][hidden]{display:none!important}
+
+/* Customer work queue: separate imminent payments from overdue reminders, group spec/art by order. */
+.fu-upcoming{border-top:1px solid var(--line);margin-top:var(--sp-4);padding-top:var(--sp-3)}
+.fu-item.fu-approval,.fu-upcoming .fu-item{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}
+.fu-record .fu-approval-detail{display:block;color:var(--txt);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.fu-approval-detail[data-fu-spec="review"]{color:var(--amber)}
+a.fu-approval-detail:hover{text-decoration:underline}
+.fu-payment-review{color:var(--amber);font-weight:600;white-space:normal;overflow-wrap:anywhere}
