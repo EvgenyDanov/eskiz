@@ -64,7 +64,7 @@ try{
  assert.equal(await m.locator('#section-select').isVisible(),true)
  await m.locator('#section-select').selectOption('production');await m.waitForFunction(()=>document.querySelector('#section-select')?.value==='production'&&location.hash==='#/production-execution/mine')
  assert(await m.locator('html').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Mobile document overflows')
- await m.locator('#section-links .section-more summary').click();const route=m.locator('#section-links [href="#/production-workload"]');await route.click();await m.waitForFunction(()=>location.hash==='#/production-workload')
+ await m.locator('#section-links .section-more summary').click();const route=m.locator('#section-links [href="#/production-workload"]');await route.click();await m.waitForFunction(()=>location.hash==='#/production-workload'&&document.querySelector('#section-links [aria-current=page]')?.getAttribute('href')==='#/production-workload')
  assert.equal(await m.locator('#section-links [aria-current=page]').getAttribute('href'),'#/production-workload')
  assert.equal(await m.locator('#section-links [aria-current=page]').isVisible(),true)
  assert(await m.locator('html').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Mobile report overflows')
