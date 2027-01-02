@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import { createHttpTestServer } from './helpers/http-test-server.mjs'
-import { changedJobFields } from '../public/js/shared/job-edit-delta.js'
+import { changedJobFields,jobHeaderPayload,withoutJobHeaderFields } from '../public/js/shared/job-edit-delta.js'
 
 const formFor = job => ({
   title: job.title || '', decoration: job.decoration || 'Screen Print',
@@ -26,6 +26,9 @@ test('job edit payload includes only changed fields, including explicit clears',
     { title: 'Edited', due_date: '2026-12-01', notes: '', rush: false })
   assert.deepEqual(changedJobFields({ ...original, decoration: null }, formFor({ ...original, decoration: null })), {},
     'the form default must not replace an unset decoration')
+  const payload=jobHeaderPayload(original,{...form,title:'New',rush:false,quantities:'14 OS'})
+  assert.deepEqual(payload,{title:'New',quantities:'14 OS',rush:false,header_base:{title:'Original',quantities:'12 OS',rush:true}})
+  assert.deepEqual(withoutJobHeaderFields(payload,['quantities']),{title:'New',rush:false,header_base:{title:'Original',rush:true}})
 })
 
 test('two job editors preserve newer unrelated fields and keep other shop data isolated', { timeout: 120000 }, async () => {
@@ -76,6 +79,23 @@ test('two job editors preserve newer unrelated fields and keep other shop data i
     assert.deepEqual(explicit, { title: 'My explicit title' })
     assert.equal((await ok(`/api/jobs/${job.id}`, explicit, 'PUT')).title, 'My explicit title')
     assert.equal((await ok(`/api/jobs/${job.id}`, { rush: false }, 'PUT')).rush, 0)
+
+    const baseRow=db.prepare('SELECT * FROM jobs WHERE id=?').get(job.id)
+    const a=jobHeaderPayload(baseRow,{...formFor(baseRow),title:'Owner concurrent'}),b=jobHeaderPayload(baseRow,{...formFor(baseRow),title:'Other concurrent',notes:'Draft note'})
+    const both=await Promise.all([request(`/api/jobs/${job.id}`,a,'PUT'),request(`/api/jobs/${job.id}`,b,'PUT')])
+    assert.deepEqual(both.map(x=>x.status).sort(),[200,409])
+    const win=both.findIndex(x=>x.status===200),conflict=both.find(x=>x.status===409).body
+    assert.equal(conflict.code,'job_header_conflict');assert.deepEqual(conflict.conflicts,['title']);assert.equal(conflict.current.title,win===0?'Owner concurrent':'Other concurrent')
+    assert.equal(db.prepare('SELECT notes FROM jobs WHERE id=?').get(job.id).notes,win===0?'Teammate note':'Draft note')
+    // Disjoint update from the exact same opening values still merges.
+    const disjoint=jobHeaderPayload(baseRow,{...formFor(baseRow),due_date:'2026-12-30'})
+    assert.equal((await request(`/api/jobs/${job.id}`,disjoint,'PUT')).status,200)
+    assert.equal(db.prepare('SELECT title FROM jobs WHERE id=?').get(job.id).title,conflict.current.title)
+    // Baseline must cover all touched fields, and failed requests change nothing.
+    assert.equal((await request(`/api/jobs/${job.id}`,{title:'bad',notes:'bad',header_base:{title:conflict.current.title}},'PUT')).status,400)
+    assert.equal((await request(`/api/jobs/${job.id}`,{title:'bad',header_base:{title:conflict.current.title,notes:null}},'PUT')).status,400)
+    assert.equal((await request(`/api/jobs/${job.id}`,{notes:'Teammate note'},'PUT')).status,200)
+    assert.deepEqual({ invoices: invoices(), payments: payments() }, unrelated)
 
     const signup = await request('/api/auth/signup', { shop_name: 'Neighbor edit fixture', owner_name: 'Neighbor',
       owner_email: 'neighbor-edit@example.test', password: 'Neighbor-edit-password-1' })

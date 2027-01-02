@@ -1,6 +1,8 @@
 import {api,$,esc,modal,closeModal,toast,routeToken,routeIsCurrent,shopNumber} from '../core.js'
 import {t} from '../i18n.js'
 import {enumText} from '../shared/display-labels.js'
+import {withoutJobHeaderFields} from '../shared/job-edit-delta.js'
+import {showJobHeaderConflict} from './job-header-conflict.js'
 import {lineIssues,mountOrderFeedback,orderFeedbackT,orderLineCount} from './order-form-feedback.js'
 const en={guided:'Your order has been created. Enter the items now, or close this window and return later. After saving, prepare the specification for client review.',skip:'Later',edit:'Edit order lines',title:'Order items and quantities',intro:'Edit the current production order. Quote prices, invoices, payments and stock are not changed. Record a new specification and approval after changing the order.',legacy:'These lines are from the existing size breakdown or estimate reference. Review them before saving a structured production order.',add:'Add item',remove:'Remove item',line:'Item {n}',description:'Item description',garment:'Garment / supplier model',sku:'SKU (explicit value)',select:'Find in catalog',query:'SKU, item or internal code',find:'Find',noResults:'No matching active stock variants in pieces.',many:'First 25 matches. Refine the search.',selectVariant:'Select this SKU',linked:'Catalog variant selected · ID {id}',manual:'No catalog association',unlink:'Remove catalog association',catalogHint:'Select a specific SKU. Description and supplier model stay separate; a catalog association does not place a supplier order.',more:'Technical details',style:'Style',color:'Color',garmentColor:'Garment color',decoration:'Decoration method',detail:'Technical notes',sizes:'Size and quantity',size:'Size',quantity:'Quantity',addSize:'Add size',removeSize:'Remove size',total:'Total: {count} pcs.',cancel:'Cancel',save:'Save order lines',saved:'Order lines saved. Review the current specification.',loading:'Loading order lines…',error:'Could not load order lines.',invalid:'Each item needs a description and positive whole-piece counts with distinct valid sizes.',stale:'Another editor changed these lines. Your draft is preserved. Close and reopen the editor to review current values.',supplier:'This row has saved supplier identifiers. To change its model, description, color or SKU, explicitly replace the line after reviewing purchasing.',protected:'Existing additional metadata is retained for this source line.',removed:'Existing lines to remove: {count}. Review before saving.',failed:'Could not save order lines. Check values and review current data.',forbidden:'Only a manager can edit structured order lines.'}
 export const jobLineT=(k,v)=>t('order-workspace.lineEditor.'+k,en[k]??k,v)
@@ -24,10 +26,11 @@ export async function openJobLineEditor(id,{after,rest={},guided=false}={}){
  try{data=await api.get('/api/jobs/'+id+'/line-editor')}catch(e){if(routeIsCurrent(token))toast(e.status===403?T('forbidden'):T('error'),true);return}
  if(!routeIsCurrent(token))return
  const draft=data.rows.map(fromSource);if(!draft.length)draft.push(makeRow())
- modal({title:T('title'),wide:true,body:`<section class="jle">${guided?`<p class="jle-notice">${H('guided')}</p>`:''}<p class="jle-intro">${H('intro')}</p><p class="dim">${H('catalogHint')}</p><section id="jle-error" class="order-form-feedback" role="alert" tabindex="-1" hidden></section>${data.source!=='stored'?`<p class="jle-notice">${H('legacy')}</p>`:''}<div id="jle-rows"></div><div class="jle-toolbar"><button type="button" class="btn ghost" id="jle-add">+ ${H('add')}</button><strong id="jle-total" role="status"></strong></div><p id="jle-removed" class="jle-notice" hidden></p></section>`,footer:`<div id="jle-undo" class="jle-toolbar" hidden><span id="jle-undo-note" class="dim"></span><button type="button" class="btn ghost" id="jle-restore">${esc(F('restoreLine','Restore last removed item'))}</button></div><button class="btn ghost" data-close>${H(guided?'skip':'cancel')}</button><button type="button" class="btn primary" id="jle-save">${H('save')}</button>`,onMount:bg=>{
+ modal({title:T('title'),wide:true,body:`<section class="jle">${guided?`<p class="jle-notice">${H('guided')}</p>`:''}<p class="jle-intro">${H('intro')}</p><p class="dim">${H('catalogHint')}</p><section id="jle-error" class="order-form-feedback" role="alert" tabindex="-1" hidden></section><section id="jle-header-conflict" class="order-form-feedback" role="alert" hidden></section>${data.source!=='stored'?`<p class="jle-notice">${H('legacy')}</p>`:''}<div id="jle-rows"></div><div class="jle-toolbar"><button type="button" class="btn ghost" id="jle-add">+ ${H('add')}</button><strong id="jle-total" role="status"></strong></div><p id="jle-removed" class="jle-notice" hidden></p></section>`,footer:`<div id="jle-undo" class="jle-toolbar" hidden><span id="jle-undo-note" class="dim"></span><button type="button" class="btn ghost" id="jle-restore">${esc(F('restoreLine','Restore last removed item'))}</button></div><button class="btn ghost" data-close>${H(guided?'skip':'cancel')}</button><button type="button" class="btn primary" id="jle-save">${H('save')}</button>`,onMount:bg=>{
   bg.querySelector('.modal')?.classList.add('order-lines-edit')
   const hash=location.hash,alive=()=>bg.isConnected&&location.hash===hash,root=$('#jle-rows',bg),save=$('#jle-save',bg),error=$('#jle-error',bg)
   let busy=false,validationActive=false,lastRemoved=null
+  const keep=withoutJobHeaderFields(rest,['quantities','garment']),headerConflict=$('#jle-header-conflict',bg)
   const feedback=mountOrderFeedback(bg,error)
   const validate=()=>lineIssues(draft,{prefix:'jle',maxSizes:100,maxTotal:Infinity})
   const tell=(text='',focus=false)=>{validationActive=false;feedback.show(text?[{message:text}]:[],{focus,headingText:F('saveProblem','Saving was not completed')})}
@@ -92,7 +95,7 @@ export async function openJobLineEditor(id,{after,rest={},guided=false}={}){
   $('#jle-add',bg).onclick=()=>{if(busy||draft.length>=50)return;sync();draft.push(makeRow());render();root.querySelector('[data-jle-row="'+(draft.length-1)+'"] input')?.focus()}
   $('#jle-restore',bg).onclick=()=>{if(busy||!lastRemoved||draft.length>=50)return;sync();const {row,index}=lastRemoved;lastRemoved=null;draft.splice(Math.min(index,draft.length),0,row);render();root.querySelector('[data-jle-row="'+index+'"] input')?.focus()}
   save.onclick=async()=>{
-   if(busy||!alive())return
+   if(busy||!alive()||!headerConflict.hidden)return
    sync()
    if(!check(true))return
    const line_sizes=draft.map(r=>{
@@ -102,7 +105,6 @@ export async function openJobLineEditor(id,{after,rest={},guided=false}={}){
     if(r.catalog_variant_id!==(r.original.catalog_variant_id??null))result.catalog_variant_id=r.catalog_variant_id
     return result
    })
-   const {quantities,garment,...keep}=rest
    const controls=Array.from(bg.querySelectorAll('.jle input,.jle textarea,.jle button,#jle-restore')).filter(node=>!node.disabled)
    busy=true;save.disabled=true;save.textContent=t('board.saveBusy','Saving…');controls.forEach(node=>node.disabled=true);tell('')
    try{
@@ -110,6 +112,10 @@ export async function openJobLineEditor(id,{after,rest={},guided=false}={}){
     if(!alive())return
     closeModal();toast(T('saved'));after?.(saved)
    }catch(e){
+    if(alive()&&e.data?.code==='job_header_conflict'){showJobHeaderConflict(headerConflict,e.data,keep,(mine,current,fields)=>{
+      keep.header_base={...keep.header_base,...current}
+      if(!mine)for(const key of fields){delete keep[key];delete keep.header_base[key]}
+    });return}
     if(alive())tell(e.data?.code==='line_editor_stale'?T('stale'):e.data?.code==='line_supplier_review'?T('supplier'):e.status===403?T('forbidden'):e.data?.code==='bad_line_sizes'||e.data?.code==='bad_line_metadata'?T('invalid'):T('failed'),true)
    }finally{busy=false;save.disabled=false;save.textContent=T('save');controls.forEach(node=>node.disabled=false)}
   }

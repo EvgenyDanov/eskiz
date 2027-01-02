@@ -3,7 +3,8 @@ import { gateText } from './run-next.js'
 import { t as tr, th as trh, tp as trp, tph as trph, localizeErrorMessage } from '../i18n.js'
 import { api, store, $, $$, el, esc, icon, money, fmtDate, relTime, pill, setPage, empty, toast, undoable, go, on, modal, closeModal, confirmModal, formData, dueClass, dueLabel, daysOut, initials, onceClick, routeToken, routeIsCurrent } from '../core.js'
 import { SIZES, sizeSummary, sizeKeys } from '../shared/pricing.js'
-import { changedJobFields } from '../shared/job-edit-delta.js'
+import { jobHeaderPayload,withoutJobHeaderFields } from '../shared/job-edit-delta.js'
+import {showJobHeaderConflict} from './job-header-conflict.js'
 import {openJobLineEditor} from './job-line-editor.js'
 import {addressIssue,mountOrderFeedback,orderFeedbackT} from './order-form-feedback.js'
 import { mountArtProduction } from '../art-production.js'
@@ -300,7 +301,7 @@ export async function jobForm(job, after) {
     title: tr("board.editJob","Edit {v0}",{v0:job.job_number}),wide:true,
     body: `<section class="order-header-fields">
       <p class="dim">${heading('legacyIntro','Only edited fields will change. Review item lines separately.')}</p>
-      <section id="job-header-error" class="order-form-feedback" role="alert" tabindex="-1" hidden></section>
+      <section id="job-header-error" class="order-form-feedback" role="alert" tabindex="-1" hidden></section><section id="job-header-conflict" class="order-form-feedback" role="alert" hidden></section>
       <section class="oc-card"><h2>${trh('board.createPage.orderDetails','Order details')}</h2>
        <div class="oc-inline-fields">
         <label class="oc-field oc-locked-customer" for="job-customer"><span>${label('customerRequired','Customer *')}</span>
@@ -336,8 +337,9 @@ export async function jobForm(job, after) {
       const feedback=mountOrderFeedback(bg,$('#job-header-error',bg))
       const inputs=Array.from(bg.querySelectorAll('.order-header-fields input,.order-header-fields select,.order-header-fields textarea')).filter(n=>!n.disabled)
       let saving=false,validationActive=false
+      const baseline={...job},conflictNode=$('#job-header-conflict',bg)
       const collect=()=>{
-        const d=formData(bg),payload=changedJobFields(job,d),issues=[]
+        const d=formData(bg),payload=jobHeaderPayload(baseline,d),issues=[]
         if(!d.title?.trim())issues.push({field:'job-title',message:tr("board.titleNeeded","Job title is required")})
         if(Object.hasOwn(payload,'shipping_address')){const addr=addressIssue(d.shipping_address);if(addr)issues.push({field:'job-shipping-address',message:addr})}
         return {payload,issues}
@@ -346,7 +348,7 @@ export async function jobForm(job, after) {
         if(validationActive)feedback.show(collect().issues);else feedback.clear()
       })
       const saveJob=async()=>{
-        if(saving||!live())return
+        if(saving||!live()||!conflictNode.hidden)return
         const {payload,issues}=collect()
         if(issues.length){validationActive=true;feedback.show(issues,{focus:true});return}
         validationActive=false;feedback.clear()
@@ -358,6 +360,10 @@ export async function jobForm(job, after) {
           closeModal();toast(tr("board.jobSaved","Job saved"));after?.(saved,false)
         }catch(e){
           if(!live())return
+          if(e.data?.code==='job_header_conflict'){showJobHeaderConflict(conflictNode,e.data,payload,(keep,current,fields)=>{
+            for(const k of Object.keys(current))baseline[k]=current[k]
+            if(!keep)for(const k of fields){const input=inputs.find(n=>n.name===k);if(input){if(k==='rush')input.checked=!!current[k];else input.value=current[k]??(k==='decoration'?'Screen Print':'')}}
+          });return}
           // The server still owns the version and metadata guards. Keep all existing recovery routes.
           if(e.data?.code==='multi_garment_quantities')return splitForm(job,e.data.lines||[],payload,after)
           if(e.data?.code==='line_metadata_review'&&window.__me?.can_manage===true)return openJobLineEditor(job.id,{rest:payload,after})
@@ -427,7 +433,7 @@ function splitForm(job, lines, rest, after) {
         try {
           // rest несёт остальные поля формы (название, срок, заметки), чтобы исходное изменение не
           // потерялось. quantities исключаем, потому что его заменяет разбивка.
-          const { quantities, ...keep } = rest || {}
+          const keep=withoutJobHeaderFields(rest||{},['quantities'])
           const saved = await api.put(`/api/jobs/${job.id}`, { ...keep, line_sizes })
           closeModal()
           toast(tr("board.splitSaved","Size split saved"))

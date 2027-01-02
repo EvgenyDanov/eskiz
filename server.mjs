@@ -15,6 +15,7 @@ import { canonicalAvatar } from './lib/profile-avatar.mjs'
 import { contactSearchFilter, registerContactSearch } from './lib/contact-filters.mjs'
 import { normalizeLocationItem } from './public/js/shared/location-pricing.js'
 import { INVOICE_TERM_FIELDS, invoiceTermsConflicts } from './public/js/shared/invoice-terms.js'
+import {JOB_HEADER_FIELDS,headerValue,jobHeaderBase} from './public/js/shared/job-edit-delta.js'
 import { createHealthWriter } from './lib/health-write.mjs'
 import { withImportCheckpoints, shutdownImportCheckpoints, importCheckpointActive } from './lib/import-checkpoints.mjs'
 import { postalPatch, postalDefaults, postalAddress } from './lib/addresses.mjs'
@@ -5119,6 +5120,14 @@ app.put('/api/jobs/:id', wrap((req, res) => {
   const j = get('SELECT * FROM jobs WHERE id = ?', id)
   if (!j) return res.status(404).json({ error: 'Job not found' })
   const b = req.body || {}
+  // New editors send the raw opening values of exactly the fields they change.
+  // Existing integrations retain the established partial PUT contract.
+  const touched=JOB_HEADER_FIELDS.filter(k=>Object.hasOwn(b,k)),base=b.header_base
+  const headerConflict=(current,fields=touched.filter(k=>headerValue(current,k)!==base[k]))=>res.status(409).json({error:'Another employee changed this order. Review the current values before saving.',code:'job_header_conflict',current:jobHeaderBase(current,b),conflicts:fields})
+  if(base!==undefined){
+    if(!base||typeof base!=='object'||Array.isArray(base)||Object.keys(base).length!==touched.length||touched.some(k=>!Object.hasOwn(base,k)||(k==='rush'?typeof base[k]!=='boolean':!(base[k]===null||typeof base[k]==='string'))))return res.status(400).json({error:'The order header baseline must include every changed header field.',code:'bad_header_base'})
+    const conflicts=touched.filter(k=>headerValue(j,k)!==base[k]);if(conflicts.length)return headerConflict(j,conflicts)
+  }
   const addresses = postalPatch(b, j, ['shipping_address'])
   if (badDate(b.due_date)) return res.status(400).json(BAD_DATE)
   // The one door out of a closed ring. A two-garment job that has been invoiced and part-paid had
@@ -5275,7 +5284,14 @@ app.put('/api/jobs/:id', wrap((req, res) => {
   // nothing the caller could act on. str() was written for exactly this and was applied to one
   // field out of seven. An omitted field still means "leave it alone"; a malformed one now falls
   // back to what was already stored rather than taking the route down.
+  let concurrentHeader=null
   tx(() => {
+  if(base!==undefined){
+    // BEGIN IMMEDIATE closes the read/modify gap even if another local process
+    // wrote the same job. Never replay a derived size/line calculation on a newer row.
+    const fresh=get('SELECT * FROM jobs WHERE id=?',id)
+    if(!fresh||[...JOB_HEADER_FIELDS,'sizes','line_sizes','contact_id','estimate_id'].some(k=>fresh[k]!==j[k])){concurrentHeader=fresh||{};return}
+  }
   run('UPDATE jobs SET title=?, decoration=?, garment=?, quantities=?, sizes=?, line_sizes=?, due_date=?, notes=?, assigned_to=?, rush=?, updated_at=?, shipping_address=? WHERE id=?',
     str(b.title, j.title), str(b.decoration, j.decoration), nextGarment, nextQuantities, nextSizes, nextLines, b.due_date === undefined ? j.due_date : (String(b.due_date ?? '').trim() || null),
     // `??` on every other field, and `b.rush ? 1 : 0` on this one — so any partial update cleared
@@ -5294,6 +5310,7 @@ app.put('/api/jobs/:id', wrap((req, res) => {
     logActivity('job', `${j.job_number} size split changed — ${nextQuantities || 'no sizes'}`, { contact_id: j.contact_id, job_id: id })
   }
   })
+  if(concurrentHeader)return headerConflict(concurrentHeader)
   if (artChanged) artProductionChanged(id)
   res.json(get('SELECT * FROM jobs WHERE id = ?', id))
 }))
