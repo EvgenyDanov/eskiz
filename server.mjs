@@ -63,6 +63,7 @@ import express from 'express'
 import { verifyTwilio, ingestSms, phoneKey } from './lib/inbound-sms.mjs'
 import multer from 'multer'
 import crypto from 'node:crypto'
+import {pricebookRevisions,validRevision as validPricebookRevision} from './lib/pricebook-revisions.mjs'
 import { mkdirSync, existsSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { join, dirname, extname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7083,12 +7084,13 @@ app.get('/api/pricing/matrix', wrap((req, res) => {
  */
 app.get('/api/pricebook', wrap((_req, res) => {
   const s = getSettings()
-  const book = resolveBook(s.price_book)
+  const book = resolveBook(s.price_book),revisions=pricebookRevisions(s.price_book,book)
+  res.set('Cache-Control','private, no-store')
   res.json({
     services: serviceNames(book).map((name) => {
       const svc = book.services[name]
       return {
-        name, axis: svc.axis, axisLabel: AXIS_LABEL[svc.axis] || svc.axis,
+        name, rate_revision:revisions.rate(name),matrix_revision:revisions.matrix(name), axis: svc.axis, axisLabel: AXIS_LABEL[svc.axis] || svc.axis,
         base: svc.base, perUnit: svc.perUnit, unitSize: svc.unitSize || null,
         minPerPiece: svc.minPerPiece || 0, pressFee: svc.pressFee || 0,
         setup: svc.setup, custom: !!svc.custom, edited: !!svc.edited,
@@ -7096,7 +7098,7 @@ app.get('/api/pricebook', wrap((_req, res) => {
         matrix: serviceMatrix({ book, service: name }),
       }
     }),
-    bands: book.bands,
+    bands: book.bands,bands_revision:revisions.bands,
     axes: Object.entries(AXIS_LABEL).map(([k, v]) => ({ key: k, label: v })),
   })
 }))
@@ -7113,7 +7115,7 @@ app.get('/api/pricebook', wrap((_req, res) => {
  */
 /** The editable price matrix for one service (qty rows x unit cols), with custom-cell flags. */
 app.get('/api/pricebook/matrix', wrap((req, res) => {
-  const book = resolveBook(getSettings().price_book)
+  const raw=getSettings().price_book,book=resolveBook(raw),revisions=pricebookRevisions(raw,book)
   // hasOwn, not a bare lookup: book.services is a plain {}, so `?service=constructor`,
   // `__proto__`, `toString` and `valueOf` were all "found" as services and then threw inside
   // serviceMatrix reading s.setup.fee — a 500 on junk instead of a clean fallback. GET
@@ -7123,7 +7125,8 @@ app.get('/api/pricebook/matrix', wrap((req, res) => {
   const maxColors = req.query.colors ? Number(req.query.colors) : 8
   const m = serviceMatrix({ book, service, maxColors })
   if (!m) return res.status(404).json({ error: 'No such service' })
-  res.json({ matrix: m, services: serviceNames(book) })
+  res.set('Cache-Control','private, no-store')
+  res.json({ matrix: m, services: serviceNames(book),matrix_revision:revisions.matrix(service),bands_revision:revisions.bands })
 }))
 
 app.post('/api/pricebook/import', uploadMem.single('file'), reTenant, requireRole('manager'), wrap((req, res) => {
@@ -7204,6 +7207,21 @@ app.post('/api/pricebook/import', uploadMem.single('file'), reTenant, requireRol
 
 /** A plain JSON object — not an array, not a string, not null. */
 const isPlainObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
+// Optional conditional writes keep previously deployed clients compatible. The
+// supported UI supplies resource-specific revisions; a SQL conditional update
+// closes the compare/write gap even across separate server processes.
+const pricebookSlot=()=>getDb().prepare("SELECT value FROM settings WHERE key='price_book'").get()
+function writePricebookSlot(prior,value){
+ const conn=getDb(),next=JSON.stringify(value)
+ return (prior?conn.prepare("UPDATE settings SET value=? WHERE key='price_book' AND value IS ?").run(next,prior.value):conn.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES('price_book',?)").run(next)).changes>0
+}
+function pricebookConflict(res,resource,name){
+ return res.status(409).json({error:'Pricing changed. Review the current rates before saving your changes.',code:'pricebook_conflict',resource,...(name?{name}:{})})
+}
+function pricebookRevisionRequired(res){
+ return res.status(400).json({error:'Expected pricing revisions must match every changed resource.',code:'pricebook_revision_required'})
+}
+
 
 app.put('/api/pricebook', requireRole('manager'), wrap((req, res) => {
   // `services` was taken on trust and walked with Object.entries. Handed a STRING, that yields one
@@ -7223,7 +7241,28 @@ app.put('/api/pricebook', requireRole('manager'), wrap((req, res) => {
   const numOr = (v, d) => (v === null || v === undefined || String(v).trim() === '' ? d : (Number(v) || 0))
   // MERGE, don't replace. The editor saves one service card at a time, so a body carrying only
   // {"Screen Print": {...}} must not wipe the shop's embroidery rate or their invented services.
-  const priorRaw = getSettings().price_book
+  const priorSlot=pricebookSlot(),priorRaw=priorSlot?.value??getSettings().price_book
+  const expected=req.body?.expected,rawIncomingMatrices=req.body?.matrices
+  if(expected!==undefined){
+    if(!isPlainObject(expected)||Object.keys(expected).some(k=>!['services','matrices','bands'].includes(k))||['services','matrices'].some(k=>expected[k]!==undefined&&!isPlainObject(expected[k])))return pricebookRevisionRequired(res)
+    const current=pricebookRevisions(priorRaw)
+    const verify=(kind,names,revision,nullable=false)=>{
+      const map=expected[kind]
+      for(const name of names){
+        if(!name)continue
+        if(!map||!Object.hasOwn(map,name)||!(validPricebookRevision(map[name])||nullable&&map[name]===null))return pricebookRevisionRequired(res)
+        if(map[name]!==revision(name)||kind==='services'&&map[name]===null&&current.hasMatrix(name))return pricebookConflict(res,kind,name)
+      }
+      return null
+    }
+    const names=keys=>Object.keys(keys).map(name=>String(name).trim().slice(0,40))
+    if(verify('services',names(incoming),current.rate,true))return
+    if(isPlainObject(rawIncomingMatrices)&&verify('matrices',names(rawIncomingMatrices),current.matrix))return
+    if(bands&&bands.length){
+      if(!validPricebookRevision(expected.bands))return pricebookRevisionRequired(res)
+      if(expected.bands!==current.bands)return pricebookConflict(res,'bands')
+    }
+  }
   let out = {}
   try { out = JSON.parse(priorRaw || '{}').services || {} } catch { out = {} }
   for (const [name, v] of Object.entries(incoming)) {
@@ -7253,8 +7292,8 @@ app.put('/api/pricebook', requireRole('manager'), wrap((req, res) => {
     // and lets an untouched service keep tracking any future change to the defaults.
     if (stock) {
       const same = entry.axis === stock.axis && entry.base === stock.base && entry.perUnit === stock.perUnit
-        && entry.minPerPiece === (stock.minPerPiece || 0) && entry.pressFee === (stock.pressFee || 0)
-        && entry.setup.fee === stock.setup.fee && entry.setup.label === stock.setup.label && entry.setup.per === stock.setup.per
+        && entry.minPerPiece === (stock.minPerPiece || 0) && entry.pressFee === (stock.pressFee || 0)&&entry.unitSize===(stock.unitSize||1000)
+        && entry.setup.note===(stock.setup.note||'')&& entry.setup.fee === stock.setup.fee && entry.setup.label === stock.setup.label && entry.setup.per === stock.setup.per
       if (same) { delete out[clean]; continue }
     }
     out[clean] = entry
@@ -7313,10 +7352,11 @@ app.put('/api/pricebook', requireRole('manager'), wrap((req, res) => {
     }
   }
   if (Object.keys(matrices).length) saved.matrices = matrices
-  setSetting('price_book', JSON.stringify(saved))
+  if(!writePricebookSlot(priorSlot,saved))return pricebookConflict(res,'book')
   const cellCount = Object.values(saved.matrices || {}).reduce((a, m) => a + Object.keys(m).length, 0)
+  const revisions=pricebookRevisions(saved),touched=[...new Set([...Object.keys(incoming),...Object.keys(incMatrices||{})].map(name=>String(name).trim().slice(0,40)).filter(Boolean))]
   logActivity('note', `Price book updated — ${Object.keys(out).length} custom rate(s), ${cellCount} matrix cell(s)`)
-  res.json({ ok: true, saved: Object.keys(out).length, cells: cellCount })
+  res.json({ ok: true, saved: Object.keys(out).length, cells: cellCount,bands_revision:revisions.bands,rate_revisions:Object.fromEntries(touched.map(name=>[name,revisions.rate(name)])),matrix_revisions:Object.fromEntries(touched.map(name=>[name,revisions.matrix(name)])) })
 }))
 
 /** Drop a service's overrides (built-in reverts to stock; a custom service is removed entirely). */
@@ -7334,14 +7374,20 @@ app.put('/api/pricebook', requireRole('manager'), wrap((req, res) => {
 const deletePricebookService = wrap((req, res) => {
   const name = String(req.query.name ?? req.params.name ?? '')
   if (!name) return res.status(400).json({ error: 'Name the service to remove.', code: 'no_name' })
+  const priorSlot=pricebookSlot(),raw=priorSlot?.value??getSettings().price_book
+  const expected=req.query.expected_revision
+  if(expected!==undefined){
+    if(!validPricebookRevision(expected))return pricebookRevisionRequired(res)
+    if(expected!==pricebookRevisions(raw).matrix(name))return pricebookConflict(res,'matrices',name)
+  }
   let saved = {}
-  try { saved = JSON.parse(getSettings().price_book || '{}') } catch { saved = {} }
+  try { saved = JSON.parse(raw || '{}') } catch { saved = {} }
   if (saved.services) delete saved.services[name]
   // …and its matrix. Deleting only the service left the matrix behind, and a matrix keyed to a
   // service that no longer exists is not listed by GET /api/pricebook — so the bytes stayed in
   // settings.price_book forever with nothing in the UI able to name them, let alone remove them.
   if (saved.matrices) delete saved.matrices[name]
-  setSetting('price_book', JSON.stringify(saved))
+  if(!writePricebookSlot(priorSlot,saved))return pricebookConflict(res,'book')
   res.json({ ok: true })
 })
 app.delete('/api/pricebook', requireRole('manager'), deletePricebookService)
