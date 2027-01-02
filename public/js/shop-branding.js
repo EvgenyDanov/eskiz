@@ -129,7 +129,7 @@ export async function changeShopTheme(next) {
   applyPersonalTheme(next)
   syncThemeControl()
 }
-matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+if(typeof matchMedia==='function')matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
   if (window.__me?.profile_preferences?.theme==='system' || (!window.__me?.profile_preferences?.theme && (store.get(preferenceKey())==='system' || (brandTheme === 'system' && !store.get(preferenceKey())))))
     setTheme(systemTheme())
 })
