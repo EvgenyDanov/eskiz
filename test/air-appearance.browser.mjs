@@ -1,4 +1,4 @@
-/** Third theme only: real authenticated browser, synthetic local fixture. */
+/** Air family (light or storm): real authenticated browser, synthetic local fixture. */
 import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
@@ -9,6 +9,8 @@ import {isolateBrowser,redact} from './browser/isolation.mjs'
 import {chooseTheme} from './browser/choose-theme.mjs'
 const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE||join(tmpdir(),'eskiz-browser-tools/node_modules/playwright/index.mjs')).href)
 const f=await makeStatsFixture();let browser
+const theme=process.env.PSC_AIR_THEME==='storm'?'storm':'air'
+const expected=theme==='storm'?{scheme:'dark',bg:'#303b35',label:/Ливень/}:{scheme:'light',bg:'#eaf0f6',label:/Воздушная/}
 const out=process.env.PSC_AIR_SCREENSHOTS
 if(out)mkdirSync(out,{recursive:true})
 try {
@@ -21,18 +23,20 @@ try {
   try {
    await p.goto(f.server.base+'/#/profile');await p.locator('#profile-theme').waitFor()
    if(width===1440){
-    await p.locator('#profile-theme').selectOption('air');await p.locator('#profile-save-preferences').click();await p.waitForFunction(()=>document.documentElement.dataset.theme==='air')
-   }else assert.equal(await p.locator('html').getAttribute('data-theme'),'air','Fresh context lost account preference')
-   assert.equal(await p.locator('#profile-theme').inputValue(),'air')
-   assert.match(await p.locator('#theme-toggle').getAttribute('aria-label'),/Воздушная/)
-   assert.equal(await p.locator('#theme-toggle .theme-air').isVisible(),true)
+    await p.locator('#profile-theme').selectOption(theme);await p.locator('#profile-save-preferences').click();await p.waitForFunction(value=>document.documentElement.dataset.theme===value,theme)
+   }else assert.equal(await p.locator('html').getAttribute('data-theme'),theme,'Fresh context lost account preference')
+   assert.equal(await p.locator('#profile-theme').inputValue(),theme)
+   assert.match(await p.locator('#theme-toggle').getAttribute('aria-label'),expected.label)
+   assert.equal(await p.locator('#theme-toggle .theme-'+theme).isVisible(),true)
    assert.equal(await p.locator('#theme-toggle .theme-sun').isVisible(),false)
    assert.equal(await p.locator('#theme-toggle .theme-moon').isVisible(),false)
+   assert.equal(await p.locator('#theme-toggle .theme-'+(theme==='air'?'storm':'air')).isVisible(),false)
    for(const [name,path,selector] of [['home','/','.tdy-pulse'],['orders','/board','.jcard'],['catalog','/catalog','.catalog-page'],['new-order','/do/job','#order-create-form'],['pricing','/pricing/profiles','#view'],['profile','/profile','#profile-theme']]){
     await p.goto(f.server.base+'/#'+path);await p.locator(selector).first().waitFor({state:'attached'});await isolation.waitForIdle({quietMs:180,timeoutMs:10000})
     const result=await p.evaluate(()=>({mode:document.documentElement.dataset.theme,scheme:getComputedStyle(document.documentElement).colorScheme,bg:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),meta:document.querySelector('meta[name=theme-color]').content,w:document.documentElement.scrollWidth,inner:innerWidth,header:getComputedStyle(document.querySelector('.business-header')).backgroundColor}))
-    assert.equal(result.mode,'air',name);assert.equal(result.scheme,'light');assert.equal(result.bg,'#eaf0f6');assert.equal(result.meta,result.bg)
+    assert.equal(result.mode,theme,name);assert.equal(result.scheme,expected.scheme);assert.equal(result.bg,expected.bg);assert.equal(result.meta,result.bg)
     assert(result.w<=result.inner+1,name+' document overflow '+JSON.stringify(result))
+    if(theme==='storm'&&name==='new-order')assert.equal(await p.locator('#job-title').evaluate(el=>getComputedStyle(el,'::placeholder').color),'rgb(176, 190, 177)')
     if(out)await p.screenshot({path:join(out,name+'-'+width+'.png'),animations:'disabled'})
    }
    if(width===1440){
@@ -57,11 +61,11 @@ try {
     assert.equal(await p.evaluate(()=>window.__airCapsules),before)
     await p.emulateMedia({reducedMotion:'no-preference'})
     await p.goto(f.server.base+'/#/profile');await p.locator('#profile-theme').waitFor()
-    await chooseTheme(p,'dark');await chooseTheme(p,'light');await chooseTheme(p,'air')
-    assert.equal(await p.locator('#profile-theme').inputValue(),'air')
-    await p.reload();await p.locator('#profile-theme').waitFor();assert.equal(await p.locator('html').getAttribute('data-theme'),'air')
+    await chooseTheme(p,'dark');await chooseTheme(p,'light');await chooseTheme(p,'air');await chooseTheme(p,'storm');await chooseTheme(p,theme)
+    assert.equal(await p.locator('#profile-theme').inputValue(),theme)
+    await p.reload();await p.locator('#profile-theme').waitFor();assert.equal(await p.locator('html').getAttribute('data-theme'),theme)
    }
-   console.log('PASS',width,'Airy theme, persistence, toolbar, six routes without document overflow')
+   console.log('PASS',width,theme,'theme, persistence, toolbar, six routes without document overflow')
   }finally{await isolation.waitForIdle();await isolation.close();assert.deepEqual(errors,[]);assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[]);await context.close()}
  }
 }catch(e){console.error(redact(e.stack||e,f.secrets));process.exitCode=1}

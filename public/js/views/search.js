@@ -37,7 +37,7 @@ const COMMANDS = [
   { icon: 'dtf', title: 'DTF Resize — trim art to print size', labelKey: 'release210.search.command9', kw: 'dtf resize trim transparent png dpi print size film', href: '/dtf', run: () => go('/dtf') },
   { icon: 'capacity', title: 'Screen print capacity', labelKey: 'release210.search.command10', kw: 'capacity promise date schedule deadline can we hit press hours booked', href: '/capacity', run: () => go('/capacity'), hint: 'g y' },
   { icon: 'reorders', title: 'Reorder Radar — who\'s due to reorder', labelKey: 'release210.search.command11', kw: 'reorder radar repeat customers due follow up cadence returning', href: '/reorders', run: () => go('/reorders'), hint: 'g r' },
-  { icon: 'moon', title: 'Switch appearance', labelKey: 'release210.search.command12', kw: 'theme dark light airy mode toggle', run: themeToggle, hint: 't' },
+  { icon: 'moon', title: 'Switch appearance', labelKey: 'release210.search.command12', kw: 'theme dark light airy storm mode toggle', run: themeToggle, hint: 't' },
   { icon: 'keyboard', title: 'Keyboard shortcuts', labelKey: 'release210.search.command13', kw: 'help shortcuts keys cheatsheet', run: () => window.dispatchEvent(new Event('psc:help')), hint: '?' },
   // Navigation — same targets as `g <key>`.
   { icon: 'home', title: 'Go to Home', labelKey: 'release210.search.command14', kw: 'dashboard home today', href: '/', run: () => go('/'), hint: 'g d' },

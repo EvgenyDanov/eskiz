@@ -1,6 +1,6 @@
-// Theme cycling supports three modes. Wait for persisted preference after each click.
+// Theme cycling supports four modes. Wait for persisted preference after each click.
 export async function chooseTheme(page, target) {
- for(let i=0;i<3;i++){
+ for(let i=0;i<4;i++){
   const mode=await page.locator('html').getAttribute('data-theme')
   if(mode===target)return
   await page.locator('#theme-toggle').click()

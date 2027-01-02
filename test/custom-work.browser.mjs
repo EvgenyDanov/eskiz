@@ -5,6 +5,7 @@ import {mkdirSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {makeStatsFixture} from './helpers/production-stats-fixture.mjs'
 import {isolateBrowser,appRequestAllowed} from './browser/isolation.mjs'
+const deskTheme=process.env.PSC_DESK_THEME==='storm'?'storm':'light'
 const {chromium}=await import(pathToFileURL(process.env.PSC_PLAYWRIGHT_MODULE).href)
 const f=await makeStatsFixture({ESKIZ_CUSTOM_ACCESS_PILOT:'1'}),browser=await chromium.launch({executablePath:process.env.PSC_CHROMIUM_PATH||undefined,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})
 const evidence={networkErrors:[],blockedRequests:[],mockedWebSockets:[]},contexts=[],shots=process.env.PSC_COMPANY_ACCESS_SCREENSHOTS
@@ -81,12 +82,12 @@ try{
  const englishCut=b.e.tasks.find(t=>t.operation_id==='cut')
  await f.expect(201,'/production-demands/'+b.d.uid+'/execution/tasks/'+englishCut.task_id,{action:'assign',assigned_id:worker.id,revision:0,request_id:randomUUID()},f.manager.cookie)
  await desktop.locator('[data-tab=profile]').click()
- const preferences=desktop.locator('[data-preferences]');await preferences.locator('[name=language]').selectOption('en');await preferences.locator('[name=theme]').selectOption('light');await preferences.locator('[type=submit]').click()
+ const preferences=desktop.locator('[data-preferences]');await preferences.locator('[name=language]').selectOption('en');await preferences.locator('[name=theme]').selectOption(deskTheme);await preferences.locator('[type=submit]').click()
  await desktop.getByRole('heading',{name:'My profile',exact:true}).first().waitFor()
  await desktop.locator('[data-tab=my-tasks]').click();await desktop.locator('[data-work-open="'+b.d.uid+'"]').click()
  const englishTask=desktop.locator('[data-work-task="'+englishCut.task_id+'"]');await englishTask.locator('[data-work-action=start]').click()
  await englishTask.getByRole('heading',{name:'Finish work session'}).waitFor()
- assert.equal(await desktop.locator('html').getAttribute('data-theme'),'light')
+ assert.equal(await desktop.locator('html').getAttribute('data-theme'),deskTheme);assert.equal(await desktop.locator('html').evaluate(el=>getComputedStyle(el).colorScheme),deskTheme==='storm'?'dark':'light')
  await englishTask.getByRole('button',{name:'All available'}).click();assert.equal(await englishTask.locator('[name=amount]').inputValue(),'4')
  assert(await desktop.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2))
  await shot(desktop,'own-work-running-desktop-en')

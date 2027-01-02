@@ -1,6 +1,7 @@
 /* Press-position illumination, inspired by millkivey/apple-buttons.
    No third-party runtime, pointer capture, layout mutation, animation loop or
    click interception. Existing primary buttons keep their hit target. */
+const isAirFamily=()=>['air','storm'].includes(document.documentElement.dataset.theme)
 let active = null
 function clear() {
   if (!active) return
@@ -11,7 +12,7 @@ function clear() {
 }
 document.addEventListener('pointerdown', e => {
   clear()
-  if(e.button!==0 || !e.isPrimary || document.documentElement.dataset.theme!=='air' || document.documentElement.classList.contains('steady-work-motion'))return
+  if(e.button!==0 || !e.isPrimary || !isAirFamily() || document.documentElement.classList.contains('steady-work-motion'))return
   const b=e.target instanceof Element && e.target.closest('.btn.primary:not(:disabled):not([aria-disabled=true])')
   if(!b)return
   const rect=b.getBoundingClientRect()
@@ -31,14 +32,14 @@ const reduceNavMotion=matchMedia('(prefers-reduced-motion: reduce)')
 export function captureAirNav(nav) {
   const running=nav.querySelector('.air-nav-ink')
   const link=nav.querySelector('.section-link.is-current')
-  const allowed=document.documentElement.dataset.theme==='air'&&!reduceNavMotion.matches&&!document.documentElement.classList.contains('steady-work-motion')
+  const allowed=isAirFamily()&&!reduceNavMotion.matches&&!document.documentElement.classList.contains('steady-work-motion')
   const rect=allowed&&link&&(running||link).getBoundingClientRect()
   nav.classList.remove('air-nav-moving')
   if(!rect || rect.width<1 || rect.height<1)return null
   return {rect,id:link.dataset.navSection,moving:!!running,scroll:nav.scrollLeft}
 }
 export function animateAirNav(nav,previous) {
-  if(!previous||reduceNavMotion.matches||document.documentElement.dataset.theme!=='air'||document.documentElement.classList.contains('steady-work-motion'))return
+  if(!previous||reduceNavMotion.matches||!isAirFamily()||document.documentElement.classList.contains('steady-work-motion'))return
   const link=nav.querySelector('.section-link.is-current')
   if(!link||(!previous.moving&&previous.id===link.dataset.navSection)||Math.abs(nav.scrollLeft-previous.scroll)>1)return
   const bounds=nav.getBoundingClientRect(),to=link.getBoundingClientRect(),from=previous.rect

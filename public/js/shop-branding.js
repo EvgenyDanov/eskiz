@@ -2,13 +2,13 @@ import { store, api, toast } from './core.js'
 import { t } from './i18n.js'
 import { brandCss } from './shared/branding.js'
 let brandTheme = null
-const appearances = ['dark', 'light', 'air']
+const appearances = ['dark', 'light', 'air', 'storm']
 const nextAppearance = mode => appearances[(appearances.indexOf(mode)+1)%appearances.length]
 let themePending = false
 export function syncThemeControl() {
   const button = document.getElementById('theme-toggle')
   if (!button) return
-  const label = mode => mode==='air' ? t('profile.air','Airy') : mode==='light' ? t('profile.light','Light') : t('profile.dark','Dark')
+  const label = mode => mode==='storm' ? t('profile.storm','Downpour') : mode==='air' ? t('profile.air','Airy') : mode==='light' ? t('profile.light','Light') : t('profile.dark','Dark')
   const current = document.documentElement.dataset.theme
   const description = t('shell.theme_cycle','Appearance: {current}. Next: {next}.',{current:label(current),next:label(nextAppearance(current))})
   button.setAttribute('aria-label',description)
