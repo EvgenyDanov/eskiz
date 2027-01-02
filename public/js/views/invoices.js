@@ -275,7 +275,8 @@ export async function invoiceDetailView(id) {
           btn.disabled = false
           if (e.data?.code === 'duplicate_payment' && !confirmDuplicate) {
             confirmDuplicate = true
-            $('#pay-dup', bg).textContent = tr("invoices.pay.duplicate-warning", "{message} Press again to record it anyway.", {message:e.message})
+            const amount = Number.isFinite(e.data.recorded_amount) ? money(e.data.recorded_amount) : money(Number($('#pay-amount', bg).value))
+            $('#pay-dup', bg).textContent = tr("invoices.pay.duplicate-warning", "An identical payment ({amount}) was already recorded on invoice {invoice} recently. Record it again only if this really is a separate payment.", {amount,invoice:i.invoice_number})
             $('#pay-dup', bg).hidden = false
             btn.textContent = tr("invoices.pay.anyway", "Record it anyway")
             return

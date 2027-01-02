@@ -16,6 +16,13 @@ const box=(label,id,content)=>`<div class="field"><label for="${id}">${label}</l
 const input=(id,attr='')=>`<input class="input" id="${id}" ${attr}>`
 export function financeWorkflowStyles(){if(!document.getElementById('finance-workflow-css')){const link=document.createElement('link');link.id='finance-workflow-css';link.rel='stylesheet';link.href='/css/finance-workflow.css';document.head.append(link)}}
 const button=(href,label)=>`<a class="btn ghost" href="${href}">${label}</a>`
+const idOk=v=>Number.isSafeInteger(v)&&v>0
+const linkedOrderAction=(linked,jobId)=>{
+ if(idOk(linked?.invoice_id))return {url:`#/invoices/${linked.invoice_id}`,label:H('open-linked-invoice','Open existing invoice')}
+ if(idOk(linked?.estimate_id))return {url:`#/estimates/${linked.estimate_id}`,label:H('open-linked-quote','Open existing quote')}
+ return {url:`#/work-order/job/${jobId}`,label:H('open-linked-order','Open order')}
+}
+
 let activeInvoiceDraft=null
 if(typeof window!=='undefined')window.addEventListener('beforeunload',event=>{
  if(activeInvoiceDraft?.alive()&&activeInvoiceDraft.hasWork()){event.preventDefault();event.returnValue=''}
@@ -40,13 +47,13 @@ export async function directInvoiceView(){
  ${box(H('order','Existing order (optional)'),'di-order',`<select class="input" id="di-order" aria-describedby="di-source-help"><option value="0">${H('manual','New independent invoice')}</option>${orderOptions}</select>`)}
  <p class="dim di-note" id="di-source-help">${H('source-short','Select an order to use its confirmed items, or leave this as an independent invoice.')}</p></section>`
  if(reviewError || jobId&&!job){
-  const linked=reviewError?.data||{},url=linked.invoice_id?`#/invoices/${Number(linked.invoice_id)}`:linked.estimate_id?`#/estimates/${Number(linked.estimate_id)}`:`#/work-order/job/${jobId}`
-  $('#view').innerHTML=`<div class="di-page">${selectors}<section class="card card-b" role="alert"><strong>${linked.invoice_id||linked.estimate_id?H('linked','This order already has a commercial document.'):H('review-order','Review the saved order positions before invoicing.')}</strong><p>${button(url,H('existing','Open existing document / order'))}</p></section></div>`
+  const linked=reviewError?.data||{},isLinked=reviewError?.status===409&&linked.code==='direct_invoice_order_linked',action=linkedOrderAction(isLinked?linked:null,jobId)
+  $('#view').innerHTML=`<div class="di-page">${selectors}<section class="card card-b" role="alert"><strong>${isLinked?H('linked','This order already has a commercial document.'):H('review-order','Review the saved order positions before invoicing.')}</strong><p>${button(action.url,action.label)}</p></section></div>`
   $('#di-order').onchange=e=>go('/invoices/new'+(Number(e.target.value)?`?job=${Number(e.target.value)}`:''));return
  }
  const options=contacts.map(c=>`<option value="${c.id}" ${job?.contact_id===c.id?'selected':''}>${esc([c.name,c.company].filter(Boolean).join(' · '))}</option>`).join('')
  let initial=job?job.rows.map(r=>({description:r.description,source_description:r.description,detail:[r.sku,r.style,r.color,r.garment_color,r.decoration,Object.entries(r.sizes).map(([k,n])=>`${k}: ${n}`).join(' · ')].filter(Boolean).join(' · '),unit:'piece',qty:r.quantity,unit_price:''})): [{description:'',unit:'piece',qty:'1',unit_price:''}]
- let dirty=false,busy=false,pricingBusy=false,contactBusy=false,quickContact=null,submitted=null,requestId=newKey()
+ let dirty=false,busy=false,pricingBusy=false,contactBusy=false,quickContact=null,submitted=null,linkedConflict=false,requestId=newKey()
  const canAddBuyer=!job&&canCreateContact(window.__me)
  const form=`<form id="di-form" class="di-page finance-create" novalidate><div class="di-main">
  ${selectors}
@@ -64,7 +71,7 @@ export async function directInvoiceView(){
  <p class="dim di-note">${H('supplier-note','Choose the legal supplier and bank details when preparing the print form. This record is not a ready payment form.')} ${H('number-note','The invoice date and number are assigned on issue.')}</p>
  <div class="di-total-area"><h3>${H('totals','Total')}</h3><div class="totbox" id="di-total" role="status">—</div></div>
  <div id="di-readiness" class="di-readiness" aria-live="polite"></div><label class="di-confirm"><input id="di-confirm" type="checkbox"> <span>${H('verify','I confirm the buyer, positions, prices and tax. Issue this invoice without sending it or recording a payment.')}</span></label><p class="dim di-note">${H('issued','Issued prices and positions are immutable. If the invoice is wrong, use the existing credit or void workflow.')}</p>
- <p id="di-error" role="alert" hidden></p><div class="di-actions"><button type="submit" class="btn primary" id="di-save" disabled>${H('issue','Issue invoice')}</button>${button('#/invoices',H('cancel','Cancel'))}</div>
+ <div id="di-error" role="alert" tabindex="-1" hidden></div><div class="di-actions"><button type="submit" class="btn primary" id="di-save" disabled>${H('issue','Issue invoice')}</button>${button('#/invoices',H('cancel','Cancel'))}</div>
  </aside></form>`
  $('#view').innerHTML=form
  const root=$('#di-form'),lines=$('#di-lines'), mode=$('#di-mode'),rate=$('#di-rate'),save=$('#di-save'),verify=$('#di-confirm'),error=$('#di-error'),buyer=$('#di-buyer')
@@ -106,7 +113,7 @@ export async function directInvoiceView(){
   $('#di-tax-field').hidden=!['exclusive','included'].includes(mode.value)
   lines.querySelectorAll('label[for^=di-price-]').forEach(label=>label.textContent=included?T('gross-price','Unit price incl. tax'):T('price','Unit price'))
   lines.querySelectorAll('[data-line-total]').forEach(el=>el.previousElementSibling.textContent=included?T('gross-amount','Amount incl. tax'):T('line-total','Amount'))
-  const v=values();save.disabled=busy||pricingBusy||contactBusy||quickContact?.isOpen()||!v||!verify.checked;quickContact?.sync(busy||pricingBusy||!!submitted);drawPricing();const transfer=$('#di-proposal-copy');if(transfer)transfer.disabled=busy||!!submitted
+  const v=values();save.disabled=linkedConflict||busy||pricingBusy||contactBusy||quickContact?.isOpen()||!v||!verify.checked;quickContact?.sync(busy||pricingBusy||!!submitted);drawPricing();const transfer=$('#di-proposal-copy');if(transfer)transfer.disabled=busy||!!submitted
   $('#di-total').innerHTML=v?`<div><span>${included?H('net-subtotal','Total excluding tax'):H('subtotal','Subtotal')}</span><span>${money(v.total.subtotal)}</span></div><div><span>${included?H('included-tax','Tax included'):H('tax-amount','Tax amount')}</span><span>${money(v.total.tax)}</span></div><div class="g"><span>${H('total-due','Total due')}</span><strong>${money(v.total.total)}</strong></div>`:H('complete','Complete buyer, prices, quantities and tax to review totals.')
   // The disabled issue button now has an actionable explanation. Field errors are
   // shown after leaving the field (or deliberately jumping to it), not on every untouched input.
@@ -123,7 +130,7 @@ export async function directInvoiceView(){
   })
   const readiness=$('#di-readiness')
   const first=issues[0]
-  const message=first?first.message:!verify.checked?T('check-confirm','Review the total and confirm the invoice above.'):T('check-ready','The invoice is ready to issue.')
+  const message=linkedConflict?T('linked-draft','Issuing is blocked because the order already has a linked document. Your draft is preserved.'):first?first.message:!verify.checked?T('check-confirm','Review the total and confirm the invoice above.'):T('check-ready','The invoice is ready to issue.')
   const action=first?.id?'<button class="btn ghost sm" type="button" data-di-go="'+esc(first.id)+'">'+H('check-go','Go to field')+'</button>':''
   const extra=issues.length>1?'<span class="dim">'+H('check-more','More fields need attention: {count}',{count:issues.length-1})+'</span>':''
   const html='<p>'+esc(message)+'</p>'+action+extra
@@ -246,13 +253,26 @@ export async function directInvoiceView(){
   return false
  })
  root.onsubmit=async e=>{
-  e.preventDefault();if(e.submitter?.closest('[data-draft-pricing],[data-inline-contact]'))return;const v=values();if(!v||busy||pricingBusy||contactBusy||quickContact?.isOpen()||!verify.checked)return
+  e.preventDefault();if(e.submitter?.closest('[data-draft-pricing],[data-inline-contact]'))return;const v=values();if(!v||linkedConflict||busy||pricingBusy||contactBusy||quickContact?.isOpen()||!verify.checked)return
   const payload={request_id:requestId,contact_id:v.contact_id,basis:$('#di-basis').value,due_date:$('#di-due').value,tax_mode:mode.value,tax_rate:v.tax_rate,currency,verified:true,...(job?{job_id:job.job_id,base:job.base,prices:v.items.map(i=>i.unit_price),descriptions:v.items.map(i=>i.description)}:{items:v.items.map(({taxable,...i})=>i)})}
   if(submitted&&JSON.stringify(payload)!==JSON.stringify(submitted)){error.hidden=false;error.textContent=T('retry-same','The preceding request may have succeeded. Check the invoice list before issuing different terms.');return}
   submitted=payload;busy=true;draw();error.hidden=true
   const locked=[...root.querySelectorAll('input,select,textarea,button')].filter(e=>!e.disabled);locked.forEach(e=>e.disabled=true)
   try{const r=await api.post('/api/invoices',payload);dirty=false;busy=false;submitted=null;if(alive()){activeInvoiceDraft=null;toast(T('created','Invoice issued. Nothing was sent.'));go('/invoices/'+r.id)}}
-  catch(e){if(e.status>=400&&e.status<500&&e.status!==409)submitted=null;if(alive()){error.hidden=false;error.textContent=T('failed','Could not issue invoice. Check required fields, tax and order status. Retry unchanged after a connection problem.')+(e.data?.code?` (${e.data.code})`:'')}}
+  catch(e){
+   if(job&&e.status===409&&e.data?.code==='direct_invoice_order_linked'){
+    linkedConflict=true;submitted=null;dirty=true
+    if(alive()){
+     const action=linkedOrderAction(e.data,job.job_id)
+     error.hidden=false
+     error.innerHTML=`<p>${H('linked-conflict','Another commercial document is already linked to this order. A second invoice was not issued. Your draft prices remain here; review the linked document before deciding what to do next.')}</p><div class="di-actions">${button(action.url,action.label)}${action.url!==`#/work-order/job/${job.job_id}`?button(`#/work-order/job/${job.job_id}`,H('open-linked-order','Open order')):''}</div>`
+     error.focus()
+    }
+   }else{
+    if(e.status>=400&&e.status<500&&e.status!==409)submitted=null
+    if(alive()){error.hidden=false;error.textContent=T('failed','Could not issue invoice. Check required fields, tax and order status. Retry unchanged after a connection problem.')+(e.data?.code?` (${e.data.code})`:'')}
+   }
+  }
   finally{busy=false;if(alive()){locked.forEach(e=>e.disabled=false);draw()}}
  }
 }

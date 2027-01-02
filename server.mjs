@@ -4725,6 +4725,7 @@ app.post('/api/invoices/:id/payments', wrap((req, res) => {
         error: `${money(recorded)} by ${method}${note ? ` — "${note}"` : ''} was already recorded on ${inv.invoice_number} moments ago. Record it again only if it really is a second payment.`,
         code: 'duplicate_payment',
         duplicate_of: dup.id,
+        recorded_amount: dup.amount,
         recorded_at: dup.created_at,
       })
     }
