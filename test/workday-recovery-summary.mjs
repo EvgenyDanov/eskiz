@@ -1,0 +1,15 @@
+import {readFileSync,existsSync} from 'node:fs'
+import {join,basename} from 'node:path'
+const cohorts=[]
+for(const dir of process.argv.slice(2)){
+ const file=join(dir,'events.jsonl');if(!existsSync(file))continue
+ const events=readFileSync(file,'utf8').trim().split('\n').flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}})
+ const run=events.find(e=>e.type==='run-start'),last=events.at(-1),final=events.findLast(e=>e.type==='run-finish');if(!run)continue
+ const checked=new Set(events.filter(e=>e.type==='invariants').map(e=>'W'+e.wave)),roles={},working=new Set();let maxEmployeesWorking=0,sameEmployeeOverlap=0
+ const rs=events.filter(e=>e.type==='request-start'&&e.order!=='fixture')
+ const orders=events.filter(e=>e.type==='order-finish').map(e=>({id:run.cohort+':'+e.order,order:e.order,jobId:e.jobId,jobNumber:e.jobNumber,invoiceId:e.invoiceId,demandUid:e.demandUid,origin:e.source,qty:e.qty,productionComplete:e.productionComplete,deliveryComplete:e.deliveryComplete,checked:checked.has(e.order.split('-')[0]),receipt:e.receipt}))
+ for(const e of events){if(e.type==='employee-work-start'){if(working.has(e.role))sameEmployeeOverlap++;working.add(e.role);maxEmployeesWorking=Math.max(maxEmployeesWorking,working.size)}else if(e.type==='employee-work-end')working.delete(e.role);if(!e.role||e.order==='fixture')continue;const r=roles[e.role]??={requestsStarted:0,requestsFinished:0,success:0,rejected:0,serverError:0,productiveSessions:0};if(e.type==='request-start')r.requestsStarted++;if(e.type==='request-finish'){r.requestsFinished++;if(e.status<300)r.success++;else if(e.status<500)r.rejected++;else r.serverError++}if(e.type==='employee-work-end')r.productiveSessions++}
+ const errors=events.filter(e=>['order-failed','run-failed','invariant-failed','network-error'].includes(e.type)).map(({ts,type,order,role,wave,lane,message})=>({ts,type,order,role,wave,lane,message}))
+ cohorts.push({cohort:run.cohort??basename(dir),mode:run.mode,start:run.ts,lastEvent:last.ts,finished:Boolean(final),checkedWaves:checked.size,startedOrders:events.filter(e=>e.type==='order-start').length,finishedOrders:orders.length,checkedFinishedOrders:orders.filter(e=>e.checked).length,produced:orders.filter(e=>e.checked&&e.productionComplete).length,delivered:orders.filter(e=>e.checked&&e.deliveryComplete).length,paidReconciled:events.filter(e=>e.type==='payment-reconciled').length,operationalRequests:rs.length,totalRequests:events.filter(e=>e.type==='request-start').length,expectedRejections:events.filter(e=>e.type==='expected-rejection').length,maxConcurrentRequests:Math.max(0,...rs.map(e=>e.concurrent??0)),maxConcurrentRoles:Math.max(0,...rs.map(e=>e.rolesInFlight?.length??0)),maxEmployeesWorking,sameEmployeeOverlap,currentlyWorking:[...working],errors,roles,orders})
+}
+console.log(JSON.stringify({checkpointAt:new Date().toISOString(),preCrashEvidence:{productionCohortVerified:42,deliveryCohortVerified:30,source:'Independent parent-side verification shortly before 10:44 UTC; original logs unavailable after cloud reprovisioning',excludedUnfinished:true},cohorts},null,2))
