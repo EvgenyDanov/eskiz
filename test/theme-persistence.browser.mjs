@@ -47,7 +47,7 @@ try{
   patchCalls++;return r.fulfill({status:429,contentType:'application/json',body:JSON.stringify({code:'rate_limited'})})
  })
  await select.selectOption('air');await after('storm');assert.equal(patchCalls,1)
- await p.getByText('Слишком много переключений темы за минуту. Попробуйте чуть позже.',{exact:true}).waitFor()
+ await p.locator('.toast').filter({hasText:'Слишком много переключений темы за минуту. Попробуйте чуть позже.'}).waitFor()
  await p.unroute(url)
  // Other authenticated window changes preference while first request fails.
  patchCalls=0
@@ -60,7 +60,7 @@ try{
  })
  await select.selectOption('air');await after('dark')
  assert.equal(patchCalls,1);assert.equal(await localProfile(),'dark')
- await p.getByText('Тема изменилась в другом окне. При необходимости выберите её заново.',{exact:true}).waitFor()
+ await p.locator('.toast').filter({hasText:'Тема изменилась в другом окне. При необходимости выберите её заново.'}).waitFor()
  await p.unroute(url)
  await p.reload();await p.locator('.catalog-page').waitFor();await after('dark')
  assert.deepEqual(errs,[]);await iso.waitForIdle();await iso.close();assert.deepEqual(evidence.networkErrors,[]);assert.deepEqual(evidence.blockedRequests,[]);await c.close()

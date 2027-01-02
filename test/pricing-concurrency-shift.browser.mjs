@@ -102,7 +102,7 @@ try{
  await act(a,'back').click();await a.locator('.pr-profile-card [data-pr-action=archive]').click();await a.locator('#yes').click();await a.locator('.pr-archived').waitFor()
  await b.locator('[data-pr-refresh]').click();await b.locator('.pr-refresh-message').filter({hasText:'больше недоступен'}).waitFor()
  assert.equal(await b.locator('[data-price]').inputValue(),'300');assert.equal(await b.locator('#pr-embedded-profile').isDisabled(),true);assert.equal(await b.locator('.pr-result').count(),0)
- 
+
  // Original historical commercial records are byte-for-byte unchanged, excluding newly issued standalone invoice.
  for(const table of Object.keys(historic)){const current=db.prepare('SELECT * FROM '+table+' ORDER BY rowid').all();assert.deepEqual(current.slice(0,historic[table].length),historic[table],table+' historical rows changed')}
  assert.deepEqual(await f.expect(200,'/pricebook'),oldPrices);assert.deepEqual(await f.expect(200,'/pricebook/matrix?service=Screen+Print&colors=8'),oldMatrix)
