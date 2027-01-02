@@ -61,3 +61,20 @@ test('updated HTTP parsers and WebSocket transport preserve request and tenant b
     await new Promise(resolve=>server.close(resolve))
   }
 })
+
+test('broadcast revalidates exact active session immediately, once per token per event',{timeout:10000},async()=>{
+ const server=createServer(),sessions=new Map([['owner',{slug:'alpha'}],['worker',{slug:'alpha'}],['foreign',{slug:'beta'}]])
+ let lookups=[];initRealtime(server,{authEnabled:true,getSessionTenant:token=>{lookups.push(token);return sessions.get(token)}})
+ server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port
+ const sockets=[];const open=async(token)=>{const s=new WebSocket(base.replace('http','ws')+'/ws',{headers:{cookie:'psc_session='+token,origin:base}});sockets.push(s);await once(s,'message');return s}
+ try{
+  const [a,b,c,foreign]=await Promise.all(['owner','worker','worker','foreign'].map(open));let workerEvents=0,foreignEvents=0
+  b.on('message',()=>workerEvents++);c.on('message',()=>workerEvents++);foreign.on('message',()=>foreignEvents++)
+  lookups=[];const delivered=once(a,'message');broadcast('alpha','fixture',{order:'before'});await delivered
+  assert.equal(lookups.filter(x=>x==='worker').length,1);assert.equal(lookups.filter(x=>x==='owner').length,1);assert(!lookups.includes('foreign'))
+  await new Promise(r=>setTimeout(r,10));assert.equal(workerEvents,2);assert.equal(foreignEvents,0)
+  sessions.delete('worker');lookups=[];const closes=[once(b,'close'),once(c,'close')];const next=once(a,'message');broadcast('alpha','fixture',{order:'after'});assert.deepEqual(JSON.parse((await next)[0]).data,{order:'after'})
+  for(const closed of closes)assert.equal((await closed)[0],4001);assert.equal(workerEvents,2);assert.equal(foreignEvents,0);assert.equal(lookups.filter(x=>x==='worker').length,1)
+  sessions.set('owner',{slug:'beta'});const shifted=once(a,'close');broadcast('alpha','fixture',{order:'denied'});assert.equal((await shifted)[0],4001);assert.equal(foreignEvents,0)
+ }finally{for(const socket of sockets)socket.terminate();await closeRealtime();await new Promise(r=>server.close(r))}
+})
