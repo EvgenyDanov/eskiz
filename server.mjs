@@ -1806,7 +1806,19 @@ app.get('/api/auth/profile', wrap((req, res) => {
   res.setHeader('Cache-Control','no-store')
   res.json({ profile: profilePublic(req.member,req.tenant,readMemberProfile(req.tenant.id,req.member.id)), min_password: MIN_PASSWORD })
 }))
-app.patch('/api/auth/profile', rateLimit({ max: 30 }), wrap((req, res) => {
+// Appearance is a low-risk personal preference, often changed repeatedly while
+// comparing themes. Do not spend the shared 15-minute edit-profile bucket of
+// an entire office/NAT on appearance switches. Keep both member and IP caps;
+// all other profile writes still use the original limiter and guard.
+const profileEditLimit=rateLimit({max:30})
+const profileThemeMemberLimit=rateLimit({windowMs:60_000,max:30,bucket:'profile-theme-member',keyFn:req=>String(req.tenant.id)+':'+String(req.member.id)})
+const profileThemeIpLimit=rateLimit({windowMs:60_000,max:180,bucket:'profile-theme-ip',keyFn:clientIp})
+function profileEditRateLimit(req,res,next) {
+  const appearanceOnly=req.body&&typeof req.body==='object'&&!Array.isArray(req.body)&&Object.keys(req.body).length===1&&Object.hasOwn(req.body,'theme')&&validateProfileFields(req.body)&&genuineProfile(req)&&profileWriteAllowed(req)
+  if(!appearanceOnly)return profileEditLimit(req,res,next)
+  return profileThemeIpLimit(req,res,()=>profileThemeMemberLimit(req,res,next))
+}
+app.patch('/api/auth/profile', profileEditRateLimit, wrap((req, res) => {
   if (!profileGuard(req,res,true)) return
   const fields = validateProfileFields(req.body)
   if (!fields) return res.status(400).json({error:'Invalid profile fields.',code:Object.keys(req.body||{}).length===1 && Object.hasOwn(req.body,'name')?'profile_invalid_name':'profile_invalid_fields'})

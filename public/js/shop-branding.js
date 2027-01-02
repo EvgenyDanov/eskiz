@@ -109,20 +109,75 @@ export function applyPersonalTheme(theme) {
     rememberPersonalTheme(theme)
   }
 }
+// A lost transport response is not proof the preference was rejected.
+// Read the authenticated member's own profile before a single bounded retry.
+// Don't overwrite an independently changed preference from another browser.
+function validThemeProfile(profile, email) {
+  return profile && typeof profile.theme==='string' && (choices.includes(profile.theme)||profile.theme==='') && (!email || profile.email===email)
+}
+const uncertainThemeSave = error => !error?.status || error.status >= 500 || (error.status>=200 && error.status<300)
+async function saveTheme(next, prior, email) {
+  const patch=async()=>{
+    const result=await api.patch('/api/auth/profile',{theme:next})
+    if(!validThemeProfile(result?.profile,email)||result.profile.theme!==next)throw Error('Unconfirmed theme response')
+    return result.profile
+  }
+  const read=async()=>{
+    const result=await api.get('/api/auth/profile')
+    if(!validThemeProfile(result?.profile,email))throw Error('Unconfirmed profile response')
+    return result.profile
+  }
+  try{return {profile:await patch()}}catch(error){
+    if(!uncertainThemeSave(error)&&error?.status!==429)throw error
+    let current
+    try{current=await read()}catch{throw error}
+    if(current.theme===next)return {profile:current}
+    if(current.theme!==prior)return {profile:current,changedElsewhere:true}
+    if(error?.status===429)throw error
+    try{return {profile:await patch()}}catch(retryError){
+      if(uncertainThemeSave(retryError)){
+        try{const after=await read();if(after.theme===next)return {profile:after};if(after.theme!==prior)return {profile:after,changedElsewhere:true}}catch{}
+      }
+      throw retryError
+    }
+  }
+}
+function confirmTheme(profile) {
+  window.__me.profile_preferences={...window.__me.profile_preferences,theme:profile.theme}
+  if(choices.includes(profile.theme))applyPersonalTheme(profile.theme)
+  else {
+    try{localStorage.removeItem(preferenceKey())}catch{}
+    rememberPersonalTheme('system')
+    setTheme(appearances.includes(brandTheme)?brandTheme:systemTheme())
+  }
+  const select=document.getElementById('profile-theme')
+  if(select)select.value=profile.theme||document.documentElement.dataset.theme
+  window.dispatchEvent(new Event('psc:preferences'))
+}
 export async function changeShopTheme(next) {
   if(themePending!==null || !choices.includes(next)) {syncThemeControl();return}
   if(window.__me?.can_edit_profile===true){
+    const me=window.__me
+    const prior=me.profile_preferences?.theme||''
+    const email=me.member?.email
+    const sameSession=()=>window.__me?.can_edit_profile===true&&(email?window.__me.member?.email===email&&window.__me.slug===me.slug:window.__me===me)
+    // A native select can dispatch a redundant change after blur on some browsers.
+    if(prior===next){syncThemeControl();return}
     themePending=next
     syncThemeControl()
     try{
-      const data=await api.patch('/api/auth/profile',{theme:next})
-      window.__me.profile_preferences={...window.__me.profile_preferences,theme:data.profile.theme}
-      applyPersonalTheme(data.profile.theme)
-      const select = document.getElementById('profile-theme')
-      if(select)select.value=data.profile.theme
-      window.dispatchEvent(new Event('psc:preferences'))
-    }catch{toast(t('profile.failed','Could not save your changes. Try again.'),true)}
-    finally{themePending=null;syncThemeControl()}
+      const result=await saveTheme(next,prior,email)
+      // A late response from a previous login must not repaint another account.
+      if(!sameSession())return
+      confirmTheme(result.profile)
+      if(result.changedElsewhere)toast(t('shell.theme_changed_elsewhere','Appearance changed in another session. Choose again if needed.'))
+    }catch(error){
+      if(!sameSession())return
+      const msg=error?.status===429?t('shell.theme_rate_limited','Too many appearance changes in a minute. Try again shortly.'):
+        error?.status===401||error?.status===403?t('shell.theme_sign_in','Appearance could not be saved for this session. Sign in again.'):
+        t('shell.theme_save_failed','Appearance was not confirmed. Try again when the connection is stable.')
+      toast(msg,true)
+    }finally{themePending=null;syncThemeControl()}
     return
   }
   store.set(preferenceKey(),next)

@@ -100,6 +100,24 @@ test('own profile and password change enforce actual member identity, role, CSRF
     assert.equal((await request(avatar,{method:'PUT',cookie:staff.cookie,body:{remove:true},headers:{'Sec-Fetch-Site':'cross-site'}})).status,403)
     assert.equal((await request(avatar,{method:'PUT',cookie:staff.cookie,body:{remove:true}})).status,200)
     assert.equal((await request(avatar,{cookie:staff.cookie})).status,404)
+    // Appearance has a bounded per-member bucket separate from other personal
+    // writes. Theme cycling in one LAN/IP must not block a colleague or consume
+    // the 15-minute edit-profile bucket.
+    for(let i=0;i<30;i++){
+      const theme=i%2?'dark':'light'
+      const changed=await request('/api/auth/profile',{method:'PATCH',cookie:staff.cookie,body:{theme}})
+      assert.equal(changed.status,200,'appearance save '+i)
+    }
+    const limited=await request('/api/auth/profile',{method:'PATCH',cookie:staff.cookie,body:{theme:'air'}})
+    assert.equal(limited.status,429)
+    assert.equal((await limited.json()).code,'rate_limited')
+    assert((Number(limited.headers.get('retry-after'))||0)>0)
+    assert.equal((await request('/api/auth/profile',{method:'PATCH',cookie:manager.cookie,body:{theme:'glass'}})).status,200)
+    assert.equal((await profile(manager.cookie)).theme,'glass')
+    assert.equal((await profile(staff.cookie)).theme,'dark')
+    assert.equal((await request('/api/auth/profile',{method:'PATCH',cookie:owner,body:{theme:'storm'}})).status,200)
+    assert.equal((await request('/api/auth/profile',{method:'PATCH',cookie:owner,body:{about:'Synthetic owner preference independent of theme cap'}})).status,200)
+    assert.equal((await request('/api/auth/profile',{method:'PATCH',cookie:manager.cookie,body:{theme:'light'},headers:{'Sec-Fetch-Site':'same-site'}})).status,403)
     const staff2=await signIn(staff.email,staff.password)
     const pwdBody={current_password:staff.password,new_password:'Synthetic-next-staff-password-99'}
     const cross=await request('/api/auth/password',{method:'POST',cookie:staff.cookie,body:pwdBody,headers:{'Sec-Fetch-Site':'cross-site'}});assert.equal(cross.status,403)
