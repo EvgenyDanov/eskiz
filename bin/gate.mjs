@@ -3051,7 +3051,7 @@ section('the app does not discard what the shop has typed')
   await t('…and the guard it arms is the same shape estimates.js proved', async () => {
     for (const [file, flag] of [
       ['public/js/views/matrices.js', 'dirty'],
-      ['public/js/views/pricing.js', 'mxDirty'],
+      ['public/js/views/pricing.js', 'mxDirty && !targetedRateDirty'],
       ['public/js/views/misc.js', 'settingsDirty'],
       ['public/js/views/agent.js', 'cfgDirty'],
     ]) {
@@ -3737,11 +3737,11 @@ await t('…and it says out loud whether the shop\'s prices were saved', async (
   assert.match(pb, /id="mx-note"[^>]*aria-live="polite"/, 'and so was the matrix note')
   // A live region is not enough where the node itself is replaced by the re-render — and it is
   // never enough for an error the shop has to act on, which needs to interrupt.
-  assert.equal((pb.match(/announce\(/g) || []).length, 7,
+  assert.equal((pb.match(/announce\(/g) || []).length, 8,
     'every outcome on this screen must be spoken — save, matrix save, import (clean AND partial), '
     + 'and each of their failures. If you added an outcome, announce it and bump this number; '
     + 'if this dropped, a note went back to being a silent span.')
-  assert.match(pb, /announce\(t\("pricing\.service-not-saved",[^\n]*\{name,error:err\.message\}\), true\)/,
+  assert.match(pb, /announce\(t\("pricing\.service-not-saved",[^\n]*\{name,error:msg\}\),true\)/,
     "the server's rejection is the one thing the shop most needs to hear, and it must interrupt")
 })
 

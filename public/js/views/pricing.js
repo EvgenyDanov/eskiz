@@ -4,7 +4,7 @@ import { enumText } from '../shared/display-labels.js'
 import { feeLabel } from '../shared/fee-presets.js'
 import { unitsFor } from '../shared/units.js'
 import { parseMatrixPrice } from '../shared/matrix-price-input.js'
-import { api, $, $$, esc, money, setPage, toast, on, go, modal, closeModal, onOnce, announce, confirmModal, guardLeave, shopLocale, shopSymbol } from '../core.js'
+import { api, $, $$, esc, money, setPage, toast, on, go, modal, closeModal, onOnce, announce, confirmModal, guardLeave, routeToken, routeIsCurrent, shopLocale, shopSymbol } from '../core.js'
 
 /* Pricing Matrix + margin-floor guard — the shop's whole price grid, generated from its own
    costing inputs, with the real margin of every cell and a hard flag on anything that loses money. */
@@ -13,6 +13,17 @@ const U=()=>unitsFor({locale:shopLocale()})
 // The screen-print price preview is a colors/setup/press model, not an honest preview of other processes.
 const SCREEN_METHOD = 'Screen Print'
 let state = {}
+const revisionOk=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
+const priceConflict=e=>e?.status===409&&e?.data?.code==='pricebook_conflict'
+const conflictText=()=>t('pricing.rates-conflict','Another employee changed these rates. Your input is not saved and remains on screen. Compare or refresh before trying again.')
+const reloadText=()=>t('pricing.revisions-unavailable','Current price revisions are unavailable. Reload the price book before saving.')
+const lockControls=root=>{
+ const nodes=[...root.querySelectorAll('input,select,button,textarea')].filter(el=>!el.disabled)
+ for(const el of nodes)el.disabled=true
+ return ()=>{for(const el of nodes)if(el.isConnected)el.disabled=false}
+}
+let focusedBookService=null,targetedRateDirty=false,bookLoad=0
+
 
 /** Which price card is showing. Screen print prices on colors; embroidery on stitch count; DTF on
  *  the square inch of film. They are genuinely different charts, so they get their own tabs. */
@@ -56,7 +67,9 @@ const chartTabs = () => `<div class="tabs" id="pm-tabs" style="margin-bottom:14p
    shop's to change, and a shop can add work the stock book never heard of. */
 
 async function loadBook() {
+  const token=routeToken(),seq=++bookLoad
   const [b, fees] = await Promise.all([api.get('/api/pricebook'), api.get('/api/fee-presets').catch(() => ({ items: [], can_manage: false, unavailable: true }))])
+  if(!routeIsCurrent(token)||chart!=='book'||seq!==bookLoad)return
   renderBook(b, fees)
 }
 
@@ -139,7 +152,7 @@ function serviceCard(s) {
   const su = s.setup || {}
   const fieldId = f => esc(`pb-${encodeURIComponent(s.name)}-${f}`)
   const n = (v) => (v === null || v === undefined ? '' : v)
-  return `<div class="card pb-svc" data-svc="${esc(s.name)}">
+  return `<div class="card pb-svc" data-svc="${esc(s.name)}" data-rate-revision="${esc(s.rate_revision||'')}" data-matrix-revision="${esc(s.matrix_revision||'')}">
     <div class="card-h"><h3>${esc(serviceName(s))}</h3>
       ${s.custom ? `<span class="pill">${th("pricing.yours","yours")}</span>` : s.edited ? `<span class="pill amber">${th("pricing.edited","edited")}</span>` : `<span class="pill">${th("pricing.stock","stock")}</span>`}
       <div class="spacer"></div>
@@ -170,7 +183,7 @@ function serviceCard(s) {
       <div class="row" style="gap:10px;align-items:center;margin-top:4px">
         <button class="btn sm pb-save" type="button">${th("pricing.save-service","Save {name}",{name:serviceName(s)})}</button>
         ${s.edited ? `<button class="btn ghost sm pb-reset" type="button" data-custom="${s.custom ? '1' : '0'}">${s.custom ? th("pricing.remove-service","Delete this service") : th("pricing.reset-service","Reset to stock")}</button>` : ''}
-        <span class="dim pb-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span>
+        <button class="btn ghost sm" type="button" data-pb-refresh hidden>${th('pricing.compare-rates','Compare saved rates')}</button><span class="dim pb-note" role="status" aria-live="polite" aria-atomic="true" style="font-size:11.5px"></span>
       </div>
     </div></div>`
 }
@@ -180,12 +193,13 @@ function renderBook(b, fees) {
   const app = $('#view')
   const target=new URLSearchParams(location.hash.split('?')[1]||'').get('service')
   const selected=b.services.find(s=>!s.custom&&s.name===target)
+  focusedBookService=selected?.name||null;targetedRateDirty=false;mxDirty=false
   if(selected){
     const embroidery=selected.name==='Embroidery'
     setPage(embroidery?t('pricing.embroidery-settings','Embroidery settings'):serviceName(selected))
     app.innerHTML=`<div class="stack"><div class="row" style="gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap"><div><h2>${esc(serviceName(selected))}</h2><p class="dim">${th(embroidery?'pricing.embroidery-current':'pricing.book-guide',embroidery?'Rates for the existing embroidery price book. Other services and saved documents are unchanged.':'These are existing service and quote rates.')}</p></div><a class="btn ghost" href="#/pricing/profiles">${th('pricing.settings-back','Decoration settings')}</a></div>
     ${serviceCard(selected)}<div class="card" id="pm-matrix-card"><div class="card-b dim">${th('pricing.load-matrix','Loading your price matrix…')}</div></div></div>`
-    wireBook(b);loadMatrix(selected.name);return
+    wireBook(b);guardPricebookLeave();loadMatrix(selected.name);return
   }
   app.innerHTML = `<div class="stack">
     ${chartTabs()}
@@ -229,9 +243,10 @@ function renderBook(b, fees) {
  * stopped typing in the grid.
  */
 function reloadMatrixUnlessTyping() {
+  const card=$('#pm-matrix-card'),seq=mxLoad,service=mxState.service
   setTimeout(() => {
     const a = document.activeElement
-    if (a && a.closest?.('.pm-editable')) return
+    if (!card?.isConnected||$('#pm-matrix-card')!==card||seq!==mxLoad||service!==mxState.service||mxDirty||mxBusy||a&&a.closest?.('.pm-editable')) return
     loadMatrix()
   }, 600)
 }
@@ -261,53 +276,69 @@ function wireBook(b) {
     const label = (g('setupLabel') || '').trim()
     const service=bookData.services.find(x=>x.name===card.dataset.svc)
     return {
-      axis: service?.axis,
+      axis: service?.axis,unitSize:service?.unitSize,pressFee:service?.pressFee,
       base: g('base'), perUnit: service?.axis==='area'?U().read(g('perUnit'),'areaRate',service.perUnit):g('perUnit'), minPerPiece: g('minPerPiece'),
-      setup: { label: label || null, fee: g('setupFee'), per: g('setupPer') },
+      setup: { label: label || null, fee: g('setupFee'), per: g('setupPer'),note:service?.setup?.note },
     }
   }
-  onOnce($('#view'), '.pb-save', async (e, el) => {
-    const card = el.closest('.pb-svc'), name = card.dataset.svc, note = card.querySelector('.pb-note')
-    note.textContent = t("pricing.saving","Saving…")
+  const rememberService=fresh=>{
+    const i=bookData.services.findIndex(s=>s.name===fresh.name)
+    if(i>=0)bookData.services[i]=fresh
+  }
+  const dirtyService=(_e,el)=>{if(el.closest('.pb-svc')?.dataset.svc===focusedBookService)targetedRateDirty=true}
+  onOnce($('#view'),'.pb-svc input, .pb-svc select',dirtyService,'input')
+  onOnce($('#view'),'.pb-svc input, .pb-svc select',dirtyService,'change')
+  onOnce($('#view'), '.pb-save', async (_e, el) => {
+    const card=el.closest('.pb-svc'),name=card.dataset.svc,note=card.querySelector('.pb-note'),revision=card.dataset.rateRevision,compare=card.querySelector('[data-pb-refresh]')
+    if(!revisionOk(revision)){note.textContent=reloadText();compare.hidden=false;return}
+    const payload=readCard(card),unlock=lockControls(card)
+    note.textContent=t("pricing.saving","Saving…");compare.hidden=true
     try {
-      await api.put('/api/pricebook', { services: { [name]: readCard(card) } })
-      // Refresh THIS card, not the screen.
-      //
-      // This was `setTimeout(() => loadBook(), 700)`, and loadBook() does `#view`.innerHTML — so
-      // saving one service silently threw away every number the shop had typed into every OTHER
-      // service card, 700 ms later, while they were still typing. The price book is a stack of one
-      // card per service with six fields each, and going down the page retyping rates is exactly
-      // how a shop uses this screen: new base rate on Screen Print, new per-colour, a new minimum
-      // on Embroidery, then Save on the first card because it is the one you finished. Everything
-      // below it reverted, with a green "Saved" underneath.
-      //
-      // The reload only ever existed to refresh this card's own pill (stock → edited → yours) and
-      // reveal its "Reset to stock" button, both of which live in serviceCard(). So re-render the
-      // one card, keep its note, and leave the rest of the page — and the caret — alone.
-      const fresh = (await api.get('/api/pricebook')).services.find((sv) => sv.name === name)
-      if (fresh) {
-        card.outerHTML = serviceCard(fresh)
-        const again = $(`.pb-svc[data-svc="${CSS.escape(name)}"] .pb-note`, $('#view'))
-        if (again) again.innerHTML = ("<span style=\"color:var(--accent)\">"+settingH("settings-extra.pricing.ke92dfb4f10f0","Saved — your quotes use this now.")+"</span>")
-      } else {
-        note.innerHTML = ("<span style=\"color:var(--accent)\">"+settingH("settings-extra.pricing.ke92dfb4f10f0","Saved — your quotes use this now.")+"</span>")
-      }
-      // The note element is REPLACED with the card, so writing into a live region is not enough
-      // on its own — the region a screen reader was watching no longer exists. Say it out loud.
+      const result=await api.put('/api/pricebook',{services:{[name]:payload},expected:{services:{[name]:revision}}})
+      if(!card.isConnected)return
+      card.dataset.rateRevision=result.rate_revisions?.[name]||''
+      card.dataset.matrixRevision=result.matrix_revisions?.[name]||''
+      if(name===focusedBookService)targetedRateDirty=false
+      try{
+        const fresh=(await api.get('/api/pricebook')).services.find(s=>s.name===name)
+        if(fresh&&card.isConnected){
+          rememberService(fresh);card.outerHTML = serviceCard(fresh)
+          const again=$(`.pb-svc[data-svc="${CSS.escape(name)}"] .pb-note`, $('#view'))
+          if(again)again.textContent=t("pricing.service-saved","{name} saved — your quotes use this now.",{name:serviceName(fresh)})
+        }
+      }catch{if(card.isConnected)note.textContent=t('pricing.saved-reload','Rates saved. Reload the price book to verify the current values.')}
+      if(card.isConnected)note.textContent=t("pricing.service-saved","{name} saved — your quotes use this now.",{name})
       announce(t("pricing.service-saved","{name} saved — your quotes use this now.",{name}))
-      if(name===mxState.service&&!mxDirty&&$('#pm-matrix-card'))loadMatrix(name)
-
-    } catch (err) {
-      note.innerHTML = `<span style="color:var(--red)">${esc(err.message)}</span>`
-      announce(t("pricing.service-not-saved","{name} was not saved. {error}",{name,error:err.message}), true)
-    }
+      if(name===mxState.service&&!mxDirty&&!mxBusy&&$('#pm-matrix-card'))loadMatrix(name)
+    } catch(err) {
+      if(!card.isConnected)return
+      const msg=priceConflict(err)?conflictText():err.message
+      note.textContent=msg
+      if(priceConflict(err))compare.hidden=false
+      announce(t("pricing.service-not-saved","{name} was not saved. {error}",{name,error:msg}),true)
+    } finally {unlock()}
+  })
+  onOnce($('#view'),'[data-pb-refresh]',async (_e,el)=>{
+    const card=el.closest('.pb-svc'),name=card.dataset.svc,note=card.querySelector('.pb-note'),unlock=lockControls(card)
+    try{
+      const data=await api.get('/api/pricebook'),fresh=data.services.find(s=>s.name===name)
+      if(!card.isConnected)return
+      if(!fresh){note.textContent=t('pricing.service-disappeared','This service no longer exists. Your unsaved fields remain on screen.');return}
+      const field=key=>card.querySelector('[data-f="'+key+'"]'),value=key=>field(key)?.value,label=key=>field(key)?.labels?.[0]?.textContent?.trim()||key,charged=per=>t('pricing.'+(per==='color'?'color':'design'),per)
+      const rows=[['base',fresh.base],['perUnit',fresh.axis==='area'?U().input(fresh.perUnit,'areaRate'):fresh.perUnit],['minPerPiece',fresh.minPerPiece],['setupFee',fresh.setup?.fee],['setupLabel',fresh.setup?.label],['setupPer',charged(fresh.setup?.per)]].map(([key,remote])=>[label(key),key==='setupPer'?charged(value(key)):value(key),remote])
+      rows.unshift([t('pricing.prices-on','Prices on'),axisText(bookData.services.find(s=>s.name===name)?.axis,''),axisText(fresh.axis,fresh.axisLabel)])
+      modal({title:t('pricing.compare-rates','Compare saved rates'),body:`<p class="dim">${th('pricing.compare-rates-hint','Your input is not saved. Reloading will replace only the rate fields on this card; select Cancel to keep your draft.')}</p><div class="tbl-wrap"><table class="table"><thead><tr><th>${th('pricing.rate-field','Parameter')}</th><th>${th('pricing.rate-draft','Your input')}</th><th>${th('pricing.rate-current','Saved now')}</th></tr></thead><tbody>${rows.map(([label,local,remote])=>`<tr><th scope="row">${esc(label)}</th><td>${esc(local??'—')}</td><td>${esc(remote??'—')}</td></tr>`).join('')}</tbody></table></div>`,footer:`<button class="btn ghost" data-close>${th('pricing.fee-cancel','Cancel')}</button><button class="btn" type="button" id="pb-use-saved">${th('pricing.use-saved-rates','Load saved rates')}</button>`,onMount:bg=>{
+        $('#pb-use-saved',bg).onclick=()=>{if(!card.isConnected)return closeModal();rememberService(fresh);card.outerHTML = serviceCard(fresh);if(name===focusedBookService)targetedRateDirty=false;closeModal();if(name===mxState.service&&!mxDirty&&!mxBusy)loadMatrix(name)}
+      }})
+    }catch(err){if(card.isConnected)note.textContent=err.message}finally{unlock()}
   })
   // One click, next to Save, destroyed a custom service AND every price in its matrix out of
   // settings.price_book — 48 cells, measured — with no confirm, no undo and no restore route
   // anywhere in the product. Six comparable deletes in this app confirm first; this was one of
   // three that did not.
   onOnce($('#view'), '.pb-reset', (e, el) => {
-    const name = el.closest('.pb-svc').dataset.svc
+    const card=el.closest('.pb-svc'),name=card.dataset.svc,revision=card.dataset.matrixRevision,token=routeToken()
+    if(!revisionOk(revision))return toast(reloadText(),true)
     const custom = el.dataset.custom === '1'
     confirmModal(
       custom ? t("pricing.delete-service-confirm","Delete “{name}”?",{name}) : t("pricing.reset-service-confirm","Reset {name} to stock rates?",{name}),
@@ -319,26 +350,34 @@ function wireBook(b) {
           // ?name=, not the path: a service the shop called "Front/Back" encodes to %2F, which the
           // path-canonicalisation guard refuses — so in the path this button 404'd on exactly the
           // names a shop is most likely to invent, and left the service unremovable.
-          await api.del(`/api/pricebook?name=${encodeURIComponent(name)}`)
-          toast(custom ? t("pricing.service-deleted","{name} deleted",{name}) : t("pricing.service-reset","{name} reset",{name})); loadBook()
-        } catch (err) { toast(err.message, true) }
+          await api.del(`/api/pricebook?name=${encodeURIComponent(name)}&expected_revision=${encodeURIComponent(revision)}`)
+          toast(custom ? t("pricing.service-deleted","{name} deleted",{name}) : t("pricing.service-reset","{name} reset",{name})); if(card.isConnected&&routeIsCurrent(token))loadBook()
+        } catch (err) { toast(priceConflict(err)?conflictText():err.message, true);if(priceConflict(err)&&card.isConnected)card.querySelector('[data-pb-refresh]').hidden=false }
       },
       custom ? t('pricing.delete-action','Delete') : t('pricing.reset-action','Reset'))
   })
   onOnce($('#view'), '#mx-svc', (_e, el) => leaveMatrix(() => loadMatrix(el.value)), 'change')
   onOnce($('#view'), '#mx-colors', (_e, el) => leaveMatrix(() => loadMatrix(null, Number(el.value) || 8)), 'change')
+  onOnce($('#view'),'#pb-mx-refresh',()=>leaveMatrix(()=>loadMatrix()))
   onOnce($('#view'), '#mx-save', async () => {
-    const note = $('#mx-note'); note.textContent = t("pricing.saving","Saving…")
+    const card=$('#pm-matrix-card'),note=$('#mx-note'),service=mxState.service,revision=mxState.revision,seq=mxLoad
+    if(mxBusy||!card)return
+    if(!revisionOk(revision)){note.textContent=reloadText();return}
+    let cells
+    try{cells=collectMatrixCells()}catch(err){note.textContent=err.message;announce(err.message,true);return}
+    const unlock=lockControls(card);mxBusy=true;note.textContent=t("pricing.saving","Saving…")
     try {
-      const r = await api.put('/api/pricebook', { matrices: { [mxState.service]: collectMatrixCells() } })
+      const r=await api.put('/api/pricebook',{matrices:{[service]:cells},expected:{matrices:{[service]:revision}}})
+      if(!card.isConnected||mxState.service!==service||seq!==mxLoad)return
+      mxState.revision=r.matrix_revisions?.[service]||'';mxState.bandsRevision=r.bands_revision||''
+      const svc=[...document.querySelectorAll('.pb-svc')].find(el=>el.dataset.svc===service)
+      if(svc&&svc.dataset.rateRevision===r.rate_revisions?.[service])svc.dataset.matrixRevision=mxState.revision
       mxDirty = false
       note.innerHTML = `<span style="color:var(--accent)">${th("pricing.matrix-saved-count","Saved. Custom cells: {count} — your quotes use these now.",{count:r.cells})}</span>`
-      announce(t("pricing.matrix-saved-count","Saved. Custom cells: {count} — your quotes use these now.",{count:r.cells}))
-      reloadMatrixUnlessTyping()
-    } catch (err) {
-      note.innerHTML = `<span style="color:var(--red)">${esc(err.message)}</span>`
-      announce(t("pricing.matrix-not-saved","The matrix was not saved. {error}",{error:err.message}), true)
-    }
+      announce(note.textContent);reloadMatrixUnlessTyping()
+    } catch(err){
+      if(card.isConnected){note.textContent=priceConflict(err)?t('pricing.matrix-conflict','The current matrix or rates changed. Your values remain on screen. Refresh only after saving your draft values separately.'):err.message;announce(note.textContent,true)}
+    } finally {mxBusy=false;unlock()}
   })
   // The id is namespaced to this screen, and must stay that way. This is delegated on #view — the
   // app shell's one permanent <main>, which onOnce never unbinds — and matrices.js renders its OWN
@@ -350,64 +389,76 @@ function wireBook(b) {
   // screen-print price book was gone. bin/gate.mjs now fails the build for any id delegated on the
   // shell that another screen also renders.
   onOnce($('#view'), '#pb-mx-file', async (_e, el) => {
-    const file = el.files && el.files[0]; if (!file) return
-    const note = $('#mx-note'); note.textContent = t("pricing.reading","Reading your sheet…")
-    try {
-      const fd = new FormData(); fd.append('file', file); fd.append('service', mxState.service)
-      const r = await api.req('POST', '/api/pricebook/import', fd)
-      // The sheet's own price breaks travel with its prices. Without them the cells are keyed to
-      // rows the book does not have, and every break the stock list lacks reads as the calculator.
-      await api.put('/api/pricebook', { matrices: { [mxState.service]: r.cells }, ...(r.bands ? { bands: r.bands } : {}) })
-      // A column whose heading is not a number — an underbase, a garment price, a spacer — is
-      // skipped, and the shop has to be told BEFORE it quotes off the sheet. Until the import was
-      // fixed those prices did not go missing, they landed one column to the left and this line
-      // said "Imported 32 price(s)" over a grid where half of them were the wrong price.
-      const cols = (r.unnamed_columns || []).filter(Boolean)
-      if (r.skipped > 0) {
-        const which = cols.length ? ' '+t('pricing.import-columns','Columns: {columns}.',{columns:cols.join(', ')}) : ''
-        const msg = t("pricing.import-partial","Imported prices: {filled}. Skipped: {skipped}. Column headings must be numbers of colors, stitches or sizes.",{filled:r.filled,skipped:r.skipped})+which
-        note.innerHTML = `<span style="color:var(--amber)">${esc(msg)}</span>`
-        announce(msg, true)
-      } else {
-        note.innerHTML = `<span style="color:var(--accent)">${th("pricing.import-success","Imported prices: {count} from your sheet.",{count:r.filled})}</span>`
-        announce(t("pricing.import-success","Imported prices: {count} from your sheet.",{count:r.filled}))
+    const file=el.files&&el.files[0];if(!file)return
+    const card=$('#pm-matrix-card'),note=$('#mx-note'),service=mxState.service,revision=mxState.revision,bandsRevision=mxState.bandsRevision,seq=mxLoad
+    if(mxBusy||!card){el.value='';return}
+    if(mxDirty||!revisionOk(revision)||!revisionOk(bandsRevision)){note.textContent=mxDirty?t('pricing.import-dirty','Save or discard your unsaved matrix edits before importing.'):reloadText();el.value='';return}
+    const unlock=lockControls(card);mxBusy=true;note.textContent=t("pricing.reading","Reading your sheet…")
+    try{
+      const fd=new FormData();fd.append('file',file);fd.append('service',service)
+      const r=await api.req('POST','/api/pricebook/import',fd)
+      if(!card.isConnected||mxState.service!==service||mxState.revision!==revision||mxDirty||seq!==mxLoad)return
+      const result=await api.put('/api/pricebook',{matrices:{[service]:r.cells},...(r.bands?{bands:r.bands}:{}),expected:{matrices:{[service]:revision},...(r.bands?{bands:bandsRevision}:{})}})
+      if(!card.isConnected||mxState.service!==service||seq!==mxLoad)return
+      // An import changes cells not displayed in the previous grid. Its revision
+      // cannot authorize that old grid: keep it locked and invalidate until the
+      // fresh server read has actually rendered the imported data.
+      mxState.revision='';mxState.bandsRevision=''
+      const cols=(r.unnamed_columns||[]).filter(Boolean)
+      let msg,tone='var(--accent)'
+      if(r.skipped>0){
+        const which=cols.length?' '+t('pricing.import-columns','Columns: {columns}.',{columns:cols.join(', ')}):''
+        msg=t("pricing.import-partial","Imported prices: {filled}. Skipped: {skipped}. Column headings must be numbers of colors, stitches or sizes.",{filled:r.filled,skipped:r.skipped})+which
+        tone='var(--amber)';announce(msg, true)
+      }else{
+        msg=t("pricing.import-success","Imported prices: {count} from your sheet.",{count:r.filled});announce(msg)
       }
-      reloadMatrixUnlessTyping()
-    } catch (err) {
-      note.innerHTML = `<span style="color:var(--red)">${esc(err.message)}</span>`
-      announce(t("pricing.import-failed","That sheet could not be read. {error}",{error:err.message}), true)
-    }
-    el.value = ''
-    // 'change', not onOnce's default 'click'. The input is display:none inside a <label class="btn">,
-    // so clicking the label fires a synthetic click on the input that BUBBLES — this handler ran
-    // with no file yet and returned, the picker opened, the shop chose a sheet, and nothing was
-    // listening for it. The one import path in the price book never ran at all.
+      note.textContent=msg
+      const loaded=await loadMatrix(service,undefined,{text:msg,tone})
+      if(loaded&&card.isConnected&&mxState.revision===result.matrix_revisions?.[service]){
+        const svc=[...document.querySelectorAll('.pb-svc')].find(el=>el.dataset.svc===service)
+        if(svc&&svc.dataset.rateRevision===result.rate_revisions?.[service])svc.dataset.matrixRevision=mxState.revision
+      }
+    }catch(err){if(card.isConnected){note.textContent=priceConflict(err)?conflictText():err.message;announce(note.textContent,true)}}
+    finally{mxBusy=false;unlock();el.value=''}
   }, 'change')
   onOnce($('#view'), '#pb-add', async () => {
     const name = $('#pb-new-name').value.trim()
     if (!name) return toast(t("pricing.give-name","Give the service a name"))
-    const existing = {}
-    existing[name] = { axis: $('#pb-new-axis').value, base: $('#pb-new-base').value, perUnit: 0, minPerPiece: $('#pb-new-base').value, setup: { label: Number($('#pb-new-fee').value) > 0 ? 'Setup' : null, fee: $('#pb-new-fee').value, per: 'design' } }
-    await api.put('/api/pricebook', { services: existing })
-    toast(t("pricing.service-added","{name} added",{name})); loadBook()
+    const key=name.slice(0,40),token=routeToken(),source=$('#pb-new-name')
+    if(!revisionOk(bookData?.bands_revision))return toast(reloadText(),true)
+    const existing={[key]:{axis:$('#pb-new-axis').value,base:$('#pb-new-base').value,perUnit:0,minPerPiece:$('#pb-new-base').value,setup:{label:Number($('#pb-new-fee').value)>0?'Setup':null,fee:$('#pb-new-fee').value,per:'design'}}}
+    try{await api.put('/api/pricebook',{services:existing,expected:{services:{[key]:null}}});toast(t("pricing.service-added","{name} added",{name}));if(source.isConnected&&routeIsCurrent(token))loadBook()}
+    catch(err){toast(priceConflict(err)?t('pricing.service-name-conflict','A service or saved rates already use this name. Choose a different name.'):err.message,true)}
   })
 }
 
 /* ---------- editable price matrix — the shop's OWN cell prices win over the calculator ---------- */
-let mxState = { service: null, colors: 8 }
-
-async function loadMatrix(service, colors) {
-  const card = $('#pm-matrix-card'); if (!card) return
-  if (service) mxState.service = service
-  if (colors) mxState.colors = colors
-  let r
-  try {
-    const qs = new URLSearchParams({ colors: String(mxState.colors) })
-    if (mxState.service) qs.set('service', mxState.service)
-    r = await api.get(`/api/pricebook/matrix?${qs}`)
-  } catch { card.innerHTML = ("<div class=\"card-b dim\">"+settingH("settings-extra.pricing.k6c9456b0f163","Price matrix unavailable.")+"</div>"); return }
-  mxState.service = r.matrix.service
-  renderMatrix(card, r)
+let mxState={service:null,colors:8,revision:'',bandsRevision:''},mxBusy=false,mxLoad=0
+async function loadMatrix(service,colors,notice=null){
+ const card=$('#pm-matrix-card');if(!card)return false
+ const seq=++mxLoad,unlock=lockControls(card),current=()=>seq===mxLoad&&card.isConnected&&$('#pm-matrix-card')===card
+ if(service)mxState.service=service
+ if(colors)mxState.colors=colors
+ // Never allow a revision on a partially loaded or failed matrix.
+ mxState.revision='';mxState.bandsRevision=''
+ try{
+  const qs=new URLSearchParams({colors:String(mxState.colors)})
+  if(mxState.service)qs.set('service',mxState.service)
+  const r=await api.get(`/api/pricebook/matrix?${qs}`)
+  if(!current())return false
+  mxState.service=r.matrix.service
+  renderMatrix(card,r)
+  mxState.revision=r.matrix_revision||'';mxState.bandsRevision=r.bands_revision||''
+  if(notice){const note=$('#mx-note',card);if(note){note.textContent=notice.text;note.style.color=notice.tone}}
+  return true
+ }catch{
+  if(current()){
+   mxState.revision='';mxState.bandsRevision=''
+   card.innerHTML=`<div class="card-b dim">${notice?'<p role="status">'+esc(notice.text)+'</p>':''}<p role="alert">${th('pricing.matrix-reload-failed','Could not load the current matrix. Refresh before editing.')}</p><button type="button" class="btn ghost sm" id="pb-mx-refresh">${th('pricing.refresh-matrix','Refresh matrix')}</button></div>`
+  }
+  return false
+ }finally{if(seq===mxLoad)unlock()}
 }
 
 function renderMatrix(card, r) {
@@ -441,6 +492,7 @@ function renderMatrix(card, r) {
           <input class="input" id="mx-colors" type="number" min="1" max="14" value="${m.cols.length}" style="width:90px"></div>` : ''}
         <div class="spacer"></div>
         <label class="btn ghost sm" style="cursor:pointer">${th("pricing.upload","Upload price sheet")}<input type="file" id="pb-mx-file" accept=".csv,text/csv,text/plain" style="display:none"></label>
+        <button class="btn ghost sm" id="pb-mx-refresh" type="button">${th('pricing.refresh-matrix','Refresh matrix')}</button>
         <button class="btn sm" id="mx-save" type="button">${th("pricing.save-matrix","Save matrix")}</button>
       </div>
       <p class="pm-matrix-scroll-hint dim">${th('pricing.matrix-scroll-hint','Scroll the table sideways to see more columns.')}</p>
@@ -458,13 +510,7 @@ function renderMatrix(card, r) {
    * browser's Back button. Every one of them is a hash change, and a hash change fires no
    * beforeunload — so the listener below never saw any of them. This is the choke point that does.
    * Refusing owns re-issuing the navigation once the shop has answered. */
-  guardLeave((to) => {
-    if (!mxDirty) return true
-    confirmModal(t("pricing.leave-prices","Leave these prices?"),
-      t("pricing.leave-text","The prices you typed into the grid have not been saved. Leaving now discards them."),
-      () => { mxDirty = false; go(to) }, t("pricing.discard","Discard changes"))
-    return false
-  })
+  guardPricebookLeave()
 }
 
 /* -------------------------------------------------------------------------------------------------
@@ -479,6 +525,13 @@ function renderMatrix(card, r) {
  * views/matrices.js already ships this guard for its own grid, and reloadMatrixUnlessTyping()
  * above shows the shape was known — it just only covered the redraw the SAVE schedules.
  * ---------------------------------------------------------------------------------------------- */
+function guardPricebookLeave(){
+  guardLeave(to=>{
+    if (!mxDirty && !targetedRateDirty) return true
+    confirmModal(t("pricing.leave-prices","Leave these prices?"),t('pricing.leave-all-rates','Unsaved rate or matrix changes will be discarded.'),()=>{mxDirty=false;targetedRateDirty=false;go(to)},t("pricing.discard","Discard changes"))
+    return false
+  })
+}
 let mxDirty = false
 
 /** Run `next` — but not over prices the shop has typed and not saved. */

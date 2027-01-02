@@ -2369,3 +2369,4 @@ th[aria-sort] .th-sort-dir { opacity: 1; }
 #mx-table .mx-in:focus{outline:2px solid var(--accent);outline-offset:1px;border-radius:var(--r-md)}
 #mx-table .mx-in[aria-invalid="true"]:focus{outline-color:var(--red)}
 @media(max-width:640px){#mx-table .mx-in{font-size:var(--fs-lg)}}
+.pb-svc [data-pb-refresh][hidden]{display:none!important}
